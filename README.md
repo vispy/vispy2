@@ -2,6 +2,8 @@
 
 VisPy2 is a high-level scientific plotting producer for GSP scenes.
 
+The [first alpha scope and six launch examples](docs/first-release.md) describe the coordinated GSP, VisPy2 and Datoviz v0.4 release target, supported output formats and current limits.
+
 Figures and axes own semantic plotting state only. Backend selection, capabilities, native
 resources, windows, event loops, and displays belong to GSP sessions. VisPy2 depends on `gsp-core`
 and never imports a concrete backend adapter.
@@ -76,9 +78,7 @@ Local wheel commands are in [Installation](docs/installation.md). Contributors s
 [Developing VisPy2](DEVELOPMENT.md), and user-visible changes are recorded in the
 [changelog](CHANGELOG.md).
 
-The `matplotlib` optional extra names the intended first published rendering combination. Datoviz
-remains a development-only provider until an ordinary RC3-compatible dependency artifact exists;
-install its locally built adapter wheel and select an explicit `GSP_DATOVIZ_SOURCE` checkout.
+The first alpha targets both the `matplotlib` and `datoviz` rendering combinations. The Datoviz combination requires compatible adapter and runtime artifacts to pass installed-wheel qualification before publication. Source-checkout selection through `GSP_DATOVIZ_SOURCE` remains a development workflow; it does not establish wheel compatibility.
 
 This repository has a fresh history curated from the experimental `gsp_vispy2` producer in
 `vispy/GSP_API`. Its source repository is [vispy/vispy2](https://github.com/vispy/vispy2); the

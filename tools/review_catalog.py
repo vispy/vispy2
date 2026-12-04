@@ -3,6 +3,42 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import importlib.util
+import os
+from pathlib import Path
+
+
+def gsp_source_root(vispy2_root: Path) -> Path | None:
+    """Find optional review sources without assuming the checkout directory name."""
+    explicit = os.environ.get("GSP_REVIEW_SOURCE")
+    if explicit:
+        root = Path(explicit).expanduser().resolve()
+        if not (root / "packages/gsp-core/src/gsp").is_dir():
+            raise ValueError(f"GSP_REVIEW_SOURCE is not a GSP source checkout: {root}")
+        return root
+    candidates = [
+        vispy2_root.parent / "gsp",
+        vispy2_root / "_gsp",
+        vispy2_root.parent / "_gsp",
+    ]
+    spec = importlib.util.find_spec("gsp")
+    if spec is not None and spec.origin:
+        candidates.extend(Path(spec.origin).resolve().parents)
+    return next(
+        (root for root in candidates if (root / "packages/gsp-core/src/gsp").is_dir()),
+        None,
+    )
+
+
+def review_source_path(source: str, vispy2_root: Path) -> Path | None:
+    """Resolve catalog references; installed wheels need not include GSP documentation."""
+    repository, relative = source.split("/", 1)
+    if repository == "vispy2":
+        return vispy2_root / relative
+    if repository == "gsp":
+        root = gsp_source_root(vispy2_root)
+        return root / relative if root is not None else None
+    raise ValueError(f"unknown review source repository: {repository}")
 
 
 @dataclass(frozen=True)

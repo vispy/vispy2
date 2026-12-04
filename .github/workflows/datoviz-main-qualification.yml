@@ -1,4 +1,4 @@
-name: Datoviz main qualification
+name: Datoviz candidate qualification
 
 on:
   workflow_dispatch:
@@ -7,6 +7,19 @@ on:
         description: "GSP branch, tag, or commit to pair with this VisPy2 candidate"
         required: true
         default: main
+        type: string
+      datoviz_revision:
+        description: "Full Datoviz source SHA (source mode only; not exact runtime-wheel evidence)"
+        required: true
+        default: bed30a9ac87b94db6b86a63f8bcfa5ce8126cbd2
+        type: string
+      datoviz_wheel_url:
+        description: "Optional exact RC3 runtime wheel URL; replaces the Datoviz source build"
+        required: false
+        type: string
+      datoviz_wheel_sha256:
+        description: "Required SHA256 when supplying a runtime wheel URL"
+        required: false
         type: string
   push:
     paths:
@@ -38,7 +51,10 @@ jobs:
       run:
         working-directory: vispy2
     env:
-      DATOVIZ_REVISION: 066a7451195b38c5e95dcf7af7383b89ec5ec903
+      DATOVIZ_REVISION: ${{ inputs.datoviz_revision || 'bed30a9ac87b94db6b86a63f8bcfa5ce8126cbd2' }}
+      DATOVIZ_WHEEL_URL: ${{ inputs.datoviz_wheel_url }}
+      DATOVIZ_WHEEL_SHA256: ${{ inputs.datoviz_wheel_sha256 }}
+      GSP_REVIEW_SOURCE: ${{ github.workspace }}/_gsp
       DVZ_CMAKE_ARGS: >-
         -DDVZ_ENABLE_SHADERC=ON
         -DDVZ_SHADERC_RUNTIME_LIBRARY=libshaderc.so.1
@@ -57,12 +73,31 @@ jobs:
           path: _gsp
           persist-credentials: false
       - uses: actions/checkout@v7
+        if: env.DATOVIZ_WHEEL_URL == ''
         with:
-          repository: vispy/datoviz
-          ref: 066a7451195b38c5e95dcf7af7383b89ec5ec903
+          repository: datoviz/datoviz
+          ref: ${{ env.DATOVIZ_REVISION }}
           path: _datoviz
           persist-credentials: false
+      - name: Validate candidate inputs
+        run: |
+          python - <<'PYTHON'
+          import os
+          import re
+          from urllib.parse import urlparse
+
+          if not re.fullmatch(r"[0-9a-fA-F]{40}", os.environ["DATOVIZ_REVISION"]):
+              raise SystemExit("datoviz_revision must be a full Git SHA")
+          url = os.environ.get("DATOVIZ_WHEEL_URL", "")
+          digest = os.environ.get("DATOVIZ_WHEEL_SHA256", "")
+          if url:
+              if urlparse(url).scheme != "https" or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+                  raise SystemExit("runtime-wheel mode requires an HTTPS URL and SHA256")
+          elif digest:
+              raise SystemExit("datoviz_wheel_sha256 requires datoviz_wheel_url")
+          PYTHON
       - name: Initialize Datoviz source dependencies
+        if: env.DATOVIZ_WHEEL_URL == ''
         working-directory: ${{ github.workspace }}/_datoviz
         run: >-
           git submodule update --init --recursive
@@ -83,13 +118,35 @@ jobs:
           test -f "$VK_ICD_FILENAMES"
           vulkaninfo --summary | tee "$RUNNER_TEMP/vulkaninfo-summary.txt"
           grep -Eqi 'llvmpipe|lavapipe' "$RUNNER_TEMP/vulkaninfo-summary.txt"
-      - name: Build frozen Datoviz native engine
+      - name: Build pinned Datoviz source engine (not runtime-wheel qualification)
+        if: env.DATOVIZ_WHEEL_URL == ''
         working-directory: ${{ github.workspace }}/_datoviz
         run: just build
       - name: Install Python build tools and Datoviz source dependencies
         run: |
           python -m pip install --upgrade pip build uv
           python -m pip install numpy requests platformdirs
+      - name: Download and verify exact Datoviz runtime wheel
+        if: env.DATOVIZ_WHEEL_URL != ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/datoviz-runtime"
+          python -m pip download --no-deps --dest "$RUNNER_TEMP/datoviz-runtime" "$DATOVIZ_WHEEL_URL"
+          python - <<'PYTHON'
+          import hashlib
+          import os
+          from pathlib import Path
+
+          wheels = list((Path(os.environ["RUNNER_TEMP"]) / "datoviz-runtime").glob("*.whl"))
+          if len(wheels) != 1:
+              raise SystemExit("expected exactly one Datoviz runtime wheel")
+          wheel = wheels[0]
+          digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+          if digest != os.environ["DATOVIZ_WHEEL_SHA256"].lower():
+              raise SystemExit("Datoviz runtime wheel SHA256 mismatch")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"DATOVIZ_RUNTIME_WHEEL={wheel}\n")
+          print(f"Exact Datoviz runtime wheel: {wheel.name}; SHA256={digest}")
+          PYTHON
       - name: Build the four project wheels
         run: |
           mkdir -p "$RUNNER_TEMP/vispy2-dist"
@@ -100,35 +157,63 @@ jobs:
       - name: Create exact-wheel qualification environment
         run: |
           python -m venv "$RUNNER_TEMP/qualification-venv"
-          "$RUNNER_TEMP/qualification-venv/bin/python" -m pip install \
-            "$RUNNER_TEMP"/vispy2-dist/*.whl \
-            numpy requests platformdirs "pytest>=8,<10" Pillow matplotlib
-      - name: Run exact-wheel gallery against pinned Datoviz source
+          if [ -n "$DATOVIZ_WHEEL_URL" ]; then
+            "$RUNNER_TEMP/qualification-venv/bin/python" -m pip install \
+              "$RUNNER_TEMP"/vispy2-dist/*.whl "$DATOVIZ_RUNTIME_WHEEL" \
+              "pytest>=8,<10" Pillow
+          else
+            # Source qualification deliberately supplies the runtime outside package resolution.
+            "$RUNNER_TEMP/qualification-venv/bin/python" -m pip install \
+              --no-deps "$RUNNER_TEMP"/vispy2-dist/*.whl
+            "$RUNNER_TEMP/qualification-venv/bin/python" -m pip install \
+              "numpy>=2.3,<3" requests platformdirs "pytest>=8,<10" Pillow "matplotlib>=3.10,<4"
+          fi
+      - name: Run project-wheel gallery with explicit Datoviz runtime provenance
         run: |
+          if [ -n "$DATOVIZ_WHEEL_URL" ]; then
+            runtime_args=(--datoviz-runtime-wheel "$DATOVIZ_RUNTIME_WHEEL")
+          else
+            runtime_args=(--datoviz-source ../_datoviz --datoviz-source-revision "$DATOVIZ_REVISION")
+          fi
           xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
             "$RUNNER_TEMP/qualification-venv/bin/python" examples/validate_gallery.py \
               --python "$RUNNER_TEMP/qualification-venv/bin/python" \
               --output-dir "$RUNNER_TEMP/datoviz-main-gallery" \
               --gsp-source ../_gsp \
               --vispy2-source . \
-              --datoviz-source ../_datoviz \
-              --datoviz-source-revision "$DATOVIZ_REVISION" \
+              "${runtime_args[@]}" \
               --gsp-core-wheel "$RUNNER_TEMP/vispy2-dist/gsp_core-0.2.0a1-py3-none-any.whl" \
               --gsp-matplotlib-wheel "$RUNNER_TEMP/vispy2-dist/gsp_matplotlib-0.2.0a1-py3-none-any.whl" \
               --gsp-datoviz-wheel "$RUNNER_TEMP/vispy2-dist/gsp_datoviz-0.2.0a1-py3-none-any.whl" \
               --vispy2-wheel "$RUNNER_TEMP/vispy2-dist/vispy2-0.2.0a1-py3-none-any.whl"
       - name: Run native Datoviz query and live-update binding tests
         env:
-          GSP_DATOVIZ_SOURCE: ${{ github.workspace }}/_datoviz
+          GSP_DATOVIZ_SOURCE: ${{ env.DATOVIZ_WHEEL_URL == '' && format('{0}/_datoviz', github.workspace) || 'none' }}
         run: |
+          native_tests="$RUNNER_TEMP/native-wheel-tests"
+          mkdir -p "$native_tests"
+          cp ../_gsp/packages/gsp-datoviz/tests/test_datoviz_v04_protocol_renderer.py "$native_tests/"
+          cp -R ../_gsp/conformance "$native_tests/conformance"
+          cd "$native_tests"
           xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
-            "$RUNNER_TEMP/qualification-venv/bin/python" -m pytest -q \
-              ../_gsp/packages/gsp-datoviz/tests/test_datoviz_v04_protocol_renderer.py \
-              -k "imported_datoviz_query or imported_datoviz_union_input_stream"
+            "$RUNNER_TEMP/qualification-venv/bin/python" - <<'PYTHON'
+          from gsp_datoviz.v04_import import bootstrap_datoviz_v04_source
+          import pytest
+
+          bootstrap_datoviz_v04_source()
+          import datoviz
+
+          print(f"Native test Datoviz binding: {datoviz.__file__}")
+          assert hasattr(datoviz.DvzQueryResult, "_fields_"), "native query binding required"
+          raise SystemExit(pytest.main([
+              "-q", "test_datoviz_v04_protocol_renderer.py",
+              "-k", "imported_datoviz_query or imported_datoviz_union_input_stream",
+          ]))
+          PYTHON
       - name: Upload qualification evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: datoviz-main-${{ env.DATOVIZ_REVISION }}
+          name: datoviz-${{ env.DATOVIZ_WHEEL_URL != '' && 'runtime-wheel' || env.DATOVIZ_REVISION }}
           path: ${{ runner.temp }}/datoviz-main-gallery
           if-no-files-found: ignore

@@ -52,6 +52,8 @@ validation:
 nav:
   - Home: index.md
   - Installation: installation.md
+  - First alpha scope: first-release.md
+  - Release readiness: release-readiness.md
   - User guide: user-guide.md
   - Public API: api-reference.md
   - Producer and backends: producer-and-backends.md

@@ -45,6 +45,7 @@ CHECK_SCRIPTS: Final = (
     "check_retained_updates.py",
     "check_mesh_pick.py",
     "check_scientific_grid.py",
+    "check_live_input.py",
 )
 CHECK_SCRIPT_BACKENDS: Final = {
     "check_retained_updates.py": ("matplotlib", "datoviz"),

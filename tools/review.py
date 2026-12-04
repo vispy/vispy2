@@ -17,9 +17,9 @@ import time
 from typing import Any, TextIO
 
 if __package__:
-    from .review_catalog import STEPS, ReviewStep, select_steps
+    from .review_catalog import STEPS, ReviewStep, gsp_source_root, review_source_path, select_steps
 else:
-    from review_catalog import STEPS, ReviewStep, select_steps
+    from review_catalog import STEPS, ReviewStep, gsp_source_root, review_source_path, select_steps
 
 VISPY2 = Path(__file__).resolve().parents[1]
 WORKSPACE = VISPY2.parent
@@ -71,7 +71,9 @@ def repository_state(path: Path) -> dict[str, Any]:
 
 
 def candidate_state(python: str, datoviz_source: str | None) -> dict[str, Any]:
-    states = {name: repository_state(WORKSPACE / name) for name in ("gsp", "vispy2")}
+    gsp_root = gsp_source_root(VISPY2)
+    states = {"vispy2": repository_state(VISPY2)}
+    states["gsp"] = repository_state(gsp_root) if gsp_root is not None else {"available": False}
     if datoviz_source and datoviz_source != "none":
         source = Path(datoviz_source).resolve()
         states["datoviz"] = repository_state(source)
@@ -258,10 +260,13 @@ class Review:
 
 def child_environment(datoviz_source: str | None) -> dict[str, str]:
     env = dict(os.environ)
-    paths = [VISPY2 / "src", VISPY2 / "examples"] + [
-        WORKSPACE / "gsp/packages" / name / "src"
-        for name in ("gsp-core", "gsp-matplotlib", "gsp-datoviz")
-    ]
+    paths = [VISPY2 / "src", VISPY2 / "examples"]
+    gsp_root = gsp_source_root(VISPY2)
+    if gsp_root is not None:
+        paths.extend(
+            gsp_root / "packages" / name / "src"
+            for name in ("gsp-core", "gsp-matplotlib", "gsp-datoviz")
+        )
     env["PYTHONPATH"] = os.pathsep.join(str(path) for path in paths) + (
         os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
     )
@@ -522,13 +527,15 @@ def show_step(step: ReviewStep, index: int, total: int, review: Review) -> None:
         print(f"  • {check}")
     print("\nSources:")
     for source in step.sources:
-        print(f"  {WORKSPACE / source}")
+        print(f"  {review_source_path(source, VISPY2) or source + ' (GSP sources unavailable)'}")
     print(f"\nSaved verdict: {review.result(step)['status']}")
 
 
 def show_sources(step: ReviewStep) -> None:
     for number, source in enumerate(step.sources, 1):
-        print(f"{number}. {WORKSPACE / source}")
+        print(
+            f"{number}. {review_source_path(source, VISPY2) or source + ' (GSP sources unavailable)'}"
+        )
     choice = input("Read source number (Enter returns): ").strip()
     if not choice:
         return
@@ -536,7 +543,9 @@ def show_sources(step: ReviewStep) -> None:
         number = int(choice)
         if number < 1:
             raise ValueError
-        path = WORKSPACE / step.sources[number - 1]
+        path = review_source_path(step.sources[number - 1], VISPY2)
+        if path is None:
+            raise ValueError("GSP sources unavailable; set GSP_REVIEW_SOURCE to a checkout")
         lines = path.read_text(encoding="utf-8").splitlines()
         print(
             f"\n{path}\n"

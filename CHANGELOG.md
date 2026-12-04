@@ -5,6 +5,9 @@ describes the current experimental candidate rather than a package-index release
 
 ## Unreleased
 
+- Added a Datoviz installation extra for the coordinated first alpha and six runnable scientific starting examples.
+- Repair CI checkout-layout assumptions and qualify explicit Datoviz source revisions or hash-verified candidate wheels.
+
 ### Producer conveniences
 
 - Added subplot grids with squeezing, mixed projections, and custom normalized panel allocations;
@@ -27,6 +30,8 @@ describes the current experimental candidate rather than a package-index release
   these values are non-wire producer information and never session capabilities.
 
 ### Documentation
+
+- Defined the coordinated first alpha scope and added six headless launch examples for measurements, distributions, scalar images, linked subplot grids, fitted 3D geometry and retained point updates. Each selects Matplotlib or Datoviz through an explicit session; Matplotlib supports PNG/SVG/PDF output and Datoviz supports PNG.
 
 - Publish checked-in gallery PNGs in the documentation site and resolve repository source links
   to GitHub while retaining local review links.

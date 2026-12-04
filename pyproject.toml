@@ -19,6 +19,7 @@ classifiers = [
 
 [project.optional-dependencies]
 matplotlib = ["gsp-matplotlib==0.2.0a1"]
+datoviz = ["gsp-datoviz==0.2.0a1"]
 
 [project.urls]
 Homepage = "https://github.com/vispy/vispy2"
@@ -30,7 +31,11 @@ Issues = "https://github.com/vispy/vispy2/issues"
 requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build.targets.sdist]
+core-metadata-version = "2.4"
+
 [tool.hatch.build.targets.wheel]
+core-metadata-version = "2.4"
 packages = ["src/vispy2"]
 
 [tool.pytest.ini_options]

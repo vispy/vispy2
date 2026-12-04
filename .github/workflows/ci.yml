@@ -11,6 +11,8 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      GSP_REVIEW_SOURCE: ${{ github.workspace }}/_gsp
     steps:
       - uses: actions/checkout@v7
         with:

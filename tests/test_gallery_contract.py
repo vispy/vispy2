@@ -262,6 +262,7 @@ def test_retained_update_check_is_manifested_and_runs_for_both_backends() -> Non
     assert "check_retained_updates.py" in check_scripts
     assert "check_mesh_pick.py" in check_scripts
     assert "check_scientific_grid.py" in check_scripts
+    assert "check_live_input.py" in check_scripts
     assert backends["check_retained_updates.py"] == ("matplotlib", "datoviz")
     assert backends["check_mesh_pick.py"] == ("datoviz",)
     assert backends["check_scientific_grid.py"] == ("matplotlib", "datoviz")

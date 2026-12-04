@@ -7,11 +7,16 @@ import sys
 
 import pytest
 
-from tools.review_catalog import STEPS, ReviewStep, select_steps
+from tools.review_catalog import (
+    STEPS,
+    ReviewStep,
+    gsp_source_root,
+    review_source_path,
+    select_steps,
+)
 
 
-VIZ_ROOT = Path(__file__).resolve().parents[2]
-VISPY2_ROOT = VIZ_ROOT / "vispy2"
+VISPY2_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_steps_are_unique_ordered_and_well_formed() -> None:
@@ -29,7 +34,11 @@ def test_sources_are_repository_qualified_and_exist() -> None:
         assert step.sources
         for source in step.sources:
             assert source.startswith(("vispy2/", "gsp/"))
-            assert (VIZ_ROOT / source).is_file(), source
+            path = review_source_path(source, VISPY2_ROOT)
+            if path is None:
+                assert source.startswith("gsp/")
+            else:
+                assert path.is_file(), source
 
 
 def test_live_commands_exist_and_cover_supported_backends() -> None:
@@ -136,3 +145,44 @@ def _literal_cases(path: Path, name: str) -> tuple[str, ...]:
 
 def test_read_steps_can_be_command_free() -> None:
     assert any(step.kind == "read" and not step.command for step in STEPS)
+
+
+@pytest.mark.parametrize(
+    "layout", ["sibling", "nested", "ci-sibling", "explicit", "editable", "wheel"]
+)
+def test_source_resolution_handles_checkout_and_wheel_layouts(tmp_path, monkeypatch, layout):
+    from types import SimpleNamespace
+
+    producer = tmp_path / "arbitrary-checkout-name"
+    producer.mkdir()
+    monkeypatch.delenv("GSP_REVIEW_SOURCE", raising=False)
+    root = {
+        "sibling": tmp_path / "gsp",
+        "nested": producer / "_gsp",
+        "ci-sibling": tmp_path / "_gsp",
+        "explicit": tmp_path / "custom-protocol",
+        "editable": tmp_path / "editable-protocol",
+        "wheel": tmp_path / "site-packages",
+    }[layout]
+    if layout == "wheel":
+        origin = root / "gsp/__init__.py"
+    else:
+        origin = root / "packages/gsp-core/src/gsp/__init__.py"
+    origin.parent.mkdir(parents=True)
+    monkeypatch.setattr(
+        "tools.review_catalog.importlib.util.find_spec",
+        lambda name: SimpleNamespace(origin=str(origin)),
+    )
+    if layout == "explicit":
+        monkeypatch.setenv("GSP_REVIEW_SOURCE", str(root))
+    assert review_source_path("vispy2/README.md", producer) == producer / "README.md"
+    assert gsp_source_root(producer) == (None if layout == "wheel" else root)
+    assert review_source_path("gsp/AGENTS.md", producer) == (
+        None if layout == "wheel" else root / "AGENTS.md"
+    )
+
+
+def test_invalid_explicit_review_source_fails_clearly(tmp_path, monkeypatch):
+    monkeypatch.setenv("GSP_REVIEW_SOURCE", str(tmp_path / "missing"))
+    with pytest.raises(ValueError, match="GSP_REVIEW_SOURCE"):
+        gsp_source_root(tmp_path)

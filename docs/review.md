@@ -1,5 +1,7 @@
 # Interactive project review
 
+The [local dark dashboard](review-dashboard.md) brings the cases, media, code, desktop launch controls and saved assessments into a browser. The console tour below remains available.
+
 Use the review tour to inspect the semantic contracts and expected behavior across VisPy2, GSP,
 Matplotlib, and Datoviz. It walks the whole project rather than limiting review to recent changes.
 The tour reuses the existing `examples/manual_live_compare.py` cases where they fit and adds

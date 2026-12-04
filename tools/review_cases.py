@@ -1,0 +1,343 @@
+"""The bounded first-alpha review catalog; importing it creates no graphics resources."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+import ast
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BACKENDS = ("matplotlib", "datoviz")
+
+
+@dataclass(frozen=True)
+class Case:
+    id: str
+    title: str
+    group: str
+    description: str
+    expected: tuple[str, ...]
+    script: str
+    kind: str = "launch"
+    scenario: str = ""
+    limitations: tuple[str, ...] = ()
+    video: bool = False
+    backends: tuple[str, ...] = BACKENDS
+
+    def public(self) -> dict:
+        value = asdict(self)
+        value["runnable"] = self.kind != "reading"
+        value["code"] = {"path": self.script, "content": (ROOT / self.script).read_text()}
+        if self.kind == "motion":
+            path = ROOT / "tools/review_media.py"
+            source = path.read_text()
+            recipes = [
+                ast.get_source_segment(source, node)
+                for node in ast.parse(source).body
+                if isinstance(node, ast.FunctionDef)
+                and node.name in ("motion_figure", "capture_motion")
+            ]
+            value["code"]["content"] += (
+                "\n\n# Recording recipe in tools/review_media.py\n\n" + "\n\n".join(recipes)
+            )
+            value["code"]["path"] += " + tools/review_media.py"
+        return value
+
+
+CASES = (
+    Case(
+        "measurements",
+        "Measured signal",
+        "Starting examples",
+        "Measured samples over a reference line, with an explicit text annotation.",
+        ("Samples and line share data coordinates.", "The annotation and axis values are legible."),
+        "examples/launch_measurements.py",
+    ),
+    Case(
+        "distribution",
+        "Distribution and uncertainty",
+        "Starting examples",
+        "A histogram beside a mean curve and its filled uncertainty band.",
+        ("Histogram bins match the fixed input sample.", "The line stays inside the filled band."),
+        "examples/launch_distribution.py",
+    ),
+    Case(
+        "scalar-image",
+        "Scalar image and colorbar",
+        "Starting examples",
+        "A scalar field, linked colorbar and point overlays in the same data coordinates.",
+        (
+            "Overlays remain registered with the image.",
+            "The colorbar shows the declared -1 to 1 range.",
+        ),
+        "examples/launch_scalar_image.py",
+        scenario="scalar_image",
+    ),
+    Case(
+        "linked-grid",
+        "Mixed scientific figure",
+        "Starting examples",
+        "A 2×2 grid combines a line, scatter, histogram and a fitted 3D mesh.",
+        (
+            "All four panels contain the intended plot.",
+            "The first two panels share programmatic x limits.",
+        ),
+        "examples/launch_linked_grid.py",
+        scenario="linked_grid",
+        limitations=("Linked limits do not synchronize native mouse navigation.",),
+    ),
+    Case(
+        "geometry3d",
+        "Mesh, spheres and vectors",
+        "Starting examples",
+        "A perspective scene with a mesh, two bounded spheres, vector glyphs and labels.",
+        ("The fitted camera includes all geometry.", "Labels identify the intended objects."),
+        "examples/launch_geometry3d.py",
+        limitations=("Matplotlib approximates sphere appearance and 3D depth ordering.",),
+    ),
+    Case(
+        "retained-points",
+        "Update an existing point dataset",
+        "Starting examples",
+        "Points move and change color through the same retained session.",
+        (
+            "Before and after images differ.",
+            "The update keeps the point count and native visual identity.",
+        ),
+        "examples/launch_retained_points.py",
+        scenario="retained_points",
+    ),
+    Case(
+        "points-markers",
+        "Point and marker styles",
+        "Focused cases",
+        "Compare point sizes, marker shapes, colors and outlines.",
+        ("Shapes are recognizable.", "Sizes and outlines remain useful at ordinary viewing scale."),
+        "examples/review_live.py",
+        kind="focus",
+        scenario="points-markers",
+    ),
+    Case(
+        "strokes",
+        "Lines, caps and joins",
+        "Focused cases",
+        "Thick segments and polylines expose butt, round and square caps and different joins.",
+        ("Endpoints and bends remain legible.", "No unintended gaps or long spikes appear."),
+        "examples/review_live.py",
+        kind="focus",
+        scenario="strokes",
+    ),
+    Case(
+        "primitives-pixels",
+        "Pixels and primitives",
+        "Focused cases",
+        "Indexed triangles, lines and pixel-sized squares exercise bounded geometry.",
+        ("Triangle and line placement agree with the inputs.", "Pixel sizes remain distinct."),
+        "examples/review_live.py",
+        kind="focus",
+        scenario="primitives-pixels",
+    ),
+    Case(
+        "textures",
+        "Texture placement",
+        "Focused cases",
+        "Datoviz samples a four-color mesh texture. Matplotlib shows the source image as an explicit reference.",
+        (
+            "The four source colors and orientation are clear.",
+            "Unsupported mesh sampling is reported rather than silently substituted.",
+        ),
+        "examples/review_live.py",
+        kind="focus",
+        scenario="textures",
+        limitations=(
+            "Matplotlib mesh texture sampling is unsupported; its image is a source reference.",
+        ),
+    ),
+    Case(
+        "transforms",
+        "Data and screen transforms",
+        "Focused cases",
+        "A data-space shear and a normalized-screen scale/translation move separate meshes.",
+        (
+            "The two geometries occupy their intended locations.",
+            "The annotation explains their coordinate spaces.",
+        ),
+        "examples/review_live.py",
+        kind="focus",
+        scenario="transforms",
+    ),
+    Case(
+        "scientific-grid",
+        "Scientific plotting grid",
+        "Focused cases",
+        "A filled band, positive/negative bars, histogram and vectors share a figure.",
+        ("Negative bars extend below zero.", "Every panel is legible without overlap."),
+        "examples/review_live.py",
+        kind="focus",
+        scenario="scientific-grid",
+    ),
+    Case(
+        "flat-lambert",
+        "Flat mesh lighting",
+        "Focused cases",
+        "A mesh with flat diffuse shading, generated face normals and ambient/directional light intent.",
+        (
+            "Face tones make geometry readable.",
+            "The backend adaptations are acceptable for this alpha.",
+        ),
+        "examples/manual_live_compare.py",
+        kind="gallery",
+        scenario="flat-lambert",
+        limitations=(
+            "This adapter resolves flat-Lambert colors on the CPU; it is not native Datoviz lighting integration.",
+        ),
+    ),
+    Case(
+        "orthographic",
+        "Orthographic 3D",
+        "Focused cases",
+        "Indexed primitive geometry and pixel-sized visuals through an orthographic camera.",
+        (
+            "Geometry remains visible without perspective foreshortening.",
+            "Pixel footprints remain bounded.",
+        ),
+        "examples/manual_live_compare.py",
+        kind="gallery",
+        scenario="orthographic-3d",
+    ),
+    Case(
+        "mesh-pick",
+        "Bounded mesh-face picking",
+        "Focused cases",
+        "A sole visible triangle exercises the native single-mesh face query.",
+        (
+            "The focused native query returns the intended triangle.",
+            "Unsupported and stale cases remain explicit in qualification logs.",
+        ),
+        "examples/review_live.py",
+        kind="focus",
+        scenario="mesh-pick",
+        limitations=("This does not establish frontmost picking across several visuals.",),
+        backends=("datoviz",),
+    ),
+    Case(
+        "camera-motion",
+        "Camera orbit, pan and zoom",
+        "Motion and interaction",
+        "A scripted camera sequence changes a static mesh's view, then returns to its starting pose.",
+        ("No unexpected clipping occurs.", "Camera motion and the reset are understandable."),
+        "examples/gallery_04_camera_sequence.py",
+        kind="motion",
+        scenario="camera",
+        video=True,
+        limitations=(
+            "The video shows programmatic snapshots. Live Datoviz 3D mouse navigation remains experimental.",
+        ),
+    ),
+    Case(
+        "point-motion",
+        "Retained point motion",
+        "Motion and interaction",
+        "A fixed-size point dataset moves and changes color without replacing its native visual.",
+        (
+            "Motion is visible throughout the clip.",
+            "The session revision advances while visual identity stays fixed.",
+        ),
+        "examples/launch_retained_points.py",
+        kind="motion",
+        scenario="points",
+        video=True,
+    ),
+    Case(
+        "image-motion",
+        "Image navigation and overlays",
+        "Motion and interaction",
+        "Programmatic pan and zoom change the image view while points remain registered and the color scale stays fixed.",
+        ("Image and overlay positions agree.", "Colorbar values remain unchanged."),
+        "examples/launch_scalar_image.py",
+        kind="motion",
+        scenario="image",
+        video=True,
+    ),
+    Case(
+        "mixed-motion",
+        "Independent mixed-panel views",
+        "Motion and interaction",
+        "A scripted sequence changes 2D limits first and the 3D camera second.",
+        (
+            "Only the intended panel changes at each stage.",
+            "The frame remains coherent across both projections.",
+        ),
+        "examples/gallery_mixed_panels.py",
+        kind="motion",
+        scenario="mixed",
+        video=True,
+        limitations=(
+            "This clip uses programmatic changes. Raw native gesture routing has a separate automated check.",
+        ),
+    ),
+    Case(
+        "resize-motion",
+        "Figure size and layout",
+        "Motion and interaction",
+        "The same mixed figure is rendered at small and large extents, fitted into a fixed video frame.",
+        (
+            "Both panels stay visible at each size.",
+            "This demonstrates rerendered layout, not physical window-resize acceptance.",
+        ),
+        "examples/gallery_mixed_panels.py",
+        kind="motion",
+        scenario="resize",
+        video=True,
+        limitations=(
+            "A caller-supplied fixed layout must be rerendered after resize or scale changes.",
+        ),
+    ),
+    Case(
+        "scope",
+        "First-alpha scope",
+        "Release decisions",
+        "Read the capabilities and explicit exclusions before deciding whether the alpha is useful.",
+        (
+            "The six starting examples cover the intended first audience.",
+            "Deferred features are acceptable for this launch.",
+        ),
+        "docs/first-release.md",
+        kind="reading",
+        backends=(),
+    ),
+    Case(
+        "installation",
+        "Installation and package evidence",
+        "Release decisions",
+        "Review producer-only and backend combinations, source-distribution installation and exact runtime provenance.",
+        (
+            "The documented installation route is clear.",
+            "Candidate checks are separate from final artifact and index availability.",
+        ),
+        "docs/installation.md",
+        kind="reading",
+        backends=(),
+    ),
+    Case(
+        "release-boundary",
+        "Remaining release gates",
+        "Release decisions",
+        "Review physical-platform exclusions, experimental interaction and the coordinated final-release boundary.",
+        (
+            "No automated result is mistaken for a human acceptance.",
+            "The remaining decisions have explicit owners and limits.",
+        ),
+        "docs/release-readiness.md",
+        kind="reading",
+        backends=(),
+    ),
+)
+BY_ID = {case.id: case for case in CASES}
+
+
+def get_case(identifier: str) -> Case:
+    try:
+        return BY_ID[identifier]
+    except KeyError:
+        raise ValueError(f"unknown review case: {identifier}") from None

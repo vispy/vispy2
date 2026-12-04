@@ -1,5 +1,7 @@
 # VisPy2
 
+For the first-alpha review, use the [local dark dashboard](docs/review-dashboard.md): compare captures and scripted videos, inspect source, launch desktop examples and save assessments.
+
 VisPy2 is a high-level scientific plotting producer for GSP scenes.
 
 The [first alpha scope and six launch examples](docs/first-release.md) describe the coordinated GSP, VisPy2 and Datoviz v0.4 release target, supported output formats and current limits.

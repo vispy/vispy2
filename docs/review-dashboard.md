@@ -1,0 +1,50 @@
+# Local review dashboard
+
+The dark dashboard gathers the six starting examples, focused visual cases, five scripted motion demonstrations and three release decisions. Each case shows its expected behavior, limitations, source and recorded output. Machine checks and your assessment remain separate.
+
+The dashboard runs locally. Desktop buttons open examples on the computer running its server, which may be different from the computer displaying the page. It does not publish a site, install a background service, change Datoviz or send feedback elsewhere.
+
+## Start a prepared review
+
+Use the Python environment containing the candidate `gsp-core`, `gsp-matplotlib`, `gsp-datoviz`, VisPy2 and compatible Datoviz wheels. Desktop Matplotlib needs PySide6; recording generation needs `ffmpeg` and `ffprobe`. Select that interpreter with `VISPY2_REVIEW_PYTHON`:
+
+```console
+VISPY2_REVIEW_PYTHON=/path/to/environment/bin/python \
+just review-web --media-dir /path/to/review/media --evidence-dir /path/to/review --open
+```
+
+The server prints its loopback URL, normally `http://127.0.0.1:8297`. The `--open` option opens that page in a browser. Close examples using their window controls or the page's Stop button. Stop the server with `Ctrl-C`; it also stops examples it owns.
+
+The page binds to loopback and accepts predefined case/backend actions. It exposes no general command execution endpoint. Your notes are saved under `$XDG_STATE_HOME/gsp/review-web`, or `~/.local/state/gsp/review-web` when that variable is unset. `--state-dir` selects another directory. Test runs should use a separate state directory so they cannot become maintainer feedback.
+
+## What to review
+
+- **Starting examples:** measured signal, distribution and uncertainty, scalar image/colorbar/overlay, mixed scientific grid, 3D geometry and retained point updates.
+- **Focused cases:** markers, strokes, pixels/primitives, textures, transforms, scientific helpers, flat lighting, orthographic projection and bounded native mesh-face picking.
+- **Motion:** camera orbit/pan/zoom, retained point motion, image pan/zoom with overlays, independent mixed-panel changes and small/large rerendered figures.
+- **Release decisions:** alpha scope, installation evidence and remaining release gates. The overview also links to the queued Datoviz RC4 requests.
+
+Videos show scripted programmatic snapshots. They are not recordings of physical mouse interaction. The resize clip rerenders different extents into a fixed video frame; it does not establish physical window-resize or HiDPI acceptance. The point clip checks that the same native visual survives its updates. Cross-backend pixels, fonts, lighting and depth adaptations are not expected to be identical.
+
+If the selected environment needs the desktop Matplotlib toolkit, run `just review-setup` with the same `VISPY2_REVIEW_PYTHON` setting before using its launch button.
+
+Native 3D mouse navigation is experimental. Desktop review children opt into it explicitly; ordinary rendering defaults do not change. Matplotlib mesh-texture sampling remains unsupported: its texture card shows the source image as a clearly labelled reference.
+
+## Generate or refresh media
+
+```console
+VISPY2_REVIEW_PYTHON=/path/to/environment/bin/python \
+just review-media --output-dir /path/to/review/media
+```
+
+Generation runs each backend in an isolated child with timeouts, disables source bootstrap and library overrides, and records the actual installed Python/native payload hashes. It checks capture dimensions and visible content, changing frames, encoded video dimensions/frame count and retained point identity. A successful complete bundle replaces the manifest atomically. Failed generation leaves the previous bundle available and retains logs for diagnosis.
+
+Alternatively, add `--prepare` to the server command to generate media before opening the dashboard. The default recordings contain 48 frames at 12 fps. Media generation can run under a virtual display on a headless Linux machine with a suitable Vulkan driver; desktop launch buttons still need an actual available display on their server computer.
+
+The dashboard checks source/runtime identity and media hashes. Missing or changed inputs mark machine evidence pending, prevent acceptance of a visual case and invalidate affected earlier assessments while retaining their notes/history. Saved assessments survive server restarts. Unsaved note drafts remain browser-local; save them before moving to another browser or computer. Refresh the page after updating media or packages.
+
+Browser acceptance is repeatable with `just review-web-check --media-dir /path/to/review/media --output-dir /path/to/browser-check`, using the same interpreter setting. It needs Playwright and an available Chromium browser, opens bounded native examples and saves screenshots/results in an isolated feedback directory. On headless Linux, run it under a virtual display. It never uses the maintainer's saved assessments.
+
+## Remaining manual acceptance
+
+Inspect plot quality, scientific clarity, API usability and live interaction. Machine captures do not close physical GPU, OS window-close, macOS/Windows or HiDPI gates. The existing final Datoviz scientific profile and final artifact/index checks also remain open. No automatic check records a human acceptance.

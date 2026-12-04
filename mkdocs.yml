@@ -60,5 +60,6 @@ nav:
   - Gallery: gallery.md
   - Capability matrix: capability-matrix.md
   - Interactive project review: review.md
+  - Local review dashboard: review-dashboard.md
   - Manual pre-release review: manual-pre-release-review.md
   - Accepted human-review record: M284-human-review.md

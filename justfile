@@ -7,6 +7,21 @@ review_python := env("VISPY2_REVIEW_PYTHON", "../gsp/.venv/bin/python")
 review *args:
     @"{{review_python}}" tools/review.py "$@"
 
+# Serve the local dark dashboard and its predefined desktop examples.
+[positional-arguments]
+review-web *args:
+    @"{{review_python}}" tools/review_web.py "$@"
+
+# Generate screenshots and scripted recordings with the selected installed runtime.
+[positional-arguments]
+review-media *args:
+    @"{{review_python}}" tools/review_media.py prepare "$@"
+
+# Check the browser workflow with isolated test feedback and bounded native examples.
+[positional-arguments]
+review-web-check *args:
+    @"{{review_python}}" tools/check_review_dashboard.py "$@"
+
 # Install the optional GUI toolkit into the development environment used by review.
 review-setup:
     @uv pip install --python "{{review_python}}" 'PySide6>=6.8,<7'

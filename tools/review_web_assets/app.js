@@ -1,0 +1,278 @@
+'use strict';
+(() => {
+  const $ = (selector) => document.querySelector(selector);
+  const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
+  const add = (parent, ...children) => { children.filter(Boolean).forEach(child => parent.append(child)); return parent; };
+  const drafts = new Map();
+  const verdictLabels = {pending: 'Pending', accept: 'Accepted', issue: 'Issue found', defer: 'Deferred'};
+  let state, busy = false, logId = null, logText = '', pollTimer;
+  const badge = (value, label) => el('span', `badge ${value}`, label || verdictLabels[value] || value);
+  const button = (label, action, cls = '') => { const node = el('button', cls, label); node.type = 'button'; node.addEventListener('click', action); return node; };
+  const selectedId = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; } };
+  const showError = (message) => { $('#notice').textContent = message; $('#notice').hidden = false; $('#connection').textContent = 'Connection issue'; $('#connection').classList.add('error'); };
+  const safeUrl = (value) => { if (!value) return null; try { const url = new URL(value, location.href); return url.origin === location.origin && ['http:', 'https:'].includes(url.protocol) ? url.href : null; } catch { return null; } };
+  const draftPrefix = 'vispy2.review.draft.';
+  const draftKey = (id) => `${draftPrefix}${encodeURIComponent(state.candidate?.fingerprint || 'unknown')}.${encodeURIComponent(id)}`;
+  function readStoredDraft(key) {
+    try {
+      const draft = JSON.parse(localStorage.getItem(key));
+      return draft && typeof draft.note === 'string' && Object.hasOwn(verdictLabels, draft.verdict) ? draft : null;
+    } catch { return null; }
+  }
+  function getDraft(item) {
+    const key = draftKey(item.id);
+    if (!drafts.has(key)) {
+      const stored = readStoredDraft(key);
+      drafts.set(key, stored ? {...stored, dirty: true} : {verdict: item.feedback?.verdict || 'pending', note: item.feedback?.note || '', dirty: false});
+    }
+    return drafts.get(key);
+  }
+  function persistDraft(item, draft) {
+    try {
+      localStorage.setItem(draftKey(item.id), JSON.stringify({case_id: item.id, fingerprint: state.candidate?.fingerprint, note: draft.note, verdict: draft.verdict, updated_at: Date.now()}));
+      return true;
+    } catch { return false; }
+  }
+  function earlierDraft(item) {
+    try {
+      const candidates = [];
+      for (let index = 0; index < localStorage.length; index++) {
+        const key = localStorage.key(index);
+        if (!key?.startsWith(draftPrefix) || key === draftKey(item.id)) continue;
+        const stored = readStoredDraft(key);
+        if (stored?.case_id === item.id) candidates.push(stored);
+      }
+      return candidates.sort((a,b) => (b.updated_at || 0) - (a.updated_at || 0))[0];
+    } catch { return null; }
+  }
+  async function request(path, data) {
+    const response = await fetch(path, {cache: 'no-store', ...(data ? {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Review-Token': state.csrf_token}, body: JSON.stringify(data)} : {})});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
+    return result;
+  }
+  function acceptState(next) {
+    state = next;
+    for (const item of state.cases || []) { const draft = drafts.get(draftKey(item.id)); if (draft && !draft.dirty) { draft.note = item.feedback?.note || ''; draft.verdict = item.feedback?.verdict || 'pending'; } }
+    document.title = `${state.title || 'VisPy2 release review'}`;
+    $('#candidate-label').textContent = state.title || 'VisPy2 release candidate';
+    $('#connection').textContent = 'Connected locally'; $('#connection').classList.remove('error');
+    $('#notice').hidden = true;
+    render(); schedulePoll();
+  }
+  async function refresh() {
+    if (busy) return;
+    try { acceptState(await request('/api/review')); } catch (error) { showError(`${error.message} Your unsaved notes are kept in this tab. Use Refresh to try again.`); if (!state) $('#main').replaceChildren(el('div', 'loading', 'The review workspace could not be loaded. Check that the local review server is running, then refresh.')); }
+  }
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    if (state.processes?.some(p => p.status === 'running')) pollTimer = setTimeout(async () => {
+      if (busy) { schedulePoll(); return; }
+      try {
+        const next = await request('/api/review');
+        const changed = JSON.stringify(next.processes) !== JSON.stringify(state.processes) || JSON.stringify(next.cases.map(c => c.media)) !== JSON.stringify(state.cases.map(c => c.media));
+        if (changed) acceptState(next); else { state = next; schedulePoll(); }
+        if (logId) await fetchLogs(logId);
+      } catch (error) { showError(`${error.message} Process status could not be refreshed. Your notes are kept in this tab.`); }
+    }, 2500);
+  }
+  async function mutate(path, payload, onSuccess) {
+    if (busy) return;
+    busy = true;
+    document.querySelectorAll('button').forEach(node => { if (!['close-image','refresh'].includes(node.id)) node.disabled = true; });
+    try { const next = await request(path, payload); if (onSuccess) onSuccess(); acceptState(next); }
+    catch (error) { showError(`${error.message} Your unsaved notes are kept in this tab.`); }
+    finally { busy = false; document.querySelectorAll('button').forEach(node => node.disabled = false); schedulePoll(); }
+  }
+  function renderNavigation() {
+    const nav = $('#navigation'); nav.replaceChildren();
+    const overview = el('a', selectedId() === 'overview' || !selectedId() ? 'active' : '', 'Overview'); overview.href = '#overview'; add(overview, el('span', 'nav-count', `${state.cases.length}`)); nav.append(overview);
+    const groups = new Map();
+    for (const item of state.cases) { const group = item.group || 'Review cases'; if (!groups.has(group)) groups.set(group, []); groups.get(group).push(item); }
+    for (const [name, items] of groups) {
+      nav.append(el('div', 'group-label', name));
+      for (const item of items) { const link = el('a', selectedId() === item.id ? 'active' : ''); link.href = `#${encodeURIComponent(item.id)}`; add(link, el('span', `nav-status ${item.feedback?.verdict || 'pending'}`), el('span', '', item.title)); nav.append(link); }
+    }
+    if (state.requests?.length) { const link = el('a', selectedId() === 'requests' ? 'active' : '', 'RC4 requests'); link.href = '#requests'; nav.append(el('div', 'group-label', 'Next candidate'), link); }
+  }
+  function render() {
+    if (!state) return;
+    const openSource = !!$('.source[open]');
+    const focused = document.activeElement?.id;
+    const selection = focused === 'review-note' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+    renderNavigation();
+    const main = $('#main'); main.replaceChildren();
+    const id = selectedId(); const item = state.cases.find(c => c.id === id);
+    if (item) renderCase(main, item); else if (id === 'requests') renderRequests(main, true); else renderOverview(main);
+    if (openSource && $('.source')) $('.source').open = true;
+    if (focused && document.getElementById(focused)) { document.getElementById(focused).focus({preventScroll:true}); if (selection) document.getElementById(focused).setSelectionRange(...selection); }
+  }
+  function intro(main, eyebrow, title, description, status) {
+    const heading = el('div'); add(heading, el('div', 'eyebrow', eyebrow), el('h1', '', title), description && el('p', '', description)); add(main, add(el('div', 'intro'), heading, status));
+  }
+  function panel(title, subtitle) {
+    const node = el('section', 'panel'); const heading = el('div'); add(heading, el('h2', '', title), subtitle && el('p', '', subtitle)); add(node, add(el('div', 'panel-heading'), heading)); const body = el('div', 'panel-body'); node.append(body); return {node, body};
+  }
+  function renderOverview(main) {
+    intro(main, 'VISUAL VALIDATION', 'Release review', 'Compare both backends, inspect the source, and record a decision for each case. Automated checks provide supporting evidence.');
+    const counts = {accept:0,issue:0,defer:0,pending:0}; state.cases.forEach(c => counts[c.feedback?.verdict || 'pending']++);
+    const stats = el('div', 'stats');
+    for (const [value, label, cls] of [[state.cases.length,'Review cases',''],[counts.accept,'Accepted','accept'],[counts.issue,'Issues found','issue'],[counts.pending,'Awaiting review','pending']]) add(stats, add(el('div', `stat ${cls}`), el('strong','',value), el('span','',label)));
+    main.append(stats);
+    const candidate = panel('Candidate under review', 'Decisions apply to this candidate fingerprint.'); const fields = el('div','candidate');
+    for (const [label, value] of [['GSP revision',state.candidate?.gsp_revision],['VisPy2 revision',state.candidate?.vispy2_revision],['Runtime',state.candidate?.runtime_version],['Platform',state.candidate?.platform],['Fingerprint',state.candidate?.fingerprint]]) add(fields, add(el('div'),el('span','field-label',label),el('code','', value || 'Not recorded')));
+    candidate.body.append(fields); main.append(candidate.node);
+    renderEvidence(main);
+    const review = panel('Review cases', 'Open a case to compare media and record your assessment.');
+    const exportLink = el('a','export-link','Export assessments'); exportLink.href = '/api/export'; exportLink.download = 'vispy2-review-assessments.json'; exportLink.setAttribute('aria-label','Download saved assessments as JSON'); review.node.querySelector('.panel-heading').append(exportLink);
+    const decided = counts.accept + counts.issue + counts.defer;
+    const track = el('div','progress-track'); const fill = el('div'); fill.style.width = `${state.cases.length ? decided / state.cases.length * 100 : 0}%`; track.append(fill); track.setAttribute('role','progressbar'); track.setAttribute('aria-label','Cases reviewed'); track.setAttribute('aria-valuenow',decided); track.setAttribute('aria-valuemin','0'); track.setAttribute('aria-valuemax',state.cases.length);
+    add(review.body,track,add(el('div','progress-caption'),el('span','',`${decided} of ${state.cases.length} reviewed`),el('span','',`${counts.defer} deferred`)));
+    const table = el('table','case-table'); const tr = el('tr'); ['Case','Machine check','Human verdict'].forEach(t => tr.append(el('th','',t))); table.append(add(el('thead'),tr)); const tbody = el('tbody');
+    state.cases.forEach(item => { const row = el('tr'); const title = el('td'); const link = el('a','',item.title); link.href = `#${encodeURIComponent(item.id)}`; add(title,link,el('small','',item.group)); add(row,title,add(el('td'),badge(item.automated?.status || 'pending')),add(el('td'),badge(item.feedback?.verdict || 'pending'))); tbody.append(row); }); table.append(tbody); review.node.append(add(el('div','table-scroll'),table)); main.append(review.node);
+    if (state.requests?.length) renderRequests(main, false);
+  }
+  function renderEvidence(main) {
+    const evidence = panel('Evidence and limitations', 'Local reports provide context for the visual review.');
+    const columns = el('div','two-columns'); const reports = add(el('div'),el('h3','','Reports and logs'));
+    const list = el('ul','text-list');
+    for (const item of state.evidence || []) {
+      const row = el('li'); const url = safeUrl(item.url);
+      const title = el(url ? 'a' : 'span','',item.title || 'Evidence report'); if (url) title.href = url;
+      row.append(title); if (item.summary) row.append(el('p','',item.summary)); list.append(row);
+    }
+    reports.append(list.childElementCount ? list : el('p','muted','No evidence reports recorded.'));
+    const limitations = add(el('div'),el('h3','','Review limitations')); const limits = el('ul','text-list');
+    for (const text of state.limitations || []) limits.append(el('li','',text));
+    limitations.append(limits.childElementCount ? limits : el('p','muted','No review limitations recorded.'));
+    add(columns,reports,limitations); evidence.body.append(columns); main.append(evidence.node);
+  }
+  function renderRequests(main, standalone) {
+    if (standalone) intro(main,'NEXT CANDIDATE','RC4 requests','Items recorded for the next release candidate.');
+    const section = panel('RC4 requests', 'Follow-up work for the next candidate.'); const list = el('div','request-list');
+    for (const request of state.requests || []) add(list,add(el('article','request'),el('h3','',request.title),el('p','',request.description)));
+    if (!list.childElementCount) list.append(el('p','','No requests recorded.')); section.body.append(list); main.append(section.node);
+  }
+  function media(item, backend) {
+    const asset = item.media?.[backend] || {}; const imageUrl = safeUrl(asset.image); const videoUrl = safeUrl(asset.video); const beforeUrl = safeUrl(asset.before);
+    const card = el('section','media-card'); add(card,add(el('div','media-heading'),el('h3','',backend === 'matplotlib' ? 'Matplotlib' : 'Datoviz'),el('span','',imageUrl || videoUrl ? 'Captured output' : 'No capture')));
+    if (imageUrl) {
+      let displayedUrl = imageUrl; let displayedLabel = beforeUrl ? 'After' : '';
+      const image = el('img'); image.src = displayedUrl; image.alt = `${item.title} rendered with ${backend}`; image.loading = 'lazy';
+      const zoom = button('',() => { $('#full-image').src = displayedUrl; $('#full-image').alt = image.alt; $('#image-caption').textContent = `${item.title} · ${backend}${displayedLabel ? ` · ${displayedLabel}` : ''}`; $('#image-dialog').showModal(); },'media-image'); zoom.setAttribute('aria-label',`Enlarge ${backend} image`); zoom.append(image);
+      if (beforeUrl) {
+        const toggles = el('div','media-toggles'); toggles.setAttribute('role','group'); toggles.setAttribute('aria-label',`${backend} comparison image`);
+        for (const [label,url] of [['Before',beforeUrl],['After',imageUrl]]) {
+          const toggle = button(label,() => { displayedUrl = url; displayedLabel = label; image.src = url; image.alt = `${item.title} rendered with ${backend} · ${label.toLowerCase()}`; toggles.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed',String(node.textContent === label))); });
+          toggle.setAttribute('aria-pressed',String(label === displayedLabel)); toggles.append(toggle);
+        }
+        image.alt += ' · after'; card.append(toggles);
+      }
+      card.append(zoom);
+      image.addEventListener('error', () => { zoom.replaceWith(el('div','media-empty','This capture could not be loaded. Refresh after generating new media.')); });
+      card.append(el('div','media-caption','Select the image to inspect it at full size.'));
+    } else if (!videoUrl) card.append(el('div','media-empty','No media recorded for this backend. Use the run controls below to inspect it locally.'));
+    if (videoUrl) { const wrap = el('div','video-wrap'); const video = el('video'); video.controls = true; video.preload = 'metadata'; video.src = videoUrl; video.setAttribute('aria-label',`${item.title} ${backend} recording`); add(wrap,video,el('div','media-caption',item.video_label || 'Scripted demonstration; not physical mouse input')); card.append(wrap); }
+    return card;
+  }
+  function renderCase(main, item) {
+    intro(main,item.group || 'REVIEW CASE',item.title,item.description,badge(item.feedback?.verdict || 'pending'));
+    const reading = item.kind === 'reading';
+    const backends = ['matplotlib','datoviz'].filter(backend => !reading || ['image','video','before'].some(key => safeUrl(item.media?.[backend]?.[key])));
+    if (backends.length) add(main,add(el('div','media-grid'),...backends.map(backend => media(item,backend))));
+    if (reading && item.code) renderDocument(main,item.code);
+    const expectations = panel('What to inspect'); const columns = el('div','two-columns');
+    for (const [title,values,fallback] of [['Expected behavior',item.expected,'No specific expectations recorded.'],['Known limitations',item.limitations,'No limitations recorded.']]) { const column = add(el('div'),el('h3','',title)); if (values?.length) { const list = el('ul','text-list'); values.forEach(text => list.append(el('li','',text))); column.append(list); } else column.append(el('p','muted',fallback)); columns.append(column); }
+    expectations.body.append(columns); main.append(expectations.node);
+    const automated = panel('Automated evidence'); const description = add(el('div'),el('h3','','Machine check'),el('p','',item.automated?.summary || 'No automated result recorded.')); add(automated.body,add(el('div','automation'),badge(item.automated?.status || 'pending'),description)); main.append(automated.node);
+    if (!reading) renderRuns(main,item);
+    if (item.code && !reading) { const source = el('details','panel source'); add(source,el('summary','','Case source')); const copy = button('Copy source',async () => { try { await navigator.clipboard.writeText(item.code.content || ''); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy unavailable'; } }); add(source,add(el('div','source-toolbar'),el('code','',item.code.path || 'Source'),copy),add(el('pre'),el('code','',item.code.content || 'No source recorded.'))); main.append(source); }
+    renderFeedback(main,item);
+  }
+  function renderDocument(main, source) {
+    const section = panel('Local document', source.path || 'Review document'); const documentBody = el('article','review-document');
+    let paragraph = [], list = null, fence = null, code = [];
+    function flushParagraph() { if (paragraph.length) documentBody.append(el('p','',paragraph.join(' '))); paragraph = []; }
+    function flushCode() { documentBody.append(add(el('pre'),el('code','',code.join('\n')))); code = []; }
+    for (const line of String(source.content || '').split(/\r?\n/)) {
+      const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
+      if (fence) {
+        if (fenceMatch && fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length) { flushCode(); fence = null; } else code.push(line);
+        continue;
+      }
+      if (fenceMatch) { flushParagraph(); list = null; fence = fenceMatch[1]; continue; }
+      if (!line.trim()) { flushParagraph(); list = null; continue; }
+      const heading = line.match(/^(#{1,6})\s+(.+)$/);
+      if (heading) { flushParagraph(); list = null; documentBody.append(el(`h${Math.min(6,heading[1].length + 1)}`,'',heading[2].replace(/\s+#+\s*$/, ''))); continue; }
+      const bullet = line.match(/^\s*([-*+]|\d+[.)])\s+(.+)$/);
+      if (bullet) {
+        flushParagraph(); const type = /^\d/.test(bullet[1]) ? 'OL' : 'UL';
+        if (!list || list.tagName !== type) { list = el(type.toLowerCase()); documentBody.append(list); }
+        list.append(el('li','',bullet[2])); continue;
+      }
+      list = null; paragraph.push(line.trim());
+    }
+    flushParagraph(); if (fence) flushCode();
+    if (!documentBody.childElementCount) documentBody.append(el('p','muted','No document content recorded.'));
+    section.body.append(documentBody); main.append(section.node);
+  }
+  function renderRuns(main,item) {
+    const runs = panel('Run locally','Open a backend window to inspect rendering and interaction.');
+    if (item.runnable) {
+      const actions = el('div','actions'); const backends = item.backends || ['matplotlib','datoviz'];
+      backends.filter(b => ['matplotlib','datoviz'].includes(b)).forEach(backend => actions.append(button(`Run ${backend === 'matplotlib' ? 'Matplotlib' : 'Datoviz'}`,() => mutate('/api/launch',{case_id:item.id,backend}))));
+      if (backends.includes('matplotlib') && backends.includes('datoviz')) actions.append(button('Run both',() => mutate('/api/launch',{case_id:item.id,backend:'both'}),'primary')); runs.body.append(actions);
+    } else runs.body.append(el('p','run-description','This case has no runnable local example. Review the recorded evidence above.'));
+    for (const process of (state.processes || []).filter(p => p.case_id === item.id)) {
+      const row = el('div','process'); add(row,el('span','',`${process.backend} · ${process.status}${process.returncode != null ? ` · exit ${process.returncode}` : ''}`));
+      row.append(button('View logs',async () => { logId = process.id; logText = ''; render(); await fetchLogs(logId); }));
+      if (process.status === 'running') row.append(button('Stop',() => mutate('/api/stop',{process_id:process.id}))); runs.body.append(row);
+      if (logId === process.id) { const logs = el('pre','logs',logText || 'Loading logs…'); logs.id = 'process-logs'; logs.setAttribute('aria-label',`${process.backend} process log`); runs.body.append(logs); }
+    }
+    main.append(runs.node);
+  }
+  async function fetchLogs(id) {
+    try { const result = await request(`/api/logs?id=${encodeURIComponent(id)}`); if (logId !== id) return; logText = result.text || 'No log output yet.'; if (!$('#process-logs')) render(); else $('#process-logs').textContent = logText; }
+    catch (error) { showError(`Could not load process logs: ${error.message}`); }
+  }
+  function renderFeedback(main,item) {
+    const feedback = item.feedback || {}; const draft = getDraft(item); const review = panel('Your assessment','Record the visual result separately from the machine check.');
+    const stale = feedback.stale || feedback.candidate_fingerprint && feedback.candidate_fingerprint !== state.candidate?.fingerprint;
+    if (stale) review.body.append(el('div','stale','This assessment was recorded for a different candidate. Review the current output and save a new decision.'));
+    const oldDraft = earlierDraft(item);
+    if (oldDraft) {
+      const warning = el('div','stale'); add(warning,el('p','','An unsaved draft exists for an earlier candidate. Inspect the current output before using its notes.'),button('Use earlier notes',() => { draft.note = oldDraft.note; draft.verdict = 'pending'; draft.dirty = true; persistDraft(item,draft); render(); }));
+      review.body.append(warning);
+    }
+    const layout = el('div','feedback-layout'); const form = el('div'); form.append(el('h3','','Human verdict')); const verdicts = el('div','verdicts'); verdicts.setAttribute('role','group'); verdicts.setAttribute('aria-label','Human verdict');
+    for (const [value,label] of [['accept','Accept'],['issue','Issue'],['defer','Defer'],['pending','Pending']]) { const btn = button(label,() => { draft.verdict = value; draft.dirty = true; verdicts.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed',String(node.dataset.verdict === value))); updateDirty(); }); btn.dataset.verdict = value; btn.setAttribute('aria-pressed',String(draft.verdict === value)); verdicts.append(btn); }
+    form.append(verdicts); const label = el('label','','Review notes'); label.htmlFor = 'review-note'; const textarea = el('textarea'); textarea.id = 'review-note'; textarea.value = draft.note; textarea.placeholder = 'Describe visual differences, interaction issues, or why this case is deferred.';
+    textarea.addEventListener('input',() => { draft.note = textarea.value; draft.dirty = true; updateDirty(); });
+    const status = el('span','save-status',draft.dirty ? 'Unsaved draft' : 'Saved assessment'); status.id = 'save-status'; status.setAttribute('aria-live','polite');
+    function updateDirty() { status.textContent = persistDraft(item,draft) ? 'Unsaved · draft kept in this browser' : 'Unsaved · kept in this tab only'; }
+    const save = button('Save assessment',() => {
+      const submitted = {case_id:item.id,verdict:draft.verdict,note:draft.note,observed_candidate:state.candidate.fingerprint,observed_case:item.fingerprint};
+      const submittedKey = draftKey(item.id);
+      mutate('/api/feedback',submitted,() => {
+        if (draft.note === submitted.note && draft.verdict === submitted.verdict) {
+          draft.dirty = false;
+          try { localStorage.removeItem(submittedKey); } catch { /* The saved server assessment is still authoritative. */ }
+        } else {
+          draft.dirty = true;
+          persistDraft(item,draft);
+        }
+      });
+    },'primary');
+    add(form,label,textarea,add(el('div','save-row'),save,status));
+    const aside = el('aside','feedback-aside'); add(aside,el('strong','','Review guidance'),el('p','','Use Accept when the expected behavior is present. Use Issue for a problem that needs attention, or Defer when you cannot assess this case. Notes are saved with your decision.')); add(layout,form,aside); review.body.append(layout);
+    const history = el('details','history'); const entries = feedback.history || []; history.append(el('summary','',`Assessment history (${entries.length})`)); const list = el('ol');
+    entries.slice().reverse().forEach(entry => { const line = el('li'); const timestamp = entry.timestamp || entry.saved_at || entry.at || ''; const fingerprint = entry.candidate_fingerprint || entry.fingerprint; const old = fingerprint && fingerprint !== state.candidate?.fingerprint; add(line,el('strong','',`${verdictLabels[entry.verdict] || entry.verdict || 'Assessment'}${timestamp ? ` · ${timestamp}` : ''}${old ? ' · earlier candidate' : ''}`)); if (entry.note) line.append(el('p','',entry.note)); if (fingerprint) line.append(el('code','',fingerprint)); list.append(line); });
+    if (!entries.length) history.append(el('p','muted','No earlier assessments recorded.')); else history.append(list); review.body.append(history); main.append(review.node);
+  }
+  $('#refresh').addEventListener('click',refresh);
+  $('#close-image').addEventListener('click',() => $('#image-dialog').close());
+  $('#image-dialog').addEventListener('click',event => { if (event.target === $('#image-dialog')) { const rect = event.target.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) event.target.close(); } });
+  window.addEventListener('hashchange',() => { logId = null; logText = ''; render(); window.scrollTo({top:0}); });
+  window.addEventListener('beforeunload',event => { if ([...drafts.values()].some(d => d.dirty)) { event.preventDefault(); event.returnValue = ''; } });
+  refresh();
+})();

@@ -1,5 +1,7 @@
 # First alpha release checks
 
+The [local review dashboard](review-dashboard.md) is ready for maintainer review, with twenty visual cases, three reading decisions, screenshots, scripted videos, source and desktop launch controls. Its additional unattended checks passed source-distribution installation, native teardown regressions and browser feedback/launch behavior. The newest qualification record retains the exact scope and hashes; it does not close the manual gates below.
+
 The first alpha will launch with GSP and final Datoviz v0.4. The [approved feature scope](first-release.md) sets the limit for downstream preparation. Existing Datoviz RC3 wheels are integration candidates; final source and artifacts still need acceptance.
 
 The shared checklist and exact RC3 wheel identity are in GSP's `docs/release-readiness.md`. Requested engine changes are recorded in GSP's `docs/datoviz-rc4-requests.md` for review after RC3 publication. No Datoviz source changes are part of this preparation.

@@ -85,6 +85,9 @@ def runtime_info() -> dict:
         "native_sha256": native_hash,
         "python": platform.python_version(),
         "platform": platform.platform(),
+        "dependencies": {
+            name: importlib.metadata.version(name) for name in ("numpy", "matplotlib", "pillow")
+        },
     }
     result["fingerprint"] = fingerprint(result)
     return result

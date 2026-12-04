@@ -3,6 +3,16 @@
 Qualification records are immutable snapshots. The newest source/documentation gate appears first;
 the original producer-only bootstrap remains below with its exact artifact hashes.
 
+## 2026-12-04 dark dashboard and unattended checks
+
+The dashboard implementation at `7554d6a` adds twenty visual cases, three reading decisions, code, desktop launch/stop controls and persistent fingerprint-bound feedback. Media generation produced 41 PNGs and ten four-second scripted videos through the installed Matplotlib and Datoviz adapters. These are programmatic demonstrations, not physical interaction recordings.
+
+The source-distribution qualifier rebuilt all four package wheels from their supplied source archives, then passed producer-only, Matplotlib and combined fresh installations, dependency/license/import-boundary checks and both backends' PNG smoke. The refreshed exact-wheel gallery passed sixteen captures; installed tests passed 906 GSP and 320 VisPy2 tests without skips. The final source suite passed 321 tests after adding the shutdown guard.
+
+Browser acceptance passed video playback, before/after zoom, readable documents, native backend launch, native Stop, notes surviving reload and edits typed during a pending save, with no JavaScript errors or mobile overflow. Stale-tab and closed-workspace regression checks passed. Test assessments stayed in isolated QA directories; none is a maintainer verdict.
+
+GSP `conformance/qualification/2026-12-04-review.json` records hashes, runtime identity and exclusions. Generated artifacts, screenshots, logs and the one-command startup helper are outside Git in the sibling `qualification/2026-12-04-review/` directory. The [dashboard guide](docs/review-dashboard.md) provides portable commands. Datoviz remained unchanged; no push, tag or publication occurred.
+
 ## 2026-12-04 coordinated alpha RC3 wheel gate
 
 VisPy2 `e11080c6ea357f531dffbc4ade3357abbbd70412` and GSP `5d8346c0d4905b1337f2a57ca9eb616d6bad4499` passed current installed-wheel qualification against the existing Linux x86_64 Datoviz RC3 candidate from source archive `c6e9671a2362a47a85cdede9860e84ffb29252d1`. The runtime wheel SHA256 is `ad3edebca1961a2d5391fd69813ac1d24c78955600349c292433619e334da36c`.

@@ -146,6 +146,13 @@ def test_launch_accepts_only_catalogued_actions(workspace):
         state.stop("not-owned")
 
 
+def test_shutdown_prevents_late_launches(workspace):
+    state, _, _, _ = workspace
+    state.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        state.launch({"case_id": "measurements", "backend": "matplotlib"})
+
+
 def test_files_cannot_escape_bundle(tmp_path):
     (tmp_path / "asset").mkdir()
     (tmp_path / "secret").write_text("not a review asset")

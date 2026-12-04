@@ -87,6 +87,7 @@ class Workspace:
         self.runtime = runtime_probe(self.python)
         self.last_probe = time.monotonic()
         self.lock = threading.RLock()
+        self.closed = False
         self.token = secrets.token_urlsafe(32)
         self.processes: dict[str, dict] = {}
         self.file_cache: dict[str, tuple[tuple, str]] = {}
@@ -240,8 +241,13 @@ class Workspace:
                 },
             ]
             if self.evidence:
+                sdist_report = (
+                    "sdist-check/current/results.json"
+                    if (self.evidence / "sdist-check/current/results.json").is_file()
+                    else "sdist-check/final/results.json"
+                )
                 for name, title in (
-                    ("sdist-check/final/results.json", "Source-distribution installation results"),
+                    (sdist_report, "Source-distribution installation results"),
                     ("review-validation.json", "Dashboard and media validation"),
                 ):
                     if (self.evidence / name).is_file():
@@ -337,6 +343,8 @@ class Workspace:
 
     def launch(self, data: dict) -> None:
         with self.lock:
+            if self.closed:
+                raise RuntimeError("review workspace is closed")
             case = get_case(data.get("case_id"))
             if case.kind == "reading":
                 raise ValueError("this is a reading case")
@@ -423,8 +431,10 @@ class Workspace:
             return stream.read().decode("utf-8", errors="replace")
 
     def close(self) -> None:
-        for identifier in list(self.processes):
-            self.stop(identifier)
+        with self.lock:
+            self.closed = True
+            for identifier in list(self.processes):
+                self.stop(identifier)
 
     def evidence_file(self, name: str) -> Path:
         known = {
@@ -435,7 +445,11 @@ class Workspace:
             known.update(
                 {
                     name: self.evidence / name
-                    for name in ("sdist-check/final/results.json", "review-validation.json")
+                    for name in (
+                        "sdist-check/final/results.json",
+                        "sdist-check/current/results.json",
+                        "review-validation.json",
+                    )
                 }
             )
         if name not in known or not known[name].is_file():

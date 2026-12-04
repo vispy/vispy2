@@ -47,4 +47,6 @@ Browser acceptance is repeatable with `just review-web-check --media-dir /path/t
 
 ## Remaining manual acceptance
 
+A view-only static preview can be exported with `python tools/export_review_preview.py --media-dir /path/to/review/media --evidence-dir /path/to/review --output-dir /path/to/new-preview`. It contains recorded visuals, videos, source and evidence, but no launch or feedback-writing endpoint. Assets use relative paths so a private gateway can serve it under a prefix. Protect every page, image, video and evidence download with the gateway's existing owner authentication.
+
 Inspect plot quality, scientific clarity, API usability and live interaction. Machine captures do not close physical GPU, OS window-close, macOS/Windows or HiDPI gates. The existing final Datoviz scientific profile and final artifact/index checks also remain open. No automatic check records a human acceptance.

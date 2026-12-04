@@ -10,7 +10,7 @@
   const button = (label, action, cls = '') => { const node = el('button', cls, label); node.type = 'button'; node.addEventListener('click', action); return node; };
   const selectedId = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; } };
   const showError = (message) => { $('#notice').textContent = message; $('#notice').hidden = false; $('#connection').textContent = 'Connection issue'; $('#connection').classList.add('error'); };
-  const safeUrl = (value) => { if (!value) return null; try { const url = new URL(value, location.href); return url.origin === location.origin && ['http:', 'https:'].includes(url.protocol) ? url.href : null; } catch { return null; } };
+  const safeUrl = (value) => { if (!value) return null; try { const url = new URL(value.replace(/^\//, ''), document.baseURI); return url.origin === location.origin && ['http:', 'https:'].includes(url.protocol) ? url.href : null; } catch { return null; } };
   const draftPrefix = 'vispy2.review.draft.';
   const draftKey = (id) => `${draftPrefix}${encodeURIComponent(state.candidate?.fingerprint || 'unknown')}.${encodeURIComponent(id)}`;
   function readStoredDraft(key) {
@@ -46,7 +46,7 @@
     } catch { return null; }
   }
   async function request(path, data) {
-    const response = await fetch(path, {cache: 'no-store', ...(data ? {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Review-Token': state.csrf_token}, body: JSON.stringify(data)} : {})});
+    const response = await fetch(new URL(path.replace(/^\//, ''), document.baseURI), {cache: 'no-store', ...(data ? {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Review-Token': state.csrf_token}, body: JSON.stringify(data)} : {})});
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
     return result;
@@ -56,8 +56,9 @@
     for (const item of state.cases || []) { const draft = drafts.get(draftKey(item.id)); if (draft && !draft.dirty) { draft.note = item.feedback?.note || ''; draft.verdict = item.feedback?.verdict || 'pending'; } }
     document.title = `${state.title || 'VisPy2 release review'}`;
     $('#candidate-label').textContent = state.title || 'VisPy2 release candidate';
-    $('#connection').textContent = 'Connected locally'; $('#connection').classList.remove('error');
+    $('#connection').textContent = state.read_only ? 'View-only preview' : 'Connected locally'; $('#connection').classList.remove('error');
     $('#notice').hidden = true;
+    if (state.read_only) $('.sidebar-footer').textContent = 'View-only preview · desktop actions and saved assessments are disabled.';
     render(); schedulePoll();
   }
   async function refresh() {
@@ -124,7 +125,7 @@
     candidate.body.append(fields); main.append(candidate.node);
     renderEvidence(main);
     const review = panel('Review cases', 'Open a case to compare media and record your assessment.');
-    const exportLink = el('a','export-link','Export assessments'); exportLink.href = '/api/export'; exportLink.download = 'vispy2-review-assessments.json'; exportLink.setAttribute('aria-label','Download saved assessments as JSON'); review.node.querySelector('.panel-heading').append(exportLink);
+    if (!state.read_only) { const exportLink = el('a','export-link','Export assessments'); exportLink.href = safeUrl('/api/export'); exportLink.download = 'vispy2-review-assessments.json'; exportLink.setAttribute('aria-label','Download saved assessments as JSON'); review.node.querySelector('.panel-heading').append(exportLink); }
     const decided = counts.accept + counts.issue + counts.defer;
     const track = el('div','progress-track'); const fill = el('div'); fill.style.width = `${state.cases.length ? decided / state.cases.length * 100 : 0}%`; track.append(fill); track.setAttribute('role','progressbar'); track.setAttribute('aria-label','Cases reviewed'); track.setAttribute('aria-valuenow',decided); track.setAttribute('aria-valuemin','0'); track.setAttribute('aria-valuemax',state.cases.length);
     add(review.body,track,add(el('div','progress-caption'),el('span','',`${decided} of ${state.cases.length} reviewed`),el('span','',`${counts.defer} deferred`)));
@@ -185,7 +186,7 @@
     for (const [title,values,fallback] of [['Expected behavior',item.expected,'No specific expectations recorded.'],['Known limitations',item.limitations,'No limitations recorded.']]) { const column = add(el('div'),el('h3','',title)); if (values?.length) { const list = el('ul','text-list'); values.forEach(text => list.append(el('li','',text))); column.append(list); } else column.append(el('p','muted',fallback)); columns.append(column); }
     expectations.body.append(columns); main.append(expectations.node);
     const automated = panel('Automated evidence'); const description = add(el('div'),el('h3','','Machine check'),el('p','',item.automated?.summary || 'No automated result recorded.')); add(automated.body,add(el('div','automation'),badge(item.automated?.status || 'pending'),description)); main.append(automated.node);
-    if (!reading) renderRuns(main,item);
+    if (!reading && !state.read_only) renderRuns(main,item);
     if (item.code && !reading) { const source = el('details','panel source'); add(source,el('summary','','Case source')); const copy = button('Copy source',async () => { try { await navigator.clipboard.writeText(item.code.content || ''); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy unavailable'; } }); add(source,add(el('div','source-toolbar'),el('code','',item.code.path || 'Source'),copy),add(el('pre'),el('code','',item.code.content || 'No source recorded.'))); main.append(source); }
     renderFeedback(main,item);
   }
@@ -236,6 +237,7 @@
     catch (error) { showError(`Could not load process logs: ${error.message}`); }
   }
   function renderFeedback(main,item) {
+    if (state.read_only) { const note = panel('View-only preview', 'Inspect the visuals, videos and code here. Desktop actions and saved assessments remain in the local dashboard.'); main.append(note.node); return; }
     const feedback = item.feedback || {}; const draft = getDraft(item); const review = panel('Your assessment','Record the visual result separately from the machine check.');
     const stale = feedback.stale || feedback.candidate_fingerprint && feedback.candidate_fingerprint !== state.candidate?.fingerprint;
     if (stale) review.body.append(el('div','stale','This assessment was recorded for a different candidate. Review the current output and save a new decision.'));

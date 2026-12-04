@@ -3,6 +3,25 @@
 Qualification records are immutable snapshots. The newest source/documentation gate appears first;
 the original producer-only bootstrap remains below with its exact artifact hashes.
 
+## 2026-12-04 coordinated alpha RC3 wheel gate
+
+VisPy2 `e11080c6ea357f531dffbc4ade3357abbbd70412` and GSP `5d8346c0d4905b1337f2a57ca9eb616d6bad4499` passed current installed-wheel qualification against the existing Linux x86_64 Datoviz RC3 candidate from source archive `c6e9671a2362a47a85cdede9860e84ffb29252d1`. The runtime wheel SHA256 is `ad3edebca1961a2d5391fd69813ac1d24c78955600349c292433619e334da36c`.
+
+| Check | Result |
+| --- | --- |
+| VisPy2 installed-wheel suite | 299 passed, none skipped; all six launch examples on both backends |
+| GSP installed-wheel suite | 902 passed, none skipped |
+| Gallery | 16 validated 800×600 captures |
+| Retained updates and queries | Stable native identity, changed pixels, fresh HIT/MISS and explicit unsupported/stale results |
+| Live input automation | Real native routers, initial drag and wheel, horizontal/vertical mixed panels, hosted resize and bounded shutdown |
+| Output | Both backends' PNGs; Matplotlib SVG/PDF; explicit Datoviz vector-output rejection |
+| Installation | Producer-only, Matplotlib and combined extras resolved from candidate wheels |
+| Distribution checks | Four wheels and four source archives passed Twine; source payloads, SPDX license and metadata verified |
+
+The full portable manifest is in GSP `conformance/qualification/2026-12-04-rc3.json`. Logs, artifacts and environments are in the sibling `qualification/2026-12-04-rc3/` directory. Product imports came from installed or isolated unpacked wheels, with source bootstrap and library overrides disabled. Checkouts were clean during the gallery gate.
+
+The runtime was Mesa lavapipe under Xvfb, not physical platform acceptance. Native OS close, HiDPI and human interaction review remain pending; live View3D remains experimental. A supplied fixed layout must be rerendered after resize or scale changes. These results do not publish packages or accept the final coordinated release. See [release readiness](docs/release-readiness.md).
+
 ## Permanent mixed-panel installed-wheel gate
 
 Date: 2026-09-21

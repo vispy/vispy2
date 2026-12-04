@@ -1,4 +1,8 @@
-# M292 qualified capability matrix
+# Capability matrix
+
+The current Linux RC3 candidate checks are recorded in the [qualification history](../QUALIFICATION.md) and [release readiness](release-readiness.md). They cover the current scientific conveniences, exact runtime wheel, raw native input and all six launch examples. Human interaction and physical-platform acceptance remain separate.
+
+## Historical M292 geometry qualification
 
 M292 requalifies comparable pixel-exact geometry after the Datoviz binding safety repairs and
 corrects plot-local raster measurement for canvases whose outer background differs. All fourteen

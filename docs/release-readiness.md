@@ -6,6 +6,8 @@ The shared checklist and exact RC3 wheel identity are in GSP's `docs/release-rea
 
 The qualification harness runs the gallery and native input checks from copied scripts outside the repositories. It records wheel hashes, imported module paths, native library identity, source state and capture dimensions. Use an exact runtime wheel with `GSP_DATOVIZ_SOURCE=none`; clear library overrides so a checkout cannot supply the runtime by accident.
 
+The 2026-12-04 Linux candidate gate passed 299 VisPy2 and 902 GSP installed-wheel tests without skips, sixteen 800×600 gallery captures, the six launch examples on both backends, Matplotlib vector output and all three installation combinations. The [qualification history](../QUALIFICATION.md) records exact tested commits and artifact identity. These results leave the manual and platform gates below open.
+
 ## Local release checks
 
 - Producer-only installation constructs scenes without Matplotlib or Datoviz adapters.

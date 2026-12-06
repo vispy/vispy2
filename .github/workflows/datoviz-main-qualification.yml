@@ -11,13 +11,15 @@ on:
       datoviz_revision:
         description: "Full Datoviz source SHA (source mode only; not exact runtime-wheel evidence)"
         required: true
-        default: bed30a9ac87b94db6b86a63f8bcfa5ce8126cbd2
+        default: 8508abfe464e808cda7409b7ec27e82cb82eac8e
         type: string
       datoviz_wheel_url:
-        description: "Optional exact RC3 runtime wheel URL; replaces the Datoviz source build"
+        default: "https://github.com/datoviz/datoviz/releases/download/v0.4.0rc3/datoviz-0.4.0rc3-py3-none-manylinux_2_34_x86_64.whl"
+        description: "Exact runtime wheel URL; clear URL and SHA256 for source-build qualification"
         required: false
         type: string
       datoviz_wheel_sha256:
+        default: ee760631a8e8f4382c710fd4be62aa4655d275d6b5d9621ce288e24df41eef95
         description: "Required SHA256 when supplying a runtime wheel URL"
         required: false
         type: string
@@ -51,16 +53,15 @@ jobs:
       run:
         working-directory: vispy2
     env:
-      DATOVIZ_REVISION: ${{ inputs.datoviz_revision || 'bed30a9ac87b94db6b86a63f8bcfa5ce8126cbd2' }}
-      DATOVIZ_WHEEL_URL: ${{ inputs.datoviz_wheel_url }}
-      DATOVIZ_WHEEL_SHA256: ${{ inputs.datoviz_wheel_sha256 }}
+      DATOVIZ_REVISION: ${{ inputs.datoviz_revision || '8508abfe464e808cda7409b7ec27e82cb82eac8e' }}
+      DATOVIZ_WHEEL_URL: ${{ github.event_name != 'workflow_dispatch' && 'https://github.com/datoviz/datoviz/releases/download/v0.4.0rc3/datoviz-0.4.0rc3-py3-none-manylinux_2_34_x86_64.whl' || inputs.datoviz_wheel_url }}
+      DATOVIZ_WHEEL_SHA256: ${{ github.event_name != 'workflow_dispatch' && 'ee760631a8e8f4382c710fd4be62aa4655d275d6b5d9621ce288e24df41eef95' || inputs.datoviz_wheel_sha256 }}
       GSP_REVIEW_SOURCE: ${{ github.workspace }}/_gsp
       DVZ_CMAKE_ARGS: >-
         -DDVZ_ENABLE_SHADERC=ON
         -DDVZ_SHADERC_RUNTIME_LIBRARY=libshaderc.so.1
         -DDVZ_VALIDATE_SPIRV=ON
         -DDVZ_REQUIRE_PRECOMPILED_SHADERS=ON
-      VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
     steps:
       - uses: actions/checkout@v7
         with:
@@ -115,7 +116,14 @@ jobs:
             build-essential ccache cmake glslc libfreetype-dev libvulkan-dev \
             spirv-tools libshaderc-dev mesa-vulkan-drivers ninja-build \
             vulkan-tools vulkan-validationlayers webp xorg-dev xvfb
-          test -f "$VK_ICD_FILENAMES"
+          # Mesa packages use both architecture-suffixed and unsuffixed manifest names.
+          lavapipe_manifests=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          if [ "${#lavapipe_manifests[@]}" -ne 1 ] || [ ! -f "${lavapipe_manifests[0]}" ]; then
+            echo "Expected exactly one installed lavapipe ICD manifest" >&2
+            exit 1
+          fi
+          export VK_ICD_FILENAMES="${lavapipe_manifests[0]}"
+          echo "VK_ICD_FILENAMES=$VK_ICD_FILENAMES" >> "$GITHUB_ENV"
           vulkaninfo --summary | tee "$RUNNER_TEMP/vulkaninfo-summary.txt"
           grep -Eqi 'llvmpipe|lavapipe' "$RUNNER_TEMP/vulkaninfo-summary.txt"
       - name: Build pinned Datoviz source engine (not runtime-wheel qualification)

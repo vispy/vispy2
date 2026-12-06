@@ -1206,9 +1206,9 @@ Do not read every line. Trace representative public calls vertically.
 ### Slice A: a 2D point
 
 1. VisPy2 producer: [`Axes.scatter`](../src/vispy2/_axes2d.py)
-2. GSP record: [`PointVisual`](../../gsp/packages/gsp-core/src/gsp/protocol/visuals.py)
-3. Matplotlib lowering: [`protocol_renderer.py`](../../gsp/packages/gsp-matplotlib/src/gsp_matplotlib/protocol_renderer.py)
-4. Datoviz lowering: [`protocol_renderer.py`](../../gsp/packages/gsp-datoviz/src/gsp_datoviz/protocol_renderer.py)
+2. GSP record: [`PointVisual`](https://github.com/vispy/gsp/blob/main/packages/gsp-core/src/gsp/protocol/visuals.py)
+3. Matplotlib lowering: [`protocol_renderer.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-matplotlib/src/gsp_matplotlib/protocol_renderer.py)
+4. Datoviz lowering: [`protocol_renderer.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-datoviz/src/gsp_datoviz/protocol_renderer.py)
 
 Check:
 
@@ -1222,14 +1222,14 @@ Check:
 1. VisPy2 `Axes3D.mesh`, camera methods, and `set_lighting`:
    [`_axes3d.py`](../src/vispy2/_axes3d.py)
 2. GSP records and reducers:
-   [`visuals.py`](../../gsp/packages/gsp-core/src/gsp/protocol/visuals.py),
-   [`view3d.py`](../../gsp/packages/gsp-core/src/gsp/protocol/view3d.py), and
-   [`navigation.py`](../../gsp/packages/gsp-core/src/gsp/protocol/navigation.py)
+   [`visuals.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-core/src/gsp/protocol/visuals.py),
+   [`view3d.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-core/src/gsp/protocol/view3d.py), and
+   [`navigation.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-core/src/gsp/protocol/navigation.py)
 3. Matplotlib adaptation:
-   [`protocol_renderer.py`](../../gsp/packages/gsp-matplotlib/src/gsp_matplotlib/protocol_renderer.py)
+   [`protocol_renderer.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-matplotlib/src/gsp_matplotlib/protocol_renderer.py)
 4. Datoviz retained lowering and capability gate:
-   [`protocol_renderer.py`](../../gsp/packages/gsp-datoviz/src/gsp_datoviz/protocol_renderer.py) and
-   [`capabilities.py`](../../gsp/packages/gsp-datoviz/src/gsp_datoviz/capabilities.py)
+   [`protocol_renderer.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-datoviz/src/gsp_datoviz/protocol_renderer.py) and
+   [`capabilities.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-datoviz/src/gsp_datoviz/capabilities.py)
 
 Check:
 
@@ -1242,15 +1242,15 @@ Check:
 ### Slice C: session, discovery, and query lifecycle
 
 1. VisPy2 boundary: [`session.py`](../src/vispy2/session.py)
-2. GSP provider SPI: [`backends.py`](../../gsp/packages/gsp-core/src/gsp/backends.py)
+2. GSP provider SPI: [`backends.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-core/src/gsp/backends.py)
 3. Matplotlib provider/session/query:
-   [`plugin.py`](../../gsp/packages/gsp-matplotlib/src/gsp_matplotlib/plugin.py),
-   [`session.py`](../../gsp/packages/gsp-matplotlib/src/gsp_matplotlib/session.py), and
-   [`protocol_query.py`](../../gsp/packages/gsp-matplotlib/src/gsp_matplotlib/protocol_query.py)
+   [`plugin.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-matplotlib/src/gsp_matplotlib/plugin.py),
+   [`session.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-matplotlib/src/gsp_matplotlib/session.py), and
+   [`protocol_query.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-matplotlib/src/gsp_matplotlib/protocol_query.py)
 4. Datoviz provider/session/query:
-   [`plugin.py`](../../gsp/packages/gsp-datoviz/src/gsp_datoviz/plugin.py),
-   [`session.py`](../../gsp/packages/gsp-datoviz/src/gsp_datoviz/session.py), and
-   [`query.py`](../../gsp/packages/gsp-datoviz/src/gsp_datoviz/query.py)
+   [`plugin.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-datoviz/src/gsp_datoviz/plugin.py),
+   [`session.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-datoviz/src/gsp_datoviz/session.py), and
+   [`query.py`](https://github.com/vispy/gsp/blob/main/packages/gsp-datoviz/src/gsp_datoviz/query.py)
 
 Check:
 

@@ -48,7 +48,11 @@ Videos show scripted programmatic snapshots. They are not recordings of physical
 
 If the selected environment needs the desktop Matplotlib toolkit, run `just review-setup` with the same `VISPY2_REVIEW_PYTHON` setting before using its launch button.
 
-Native 3D mouse navigation is experimental. Desktop review children opt into it explicitly; ordinary rendering defaults do not change. Matplotlib mesh-texture sampling remains unsupported: its texture card shows the source image as a clearly labelled reference.
+Datoviz 3D mouse navigation is experimental. Desktop review children opt into it explicitly; ordinary rendering defaults do not change. Matplotlib mesh-texture sampling remains unsupported: its texture card shows the source image as a clearly labelled reference.
+
+Matplotlib supports direct left-drag panning in 2D and object-grab trackball rotation in 3D. In both 3D windows, right-drag pans, the wheel zooms and a double-click resets the view. Review the initial pose and light direction, then rotate through the poles and check that dragging follows the object naturally. A supplied layout snapshot becomes stale after a physical resize or scale change; rerender before continuing navigation or queries.
+
+The perspective geometry case declares front-side lighting. Its Matplotlib spheres use a Lambert-shaded projected-circle reference; Datoviz uses native sphere materials and analytic surface depth. The texture and Matplotlib mesh-pick cards remain labelled references with their stated limitations.
 
 ## Generate or refresh media
 

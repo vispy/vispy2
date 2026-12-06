@@ -74,6 +74,7 @@ from gsp.protocol import ScalarColorDomain as ScalarColorDomain
 from gsp.protocol import ScalarColorEncoding as ScalarColorEncoding
 from gsp.protocol import ScalarColorSlot as ScalarColorSlot
 from gsp.protocol import SphereVisual as SphereVisual
+from gsp.protocol import SphereShading as SphereShading
 from gsp.protocol import StrokeCap as StrokeCap
 from gsp.protocol import StrokeJoin as StrokeJoin
 from gsp.protocol import TextAnchorX as TextAnchorX

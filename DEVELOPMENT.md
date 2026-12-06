@@ -128,3 +128,6 @@ runtime, and capability assumptions apply.
 Do not add remotes, push, tag, publish, or import legacy Git history without owner approval.
 Keep generated environments and build output outside commits. Checked-in gallery artifacts are
 qualification evidence and must be replaced only by the transactional exact-wheel harness.
+
+
+CI checks out the exact GSP commit in `.github/gsp-revision` for this producer revision. Update that pin when a VisPy2 change requires a new GSP API, and publish the GSP commit before running downstream CI. The Datoviz candidate workflow accepts an explicit GSP ref override for deliberate cross-version qualification. The published RC3 gallery retains its legacy sphere profile; the live review explicitly requests the RC4 Lambert contract.

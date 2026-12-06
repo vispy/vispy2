@@ -34,6 +34,7 @@ from gsp.protocol import (
     PrimitiveVisual,
     Projection3D,
     SphereVisual,
+    SphereShading,
     TextAnchorX,
     TextAnchorY,
     Texture2D,
@@ -461,6 +462,7 @@ class Axes3D:
         radius: npt.ArrayLike | float,
         color: npt.ArrayLike,
         id: str | None = None,
+        shading: str | SphereShading = SphereShading.LEGACY,
     ) -> SphereVisual:
         """Create DATA-space spheres with scalar or per-sphere radii and RGBA colors."""
         positions = _positions3d(x, y, z)
@@ -469,6 +471,7 @@ class Axes3D:
             positions=positions,
             radii=_radii(radius, positions.shape[0]),
             colors=_colors(color, positions.shape[0]),
+            shading=SphereShading(shading),
         )
         self.visuals.append(visual)
         self._attach(visual.id)

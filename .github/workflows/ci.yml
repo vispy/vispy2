@@ -17,9 +17,17 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Read paired GSP revision
+        id: gsp
+        shell: bash
+        run: |
+          revision=$(cat .github/gsp-revision)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           repository: vispy/gsp
+          ref: ${{ steps.gsp.outputs.revision }}
           path: _gsp
           persist-credentials: false
       - uses: actions/setup-python@v7

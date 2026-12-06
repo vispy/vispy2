@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       gsp_ref:
-        description: "GSP branch, tag, or commit to pair with this VisPy2 candidate"
-        required: true
-        default: main
+        description: "Optional GSP branch, tag, or commit override; defaults to the paired revision"
+        required: false
+        default: ""
         type: string
       datoviz_revision:
         description: "Full Datoviz source SHA (source mode only; not exact runtime-wheel evidence)"
@@ -26,6 +26,7 @@ on:
   push:
     paths:
       - ".github/workflows/datoviz-main-qualification.yml"
+      - ".github/gsp-revision"
       - "src/**"
       - "examples/**"
       - "tests/**"
@@ -35,6 +36,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/datoviz-main-qualification.yml"
+      - ".github/gsp-revision"
       - "src/**"
       - "examples/**"
       - "tests/**"
@@ -67,10 +69,17 @@ jobs:
         with:
           path: vispy2
           persist-credentials: false
+      - name: Read paired GSP revision
+        id: gsp
+        shell: bash
+        run: |
+          revision=$(cat .github/gsp-revision)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           repository: vispy/gsp
-          ref: ${{ inputs.gsp_ref || 'main' }}
+          ref: ${{ inputs.gsp_ref || steps.gsp.outputs.revision }}
           path: _gsp
           persist-credentials: false
       - uses: actions/checkout@v7

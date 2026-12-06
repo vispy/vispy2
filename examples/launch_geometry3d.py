@@ -9,8 +9,8 @@ from launch_common import run
 
 
 def make_figure() -> vp.Figure:
-    # Reuse the qualified geometry; panel titles have no Datoviz renderer.
-    figure = make_gallery_figure()
+    # The release review requests the explicit shared sphere lighting contract.
+    figure = make_gallery_figure(sphere_shading="lambert")
     for axes in figure.axes:
         axes.set_title(None)
     return figure

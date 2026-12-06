@@ -2,6 +2,8 @@
 
 Matplotlib adapts 3D spheres/vectors/text to deterministic projected artists.
 Datoviz is strict only for capabilities advertised by its probed v0.4 binding.
+The default legacy sphere profile supports published RC3. Explicit lambert
+requests the separately qualified RC4 material used by the live review.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from gsp.protocol import CanvasSize
 LIGHT_TO_VIEWER = (0.35, -0.8, 0.45)
 
 
-def make_figure() -> vp.Figure:
+def make_figure(*, sphere_shading: str = "legacy") -> vp.Figure:
     figure, axes = vp.subplots(projection="3d", canvas_size=CanvasSize.pixel_exact(800, 600))
     axes.mesh(
         [[-1.4, 0.0, -0.5], [-0.2, 0.0, -0.5], [-0.8, 0.0, 0.7]],
@@ -42,6 +44,7 @@ def make_figure() -> vp.Figure:
         radius=[0.42, 0.28],
         color=[[230, 57, 70, 255], [42, 157, 143, 255]],
         id="visual:spheres",
+        shading=sphere_shading,
     )
     axes.vectors(
         [-1.2, 0.25, 1.1],

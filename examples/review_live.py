@@ -412,7 +412,14 @@ def run(
                 capture_dir.mkdir(parents=True, exist_ok=True)
                 (capture_dir / f"{case}-{backend}.png").write_bytes(initial)
         else:
-            renderer = figure.display(session, block=False, layout_snapshot=layout)
+            from gallery_shared_layout import resolve_live_layout
+
+            renderer = figure.display(
+                session,
+                block=False,
+                layout_snapshot=layout,
+                layout_provider=resolve_live_layout if layout is not None else None,
+            )
             if backend == "matplotlib":
                 normalize_matplotlib_window(renderer)
                 renderer.figure.canvas.draw()

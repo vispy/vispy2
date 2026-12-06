@@ -64,3 +64,16 @@ def test_axes3d_spheres_rejects_invalid_shapes_and_radius() -> None:
             radius=[1.0],
             color=[255, 0, 0, 255],
         )
+
+
+def test_spheres_preserve_legacy_default_and_accept_explicit_shading() -> None:
+    from gsp.protocol import SphereShading
+
+    _, axes = vp.subplots(projection="3d")
+    default = axes.spheres([0], [0], [0], radius=1, color=[255, 0, 0, 128])
+    lambert = axes.spheres([0], [0], [0], radius=1, color=[255, 0, 0, 128], shading="lambert")
+    assert default.shading is SphereShading.LEGACY
+    assert lambert.shading is SphereShading.LAMBERT
+    assert axes.figure.to_scene().visuals[-1].shading is SphereShading.LAMBERT
+    with pytest.raises(ValueError):
+        axes.spheres([0], [0], [0], radius=1, color=[255, 0, 0, 255], shading="phong")

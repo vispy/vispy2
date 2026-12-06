@@ -91,9 +91,17 @@ CASES = (
         "Mesh, spheres and vectors",
         "Starting examples",
         "A perspective scene with a mesh, two bounded spheres, vector glyphs and labels.",
-        ("The fitted camera includes all geometry.", "Labels identify the intended objects."),
+        (
+            "The fitted camera includes all geometry.",
+            "Labels identify the intended objects.",
+            "Explicit Lambert sphere lighting stays fixed in world coordinates during rotation.",
+        ),
         "examples/launch_geometry3d.py",
-        limitations=("Matplotlib approximates sphere appearance and 3D depth ordering.",),
+        limitations=(
+            "Matplotlib uses separate sphere stamps and painter composition: vector stems and "
+            "intersecting objects do not share Datoviz's surface-depth buffer. Use Datoviz for "
+            "correct occlusion; this reference does not promise strict mixed-3D depth.",
+        ),
     ),
     Case(
         "retained-points",

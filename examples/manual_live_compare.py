@@ -2,8 +2,8 @@
 
 The parent process launches one child per backend. This keeps native Datoviz
 isolated while both windows remain visible concurrently. Single-panel 3D
-children resolve the same Matplotlib reference layout before display. The mixed
-panel case preserves its authored explicit layout for backend-local interaction.
+children resolve the same Matplotlib reference layout before display, including
+mixed panels with authored axes. Resize providers preserve canonical live views.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from gallery_shared_layout import (
     _required_capabilities,
     _validate_view3d_capabilities,
     resolve_shared_layout,
+    resolve_live_layout,
 )
 from gsp.protocol import (
     MESH3D_DATA_VIEW3D_CAPABILITY,
@@ -228,7 +229,7 @@ def make_figure(case: str) -> vp.Figure:
     builders: dict[str, Callable[[], vp.Figure]] = {
         "priority-2d": make_priority_2d,
         "scalar-image": _scalar_image_figure,
-        "perspective-3d": make_perspective_3d,
+        "perspective-3d": lambda: make_perspective_3d(sphere_shading="lambert"),
         "orthographic-3d": make_orthographic_3d,
         "flat-lambert": make_flat_lambert,
         "mixed-panels": make_mixed_panels,
@@ -245,9 +246,9 @@ def make_figure(case: str) -> vp.Figure:
 
 
 def _comparison_layout(figure: vp.Figure) -> ResolvedLayoutSnapshot | None:
-    """Resolve the shared reference layout only for a single-panel 3D figure."""
+    """Resolve the shared reference layout for supported 3D/mixed figures."""
     scene = figure.to_scene()
-    if len(scene.panels) != 1 or not scene.views3d:
+    if not scene.views3d or scene.colorbar_guides:
         return None
     return resolve_shared_layout(figure)
 
@@ -272,7 +273,9 @@ def _show_child(case: str, backend: str) -> None:
         if layout is None:
             renderer = figure.display(session, block=False)
         else:
-            renderer = figure.display(session, block=False, layout_snapshot=layout)
+            renderer = figure.display(
+                session, block=False, layout_snapshot=layout, layout_provider=resolve_live_layout
+            )
         if backend == "matplotlib":
             normalize_matplotlib_window(renderer)
         print(f"{backend}: window open for {case}; close it when finished.", flush=True)

@@ -22,6 +22,19 @@ def resolve_shared_layout(figure: vp.Figure) -> ResolvedLayoutSnapshot:
         return figure.resolve_layout(session)
 
 
+def resolve_live_layout(scene):
+    """Resolve a fresh shared layout for the supplied live views and canvas metrics."""
+    from dataclasses import asdict, replace
+    import hashlib
+
+    with vp.open_session("matplotlib", require={"output.file"}) as session:
+        snapshot = session.render(scene).layout_snapshot
+    identity = hashlib.sha256(
+        json.dumps(asdict(snapshot), sort_keys=True, default=str).encode()
+    ).hexdigest()[:20]
+    return replace(snapshot, snapshot_id=f"layout:shared-live:{identity}")
+
+
 def render_with_shared_layout(
     figure: vp.Figure,
     backend: str,

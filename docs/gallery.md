@@ -41,9 +41,7 @@ Use a case name instead of `all` to repeat only one pair, for example
 `camera-fit`, `camera-orbit`, `camera-pan`, `camera-zoom`, or `camera-reset`. Each backend runs in
 its own child process. The runner detects the active GUI device scale and gives both backends the
 same 800×600 host-logical content area; it hides the Matplotlib toolbar so backend chrome does not
-distort the size comparison. Each single-panel 3D pair consumes the same resolved plot viewport.
-The mixed-panel pair instead retains the figure's explicit two-panel layout so navigation and
-clipping can remain panel-local. Close both windows to advance to the next case; terminal `Ctrl-C`
+distort the size comparison. Each 3D and mixed-panel pair consumes the same resolved plot viewports. The mixed-panel comparison preserves its authored axes and explicit two-panel layout. The runner supplies a layout provider that resolves fresh geometry after a resize while preserving each panel's canonical camera and navigation state. Close both windows to advance to the next case; terminal `Ctrl-C`
 terminates both children.
 
 The `mixed-panels` case is a manual post-RC3 qualification harness, not evidence that interactive

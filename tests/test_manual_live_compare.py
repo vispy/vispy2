@@ -98,16 +98,16 @@ def test_mixed_panel_case_preserves_explicit_panel_routing() -> None:
     )
 
 
-def test_mixed_panel_case_does_not_use_single_panel_shared_layout(
+def test_mixed_panel_case_consumes_the_shared_axis_layout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     module = _load_example()
-    resolve_shared_layout = Mock(side_effect=AssertionError("must not resolve mixed panels"))
+    resolve_shared_layout = Mock(return_value=object())
     monkeypatch.setattr(module, "resolve_shared_layout", resolve_shared_layout)
 
-    assert module._comparison_layout(module.make_figure("mixed-panels")) is None
-
-    resolve_shared_layout.assert_not_called()
+    figure = module.make_figure("mixed-panels")
+    assert module._comparison_layout(figure) is resolve_shared_layout.return_value
+    resolve_shared_layout.assert_called_once_with(figure)
 
 
 def test_single_panel_3d_case_still_uses_shared_reference_layout(

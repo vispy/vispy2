@@ -109,7 +109,7 @@ def test_guide_free_3d_capture_consumes_reference_layout(tmp_path, monkeypatch, 
     assert len(layouts) == 1
 
 
-@pytest.mark.parametrize("scenario", ("mixed", "resize", "image"))
+@pytest.mark.parametrize("scenario", ("image",))
 def test_layout_comparison_leaves_unsupported_guides_on_existing_path(scenario):
     figure = media.motion_figure(scenario, 0.4)
     assert media.comparison_layout(figure) is None
@@ -174,3 +174,27 @@ def test_camera_motion_raster_matches_shared_projection(tmp_path, monkeypatch, b
     result = media.capture_motion(get_case("camera-motion"), backend, tmp_path, 5, 3)
     assert len(observed) == 5
     assert result["distinct_frames"] >= 3
+
+
+@pytest.mark.parametrize("scenario", ("mixed", "resize"))
+def test_mixed_comparison_preserves_axes_and_resolves_each_panel(scenario):
+    figure = media.motion_figure(scenario, 0.4)
+    scene = figure.to_scene()
+    layout = media.comparison_layout(figure)
+    assert scene.axis_guides
+    assert {p.panel_id for p in layout.panels} == {p.id for p in scene.panels}
+    for panel in layout.panels:
+        assert panel.plot_rect_px.width > 0
+        assert panel.plot_rect_px.height > 0
+        assert panel.plot_rect_px.x >= panel.panel_rect_px.x
+        assert panel.plot_rect_px.y >= panel.panel_rect_px.y
+
+
+def test_geometry_review_explicitly_opts_in_without_changing_rc3_gallery_default():
+    from gsp.protocol import SphereVisual, SphereShading
+
+    legacy = media.example_module("gallery_02_perspective_3d").make_figure()
+    review, _ = media.build_figure(media.get_case("geometry3d"), "matplotlib")
+    for figure, expected in ((legacy, SphereShading.LEGACY), (review, SphereShading.LAMBERT)):
+        spheres = [v for v in figure.to_scene().visuals if isinstance(v, SphereVisual)]
+        assert spheres and all(v.shading is expected for v in spheres)

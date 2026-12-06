@@ -212,11 +212,11 @@ def comparison_layout(figure):
     """Use the gallery reference viewport for supported 3D comparisons.
 
     Resolve after canvas sizing and camera edits, so a recording and its desktop
-    launch consume the same publication layout policy. Axis/colorbar consumption
-    is not supported by both adapters yet; keep those scenes on their own path.
+    launch consume the same publication layout policy. The bounded X/Y axis
+    profile is supported; colorbar-bearing scenes keep their adapter layout.
     """
     scene = figure.to_scene()
-    if not scene.views3d or scene.axis_guides or scene.colorbar_guides:
+    if not scene.views3d or scene.colorbar_guides:
         return None
     return example_module("gallery_shared_layout").resolve_shared_layout(figure)
 
@@ -464,7 +464,16 @@ def live(case: Case, backend: str, frames: int) -> None:
     figure, _ = build_figure(case, backend)
     layout = comparison_layout(figure)
     with vp.open_session(backend) as session:
-        renderer = figure.display(session, block=False, layout_snapshot=layout)
+        renderer = figure.display(
+            session,
+            block=False,
+            layout_snapshot=layout,
+            layout_provider=(
+                example_module("gallery_shared_layout").resolve_live_layout
+                if layout is not None
+                else None
+            ),
+        )
         print(
             f"Opened {case.title} on this computer with {backend}. Close the window or use Stop.",
             flush=True,

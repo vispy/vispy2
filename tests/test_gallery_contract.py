@@ -952,3 +952,29 @@ def test_dirty_sources_do_not_claim_wheels_correspond_to_baseline_commits() -> N
 
     relation = source_relation({"gsp": {"baseline_revision": "a" * 40, "dirty": True}})
     assert "no correspondence to baseline commits is claimed" in relation
+
+
+@pytest.mark.parametrize(
+    ("status", "diagnostic"),
+    [
+        ("unsupported", "panel_text_title_unsupported_no_public_renderer_path"),
+        ("adapted", "panel_text_title_adapted_native_reserve_or_consumed_title_box"),
+    ],
+)
+def test_gallery_title_evidence_accepts_only_consistent_capability(
+    status: str, diagnostic: str
+) -> None:
+    validate = cast(Callable[..., None], _load("validate_gallery.py")["_assert_title_evidence"])
+    record = {
+        "backend": "datoviz",
+        "title_status": status,
+        "layout_diagnostics": [diagnostic],
+        "render_diagnostics": [diagnostic],
+    }
+    validate("datoviz-gallery-02-perspective-3d", record)
+    with pytest.raises(RuntimeError, match="diagnostic"):
+        validate("datoviz-gallery-02-perspective-3d", {**record, "layout_diagnostics": []})
+    with pytest.raises(RuntimeError, match="diagnostic"):
+        validate("datoviz-gallery-02-perspective-3d", {**record, "render_diagnostics": []})
+    with pytest.raises(RuntimeError, match="qualified status"):
+        validate("datoviz-gallery-02-perspective-3d", {**record, "title_status": "native"})

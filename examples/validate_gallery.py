@@ -707,35 +707,44 @@ def _assert_shared_geometry(evidence: dict[str, dict[str, object]]) -> None:
     if orthographic["projection_kind"] != "orthographic":
         raise RuntimeError("Gallery 3 projection evidence is not orthographic")
     for evidence_name, value in evidence.items():
-        backend = value["backend"]
-        title_status = value["title_status"]
-        diagnostics = value["layout_diagnostics"]
-        render_diagnostics = value["render_diagnostics"]
-        if not isinstance(diagnostics, list) or not all(
-            isinstance(item, str) for item in diagnostics
-        ):
-            raise RuntimeError("layout diagnostics evidence is invalid")
-        if not isinstance(render_diagnostics, list) or not all(
-            isinstance(item, str) for item in render_diagnostics
-        ):
-            raise RuntimeError("render diagnostics evidence is invalid")
-        if backend == "datoviz":
-            if title_status != "unsupported":
-                raise RuntimeError("Datoviz title limitation is not recorded as unsupported")
-            if "panel_text_title_unsupported_no_public_renderer_path" not in diagnostics:
-                raise RuntimeError("Datoviz title diagnostic is missing")
-            expected_title_diagnostic = "panel_text_title_unsupported_no_public_renderer_path"
-            if evidence_name.endswith("gallery-mixed-panels"):
-                if set(render_diagnostics) - {expected_title_diagnostic}:
-                    raise RuntimeError("Datoviz mixed-panel render recorded unexpected diagnostics")
-            elif render_diagnostics != [expected_title_diagnostic]:
-                raise RuntimeError(
-                    "Datoviz accepted render did not record exactly one title diagnostic"
-                )
-        elif title_status == "unsupported":
-            raise RuntimeError("Matplotlib unexpectedly reports titles as unsupported")
-        elif render_diagnostics:
-            raise RuntimeError("Matplotlib unexpectedly recorded a render diagnostic")
+        _assert_title_evidence(evidence_name, value)
+
+
+def _assert_title_evidence(evidence_name: str, value: dict[str, object]) -> None:
+    """Require explicit, consistent RC3 unsupported or RC4 adapted title evidence."""
+    backend = value["backend"]
+    title_status = value["title_status"]
+    diagnostics = value["layout_diagnostics"]
+    render_diagnostics = value["render_diagnostics"]
+    if not isinstance(diagnostics, list) or not all(isinstance(item, str) for item in diagnostics):
+        raise RuntimeError("layout diagnostics evidence is invalid")
+    if not isinstance(render_diagnostics, list) or not all(
+        isinstance(item, str) for item in render_diagnostics
+    ):
+        raise RuntimeError("render diagnostics evidence is invalid")
+    if backend == "datoviz":
+        title_diagnostics = {
+            "unsupported": "panel_text_title_unsupported_no_public_renderer_path",
+            "adapted": "panel_text_title_adapted_native_reserve_or_consumed_title_box",
+        }
+        if not isinstance(title_status, str) or title_status not in title_diagnostics:
+            raise RuntimeError("Datoviz title capability is not a qualified status")
+        expected_title_diagnostic = title_diagnostics[title_status]
+        if expected_title_diagnostic not in diagnostics:
+            raise RuntimeError("Datoviz title diagnostic does not match its capability")
+        if set(diagnostics).intersection(title_diagnostics.values()) != {expected_title_diagnostic}:
+            raise RuntimeError("Datoviz title diagnostics contradict its capability")
+        if evidence_name.endswith("gallery-mixed-panels"):
+            if set(render_diagnostics) - {expected_title_diagnostic}:
+                raise RuntimeError("Datoviz mixed-panel render recorded unexpected diagnostics")
+        elif render_diagnostics != [expected_title_diagnostic]:
+            raise RuntimeError(
+                "Datoviz accepted render did not record exactly one title diagnostic"
+            )
+    elif title_status == "unsupported":
+        raise RuntimeError("Matplotlib unexpectedly reports titles as unsupported")
+    elif render_diagnostics:
+        raise RuntimeError("Matplotlib unexpectedly recorded a render diagnostic")
 
 
 def _assert_mixed_panel_evidence(output_dir: Path, evidence: dict[str, dict[str, object]]) -> None:

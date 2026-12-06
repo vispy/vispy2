@@ -4,6 +4,7 @@
   const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
   const add = (parent, ...children) => { children.filter(Boolean).forEach(child => parent.append(child)); return parent; };
   const drafts = new Map();
+  const feedbackTimers = new Map();
   const verdictLabels = {pending: 'Pending', accept: 'Accepted', issue: 'Issue found', defer: 'Deferred'};
   let state, busy = false, logId = null, logText = '', pollTimer;
   const badge = (value, label) => el('span', `badge ${value}`, label || verdictLabels[value] || value);
@@ -84,6 +85,41 @@
     try { const next = await request(path, payload); if (onSuccess) onSuccess(); acceptState(next); }
     catch (error) { showError(`${error.message} Your unsaved notes are kept in this tab.`); }
     finally { busy = false; document.querySelectorAll('button').forEach(node => node.disabled = false); schedulePoll(); }
+  }
+  function updateFeedbackStatus(item, draft) {
+    if (selectedId() !== item.id) return;
+    const status = $('#save-status');
+    if (status) status.textContent = draft.saving ? 'Saving…' : draft.saveError ? 'Not saved' : draft.dirty ? 'Saving… · draft kept in this browser' : 'Saved assessment';
+    const retry = $('#retry-feedback');
+    if (retry) retry.hidden = !draft.saveError;
+  }
+  function queueFeedback(item, immediate = false, observed = {observed_candidate: state.candidate.fingerprint, observed_case: item.fingerprint}) {
+    const key = draftKey(item.id), draft = getDraft(item);
+    clearTimeout(feedbackTimers.get(key));
+    draft.saveError = false;
+    persistDraft(item, draft);
+    updateFeedbackStatus(item, draft);
+    const save = async () => {
+      if (!draft.dirty) { feedbackTimers.delete(key); return; }
+      if (busy) { feedbackTimers.set(key, setTimeout(save, 100)); return; }
+      feedbackTimers.delete(key);
+      draft.saving = true;
+      updateFeedbackStatus(item, draft);
+      const submitted = {case_id:item.id, verdict:draft.verdict, note:draft.note, ...observed};
+      let saved = false;
+      await mutate('/api/feedback', submitted, () => {
+        saved = true;
+        draft.dirty = draft.note !== submitted.note || draft.verdict !== submitted.verdict;
+        if (!draft.dirty) {
+          try { localStorage.removeItem(key); } catch { /* The server has saved the assessment. */ }
+        } else persistDraft(item, draft);
+      });
+      draft.saving = false;
+      draft.saveError = !saved;
+      updateFeedbackStatus(item, draft);
+      if (saved && draft.dirty && !feedbackTimers.has(key)) queueFeedback(item, false, observed);
+    };
+    if (immediate) void save(); else feedbackTimers.set(key, setTimeout(save, 600));
   }
   function renderNavigation() {
     const nav = $('#navigation'); nav.replaceChildren();
@@ -178,7 +214,9 @@
   }
   function renderCase(main, item) {
     intro(main,item.group || 'REVIEW CASE',item.title,item.description,badge(item.feedback?.verdict || 'pending'));
+    renderFeedback(main,item);
     const reading = item.kind === 'reading';
+    if (!reading && !state.read_only) renderRuns(main,item);
     const backends = ['matplotlib','datoviz'].filter(backend => !reading || ['image','video','before'].some(key => safeUrl(item.media?.[backend]?.[key])));
     if (backends.length) add(main,add(el('div','media-grid'),...backends.map(backend => media(item,backend))));
     if (reading && item.code) renderDocument(main,item.code);
@@ -186,9 +224,7 @@
     for (const [title,values,fallback] of [['Expected behavior',item.expected,'No specific expectations recorded.'],['Known limitations',item.limitations,'No limitations recorded.']]) { const column = add(el('div'),el('h3','',title)); if (values?.length) { const list = el('ul','text-list'); values.forEach(text => list.append(el('li','',text))); column.append(list); } else column.append(el('p','muted',fallback)); columns.append(column); }
     expectations.body.append(columns); main.append(expectations.node);
     const automated = panel('Automated evidence'); const description = add(el('div'),el('h3','','Machine check'),el('p','',item.automated?.summary || 'No automated result recorded.')); add(automated.body,add(el('div','automation'),badge(item.automated?.status || 'pending'),description)); main.append(automated.node);
-    if (!reading && !state.read_only) renderRuns(main,item);
     if (item.code && !reading) { const source = el('details','panel source'); add(source,el('summary','','Case source')); const copy = button('Copy source',async () => { try { await navigator.clipboard.writeText(item.code.content || ''); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy unavailable'; } }); add(source,add(el('div','source-toolbar'),el('code','',item.code.path || 'Source'),copy),add(el('pre'),el('code','',item.code.content || 'No source recorded.'))); main.append(source); }
-    renderFeedback(main,item);
   }
   function renderDocument(main, source) {
     const section = panel('Local document', source.path || 'Review document'); const documentBody = el('article','review-document');
@@ -238,35 +274,23 @@
   }
   function renderFeedback(main,item) {
     if (state.read_only) { const note = panel('View-only preview', 'Inspect the visuals, videos and code here. Desktop actions and saved assessments remain in the local dashboard.'); main.append(note.node); return; }
-    const feedback = item.feedback || {}; const draft = getDraft(item); const review = panel('Your assessment','Record the visual result separately from the machine check.');
+    const feedback = item.feedback || {}; const draft = getDraft(item); const review = panel('Your assessment','Verdicts save immediately. Notes save automatically.');
     const stale = feedback.stale || feedback.candidate_fingerprint && feedback.candidate_fingerprint !== state.candidate?.fingerprint;
-    if (stale) review.body.append(el('div','stale','This assessment was recorded for a different candidate. Review the current output and save a new decision.'));
+    if (stale) review.body.append(el('div','stale','This assessment was recorded for a different candidate. Inspect the current output before choosing a verdict.'));
     const oldDraft = earlierDraft(item);
     if (oldDraft) {
       const warning = el('div','stale'); add(warning,el('p','','An unsaved draft exists for an earlier candidate. Inspect the current output before using its notes.'),button('Use earlier notes',() => { draft.note = oldDraft.note; draft.verdict = 'pending'; draft.dirty = true; persistDraft(item,draft); render(); }));
       review.body.append(warning);
     }
     const layout = el('div','feedback-layout'); const form = el('div'); form.append(el('h3','','Human verdict')); const verdicts = el('div','verdicts'); verdicts.setAttribute('role','group'); verdicts.setAttribute('aria-label','Human verdict');
-    for (const [value,label] of [['accept','Accept'],['issue','Issue'],['defer','Defer'],['pending','Pending']]) { const btn = button(label,() => { draft.verdict = value; draft.dirty = true; verdicts.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed',String(node.dataset.verdict === value))); updateDirty(); }); btn.dataset.verdict = value; btn.setAttribute('aria-pressed',String(draft.verdict === value)); verdicts.append(btn); }
+    for (const [value,label] of [['accept','Approve'],['issue','Issue'],['defer','Defer'],['pending','Pending']]) { const btn = button(label,() => { draft.verdict = value; draft.dirty = true; verdicts.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed',String(node.dataset.verdict === value))); queueFeedback(item,true); }); btn.dataset.verdict = value; btn.setAttribute('aria-pressed',String(draft.verdict === value)); verdicts.append(btn); }
     form.append(verdicts); const label = el('label','','Review notes'); label.htmlFor = 'review-note'; const textarea = el('textarea'); textarea.id = 'review-note'; textarea.value = draft.note; textarea.placeholder = 'Describe visual differences, interaction issues, or why this case is deferred.';
-    textarea.addEventListener('input',() => { draft.note = textarea.value; draft.dirty = true; updateDirty(); });
+    textarea.addEventListener('input',() => { draft.note = textarea.value; draft.dirty = true; queueFeedback(item); });
     const status = el('span','save-status',draft.dirty ? 'Unsaved draft' : 'Saved assessment'); status.id = 'save-status'; status.setAttribute('aria-live','polite');
-    function updateDirty() { status.textContent = persistDraft(item,draft) ? 'Unsaved · draft kept in this browser' : 'Unsaved · kept in this tab only'; }
-    const save = button('Save assessment',() => {
-      const submitted = {case_id:item.id,verdict:draft.verdict,note:draft.note,observed_candidate:state.candidate.fingerprint,observed_case:item.fingerprint};
-      const submittedKey = draftKey(item.id);
-      mutate('/api/feedback',submitted,() => {
-        if (draft.note === submitted.note && draft.verdict === submitted.verdict) {
-          draft.dirty = false;
-          try { localStorage.removeItem(submittedKey); } catch { /* The saved server assessment is still authoritative. */ }
-        } else {
-          draft.dirty = true;
-          persistDraft(item,draft);
-        }
-      });
-    },'primary');
-    add(form,label,textarea,add(el('div','save-row'),save,status));
-    const aside = el('aside','feedback-aside'); add(aside,el('strong','','Review guidance'),el('p','','Use Accept when the expected behavior is present. Use Issue for a problem that needs attention, or Defer when you cannot assess this case. Notes are saved with your decision.')); add(layout,form,aside); review.body.append(layout);
+    const retry = button('Retry saving',() => queueFeedback(item,true)); retry.id = 'retry-feedback'; retry.hidden = !draft.saveError;
+    if (draft.saving || draft.dirty) status.textContent = draft.saving ? 'Saving…' : 'Unsaved draft';
+    add(form,label,textarea,add(el('div','save-row'),status,retry));
+    const aside = el('aside','feedback-aside'); add(aside,el('strong','','Review guidance'),el('p','','Use Approve when the expected behavior is present. Use Issue for a problem that needs attention, or Defer when you cannot assess this case. Each verdict saves with the current notes; further note edits save automatically.')); add(layout,form,aside); review.body.append(layout);
     const history = el('details','history'); const entries = feedback.history || []; history.append(el('summary','',`Assessment history (${entries.length})`)); const list = el('ol');
     entries.slice().reverse().forEach(entry => { const line = el('li'); const timestamp = entry.timestamp || entry.saved_at || entry.at || ''; const fingerprint = entry.candidate_fingerprint || entry.fingerprint; const old = fingerprint && fingerprint !== state.candidate?.fingerprint; add(line,el('strong','',`${verdictLabels[entry.verdict] || entry.verdict || 'Assessment'}${timestamp ? ` · ${timestamp}` : ''}${old ? ' · earlier candidate' : ''}`)); if (entry.note) line.append(el('p','',entry.note)); if (fingerprint) line.append(el('code','',fingerprint)); list.append(line); });
     if (!entries.length) history.append(el('p','muted','No earlier assessments recorded.')); else history.append(list); review.body.append(history); main.append(review.node);

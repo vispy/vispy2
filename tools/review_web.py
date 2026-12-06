@@ -237,7 +237,7 @@ class Workspace:
                 {
                     "title": "Datoviz RC4 requests",
                     "url": "/evidence/rc4-requests",
-                    "summary": "Engine requests are queued separately; Datoviz remains unchanged.",
+                    "summary": "Scope and acceptance checks for the native RC4 integration work.",
                 },
             ]
             if self.evidence:
@@ -286,7 +286,7 @@ class Workspace:
                 "requests": [
                     {
                         "title": "Panel titles",
-                        "description": "Review the retained title/layout slice after RC3. Datoviz titles remain unsupported until integrated and qualified.",
+                        "description": "RC4 adds retained titles and adapted GSP rendering; published RC3 has no title API. Review exact-wheel layout and lifetime evidence before promotion.",
                     },
                     {
                         "title": "Final scientific 3D profile",

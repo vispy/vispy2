@@ -22,6 +22,6 @@ The December 6 published-wheel gate passed 316 VisPy2 and 906 GSP installed-whee
 
 ## Gates before publication
 
-Complete the manual paired-window review, supported-platform artifact checks and Datoviz's existing mandatory final profile. Resolve or explicitly retain the experimental 3D mouse-navigation boundary. Titles remain unsupported on Datoviz until the queued engine slice is accepted and integrated.
+Complete the manual paired-window review, supported-platform artifact checks and Datoviz's existing mandatory final profile. Resolve or explicitly retain the experimental 3D mouse-navigation boundary. Published Datoviz RC3 has no retained title API. The approved RC4 title slice and optional GSP adaptation now have local implementation; exact-candidate evidence and maintainer acceptance govern release promotion.
 
 Rebuild and qualify the exact final package versions. The published RC3 runtime resolves from PyPI with local downstream wheels; the December 6 qualification records that artifact separately from the December 4 candidate. GSP and VisPy2 remain unpublished, so fully index-only installation awaits their coordinated publication. Local Linux software-renderer checks cannot establish physical-platform interaction or final release acceptance. No tag, upload, hosted workflow run or publication has been performed by this preparation.

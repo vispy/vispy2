@@ -17,6 +17,26 @@ The server prints its loopback URL, normally `http://127.0.0.1:8297`. The `--ope
 
 The page binds to loopback and accepts predefined case/backend actions. It exposes no general command execution endpoint. Your notes are saved under `$XDG_STATE_HOME/gsp/review-web`, or `~/.local/state/gsp/review-web` when that variable is unset. `--state-dir` selects another directory. Test runs should use a separate state directory so they cannot become maintainer feedback.
 
+## AI visual and layout check before handoff
+
+Before asking the maintainer to review or finalizing a release-review bundle, the preparing agent
+must inspect the actual candidate captures on both backends, before/after update images, and
+representative beginning/middle/end motion frames. Inspect the dashboard at desktop and narrow
+widths as well. This is a visual inspection of rendered artifacts, beyond successful rendering,
+dimension checks or artifact hashes.
+
+Check full label and tick visibility, outer margins, inter-panel spacing, image/overlay
+registration, filled-shape seams and readable text. Colorbars must have a reserved area outside
+the DATA plot, with their full ticks and label inside the figure. Check motion and resized
+layouts for the same defects. Record artifact hashes, inspected cases and frames, findings and
+remaining limits in the review evidence. Repeat affected inspection after changing source,
+runtime, layout or media. Unresolved visible defects keep the visual/layout result open even
+when automated rendering checks pass.
+
+AI findings do not grant human acceptance. Preserve the maintainer's notes and report which
+observations came from the maintainer or the AI check. When the maintainer reports only issues,
+record the remainder of that reviewed case as fine; do not infer acceptance of unvisited cases.
+
 ## What to review
 
 - **Starting examples:** measured signal, distribution and uncertainty, scalar image/colorbar/overlay, mixed scientific grid, 3D geometry and retained point updates.

@@ -17,3 +17,12 @@ Validate producer-only installation with `gsp-core` and adapter combinations fro
 ## Before committing
 
 Before every commit, stage the intended changes and run `just pre-commit-check`. Do not commit if it fails. If `just format` changes files, inspect and re-stage them before rerunning the check.
+
+## Release-review handoff
+
+Before handing release-review material to the maintainer, perform an AI visual/layout inspection
+of the actual candidate images and representative motion frames on both backends, plus the
+review page at desktop and narrow widths. Check clipping, plot and guide spacing, colorbar
+reserves, overlaps, legibility and rendering seams. Record artifact identities and findings;
+capture/hash checks alone do not establish visual readiness. Keep unresolved defects explicit
+and AI findings separate from maintainer judgments. Repeat affected checks after changes.

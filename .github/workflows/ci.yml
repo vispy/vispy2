@@ -74,5 +74,7 @@ jobs:
           PY
           python -m venv "$RUNNER_TEMP/vispy2-wheel-venv"
           "$RUNNER_TEMP/vispy2-wheel-venv/bin/python" -m pip install "$RUNNER_TEMP"/vispy2-dist/*.whl "pytest>=8,<10"
+          # Review tests import repository tooling; product packages use src/ and stay installed.
+          cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/vispy2-wheel-venv/bin/python" -m pytest -q "$GITHUB_WORKSPACE/tests"
           "$RUNNER_TEMP/vispy2-wheel-venv/bin/python" "$GITHUB_WORKSPACE/examples/semantic_scene.py"

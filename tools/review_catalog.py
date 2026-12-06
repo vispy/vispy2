@@ -225,7 +225,7 @@ STEPS: tuple[ReviewStep, ...] = (
             "vispy2/examples/check_mesh_pick.py",
         ),
         command=("python", "examples/review_live.py", "mesh-pick"),
-        backends=("datoviz",),
+        backends=("matplotlib", "datoviz"),
         kind="live",
         estimated_minutes=4,
     ),

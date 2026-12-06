@@ -11,13 +11,28 @@ import vispy2 as vp
 from gsp.protocol import CanvasSize
 
 
+LIGHT_TO_VIEWER = (0.4, -0.7, 0.6)
+
+
 def make_figure() -> tuple[vp.Figure, vp.Axes3D]:
     figure, axes = vp.subplots(projection="3d", canvas_size=CanvasSize.pixel_exact(800, 600))
     axes.mesh(
         np.asarray([[-1, -1, 0], [1, -1, 0], [0, 1, 0.4], [0, 0, 1.5]], dtype=np.float32),
-        np.asarray([[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]], dtype=np.uint32),
+        # Counter-clockwise seen from outside, so generated face normals point outward.
+        np.asarray([[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]], dtype=np.uint32),
         color=[70, 130, 220, 255],
+        shading="flat_lambert",
+        normal_mode="face",
+        normal_generation="face_flat",
         id="visual:camera-mesh",
+    )
+    # Start on the -y side, where outward faces [0, 1, 3] and [1, 2, 3] are visible, and place
+    # a world-fixed light on the same side. Later orbit/pan/zoom keep this light.
+    axes.set_camera(eye=(3.2, -5.5, 3.0), target=(0.0, 0.0, 0.6), up=(0.0, 0.0, 1.0))
+    axes.set_lighting(
+        ambient_light_intensity=0.3,
+        direction_to_light=LIGHT_TO_VIEWER,
+        directional_light_intensity=0.75,
     )
     axes.fit_camera(margin=1.15)
     # Fitting computes a tight depth interval for the fitted pose.  The following

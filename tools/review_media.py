@@ -139,12 +139,16 @@ def build_figure(case: Case, backend: str):
     elif case.kind == "focus":
         figure = example_module("review_live").make_figure(case.scenario)
         if case.id == "textures" and backend == "matplotlib":
-            texture = figure.texture_resources()[0].image
-            figure, axes = vp.subplots()
-            axes.imshow(texture, extent=(-0.8, 0.8, -0.8, 0.8), origin="lower")
+            figure = example_module("review_live").texture_source_reference(figure)[0]
             adaptations.append(
-                "Source-image reference; Matplotlib mesh texture sampling is unsupported."
+                "Source-image reference drawn with the authored UV orientation (row 0 at top, "
+                "v=0 at bottom); Matplotlib mesh texture sampling is unsupported."
             )
+        elif case.id == "mesh-pick" and backend == "matplotlib":
+            figure, notes = example_module("review_live").matplotlib_reference_figure(
+                case.scenario, figure
+            )
+            adaptations.extend(notes)
     elif case.kind == "gallery":
         figure = example_module("manual_live_compare").make_figure(case.scenario)
     elif case.kind == "motion":

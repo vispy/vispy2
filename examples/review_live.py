@@ -174,6 +174,71 @@ def make_figure(case: str) -> vp.Figure:
     return figure
 
 
+TEXTURE_REFERENCE_NOTE = (
+    "UNSUPPORTED: meshvisual_material_texture2d_unlit_unsupported: Matplotlib mesh "
+    "texture sampling. Showing the source RGBA image as an explicit reference."
+)
+MESH_PICK_REFERENCE_NOTE = (
+    "REFERENCE (not native query parity): Matplotlib has no native single-mesh FACE query; "
+    "the expected face below is analytic ray/triangle geometry on the authored scene."
+)
+MESH_PICK_REFERENCE_TITLE = "Matplotlib geometry reference (no native FACE query)"
+
+
+def texture_source_reference(figure: vp.Figure) -> tuple[vp.Figure, vp.Axes]:
+    """Source image placed where the authored UVs map it, not a sampling result.
+
+    GSP UVs have u left-to-right and v bottom-to-top; high v samples the first
+    (top) image row. Vertex (-0.8, -0.8) has UV (0, 0), i.e. the last image row,
+    so the image is drawn with row 0 at the top (Matplotlib origin="upper").
+    """
+    texture = figure.texture_resources()[0].image
+    reference, axes = _axes("texture source image reference (mesh sampling unsupported)")
+    axes.imshow(texture, extent=(-0.8, 0.8, -0.8, 0.8), origin="upper")
+    return reference, axes
+
+
+def mesh_face_center_reference(figure: vp.Figure) -> int | None:
+    """Index of the nearest face hit by the view-center ray, from semantic geometry only.
+
+    This is an analytic Moller-Trumbore reference. It never queries a backend.
+    """
+    scene = figure.to_scene()
+    view = scene.views3d[0]
+    mesh = scene.visuals[0]
+    origin = np.asarray(view.camera.eye, dtype=np.float64)
+    direction = np.asarray(view.camera.target, dtype=np.float64) - origin
+    direction /= np.linalg.norm(direction)
+    positions = np.asarray(mesh.positions, dtype=np.float64)
+    best: tuple[float, int] | None = None
+    for index, face in enumerate(np.asarray(mesh.faces)):
+        a, b, c = positions[face]
+        edge1, edge2 = b - a, c - a
+        p = np.cross(direction, edge2)
+        det = float(edge1 @ p)
+        if abs(det) < 1e-12:
+            continue
+        t_vec = origin - a
+        u = float(t_vec @ p) / det
+        q = np.cross(t_vec, edge1)
+        v = float(direction @ q) / det
+        distance = float(edge2 @ q) / det
+        inside = u >= 0 and v >= 0 and u + v <= 1 and distance > 0
+        if inside and (best is None or distance < best[0]):
+            best = (distance, index)
+    return None if best is None else best[1]
+
+
+def matplotlib_reference_figure(case: str, figure: vp.Figure) -> tuple[vp.Figure, tuple[str, ...]]:
+    """Clearly labelled Matplotlib stand-ins for cases without native Matplotlib semantics."""
+    if case == "textures":
+        return texture_source_reference(figure)[0], (TEXTURE_REFERENCE_NOTE,)
+    if case == "mesh-pick":
+        figure.axes[0].set_title(MESH_PICK_REFERENCE_TITLE)
+        return figure, (MESH_PICK_REFERENCE_NOTE,)
+    return figure, ()
+
+
 def _update(figure: vp.Figure, session: PointUpdateSession, phase: float) -> None:
     point = figure.axes[0].visuals[0]
     positions = np.array([[-0.65, 0], [0, 0], [0.65, 0]], dtype=np.float32)
@@ -320,15 +385,13 @@ def run(
 
         matplotlib.use("Agg", force=True)
     figure = make_figure(case)
-    if case == "textures" and backend == "matplotlib":
-        print(
-            "UNSUPPORTED: meshvisual_material_texture2d_unlit_unsupported: Matplotlib mesh "
-            "texture sampling. Showing the source RGBA image as an explicit reference.",
-            flush=True,
-        )
-        texture = figure.texture_resources()[0].image
-        figure, axes = _axes("texture source image reference (mesh sampling unsupported)")
-        axes.imshow(texture, extent=(-0.8, 0.8, -0.8, 0.8), origin="lower")
+    if backend == "matplotlib":
+        face = mesh_face_center_reference(figure) if case == "mesh-pick" else None
+        figure, notes = matplotlib_reference_figure(case, figure)
+        for note in notes:
+            print(note, flush=True)
+        if case == "mesh-pick":
+            print(f"Geometry reference: view-center ray hits face {face}.", flush=True)
     configure_live_canvas(figure, 1.0 if headless else _review_device_scale())
     layout = None
     if case == "retained-updates":

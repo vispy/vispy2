@@ -143,7 +143,8 @@ CASES = (
         "Focused cases",
         "Datoviz samples a four-color mesh texture. Matplotlib shows the source image as an explicit reference.",
         (
-            "The four source colors and orientation are clear.",
+            "Both show red/green on top and blue/yellow below (UV v=0 is the bottom edge, "
+            "image row 0 the top).",
             "Unsupported mesh sampling is reported rather than silently substituted.",
         ),
         "examples/review_live.py",
@@ -217,8 +218,11 @@ CASES = (
         "examples/review_live.py",
         kind="focus",
         scenario="mesh-pick",
-        limitations=("This does not establish frontmost picking across several visuals.",),
-        backends=("datoviz",),
+        limitations=(
+            "This does not establish frontmost picking across several visuals.",
+            "Matplotlib shows an explicitly labelled analytic geometry reference only; "
+            "it is not a native FACE query and implies no query parity.",
+        ),
     ),
     Case(
         "camera-motion",

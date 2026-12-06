@@ -13,13 +13,27 @@ import vispy2 as vp
 from gsp.protocol import CanvasSize
 
 
+LIGHT_TO_VIEWER = (0.35, -0.8, 0.45)
+
+
 def make_figure() -> vp.Figure:
     figure, axes = vp.subplots(projection="3d", canvas_size=CanvasSize.pixel_exact(800, 600))
     axes.mesh(
         [[-1.4, 0.0, -0.5], [-0.2, 0.0, -0.5], [-0.8, 0.0, 0.7]],
         [[0, 1, 2]],
         color=[65, 105, 225, 255],
+        # CCW winding seen from -y gives a -y face normal: the side the camera (y < 0) sees.
+        shading="flat_lambert",
+        normal_mode="face",
+        normal_generation="face_flat",
         id="visual:mesh",
+    )
+    # World-fixed light on the camera side of the mesh (direction_to_light has +x, -y, +z
+    # components like the eye offset), so the visible face is lit rather than ambient-only.
+    axes.set_lighting(
+        ambient_light_intensity=0.35,
+        direction_to_light=LIGHT_TO_VIEWER,
+        directional_light_intensity=0.7,
     )
     axes.spheres(
         [0.25, 1.1],

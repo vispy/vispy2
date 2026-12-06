@@ -523,8 +523,16 @@ main {
   gap:16px;
   align-items:flex-start;
 }
+.automation > div {
+  min-width:0;
+  flex:1;
+}
+.automation .badge {
+  flex:none;
+}
 .automation p {
   font-size:.875rem;
+  overflow-wrap:anywhere;
 }
 .automation h3 {
   margin-bottom:5px;

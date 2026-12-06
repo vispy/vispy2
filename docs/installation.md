@@ -53,7 +53,7 @@ and implicit blocking `Figure.show` require this provider.
 
 ## Datoviz installation
 
-The first alpha targets a compatible `gsp-datoviz` adapter and `datoviz>=0.4.0rc3,<0.5` runtime. Final Datoviz v0.4, GSP and VisPy2 are planned to release together; candidate artifacts support testing before that shared release. Install local adapter and producer wheels together with the exact Datoviz runtime wheel for your platform:
+The first alpha targets a compatible `gsp-datoviz` adapter and `datoviz>=0.4.0rc3,<0.5` runtime. Final Datoviz v0.4, GSP and VisPy2 are planned to release together; candidate artifacts support testing before that shared release. Datoviz RC3 is available on PyPI. Install local adapter and producer wheels together and let the package index supply the runtime:
 
 ```console
 python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-datoviz
@@ -62,13 +62,13 @@ python -m venv .venv-datoviz
   ../wheels/gsp_core-0.2.0a1-py3-none-any.whl \
   ../wheels/gsp_datoviz-0.2.0a1-py3-none-any.whl \
   ../wheels/vispy2-0.2.0a1-py3-none-any.whl \
-  /path/to/compatible-datoviz-runtime.whl
+  "datoviz==0.4.0rc3"
 
 GSP_DATOVIZ_SOURCE=none \
 .venv-datoviz/bin/python examples/launch_measurements.py --backend datoviz --output measurements.png
 ```
 
-Replace the runtime path with the actual wheel filename. A Vulkan runtime is required. Datoviz output is PNG; Matplotlib also supports SVG and PDF. An installed-wheel acceptance environment must disable source bootstrap and remove `PYTHONPATH`, `DATOVIZ_LIBRARY`, `DVZ_WHEEL_RUNTIME_DIRS` and other native-library overrides that could select another build.
+For exact-artifact qualification, download the runtime wheel for your platform, record its SHA256 and supply its path instead of the version requirement. A Vulkan runtime is required. Datoviz output is PNG; Matplotlib also supports SVG and PDF. An installed-wheel acceptance environment must disable source bootstrap and remove `PYTHONPATH`, `DATOVIZ_LIBRARY`, `DVZ_WHEEL_RUNTIME_DIRS` and other native-library overrides that could select another build.
 
 For source development, `GSP_DATOVIZ_SOURCE=/absolute/path/to/datoviz` selects a checkout with a compatible native build. This is separate evidence from installed-wheel compatibility. The gallery harness accepts `--datoviz-source` and an expected `--datoviz-source-revision`; it records the imported binding, native library hash and checkout state.
 

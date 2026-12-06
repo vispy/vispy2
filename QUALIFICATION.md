@@ -3,6 +3,18 @@
 Qualification records are immutable snapshots. The newest source/documentation gate appears first;
 the original producer-only bootstrap remains below with its exact artifact hashes.
 
+## 2026-12-06 published RC3 wheel
+
+Fresh local GSP and VisPy2 distributions passed against the published PyPI Datoviz `0.4.0rc3` Linux x86_64 wheel, SHA256 `ee760631a8e8f4382c710fd4be62aa4655d275d6b5d9621ce288e24df41eef95`. This artifact differs from the December 4 candidate; earlier records remain unchanged.
+
+Installed-wheel suites passed **906 GSP and 316 VisPy2 tests, without skips**, including the six launch examples on both backends and Matplotlib vector output. The gallery validated sixteen 800×600 captures plus retained updates, bounded queries, mesh picking, scientific grids and automated native drag/wheel, mixed-panel routing, resize and teardown. All 83 Python/typing payload files matched their current source files byte-for-byte; product imports and the native library came from the wheel environment.
+
+Four source archives rebuilt successfully, all eight distributions passed Twine, and fresh producer-only, Matplotlib and combined installations passed. A separate install check resolved the runtime from PyPI with only local downstream wheels supplied. The GSP workspace lock now includes RC3 and passes `uv lock --check`; both strict documentation builds passed.
+
+GSP `conformance/qualification/2026-12-06-published-rc3.json` binds exact source commits, artifact hashes, installed import paths and logs. Logs, wheels, capture manifests and scripts remain in the sibling `qualification/2026-12-06-published-rc3/` directory. Initial harness copies omitted documentation; corrected copies passed without product changes.
+
+This gate used Linux Mesa lavapipe under Xvfb. Physical-platform and human GUI acceptance, experimental 3D navigation review, engine final-profile work and final-artifact qualification remain open. GSP and VisPy2 remain unpublished; fully index-only downstream installation is still pending. No commit, push, tag or publication occurred.
+
 ## 2026-12-04 dark dashboard and unattended checks
 
 The dashboard implementation at `7554d6a` adds twenty visual cases, three reading decisions, code, desktop launch/stop controls and persistent fingerprint-bound feedback. Media generation produced 41 PNGs and ten four-second scripted videos through the installed Matplotlib and Datoviz adapters. These are programmatic demonstrations, not physical interaction recordings.

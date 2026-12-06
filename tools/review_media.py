@@ -208,6 +208,19 @@ def renderer_png(renderer, backend: str) -> bytes:
     return stream.getvalue()
 
 
+def comparison_layout(figure):
+    """Use the gallery reference viewport for supported 3D comparisons.
+
+    Resolve after canvas sizing and camera edits, so a recording and its desktop
+    launch consume the same publication layout policy. Axis/colorbar consumption
+    is not supported by both adapters yet; keep those scenes on their own path.
+    """
+    scene = figure.to_scene()
+    if not scene.views3d or scene.axis_guides or scene.colorbar_guides:
+        return None
+    return example_module("gallery_shared_layout").resolve_shared_layout(figure)
+
+
 def validate_png(path: Path) -> None:
     import numpy as np
     from PIL import Image
@@ -257,9 +270,10 @@ def capture_motion(case: Case, backend: str, directory: Path, frames: int, fps: 
                 data = renderer_png(point_renderer, backend)
             else:
                 figure = motion_figure(case.scenario, phase)
+                layout = comparison_layout(figure)
                 # Each snapshot owns one session so native resources stay bounded.
                 with vp.open_session(backend) as session:
-                    result = session.render(figure.to_scene())
+                    result = session.render(figure.to_scene(), layout_snapshot=layout)
                     data = renderer_png(result, backend)
             image = Image.open(io.BytesIO(data)).convert("RGB")
             if image.size != (800, 600):
@@ -340,8 +354,11 @@ def capture(case: Case, backend: str, directory: Path, frames: int, fps: int) ->
         example_module("launch_retained_points").render(backend, directory / "image.png")
     else:
         figure, adaptations = build_figure(case, backend)
+        layout = comparison_layout(figure)
         with vp.open_session(backend, require={"output.file"}) as session:
-            session.render(figure.to_scene(), target=directory / "image.png")
+            session.render(
+                figure.to_scene(), layout_snapshot=layout, target=directory / "image.png"
+            )
             evidence["adaptations"] = adaptations + list(session.diagnostics)
     validate_png(directory / "image.png")
     evidence["artifacts"] = {
@@ -445,8 +462,9 @@ def live(case: Case, backend: str, frames: int) -> None:
         example_module("manual_live_compare")._show_child(case.scenario, backend)
         return
     figure, _ = build_figure(case, backend)
+    layout = comparison_layout(figure)
     with vp.open_session(backend) as session:
-        renderer = figure.display(session, block=False)
+        renderer = figure.display(session, block=False, layout_snapshot=layout)
         print(
             f"Opened {case.title} on this computer with {backend}. Close the window or use Stop.",
             flush=True,

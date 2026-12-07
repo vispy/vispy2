@@ -1,6 +1,10 @@
 # Bounded 2D Matplotlib bridge design
 
-Status: reviewable proposal, 7 December 2026. Production bridge implementation is not started. Public-API feasibility is established; GSP contracts remain proposed. Datoviz engine fixes/performance remain in the independent RC4 lane. This design does not add a release blocker.
+Status: bridge proposal with the first GSP primitive implemented, 7 December 2026.
+Production bridge extraction is not started. GSP now implements offscreen figure
+layers and same-target retained updates under ADR-0039; coordinated navigation
+and resize remain proposed. Datoviz engine fixes/performance remain in the
+independent RC4 lane. This design does not add a release blocker.
 
 The companion GSP `handoffs/MATPLOTLIB_BRIDGE_CONTRACTS.md` specifies layer,
 retained-update and synchronous preparation semantics, failure recovery and
@@ -118,4 +122,9 @@ The reduced corpus needs ordinary scatter/images, missing/transparent pixels, ma
 
 Maintain one integration owner and at most two independent workers after interfaces are accepted. Keep extraction/corpus work independent from GSP adapter writes. Final integration needs exact-source installed wheels, truthful route/coverage reports, real still/motion visual inspection and identified native artifacts. Existing research results do not qualify the production implementation.
 
-The present handoff stops at this design, reconciled upstream findings and tested adapter fixes. Selecting the first production commit is a separate next step. The broader scientific plotting roadmap remains deferred behind the RC4 bug priorities.
+The first GSP layer slice is implemented and qualified independently. Its
+`scene.figure_image_layers.v1` capability explicitly rejects interactive display
+and picking; resized storage currently requires a new render. The next slice is
+coordinated navigation/frame updates, including safe resize replacement, before
+VisPy2 extraction depends on those contracts. The broader scientific plotting
+roadmap remains deferred behind the RC4 bug priorities.

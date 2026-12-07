@@ -15,7 +15,7 @@ def test_static_preview_copies_assets_without_writable_or_executable_api(tmp_pat
     evidence = tmp_path / "evidence.json"
     evidence.write_text('{"status":"passed"}')
     snapshot = {
-        "summary": {"machine_passed": 20},
+        "summary": {"machine_passed": 1},
         "candidate": {"fingerprint": "candidate"},
         "csrf_token": "private-session-token",
         "processes": [{"id": "local-process"}],

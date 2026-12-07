@@ -1,9 +1,10 @@
 # Experimental Matplotlib figure bridge
 
 `vispy2.mpl_bridge` converts an existing Matplotlib Figure into a typed GSP scene.
-It is an explicit offscreen producer for a fixed source figure. The caller owns
-the rendering session. This is the first production slice of the compatibility
-study; it does not yet install a Matplotlib GUI backend.
+It is an explicit producer for a fixed source figure, rendered offscreen or hosted
+in a window. The caller owns the rendering session. This is an early production
+slice of the compatibility study; it does not install a Matplotlib canvas, manager
+or GUI backend.
 
 ```python
 from dataclasses import replace
@@ -78,26 +79,127 @@ would exceed a quarter pixel. Navigation checks precision again and rejects a
 zoom that invalidates the existing accelerated representation. Rebuild the bridge
 at the intended source limits to obtain the appropriate CPU fallback.
 
-## Navigation and ownership
+## Controller, ownership and display
 
-The bridge subscribes to GSP's coordinated frame extension. Each accepted view
-change includes freshly rendered CPU decorations for the same view. Shared-axis
-limits propagate through the producer; contradictory limits are rejected.
-Data visuals and their immutable payloads remain retained during navigation.
-`bridge.scene` is the initial immutable scene; accepted navigation state belongs
-to the session and its frame receipts.
-The source canvas, visibility, limits, positions and layout policy are restored
-after capture, including when a source draw fails.
-Resolved scalar limits, mapped collection colors and subplot defaults are restored
-too, so a later source data edit can still autoscale its colors normally.
+`bridge_figure(source, ownership="snapshot")` returns a `MatplotlibController`.
+The same controller serves offscreen and hosted use:
 
-Keep the source figure's data, styles and artist topology fixed while the bridge
-is open. Source edits require closing it and creating another bridge. General
-mutation, resize, GUI hosting, picking, lines and 3D are outside this milestone.
-The bridge rejects source/resize frame requests explicitly. No Matplotlib global
-backend or source-window event loop is changed.
+- `bridge.render(session)` renders offscreen.
+- `bridge.display(session, block=False)` opens a hosted window with pan, zoom and
+  resize. Call `session.run()` to enter the event loop, or pass `block=True`.
+- `bridge.resize(session, width, height, device_scale=1.0)` requests a new size.
+- `bridge.close()` ends only the producer's frame subscription. The session stays open.
+
+A controller attaches to one session. The session must advertise
+`scene.frame_outcomes.v1` in both ownership modes; older sessions are rejected with
+a `TypeError` rather than run without outcome reporting.
+
+Each accepted frame carries CPU decorations, plot rectangles and views for the
+same limits and size. Shared-axis limits propagate through the producer;
+contradictory limits are rejected. Data visuals and their immutable payloads stay
+retained through navigation and resize. Full-size decoration layers are replaced.
+
+### Snapshot ownership (default)
+
+The source figure is left as it was. The controller borrows it to prepare each
+frame, then restores its canvas, visibility, limits, positions, layout policy,
+resolved scalar limits, mapped collection colors and subplot defaults, including
+when a source draw fails.
+
+```python
+with gsp.open_session("datoviz") as session:
+    with bridge_figure(source) as bridge:
+        bridge.render(session)
+        bridge.resize(session, 733, 437, device_scale=1.25)
+        print(source.get_size_inches())  # unchanged
+```
+
+### Live ownership
+
+With `ownership="live"`, the source figure follows what the session accepts:
+
+```python
+with gsp.open_session("datoviz") as session:
+    with bridge_figure(source, ownership="live") as bridge:
+        bridge.display(session, block=False)
+        session.run()
+```
+
+Preparation still borrows and restores the source. Limits, layout, scalar mappings
+and size are published to it only after the matching frame outcome is `COMMITTED`;
+cancelled or failed frames publish nothing. The source's x/y limit callbacks run
+after the complete state has been applied, so a callback does not see half of a
+pan or resize.
+
+The source keeps its canvas object, reference DPI and layout engine. Its size in
+inches is the logical pixel size divided by the reference DPI; the output scale
+affects only a temporary Agg target. Live ownership currently rejects a source
+canvas whose device pixel ratio is not 1.
+
+Reflow starts from the same initial layout state every time, so repeated resizes
+do not drift under engines such as tight layout.
+
+Use the controller from the thread that created it. Close it before its session.
+
+### Scenes and layout
+
+`bridge.scene` is the standalone, immutable initial export. `bridge.frame_scene`
+holds the same initial data with stable outer panel allocations, which hosted and
+offscreen rendering use. `bridge.initial_layout` is the initial resolved layout and
+`bridge.layout_snapshot` is the latest accepted one.
+
+### Requesting a view
+
+Navigation goes through the session's coordinated frame extension:
+
+```python
+view = replace(bridge.scene.views2d[0], x_range=(-1, 3))
+session.refresh_frame(
+    scene_id=bridge.scene.id,
+    expected_revision=session.scene_revision(bridge.scene.id),
+    source_generation=0,
+    views2d=(view,),  # supply every scene view, in scene order
+    reason=FrameReason.NAVIGATION,
+)
+```
+
+A returned receipt means the session accepted the frame. It does not show that a
+window has presented it on screen. Offscreen capture reads back the accepted frame.
+
+### Limits and failures
+
+Keep source data, styles and artist topology fixed while the controller is open.
+Source edits require closing it and creating another one. `SOURCE` frame requests
+are rejected, and picking, lines and 3D acceleration are outside this scope.
+
+Panel allocations are fixed when the controller is built. Some grid layouts,
+particularly reflowing layouts with uneven pixel-sized margins, cannot hold the
+plot rectangle inside its allocation at another size. Such a request fails
+explicitly; the bridge does not freeze the layout or reduce quality to hide it.
+A figure whose initial allocations are unsupported uses CPU layers, with the
+reason in `route_report`.
+
+A request rejected during preparation raises and leaves the accepted frame and
+source unchanged. A failure while the backend applies a frame, or in publishing the
+outcome, holds that scene; a failed resize of a hosted window can hold it too. To
+recover, close the controller and render again with a new one.
 
 ## Verification and performance
+
+Run the hosted example, or its bounded offscreen checks for initial, navigation
+and odd-sized 1.25-scale resize frames:
+
+```console
+python examples/matplotlib_controller.py --backend matplotlib
+python examples/matplotlib_controller.py --backend datoviz --output output/controller-dvz
+```
+
+A hosted Matplotlib window needs an interactive Matplotlib backend. `--frames N`
+closes the window after a short smoke run. The same example is the
+`mpl-controller` case, "Matplotlib live controller", in the review page.
+
+Published Datoviz RC3 and the preserved development wheel are qualified
+separately; a pass on one says nothing about the other.
 
 Run the independent Agg comparison with either adapter:
 

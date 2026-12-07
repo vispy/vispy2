@@ -19,7 +19,9 @@ def export(workspace: Workspace, output: Path) -> dict:
     if output.exists() and any(output.iterdir()):
         raise ValueError("select a new or empty preview directory")
     snapshot = workspace.snapshot()
-    if snapshot["summary"]["machine_passed"] != 20:
+    if snapshot["summary"]["machine_passed"] != sum(
+        bool(case["runnable"]) for case in snapshot["cases"]
+    ):
         raise ValueError("current validated media is required before exporting a preview")
     snapshot.update(read_only=True, csrf_token=None, processes=[])
     output.mkdir(parents=True, exist_ok=True)

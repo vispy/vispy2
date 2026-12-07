@@ -5,6 +5,11 @@ describes the current experimental candidate rather than a package-index release
 
 ## Unreleased
 
+- Added `MatplotlibController` for the experimental bridge: offscreen or hosted display, resize,
+  and a choice of source-preserving `snapshot` (default) or `live` figure ownership. It requires
+  GSP `scene.frame_outcomes.v1` sessions; source edits and a GUI backend remain unsupported.
+- Added a hosted Matplotlib controller example and its review case.
+
 - Resolve qualified Matplotlib bridge layouts without an initial Agg data raster, with a
   full-draw override, diagnostic fallbacks, phase timings and fresh-process profiling.
 - Restore source scalar normalization, mapped colors and subplot defaults after bridge capture.

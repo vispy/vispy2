@@ -234,6 +234,24 @@ CASES = (
         ),
     ),
     Case(
+        "mpl-controller",
+        "Matplotlib live controller",
+        "Motion and interaction",
+        "A fixed Matplotlib figure with a scatter and an image is hosted with live source ownership.",
+        (
+            "After pan or zoom, the data, source limits and tick labels follow together.",
+            "Resizing preserves registration between data, spines and ticks.",
+        ),
+        "examples/matplotlib_controller.py",
+        kind="controller",
+        limitations=(
+            "Source data, style and topology are fixed while the controller is open.",
+            "Acceleration is qualified for scatter and images only.",
+            "A size whose plot cannot fit its fixed panel allocation fails explicitly.",
+            "The captured image is an offscreen readback, not evidence of window presentation.",
+        ),
+    ),
+    Case(
         "camera-motion",
         "Camera orbit, pan and zoom",
         "Motion and interaction",

@@ -153,3 +153,34 @@ capture before retiring old fields. This is a conservative correctness path,
 not an optimized resize-latency claim. The next slice is optional lazy VisPy2
 extraction/routing through these public APIs, preserving source ownership and
 explicit CPU fallback. The broader plotting roadmap remains deferred behind RC4.
+
+
+## Shared controller milestone — 2026-12-07
+
+Implemented paired `scene.frame_outcomes.v1` notifications and a shared VisPy2
+`MatplotlibController`, with snapshot ownership by default and explicit live
+ownership. Both modes use matching committed outcomes, rather than revision
+inference. The caller owns the session; the controller owns only its producer
+subscription. Hosted setup detaches that subscription on failure.
+
+Navigation, shared/inverted axes, resize and fractional device scale prepare one
+coherent view/layout/decoration frame. Reflow starts from a stable source layout
+seed, avoiding accumulated tight-layout drift. Live publication preserves source
+canvas identity, reference DPI and layout policy; data/style/topology edits and a
+Matplotlib canvas/manager backend remain deferred. Layouts outside fixed panel
+allocations fail explicitly. Live source canvases currently require DPR 1.
+
+Native resize completion and retirement now follow canonical acceptance and its
+producer outcome. A later completion failure holds the renderer while the already
+accepted receipt remains committed; this is not physical presentation evidence.
+The active Datoviz RC4 checkout was not edited or rebuilt for this milestone.
+
+Reproduce the installed-wheel comparison with
+`vispy2/examples/matplotlib_controller.py --backend matplotlib|datoviz --output DIR`.
+Without `--output`, the example hosts the same live controller. The dark review
+page adds **Matplotlib live controller**. Local evidence, exact wheel hashes,
+independent Agg comparisons, GUI resize captures and isolated browser autosave
+checks are in `qualification/2026-12-07-mpl-controller` in the shared Viz workspace.
+The next compatibility step is the Matplotlib canvas/manager shell on this
+controller; data mutations and further accelerated artist families remain separate
+bounded follow-ups. Native upload performance stays with the independent RC4 lane.

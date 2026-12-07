@@ -363,6 +363,11 @@ def capture(case: Case, backend: str, directory: Path, frames: int, fps: int) ->
         evidence.update(capture_motion(case, backend, directory, frames, fps))
     elif case.id == "retained-points":
         example_module("launch_retained_points").render(backend, directory / "image.png")
+    elif case.kind == "controller":
+        evidence["qualification"] = example_module("matplotlib_controller").qualify(
+            backend, directory
+        )
+        shutil.copyfile(directory / "initial.png", directory / "image.png")
     else:
         figure, adaptations = build_figure(case, backend)
         layout = comparison_layout(figure)
@@ -469,6 +474,9 @@ def live(case: Case, backend: str, frames: int) -> None:
         import matplotlib
 
         matplotlib.use("QtAgg", force=True)
+    if case.kind == "controller":
+        example_module("matplotlib_controller").run(backend, frames)
+        return
     if frames == 0 and case.kind == "focus":
         example_module("review_live").run(case.scenario, backend)
         return

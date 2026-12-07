@@ -39,7 +39,9 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
             page.goto(url, wait_until="networkidle")
             page.get_by_role("heading", name="Release review", exact=True).wait_for()
             snapshot = page.request.get(url + "/api/review").json()
-            if snapshot["summary"]["machine_passed"] != 20:
+            if snapshot["summary"]["machine_passed"] != sum(
+                bool(case["runnable"]) for case in snapshot["cases"]
+            ):
                 raise RuntimeError("prepare current media before browser acceptance")
             assert snapshot["summary"]["human_accepted"] == 0
             page.screenshot(path=str(output / "overview.png"), full_page=True)
@@ -70,8 +72,8 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
                     break
                 page.wait_for_timeout(250)
             assert len(runs) == 2 and all(run["returncode"] == 0 for run in runs), runs
-            page.get_by_role("button", name="Accept", exact=True).click()
-            page.get_by_role("textbox").fill("QA submitted note, isolated test state only")
+            page.get_by_role("button", name="Approve", exact=True).click()
+            page.get_by_text("Saved assessment", exact=True).wait_for()
             page.evaluate("""() => {
                 window.originalFetch = window.fetch;
                 window.fetch = async (...args) => {
@@ -81,20 +83,29 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
                     return response;
                 };
             }""")
-            page.get_by_role("button", name="Save assessment", exact=True).click()
+            with page.expect_response(lambda response: "/api/feedback" in response.url):
+                page.get_by_role("textbox").fill("QA submitted note, isolated test state only")
             page.get_by_role("textbox").fill("QA edit typed while save was pending")
-            page.wait_for_timeout(1400)
+            page.wait_for_function("""() =>
+                document.querySelector('#save-status')?.textContent === 'Saved assessment' &&
+                document.querySelector('#review-note')?.value === 'QA edit typed while save was pending'
+            """)
             assert (
                 page.get_by_role("textbox").input_value() == "QA edit typed while save was pending"
             )
             snapshot = page.request.get(url + "/api/review").json()
             assert (
-                snapshot["cases"][0]["feedback"]["note"]
-                == "QA submitted note, isolated test state only"
+                snapshot["cases"][0]["feedback"]["note"] == "QA edit typed while save was pending"
             )
             page.reload(wait_until="networkidle")
             assert (
                 page.get_by_role("textbox").input_value() == "QA edit typed while save was pending"
+            )
+            page.goto(url + "/#mpl-controller", wait_until="networkidle")
+            page.get_by_role("heading", name="Matplotlib live controller", exact=True).wait_for()
+            assert (
+                page.get_by_role("button", name="Run both", exact=True).bounding_box()["y"]
+                < page.locator(".media-grid").bounding_box()["y"]
             )
             page.screenshot(path=str(output / "case.png"), full_page=True)
             page.set_viewport_size({"width": 390, "height": 844})
@@ -105,7 +116,7 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
             result = {
                 "status": "pass",
                 "cases": len(snapshot["cases"]),
-                "machine_cases": 20,
+                "machine_cases": snapshot["summary"]["machine_passed"],
                 "videos_played": 2,
                 "native_launches": runs,
                 "before_after_zoom": True,

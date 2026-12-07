@@ -50,10 +50,13 @@ def make_figure(case: str, points: int) -> Figure:
             ax.imshow(
                 pixels,
                 interpolation="nearest",
-                origin="upper" if case == "image-upper" else "lower",
+                origin="upper" if case in ("image-upper", "translucent-mixed") else "lower",
                 extent=(0, 10, -1, 1),
                 aspect="auto",
+                alpha=0.6 if case == "translucent-mixed" else None,
             )
+            if case == "translucent-mixed":
+                ax.scatter([2, 8], [0.5, -0.5], s=180, color="#f0a047", edgecolors="none")
     return figure
 
 
@@ -64,17 +67,19 @@ def capture(result: Any, backend: str) -> np.ndarray:
     return np.asarray(Image.open(BytesIO(result.capture_png_bytes())).convert("RGBA"))
 
 
-def qualify(backend: str, output: Path, points: int = 256) -> list[dict[str, Any]]:
+def qualify(
+    backend: str, output: Path, points: int = 256, *, fast_layout: bool = True
+) -> list[dict[str, Any]]:
     output.mkdir(parents=True, exist_ok=True)
     reports = []
-    for case in ("scatter", "image-upper", "image-lower", "shared"):
+    for case in ("scatter", "image-upper", "image-lower", "shared", "translucent-mixed"):
         source = make_figure(case, points)
         canvas = FigureCanvasAgg(source)
         canvas.draw()
         reference = np.asarray(canvas.buffer_rgba()).copy()
         with gsp.open_session(backend=backend) as session:
             start = perf_counter()
-            with bridge_figure(source) as bridge:
+            with bridge_figure(source, fast_layout=fast_layout) as bridge:
                 assert bridge.scene.visuals, "positive control: no accelerated data emitted"
                 assert any(row["route"] == "gpu" for row in bridge.route_report)
                 result = bridge.render(session)
@@ -93,6 +98,21 @@ def qualify(backend: str, output: Path, points: int = 256) -> list[dict[str, Any
                         px, py = ax.transData.transform((x, y)).astype(int)
                         py = reference.shape[0] - py
                         np.testing.assert_allclose(initial[py, px], reference[py, px], atol=3)
+                if case == "translucent-mixed":
+                    assert len(bridge.scene.visuals) == 1, bridge.route_report
+                    assert any(
+                        row["route"] == "cpu" and "translucent" in row["reason"]
+                        for row in bridge.route_report
+                    ), bridge.route_report
+                    for x, y in ((2, 0.5), (8, -0.5)):
+                        px, py = source.axes[0].transData.transform((x, y)).astype(int)
+                        py = reference.shape[0] - py
+                        np.testing.assert_allclose(
+                            initial[py, px, :3],
+                            (240, 160, 71),
+                            atol=3,
+                            err_msg="opaque point must remain in front of the translucent image",
+                        )
                 data_ids = tuple(id(v) for v in bridge.scene.visuals)
                 views = list(bridge.scene.views2d)
                 views[0] = replace(views[0], x_range=(1, 8))
@@ -124,6 +144,7 @@ def qualify(backend: str, output: Path, points: int = 256) -> list[dict[str, Any
                         "timing_scope": "warm imports/fonts; bridge construction and waited capture",
                         "points": points if case in ("scatter", "shared") else None,
                         "route_report": bridge.route_report,
+                        "startup_report": bridge.startup_report,
                         "initial_mean_abs_rgba_error": error,
                         "navigation_mean_abs_rgba_error": nav_error,
                         "bridge_and_first_capture_s": first_content_s,
@@ -140,5 +161,11 @@ if __name__ == "__main__":
     parser.add_argument("--backend", choices=("matplotlib", "datoviz"), required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--points", type=int, default=256)
+    parser.add_argument("--full-layout", action="store_true", help="force the full Agg baseline")
     args = parser.parse_args()
-    print(json.dumps(qualify(args.backend, args.output, args.points), indent=2))
+    print(
+        json.dumps(
+            qualify(args.backend, args.output, args.points, fast_layout=not args.full_layout),
+            indent=2,
+        )
+    )

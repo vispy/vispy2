@@ -26,6 +26,7 @@ from gsp.protocol import (
 
 from .extraction import extract_figure, float32_projection_error_px
 from .raster import artist_map, raster_layers, source_transaction
+from .startup import initial_draw
 
 
 def _overlap(a: Any, b: Any) -> bool:
@@ -40,6 +41,19 @@ def _routing(figure: Any, snapshot: Any) -> tuple[frozenset[str], tuple[dict[str
 
     sources = artist_map(figure)
     candidates = {a.id for ax in snapshot.axes if ax.eligible for a in ax.artists if a.eligible}
+    raster_reasons: dict[str, str] = {}
+    for axis in snapshot.axes:
+        eligible = [a for a in axis.artists if a.id in candidates]
+        if len(eligible) < 2:
+            continue
+        for artist in eligible:
+            if artist.kind == "image" and np.any(artist.image[..., 3] < 255):
+                # Native opaque/blended passes do not preserve arbitrary mixed
+                # painter order. CPU layers do, while other data can stay typed.
+                candidates.remove(artist.id)
+                raster_reasons[artist.id] = (
+                    "translucent image uses CPU layers to preserve mixed-data painter order"
+                )
     global_reason = ""
     axes = snapshot.axes
     for axis in axes:
@@ -92,6 +106,7 @@ def _routing(figure: Any, snapshot: Any) -> tuple[frozenset[str], tuple[dict[str
                         for reason in (
                             global_reason,
                             reasons.get(a.id, ""),
+                            raster_reasons.get(a.id, ""),
                             *axis.reasons,
                             *a.reasons,
                         )
@@ -168,11 +183,13 @@ class MatplotlibBridge:
     resizing are intentionally outside this experimental API's contract.
     """
 
-    def __init__(self, figure: Any) -> None:
+    def __init__(self, figure: Any, *, fast_layout: bool = True) -> None:
         from matplotlib.figure import Figure
 
         if not isinstance(figure, Figure):
             raise TypeError("bridge_figure requires a Matplotlib Figure")
+        if type(fast_layout) is not bool:
+            raise TypeError("fast_layout must be a bool")
         self._owner = get_ident()
         self._figure: Any = figure
         self._subscription: Any = None
@@ -181,21 +198,41 @@ class MatplotlibBridge:
         self.timings: dict[str, float] = {}
         start = perf_counter()
         with source_transaction(figure) as canvas:
+            draw = initial_draw(figure, canvas, fast_layout=fast_layout)
+            self._startup_report = {
+                "requested_fast_layout": fast_layout,
+                "strategy": draw.strategy,
+                "reason": draw.reason,
+            }
+            self.timings["initial_layout_draw_s"] = (
+                draw.elapsed_s if draw.strategy == "layout_only" else 0.0
+            )
+            self.timings["initial_agg_draw_s"] = (
+                draw.elapsed_s if draw.strategy == "full_agg" else 0.0
+            )
             before = perf_counter()
-            canvas.draw()  # Honest baseline: initial data draw is not skipped.
-            self.timings["initial_agg_draw_s"] = perf_counter() - before
             self.snapshot = extract_figure(figure)
+            self.timings["extraction_s"] = perf_counter() - before
+            before = perf_counter()
             self._selected, self._route_report = _routing(figure, self.snapshot)
+            self.timings["routing_s"] = perf_counter() - before
             before = perf_counter()
             layers = raster_layers(figure, canvas, self._selected)
             self.timings["initial_decoration_raster_s"] = perf_counter() - before
+            before = perf_counter()
             self.scene = _scene(self.snapshot, self._selected, layers)
+            self.timings["scene_build_s"] = perf_counter() - before
         self._confirmed_views = self.scene.views2d
         self.timings["construction_s"] = perf_counter() - start
 
     @property
     def route_report(self) -> tuple[dict[str, str], ...]:
         return tuple(dict(item) for item in self._route_report)
+
+    @property
+    def startup_report(self) -> dict[str, Any]:
+        """Explain initial layout selection independently of data routing."""
+        return dict(self._startup_report)
 
     def _require_open(self) -> Any:
         if get_ident() != self._owner:
@@ -211,8 +248,12 @@ class MatplotlibBridge:
             raise RuntimeError("bridge is already attached to a session")
         if not callable(getattr(session, "on_prepare_frame", None)):
             raise TypeError("bridge requires a GSP FrameUpdateSession")
+        before = perf_counter()
         result = session.render(self.scene)
+        self.timings["session_render_s"] = perf_counter() - before
+        before = perf_counter()
         self._subscription = session.on_prepare_frame(self.prepare_frame, scene_id=self.scene.id)
+        self.timings["subscription_s"] = perf_counter() - before
         return result
 
     def prepare_frame(self, request: Any) -> FrameUpdate:
@@ -307,6 +348,6 @@ class MatplotlibBridge:
         self.close()
 
 
-def bridge_figure(figure: Any) -> MatplotlibBridge:
+def bridge_figure(figure: Any, *, fast_layout: bool = True) -> MatplotlibBridge:
     """Create an experimental producer without selecting or importing a backend."""
-    return MatplotlibBridge(figure)
+    return MatplotlibBridge(figure, fast_layout=fast_layout)

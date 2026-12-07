@@ -8,7 +8,8 @@ blob 52a0b2ba72ed4f3004ab07d1370c41f421178436. No prototype code imported.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
+from copy import copy
 from typing import Any, Iterator
 
 import numpy as np
@@ -18,12 +19,28 @@ import numpy as np
 def source_transaction(figure: Any) -> Iterator[Any]:
     """Keep the caller's canvas, layout policy, visibility and view ownership."""
     from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.cm import ScalarMappable
+    from matplotlib.collections import Collection
 
     canvas = figure.canvas
     engine = figure.get_layout_engine()
     size = figure.get_size_inches().copy()
     dpi = figure.dpi
+    subplot_parameters = {
+        name: getattr(figure.subplotpars, name)
+        for name in ("left", "right", "bottom", "top", "wspace", "hspace")
+    }
     artists = tuple(figure.findobj())
+    mappables = [a for a in artists if isinstance(a, ScalarMappable)]
+    norms = {id(a.norm): (a.norm, a.norm.vmin, a.norm.vmax) for a in mappables}
+    # A shallow style snapshot retains the original declared edge/face mapping
+    # as well as the pre-draw caches, without copying large data arrays. Public
+    # update_from restores both; set_facecolor alone changes the declared style.
+    collections = [
+        (a, copy(a))
+        for a in mappables
+        if isinstance(a, Collection) and type(a).__module__.startswith("matplotlib.")
+    ]
     visible = [(a, a.get_visible(), a.stale) for a in artists]
     axes = [
         (
@@ -44,8 +61,29 @@ def source_transaction(figure: Any) -> Iterator[Any]:
         # Restore even when extraction or an artist draw raises. Restore the
         # canvas first: no backend event or presentation is owned by this bridge.
         figure.set_canvas(canvas)
+        with ExitStack() as callbacks:
+            for norm, _, _ in norms.values():
+                callbacks.enter_context(norm.callbacks.blocked())
+            for mappable in mappables:
+                callbacks.enter_context(mappable.callbacks.blocked())
+            for norm, vmin, vmax in norms.values():
+                # Some newer Norm implementations expose immutable limits.
+                # They need no setter unless drawing actually changed them.
+                if norm.vmin != vmin:
+                    setattr(norm, "vmin", vmin)
+                if norm.vmax != vmax:
+                    setattr(norm, "vmax", vmax)
+            for collection, saved in collections:
+                if (
+                    collection.get_facecolor() is not saved.get_facecolor()
+                    or collection.get_edgecolor() is not saved.get_edgecolor()
+                ):
+                    collection.update_from(saved)
         figure.set_dpi(dpi)
         figure.set_size_inches(size, forward=False)
+        # Tight layout changes the figure's defaults for future subplots too.
+        # Restore those public parameters without executing layout again.
+        figure.subplotpars.update(**subplot_parameters)
         for ax, xlim, ylim, autox, autoy, original, active, in_layout in axes:
             ax.set_xlim(xlim, emit=False, auto=autox)
             ax.set_ylim(ylim, emit=False, auto=autoy)

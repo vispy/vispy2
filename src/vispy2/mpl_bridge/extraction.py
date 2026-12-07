@@ -380,8 +380,9 @@ def _snapshot_axes(fig: Figure, ax: Axes, index: int, width: int, height: int) -
 def extract_figure(fig: Figure) -> FigureSnapshot:
     """Copy a figure's 2D state into detached records.
 
-    The caller must already have performed a full Agg draw and must call this on
-    the figure's owning thread. This function neither draws nor mutates ``fig``.
+    The caller must already have resolved layout and scalar mappings with an Agg
+    draw or the qualified public ``Figure.draw_without_rendering()`` path, on the
+    figure's owning thread. This function neither draws nor mutates ``fig``.
     """
     from matplotlib.figure import Figure
 

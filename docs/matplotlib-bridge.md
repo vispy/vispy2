@@ -68,6 +68,11 @@ between accelerated artists forces the affected data back to CPU rendering.
 This preserves painter order instead of drawing every unsupported artist on top.
 Ticks, grid lines, spines, titles and legends keep Matplotlib's draw ordering.
 
+A translucent image sharing an axes with other accelerated data uses CPU figure
+layers to preserve painter order across native opaque/blended passes. Other data
+can stay accelerated if the layer sandwich remains valid. Image-only alpha and
+opaque image/scatter compositions remain eligible for typed data rendering.
+
 Large offsets, such as timestamps near 1.7e9, fall back when float32 view precision
 would exceed a quarter pixel. Navigation checks precision again and rejects a
 zoom that invalidates the existing accelerated representation. Rebuild the bridge
@@ -83,6 +88,8 @@ Data visuals and their immutable payloads remain retained during navigation.
 to the session and its frame receipts.
 The source canvas, visibility, limits, positions and layout policy are restored
 after capture, including when a source draw fails.
+Resolved scalar limits, mapped collection colors and subplot defaults are restored
+too, so a later source data edit can still autoscale its colors normally.
 
 Keep the source figure's data, styles and artist topology fixed while the bridge
 is open. Source edits require closing it and creating another bridge. General
@@ -104,30 +111,67 @@ JSON route/timing report. Image interior controls check orientation and alpha;
 typed-visual controls prevent an all-CPU path from passing as acceleration.
 Inspect actual candidate images on both backends before release acceptance.
 
-Construction currently includes a full Agg data draw for layout, followed by
-decoration capture. That first draw remains a startup cost. The report separates
-it from decoration time and warm navigation; end-to-end timings include capture
-and GPU readback where applicable. These are not GPU-only frame timings or a
-cross-machine speed guarantee. Skipping data during the initial layout draw is
-a separate experiment requiring fidelity evidence.
+Construction defaults to the guarded `Figure.draw_without_rendering()` path.
+This public Matplotlib method resolves layout and scalar mappings without drawing
+the initial figure pixels. It does not hide data artists or replace their draw
+methods. Decoration capture still renders real Agg pixels afterward.
 
-The December 7 development qualification passed 32 bridge contract tests and
-the complete 369-test VisPy2 suite from installed wheels. Initial and navigated
+`bridge_figure(source, fast_layout=False)` forces the full Agg baseline.
+`bridge.startup_report` explains the requested mode, actual `strategy` and reason.
+Unqualified artist/layout types, recognized draw overrides, draw-event callbacks,
+filters, nonlinear axes, rasterization settings or a missing layout-only API use
+`full_agg`. Stock linear colorbars qualify; nonlinear colorbar axes conservatively
+fall back. Arbitrary class-level monkeypatching of Matplotlib is outside this
+qualification contract. Startup selection and CPU/GPU data routing are separate:
+layout-only startup can still lead to an all-CPU figure.
+
+Layout-only drawing still processes source data. In particular, Matplotlib
+resamples images before its disabled image-output call, so this change primarily
+improves scatter startup and makes no large-image speed guarantee.
+
+`bridge.timings` separates initial layout/full drawing, extraction, routing,
+decoration capture, scene construction, session rendering and subscription. The
+unused initial-draw duration is zero; the selected duration includes qualification.
+Use the fresh-process profiler for imports, session opening and waited first
+capture as well:
+
+```console
+python tools/profile_mpl_bridge.py --backend matplotlib --strategy fast --output output/startup.json
+```
+
+Native profiling additionally requires `--gpu-lock` pointing to the shared lock
+used by other GPU workstreams, and a display (or `xvfb-run`). `--strategy full`
+selects the baseline, `--points 1000000` selects a larger scatter, `--case image`
+selects a nearest-sampled image, and `--python` selects an installed candidate
+environment. Every sample uses a new process; reports retain runtime stderr.
+No timing threshold is used as a correctness test.
+
+The December 7 startup qualification passed 37 new startup regressions and
+the complete 406-test VisPy2 suite from installed wheels. Initial and navigated
 scatter, upper/lower images and shared axes were compared with independent Agg
 references on Matplotlib, published Datoviz RC3 and the preserved `9a4178116`
-development wheel. AI inspection found no clipping, overlaps or seams after
-increasing the shared-axis fixture's spacing. This is development evidence;
+development wheel. Independent cases also cover unresolved norms, legends,
+colorbars, tight/constrained layout, shared/inverted axes, draw failures and later
+source edits. Matplotlib 3.10.9 and 3.11.2 passed. This is development evidence;
 final RC4 release acceptance still requires its exact artifact.
 
-In two fresh-process runs of a 100,000-point, 600 × 400 scatter on the development
-machine (i9-14900K and RTX 5090), bridge first content took about 1.8 s,
-versus 0.65–0.68 s for Agg.
-Warm navigation took 40–43 ms with native PNG capture/readback, versus 302–312 ms
-for Agg redraw. Imports and the full initial Agg draw are included in first
-content; OS/driver/font disk caches were not flushed. Startup remains unresolved.
-These small samples establish a useful development baseline, not a general
-performance claim. Local raw reports and capture identities are preserved under
-`qualification/2026-12-07-mpl-bridge/` in the workspace.
+Paired fresh-process measurements on an i9-14900K and RTX 5090, using the
+preserved development wheel, reduce 100k-scatter bridge construction from about
+378 ms to 71 ms and completed first capture from about 1.06 s to 0.74 s. For
+one million points the corresponding figures are about 3.2 s to 0.23 s and
+4.0 s to 0.96 s. Warm navigation remains roughly 42–44 ms, including PNG readback.
+The 512²-image construction change is small (about 63 ms to 56 ms); image
+resampling remains, and repeated development runs showed no consistent gain.
+
+These are medians of three runs per mode, not a cross-machine or GPU-only claim.
+The stage clock includes dependency imports but starts after Python startup and
+the profiler's standard-library imports. OS/driver/font disk caches are not
+flushed. Published RC3 still spends roughly 0.86–0.88 s in its first capture,
+versus roughly 0.23 s in the preserved development wheel. That runtime difference
+is separate from this producer optimization; the active RC4 checkout was not
+measured or modified. Imports and remaining native first-frame work are still
+material startup costs. Raw measurements, identities and captures are under
+`qualification/2026-12-07-mpl-startup/` in the workspace.
 
 The source study is the read-only `research/matplotlib-compat` checkout at
 `670b2874a03897ad4f9fd0d056b90860bdf44951`. Module docstrings record exact reference

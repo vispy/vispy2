@@ -11,6 +11,24 @@ synchronous preparation, matching view/layer/layout commits, safe resize and
 hosted navigation. Datoviz engine fixes/performance remain in the
 independent RC4 lane. This design does not add a release blocker.
 
+Startup now uses the guarded public `Figure.draw_without_rendering()` path, with
+`fast_layout=False` for the full Agg control and `startup_report` for its decision.
+The producer restores scalar limits, mapped colors and subplot defaults on success
+and failure. `tools/profile_mpl_bridge.py` separates producer work from imports and
+native first capture. This does not claim that image resampling is eliminated or
+that the active RC4 engine has been measured; preserved identified wheels are used.
+
+AI inspection found a native composition gap: a translucent image rendered over
+opaque points despite the source painter order requiring those points in front.
+The broad whole-figure difference threshold missed this. The bridge now routes
+translucent images through CPU figure layers when other typed data shares the axes,
+and the native qualification example checks the foreground point colors directly.
+Points remain typed when the layer sandwich is valid; opaque overlapping images
+and points were independently checked. This is a declared portable fallback.
+Restoring typed mixed transparency requires a separate GSP/native ordering proof:
+the current native lowering puts 2D visuals at z_layer=0 and mixed alpha modes need
+qualification across runtime passes. No engine change is included in this work.
+
 The companion GSP `handoffs/MATPLOTLIB_BRIDGE_CONTRACTS.md` specifies layer,
 retained-update and synchronous preparation semantics, failure recovery and
 implementation acceptance. Its reproducible probe passed on published RC3 and

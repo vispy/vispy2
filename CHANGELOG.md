@@ -5,6 +5,10 @@ describes the current experimental candidate rather than a package-index release
 
 ## Unreleased
 
+- Resolve qualified Matplotlib bridge layouts without an initial Agg data raster, with a
+  full-draw override, diagnostic fallbacks, phase timings and fresh-process profiling.
+- Restore source scalar normalization, mapped colors and subplot defaults after bridge capture.
+
 - Added an experimental offscreen Matplotlib Figure bridge with detached scatter/image
   extraction, explicit CPU routing, eager coordinated navigation and independent Agg checks.
 

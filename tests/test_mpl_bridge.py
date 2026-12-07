@@ -121,7 +121,9 @@ class RecordingSession:
     def display(self, *args: Any, **kwargs: Any) -> Any:
         raise AssertionError("the offscreen bridge must not open a display")
 
-    def on_prepare_frame(self, handler: Any, *, scene_id: str | None = None) -> Any:
+    def on_prepare_frame(
+        self, handler: Any, *, on_outcome: Any = None, scene_id: str | None = None
+    ) -> Any:
         from gsp import FrameSubscription
 
         def recorded(request: Any) -> Any:
@@ -130,7 +132,7 @@ class RecordingSession:
             return update
 
         self.subscribe_calls += 1
-        inner = self._inner.on_prepare_frame(recorded, scene_id=scene_id)
+        inner = self._inner.on_prepare_frame(recorded, on_outcome=on_outcome, scene_id=scene_id)
 
         def close() -> None:
             self.subscriptions_closed += 1

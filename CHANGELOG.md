@@ -5,6 +5,9 @@ describes the current experimental candidate rather than a package-index release
 
 ## Unreleased
 
+- Added an experimental offscreen Matplotlib Figure bridge with detached scatter/image
+  extraction, explicit CPU routing, eager coordinated navigation and independent Agg checks.
+
 - Added a Datoviz installation extra for the coordinated first alpha and six runnable scientific starting examples.
 - Repair CI checkout-layout assumptions and qualify explicit Datoviz source revisions or hash-verified candidate wheels.
 

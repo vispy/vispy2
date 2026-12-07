@@ -1,7 +1,11 @@
 # Bounded 2D Matplotlib bridge design
 
-Status: bridge proposal with GSP layers and coordinated frames implemented,
-7 December 2026. Production bridge extraction is not started. GSP implements
+Status: bounded offscreen scatter/image extraction and bridge implemented,
+7 December 2026. See [the experimental API and qualification command](../docs/matplotlib-bridge.md).
+The implementation preserves source state, emits explicit CPU fallback reasons and
+prepares eager navigation frames, including ordinary shared axes. Resize, bounded source
+mutation and GUI/backend hosting remain follow-up milestones; the broader acceptance
+criteria below are not claims about the current implementation. GSP implements
 figure layers under ADR-0039 and `scene.frame_updates.v1` under ADR-0040:
 synchronous preparation, matching view/layer/layout commits, safe resize and
 hosted navigation. Datoviz engine fixes/performance remain in the

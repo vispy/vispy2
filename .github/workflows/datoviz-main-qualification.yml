@@ -238,6 +238,16 @@ jobs:
           cd "$native_tests"
           xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
             "$RUNNER_TEMP/qualification-venv/bin/python" -m pytest -q test_figure_layers.py test_coordinated_frames.py
+      - name: Check installed-wheel Matplotlib bridge against independent Agg references
+        env:
+          GSP_DATOVIZ_SOURCE: ${{ env.DATOVIZ_WHEEL_URL == '' && format('{0}/_datoviz', github.workspace) || 'none' }}
+          MPLBACKEND: Agg
+        run: |
+          for backend in matplotlib datoviz; do
+            xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
+              "$RUNNER_TEMP/qualification-venv/bin/python" examples/matplotlib_bridge.py \
+              --backend "$backend" --output "$RUNNER_TEMP/datoviz-main-gallery/matplotlib-bridge-$backend"
+          done
       - name: Upload qualification evidence
         if: always()
         uses: actions/upload-artifact@v4

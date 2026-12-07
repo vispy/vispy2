@@ -1,0 +1,398 @@
+"""Detached extraction of a drawn Matplotlib figure for the bounded 2D bridge.
+
+Provenance: independent implementation, informed by the Matplotlib-compatibility
+study at commit 670b2874a03897ad4f9fd0d056b90860bdf44951,
+``experiments/matplotlib_compat/TAKEOVER.md`` (blob
+c317012a6efbb4a441a44272fffde8337e942bb3). No research code was copied or adapted.
+
+The scope is linear rectilinear scatter and image. Anything not demonstrably
+representable is reported as ineligible with reasons, never approximated or
+dropped. Importing this module does not import Matplotlib.
+
+Conventions of the returned records:
+
+* ``AxesSnapshot.bounds`` is ``(x, y, width, height)`` as fractions of the
+  integer Agg canvas, with a TOP-LEFT origin.
+* ``xlim``/``ylim`` and ``extent`` keep Matplotlib's order, so inversion survives.
+  ``extent`` is ``(left, right, bottom, top)``; ``origin="upper"`` puts image row
+  zero at ``top``, ``"lower"`` at ``bottom``.
+* ``colors`` is ``(N, 4)`` straight RGBA float64 in [0, 1]. ``image`` is
+  ``(H, W, 4)`` straight RGBA uint8 with cmap, norm and alpha already applied.
+* ``sizes`` is the painted marker area in points^2: the painted diameter in
+  points is ``sqrt(sizes)``. It includes an opaque same-colour edge stroke.
+* ``draw_index`` is the rank in a stable zorder sort of all axes children except
+  the background patch, including hidden children and axes infrastructure, as
+  ``Axes.draw`` orders them. Values are comparable within one axes only.
+
+Eligibility is per axes and per artist. Overlap between axes and interleaving of
+CPU and GPU artists are for the caller to decide.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import numpy.typing as npt
+
+if TYPE_CHECKING:
+    from matplotlib.artist import Artist
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
+
+MAX_PROJECTION_ERROR_PX = 0.25
+MAX_IMAGE_SIDE = 4096
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class ArtistSnapshot:
+    id: str
+    source_index: int
+    kind: str
+    zorder: float
+    draw_index: int
+    eligible: bool
+    reasons: tuple[str, ...]
+    positions: npt.NDArray[np.float64] | None = None
+    colors: npt.NDArray[np.float64] | None = None
+    sizes: npt.NDArray[np.float64] | None = None
+    image: npt.NDArray[np.uint8] | None = None
+    extent: tuple[float, float, float, float] | None = None
+    origin: str | None = None
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class AxesSnapshot:
+    id: str
+    source_index: int
+    bounds: tuple[float, float, float, float]
+    xlim: tuple[float, float]
+    ylim: tuple[float, float]
+    artists: tuple[ArtistSnapshot, ...]
+    eligible: bool
+    reasons: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class FigureSnapshot:
+    width_px: int
+    height_px: int
+    dpi: float
+    axes: tuple[AxesSnapshot, ...]
+
+
+def float32_projection_error_px(
+    limits: tuple[float, float], pixels: float, *coordinates: float
+) -> float:
+    """Bound the on-screen error of float32 coordinates along one view axis.
+
+    The bound is one float32 spacing at the largest magnitude among the view
+    limits and ``coordinates``, expressed in pixels. Visible points lie within
+    the limits, so they need no separate pass. Re-evaluate after navigation.
+    """
+    magnitude = max(abs(float(v)) for v in (*limits, *coordinates))
+    span = abs(float(limits[1]) - float(limits[0]))
+    if not (span > 0 and np.isfinite(span) and magnitude <= float(np.finfo(np.float32).max)):
+        return float("inf")
+    return float(np.spacing(np.float32(magnitude))) / span * float(pixels)
+
+
+def _frozen(array: Any, dtype: type[np.generic]) -> Any:
+    """Return an owned array backed by immutable bytes."""
+    data = np.asarray(array, dtype=dtype)
+    return np.frombuffer(data.tobytes(), dtype=dtype).reshape(data.shape)
+
+
+def _effect_reasons(artist: Artist) -> list[str]:
+    reasons = []
+    if artist.get_animated():
+        reasons.append("animated")
+    if artist.get_path_effects():
+        reasons.append("path effects")
+    if artist.get_agg_filter() is not None:
+        reasons.append("agg filter")
+    if artist.get_sketch_params() is not None:
+        reasons.append("sketch effect")
+    return reasons
+
+
+def _clip_reasons(artist: Artist, ax: Axes) -> list[str]:
+    box = artist.get_clip_box()
+    if not artist.get_clip_on():
+        return ["clipping disabled"]
+    if artist.get_clip_path() is not None:
+        return ["custom clip path"]
+    if box is None or not np.allclose(box.extents, ax.bbox.extents, rtol=0, atol=0.01):
+        return ["clip is not the axes rectangle"]
+    return []
+
+
+def _axes_reasons(fig: Figure, ax: Axes) -> list[str]:
+    from matplotlib.patches import Rectangle
+
+    reasons = []
+    if not ax.get_visible():
+        reasons.append("invisible axes")
+    if ax.figure is not fig:
+        reasons.append("SubFigure axes")
+    if ax.name != "rectilinear":
+        return [*reasons, f"unsupported projection: {ax.name}"]
+    if type(ax.patch) is not Rectangle:
+        reasons.append("non-rectangular axes patch")
+    if ax.get_xscale() != "linear" or ax.get_yscale() != "linear":
+        return [*reasons, f"nonlinear scale: {ax.get_xscale()}/{ax.get_yscale()}"]
+    reasons += _effect_reasons(ax) + _effect_reasons(fig)
+
+    (x0, x1), (y0, y1), box = ax.get_xlim(), ax.get_ylim(), ax.bbox
+    mapped = ax.transData.transform([(x0, y0), (x1, y1), (x1, y0), (x0, y1)])
+    expected = [(box.x0, box.y0), (box.x1, box.y1), (box.x1, box.y0), (box.x0, box.y1)]
+    if not ax.transData.is_affine or not np.allclose(mapped, expected, rtol=0, atol=0.01):
+        reasons.append("non-standard data transform")
+    for name, limits, pixels in (("x", (x0, x1), box.width), ("y", (y0, y1), box.height)):
+        if float32_projection_error_px(limits, pixels) > MAX_PROJECTION_ERROR_PX:
+            reasons.append(f"{name} limits exceed float32 precision")
+    return reasons
+
+
+def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    from matplotlib.path import Path
+    from matplotlib.transforms import IdentityTransform
+
+    reasons = []
+    if artist.get_offset_transform() is not ax.transData:
+        reasons.append("offsets are not in data coordinates")
+    transform = artist.get_transform()
+    if not isinstance(transform, IdentityTransform) and not (
+        transform.is_affine and np.array_equal(transform.get_affine().get_matrix(), np.eye(3))
+    ):
+        reasons.append("non-standard marker transform")
+    paths, circle = artist.get_paths(), Path.unit_circle()
+    unit = np.asarray(circle.vertices, dtype=np.float64)
+    if not (
+        len(paths) == 1
+        and np.shape(paths[0].vertices) == unit.shape
+        and np.allclose(paths[0].vertices, 0.5 * unit, rtol=0, atol=1e-12)
+        and np.array_equal(np.asarray(paths[0].codes), np.asarray(circle.codes))
+    ):
+        reasons.append("marker is not the exact circle 'o'")
+    if artist.get_hatch():
+        reasons.append("hatch")
+    if artist.get_snap():
+        reasons.append("forced pixel snapping")
+    if not np.all(artist.get_antialiased()):
+        reasons.append("antialiasing disabled")
+
+    offsets = np.ma.asarray(artist.get_offsets(), dtype=np.float64)
+    if offsets.size == 0:
+        return [*reasons, "empty scatter"], {}
+    if offsets.ndim != 2 or offsets.shape[1] != 2:
+        return [*reasons, "offsets are not (N, 2)"], {}
+    if np.ma.is_masked(offsets) or not np.all(np.isfinite(offsets.data)):
+        return [*reasons, "masked or nonfinite positions"], {}
+    positions = offsets.data
+    if np.abs(positions).max() > np.finfo(np.float32).max:
+        reasons.append("positions overflow float32")
+    count = len(positions)
+
+    sizes = np.ma.asarray(artist.get_sizes(), dtype=np.float64)
+    faces = np.asarray(artist.get_facecolor(), dtype=np.float64)
+    if sizes.size == 0 or np.ma.is_masked(sizes) or not np.all(np.isfinite(sizes.data)):
+        return [*reasons, "missing, masked or nonfinite sizes"], {}
+    if np.any(sizes.data <= 0):
+        return [*reasons, "nonpositive sizes"], {}
+    if faces.size == 0:
+        return [*reasons, "unfilled markers"], {}
+    if not np.all(np.isfinite(faces)):
+        return [*reasons, "nonfinite colors"], {}
+    # Matplotlib cycles shorter (and truncates longer) property sequences.
+    areas = np.resize(np.asarray(sizes.data, dtype=np.float64).ravel(), count)
+    faces = np.resize(faces, (count, 4))
+    if np.any(faces[:, 3] != 1.0):
+        reasons.append("transparent markers")
+
+    edges = np.asarray(artist.get_edgecolor(), dtype=np.float64)
+    widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
+    if edges.size and widths.size:
+        edges = np.resize(edges, (count, 4))
+        widths = np.resize(widths, count)
+        stroked = (widths != 0) & (edges[:, 3] != 0)
+        if stroked.any():
+            # An opaque solid stroke in the face colour is exactly a larger disk.
+            if not np.all(np.isfinite(widths)) or np.any(widths < 0):
+                reasons.append("invalid edge widths")
+            elif not np.allclose(edges[stroked], faces[stroked], rtol=0, atol=1e-6):
+                reasons.append("edge stroke differs from face")
+            elif any(dashes is not None for _, dashes in artist.get_linestyle()):
+                reasons.append("dashed edge stroke")
+            else:
+                areas = np.where(stroked, (np.sqrt(areas) + widths) ** 2, areas)
+
+    if reasons:
+        return reasons, {}
+    return [], {
+        "positions": _frozen(positions, np.float64),
+        "colors": _frozen(faces, np.float64),
+        "sizes": _frozen(areas, np.float64),
+    }
+
+
+def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    from matplotlib.colors import Colormap
+
+    reasons = []
+    if artist.get_transform() is not ax.transData:
+        reasons.append("image is not in data coordinates")
+    if artist.get_interpolation() not in ("nearest", "none"):
+        reasons.append(f"unsupported interpolation: {artist.get_interpolation()}")
+    if artist.origin not in ("upper", "lower"):
+        reasons.append("unknown origin")
+    extent = tuple(float(v) for v in artist.get_extent())
+    left, right, bottom, top = extent
+    if not np.all(np.isfinite(extent)) or left >= right or bottom == top:
+        reasons.append("degenerate, nonfinite or horizontally flipped extent")
+    else:
+        for name, limits, pixels, corners in (
+            ("x", ax.get_xlim(), ax.bbox.width, (left, right)),
+            ("y", ax.get_ylim(), ax.bbox.height, (bottom, top)),
+        ):
+            if float32_projection_error_px(limits, pixels, *corners) > MAX_PROJECTION_ERROR_PX:
+                reasons.append(f"{name} extent exceeds float32 precision")
+
+    data = artist.get_array()
+    if data is None or data.size == 0:
+        return [*reasons, "empty image"], {}
+    if max(data.shape[:2]) > MAX_IMAGE_SIDE:
+        return [*reasons, f"image side exceeds {MAX_IMAGE_SIDE}"], {}
+    alpha = artist.get_alpha()
+    if alpha is not None and np.ndim(alpha) != 0:
+        return [*reasons, "per-pixel alpha array"], {}
+    if reasons:
+        return reasons, {}
+
+    if data.ndim == 2:
+        if not isinstance(artist.get_cmap(), Colormap):
+            return ["unsupported colormap type"], {}
+        if artist.norm.vmin is None or artist.norm.vmax is None:
+            return ["norm limits are unresolved"], {}  # to_rgba would autoscale the source.
+        rgba = np.array(artist.to_rgba(data, bytes=True, norm=True), dtype=np.uint8)
+        if alpha is not None:
+            rgba[..., 3] = (rgba[..., 3].astype(np.float32) * alpha).astype(np.uint8)
+    elif data.ndim == 3 and data.shape[2] in (3, 4):
+        values = np.ma.getdata(data)
+        if np.ma.is_masked(data) or not np.all(np.isfinite(values)):
+            return ["masked or nonfinite RGB(A) image"], {}
+        if values.dtype == np.uint8:
+            unit = None
+        elif values.dtype.kind == "f" and values.min() >= 0 and values.max() <= 1:
+            unit = values
+        else:
+            return ["unsupported RGB(A) dtype or range"], {}
+        rgba = np.full((*values.shape[:2], 4), 255, dtype=np.uint8)
+        rgba[..., : values.shape[2]] = values if unit is None else (unit * 255).astype(np.uint8)
+        if alpha is not None:
+            # Scalar alpha replaces missing alpha and multiplies an existing channel.
+            base: Any = 1.0
+            if values.shape[2] == 4:
+                base = values[..., 3] / 255.0 if unit is None else unit[..., 3]
+            rgba[..., 3] = (base * alpha * 255).astype(np.uint8)
+    else:
+        return ["unsupported image shape"], {}
+    return [], {"image": _frozen(rgba, np.uint8), "extent": extent, "origin": artist.origin}
+
+
+def _snapshot_axes(fig: Figure, ax: Axes, index: int, width: int, height: int) -> AxesSnapshot:
+    from matplotlib.collections import PathCollection
+    from matplotlib.image import AxesImage
+    from matplotlib.text import Text
+
+    reasons = _axes_reasons(fig, ax)
+    children = ax.get_children()
+    # get_children() builds a new list; identity comparisons keep source objects.
+    infrastructure = {id(a) for a in (ax.patch, ax.xaxis, ax.yaxis, *ax.spines.values())}
+    infrastructure.add(id(getattr(ax, "zaxis", None)))  # 3D axes only
+    user_texts = {id(a) for a in ax.texts}
+    infrastructure |= {id(a) for a in children if isinstance(a, Text) and id(a) not in user_texts}
+    ordered = sorted((a for a in children if a is not ax.patch), key=lambda a: a.get_zorder())
+    draw_rank = {id(a): rank for rank, a in enumerate(ordered)}
+
+    artists = []
+    for child_index, artist in enumerate(children):
+        if not ax.get_visible() or id(artist) in infrastructure or not artist.get_visible():
+            continue
+        kind = type(artist).__name__
+        data: dict[str, Any] = {}
+        if type(artist) is PathCollection:
+            extractor, success_kind = _scatter, "scatter"
+        elif type(artist) is AxesImage:
+            extractor, success_kind = _image, "image"
+        else:
+            extractor = None
+        if reasons:
+            own = ["axes is ineligible"]
+        elif extractor is None:
+            own = [f"unsupported artist type: {kind}"]
+        else:
+            own = _effect_reasons(artist) + _clip_reasons(artist, ax)
+            try:
+                found, data = extractor(artist, ax)
+            except Exception as error:  # Fail closed: the artist stays on the CPU.
+                found, data = [f"extraction failed: {type(error).__name__}: {error}"], {}
+            own += found
+            if own:
+                data = {}
+            else:
+                kind = success_kind
+        artists.append(
+            ArtistSnapshot(
+                id=f"artist:{index}:{child_index}",
+                source_index=child_index,
+                kind=kind,
+                zorder=float(artist.get_zorder()),
+                draw_index=draw_rank[id(artist)],
+                eligible=not own,
+                reasons=tuple(own),
+                **data,
+            )
+        )
+
+    box = ax.bbox
+    x0, x1 = (float(v) for v in ax.get_xlim())
+    y0, y1 = (float(v) for v in ax.get_ylim())
+    return AxesSnapshot(
+        id=f"axes:{index}",
+        source_index=index,
+        # Agg flips y about the integer canvas height.
+        bounds=(
+            float(box.x0 / width),
+            float((height - box.y1) / height),
+            float(box.width / width),
+            float(box.height / height),
+        ),
+        xlim=(x0, x1),
+        ylim=(y0, y1),
+        artists=tuple(artists),
+        eligible=not reasons,
+        reasons=tuple(reasons),
+    )
+
+
+def extract_figure(fig: Figure) -> FigureSnapshot:
+    """Copy a figure's 2D state into detached records.
+
+    The caller must already have performed a full Agg draw and must call this on
+    the figure's owning thread. This function neither draws nor mutates ``fig``.
+    """
+    from matplotlib.figure import Figure
+
+    if not isinstance(fig, Figure):
+        raise TypeError("extract_figure requires a top-level matplotlib Figure")
+    width, height = int(fig.bbox.width), int(fig.bbox.height)
+    return FigureSnapshot(
+        width_px=width,
+        height_px=height,
+        dpi=float(fig.dpi),
+        axes=tuple(
+            _snapshot_axes(fig, ax, index, width, height) for index, ax in enumerate(fig.axes)
+        ),
+    )

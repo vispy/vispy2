@@ -62,6 +62,12 @@ Start with linear rectilinear 2D axes, ordinary scatter and nearest-sampled imag
 
 G3 NaN support can use existing finite subpaths. G7 projective 3D is not a blocker for this 2D slice. See the bounded design for the intended commit sequence and acceptance checks.
 
+GSP `handoffs/MATPLOTLIB_BRIDGE_CONTRACTS.md` now contains the proposed contracts
+and public-API feasibility results on published RC3 and the preserved development
+wheel. The synchronous 2D profile needs GSP implementation, but no blocking new
+native API was found. Other RC4 handoffs can continue independently; final native
+artifact qualification remains necessary before release acceptance.
+
 ## Deferred work and RC4 integration
 
 - **V8 3D:** projective view support and centroid matching do not establish depth, translucent marker sorting or shading equivalence. Keep explicit fallbacks and Matplotlib-version checks around private extraction details.

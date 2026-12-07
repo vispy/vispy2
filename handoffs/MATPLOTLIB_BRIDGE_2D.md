@@ -1,6 +1,16 @@
 # Bounded 2D Matplotlib bridge design
 
-Status: reviewable proposal, 7 December 2026. Production bridge implementation is not started. The admitted task is reconciliation, adapter bug fixes and design. Datoviz engine fixes/performance remain in the independent RC4 lane. This design does not add a release blocker.
+Status: reviewable proposal, 7 December 2026. Production bridge implementation is not started. Public-API feasibility is established; GSP contracts remain proposed. Datoviz engine fixes/performance remain in the independent RC4 lane. This design does not add a release blocker.
+
+The companion GSP `handoffs/MATPLOTLIB_BRIDGE_CONTRACTS.md` specifies layer,
+retained-update and synchronous preparation semantics, failure recovery and
+implementation acceptance. Its reproducible probe passed on published RC3 and
+the preserved `9a4178116` development wheel, including alpha/order, coordinated
+updates, failed-preparation draw suppression and fractional DPI. Existing native
+APIs suffice for this bounded path; implementation can proceed independently of
+unrelated RC4 handoffs. Release qualification must still use the final identified
+RC4 artifact. Offscreen proof does not establish hosted presentation or startup
+performance.
 
 ## Outcome
 

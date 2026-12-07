@@ -16,6 +16,29 @@ import time
 import pytest
 
 
+def _process_active(pid):
+    # A process can disappear even after /proc/<pid>/stat has been opened.
+    # Read once and treat both ENOENT and ESRCH as the expected exited state.
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+    return stat.split()[2] != "Z"
+
+
+@pytest.mark.parametrize("error", [FileNotFoundError, ProcessLookupError])
+def test_descendant_liveness_handles_process_disappearing_during_read(monkeypatch, error):
+    original = Path.read_text
+
+    def vanished(path, *args, **kwargs):
+        if path == Path("/proc/12345/stat"):
+            raise error("process exited during stat read")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", vanished)
+    assert not _process_active(12345)
+
+
 @pytest.fixture
 def runner(monkeypatch, tmp_path):
     package = ModuleType("_review_runner_test_tools")
@@ -325,16 +348,13 @@ def test_cleanup_reaps_descendant_even_if_group_leader_has_exited(runner, tmp_pa
             time.sleep(0.01)
         assert marker.exists()
         pid = int(marker.read_text())
+        assert _process_active(pid), "fixture descendant must be alive before cleanup"
         running.close()
 
-        def active():
-            proc = Path(f"/proc/{pid}/stat")
-            return proc.exists() and proc.read_text().split()[2] != "Z"
-
         deadline = time.monotonic() + 1
-        while active() and time.monotonic() < deadline:
+        while _process_active(pid) and time.monotonic() < deadline:
             time.sleep(0.01)
-        assert not active(), "exited group leader left a live descendant"
+        assert not _process_active(pid), "exited group leader left a live descendant"
     finally:
         if pid:
             try:

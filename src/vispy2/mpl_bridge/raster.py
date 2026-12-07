@@ -9,91 +9,118 @@ blob 52a0b2ba72ed4f3004ab07d1370c41f421178436. No prototype code imported.
 from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from copy import copy
 from typing import Any, Iterator
 
 import numpy as np
 
 
-@contextmanager
-def source_transaction(figure: Any) -> Iterator[Any]:
-    """Keep the caller's canvas, layout policy, visibility and view ownership."""
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-    from matplotlib.cm import ScalarMappable
-    from matplotlib.collections import Collection
+@dataclass(slots=True)
+class SourceState:
+    """Reversible source state; arrays are shallow style references, never copied data."""
 
-    canvas = figure.canvas
-    engine = figure.get_layout_engine()
-    size = figure.get_size_inches().copy()
-    dpi = figure.dpi
-    subplot_parameters = {
-        name: getattr(figure.subplotpars, name)
-        for name in ("left", "right", "bottom", "top", "wspace", "hspace")
-    }
-    artists = tuple(figure.findobj())
-    mappables = [a for a in artists if isinstance(a, ScalarMappable)]
-    norms = {id(a.norm): (a.norm, a.norm.vmin, a.norm.vmax) for a in mappables}
-    # A shallow style snapshot retains the original declared edge/face mapping
-    # as well as the pre-draw caches, without copying large data arrays. Public
-    # update_from restores both; set_facecolor alone changes the declared style.
-    collections = [
-        (a, copy(a))
-        for a in mappables
-        if isinstance(a, Collection) and type(a).__module__.startswith("matplotlib.")
-    ]
-    visible = [(a, a.get_visible(), a.stale) for a in artists]
-    axes = [
-        (
-            ax,
-            ax.get_xlim(),
-            ax.get_ylim(),
-            ax.get_autoscalex_on(),
-            ax.get_autoscaley_on(),
-            ax.get_position(original=True).frozen(),
-            ax.get_position().frozen(),
-            ax.get_in_layout(),
+    canvas: Any
+    engine: Any
+    size: Any
+    dpi: float
+    subplot_parameters: dict[str, Any]
+    visible: list[Any]
+    axes: list[Any]
+    mappables: list[Any]
+    norms: dict[int, Any]
+    collections: list[Any]
+
+    @classmethod
+    def capture(cls, figure: Any) -> SourceState:
+        from matplotlib.cm import ScalarMappable
+        from matplotlib.collections import Collection
+
+        artists = tuple(figure.findobj())
+        mappables = [a for a in artists if isinstance(a, ScalarMappable)]
+        return cls(
+            figure.canvas,
+            figure.get_layout_engine(),
+            figure.get_size_inches().copy(),
+            float(figure.dpi),
+            {
+                name: getattr(figure.subplotpars, name)
+                for name in ("left", "right", "bottom", "top", "wspace", "hspace")
+            },
+            [(a, a.get_visible(), a.stale) for a in artists],
+            [
+                (
+                    ax,
+                    ax.get_xlim(),
+                    ax.get_ylim(),
+                    ax.get_autoscalex_on(),
+                    ax.get_autoscaley_on(),
+                    ax.get_position(original=True).frozen(),
+                    ax.get_position().frozen(),
+                    ax.get_in_layout(),
+                )
+                for ax in figure.axes
+            ],
+            mappables,
+            {id(a.norm): (a.norm, a.norm.vmin, a.norm.vmax) for a in mappables},
+            [
+                (a, copy(a))
+                for a in mappables
+                if isinstance(a, Collection) and type(a).__module__.startswith("matplotlib.")
+            ],
         )
-        for ax in figure.axes
-    ]
-    try:
-        yield FigureCanvasAgg(figure)
-    finally:
-        # Restore even when extraction or an artist draw raises. Restore the
-        # canvas first: no backend event or presentation is owned by this bridge.
-        figure.set_canvas(canvas)
+
+    def apply(self, figure: Any) -> None:
+        """Restore/publish one complete state without intermediate property notifications."""
         with ExitStack() as callbacks:
-            for norm, _, _ in norms.values():
+            # Artist exposes registration but no public notification-blocking API.
+            # This isolated compatibility read uses its CallbackRegistry; no artist
+            # drawing method or renderer is replaced. Qualified on MPL 3.10/3.11.
+            for artist, _, _ in self.visible:
+                registry = getattr(artist, "_callbacks", None)
+                if registry is not None:
+                    callbacks.enter_context(registry.blocked())
+            for norm, _, _ in self.norms.values():
                 callbacks.enter_context(norm.callbacks.blocked())
-            for mappable in mappables:
+            for mappable in self.mappables:
                 callbacks.enter_context(mappable.callbacks.blocked())
-            for norm, vmin, vmax in norms.values():
-                # Some newer Norm implementations expose immutable limits.
-                # They need no setter unless drawing actually changed them.
+            figure.set_canvas(self.canvas)
+            for norm, vmin, vmax in self.norms.values():
                 if norm.vmin != vmin:
                     setattr(norm, "vmin", vmin)
                 if norm.vmax != vmax:
                     setattr(norm, "vmax", vmax)
-            for collection, saved in collections:
+            for collection, saved in self.collections:
                 if (
                     collection.get_facecolor() is not saved.get_facecolor()
                     or collection.get_edgecolor() is not saved.get_edgecolor()
                 ):
                     collection.update_from(saved)
-        figure.set_dpi(dpi)
-        figure.set_size_inches(size, forward=False)
-        # Tight layout changes the figure's defaults for future subplots too.
-        # Restore those public parameters without executing layout again.
-        figure.subplotpars.update(**subplot_parameters)
-        for ax, xlim, ylim, autox, autoy, original, active, in_layout in axes:
-            ax.set_xlim(xlim, emit=False, auto=autox)
-            ax.set_ylim(ylim, emit=False, auto=autoy)
-            ax.set_position(original, which="original")
-            ax.set_position(active, which="active")
-            ax.set_in_layout(in_layout)
-        figure.set_layout_engine(engine)
-        for artist, visibility, stale in visible:
-            artist.set_visible(visibility)
-            artist.stale = stale
+            figure.set_dpi(self.dpi)
+            figure.set_size_inches(self.size, forward=False)
+            figure.subplotpars.update(**self.subplot_parameters)
+            for ax, xlim, ylim, autox, autoy, original, active, in_layout in self.axes:
+                ax.set_xlim(xlim, emit=False, auto=autox)
+                ax.set_ylim(ylim, emit=False, auto=autoy)
+                ax.set_position(original, which="original")
+                ax.set_position(active, which="active")
+                ax.set_in_layout(in_layout)
+            figure.set_layout_engine(self.engine)
+            for artist, visibility, stale in self.visible:
+                artist.set_visible(visibility)
+                artist.stale = stale
+
+
+@contextmanager
+def source_transaction(figure: Any) -> Iterator[Any]:
+    """Temporarily resolve/rasterize a source without taking ownership of its state."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    original = SourceState.capture(figure)
+    try:
+        yield FigureCanvasAgg(figure)
+    finally:
+        original.apply(figure)
 
 
 def artist_map(figure: Any) -> dict[str, Any]:

@@ -95,12 +95,13 @@ CASES = (
             "The fitted camera includes all geometry.",
             "Labels identify the intended objects.",
             "Explicit Lambert sphere lighting stays fixed in world coordinates during rotation.",
+            "Matplotlib uses approximate element depth ordering during camera rotation.",
         ),
         "examples/launch_geometry3d.py",
         limitations=(
-            "Matplotlib uses separate sphere stamps and painter composition: vector stems and "
-            "intersecting objects do not share Datoviz's surface-depth buffer. Use Datoviz for "
-            "correct occlusion; this reference does not promise strict mixed-3D depth.",
+            "Matplotlib sorts mesh faces, spheres and whole vectors by representative depth. "
+            "Intersections and overlapping depth ranges can still be incorrect; this is "
+            "approximate painter ordering, not Datoviz's surface-depth buffer.",
         ),
     ),
     Case(

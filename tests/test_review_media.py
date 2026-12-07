@@ -12,6 +12,15 @@ from tools import review_media as media
 from tools.review_cases import get_case
 
 
+def test_approximate_depth_is_explicit_and_matplotlib_only():
+    for case_id in ("geometry3d", "camera-motion"):
+        assert media.review_render_options(get_case(case_id), "matplotlib") == {
+            "depth_order": "approximate"
+        }
+        assert media.review_render_options(get_case(case_id), "datoviz") == {}
+    assert media.review_render_options(get_case("measurements"), "matplotlib") == {}
+
+
 def test_cli_preserves_virtual_environment_executable(tmp_path, monkeypatch):
     executable = tmp_path / "venv-python"
     executable.symlink_to(sys.executable)

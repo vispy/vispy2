@@ -273,7 +273,11 @@ def capture_motion(case: Case, backend: str, directory: Path, frames: int, fps: 
                 layout = comparison_layout(figure)
                 # Each snapshot owns one session so native resources stay bounded.
                 with vp.open_session(backend) as session:
-                    result = session.render(figure.to_scene(), layout_snapshot=layout)
+                    result = session.render(
+                        figure.to_scene(),
+                        layout_snapshot=layout,
+                        **review_render_options(case, backend),
+                    )
                     data = renderer_png(result, backend)
             image = Image.open(io.BytesIO(data)).convert("RGB")
             if image.size != (800, 600):
@@ -343,6 +347,13 @@ def capture_motion(case: Case, backend: str, directory: Path, frames: int, fps: 
     }
 
 
+def review_render_options(case: Case, backend: str) -> dict:
+    """Opt the reviewed geometry into the explicit Matplotlib adaptation."""
+    if backend == "matplotlib" and case.id in ("geometry3d", "camera-motion"):
+        return {"depth_order": "approximate"}
+    return {}
+
+
 def capture(case: Case, backend: str, directory: Path, frames: int, fps: int) -> None:
     import vispy2 as vp
 
@@ -357,7 +368,10 @@ def capture(case: Case, backend: str, directory: Path, frames: int, fps: int) ->
         layout = comparison_layout(figure)
         with vp.open_session(backend, require={"output.file"}) as session:
             session.render(
-                figure.to_scene(), layout_snapshot=layout, target=directory / "image.png"
+                figure.to_scene(),
+                layout_snapshot=layout,
+                target=directory / "image.png",
+                **review_render_options(case, backend),
             )
             evidence["adaptations"] = adaptations + list(session.diagnostics)
     validate_png(directory / "image.png")
@@ -473,6 +487,7 @@ def live(case: Case, backend: str, frames: int) -> None:
                 if layout is not None
                 else None
             ),
+            **review_render_options(case, backend),
         )
         print(
             f"Opened {case.title} on this computer with {backend}. Close the window or use Stop.",

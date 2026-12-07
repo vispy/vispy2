@@ -313,6 +313,54 @@ with vp.open_session("datoviz", require={"visual.points"}) as session:
 The context manager owns cleanup. `Figure`, `Axes`, and `Scene` never retain the session or native
 renderer. Calling `figure.show(block=False)` without an explicit session is an error.
 
+### Approximate depth with Matplotlib
+
+Matplotlib's default `depth_order="legacy"` keeps the existing per-visual drawing behavior.
+For a mixed 3D figure, opt into cross-visual painter ordering when exporting:
+
+```python
+import vispy2 as vp
+
+figure, axes = vp.subplots(projection="3d")
+axes.mesh(
+    [[-1, 0, -0.5], [1, 0, -0.5], [0, 0, 1]],
+    [[0, 1, 2]],
+    color=[65, 105, 225, 255],
+)
+axes.spheres([0], [-0.5], [0], radius=0.3, color=[230, 57, 70, 255])
+axes.fit_camera()
+figure.savefig("approximate-depth.png", depth_order="approximate")
+```
+
+For interactive Matplotlib, pass the same option through the caller-owned session:
+
+```python
+with vp.open_session("matplotlib") as session:
+    figure.display(session, block=False, depth_order="approximate")
+    session.run()
+```
+
+The adapter sorts mesh faces, individual spheres, complete vectors and their caps, pixels,
+and primitive points/segments/triangles from farthest to nearest within each equal `z_order`
+layer. Explicit layers still take precedence. Text and other equal-layer overlays stay above
+the sorted geometry. The option survives camera and layout changes and works with PNG, SVG
+and PDF output; shaded sphere stamps remain raster content in vector exports.
+
+This is representative-depth sorting, not a shared depth buffer. Intersections, cyclic
+overlaps, overlapping depth ranges, large spheres and long vectors can still render
+incorrectly. It does not add transparency, geometric clipping or frontmost picking guarantees.
+Use the qualified Datoviz depth path when surface occlusion must be correct. `depth_order` is
+a Matplotlib option; do not pass it to a Datoviz session or treat it as producer scene state.
+
+### Refreshing a supplied layout
+
+When `layout_snapshot` is supplied, resizing or changing device scale makes that snapshot
+stale. Pass a caller-owned `layout_provider` to `figure.display(session, ...)` if the layout
+should refresh automatically. The provider receives a scene with updated canvas metrics and
+returns a new GSP `ResolvedLayoutSnapshot`. Navigation and queries resume only after layout
+and projection agree. Without a provider, rerender with a fresh layout. This keeps layout
+resolution explicit rather than making VisPy2 depend on a particular adapter.
+
 ## Optional retained point updates
 
 A session advertising `scene.update.points.v1` may replace values on an existing retained

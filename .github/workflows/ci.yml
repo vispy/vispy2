@@ -81,6 +81,7 @@ jobs:
           for module in (gsp, vispy2):
               module_path = Path(module.__file__).resolve()
               assert module_path.is_relative_to(wheel_site), (module.__name__, module_path)
+              assert module_path.with_name("py.typed").is_file(), module.__name__
           for adapter in ("gsp_matplotlib", "gsp_datoviz"):
               assert importlib.util.find_spec(adapter) is None, adapter
           PY

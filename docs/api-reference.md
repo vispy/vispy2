@@ -80,6 +80,13 @@ allocations are required; overlap is checked by `panel_layout()` / `to_scene()`.
 `show(block=False)` requires an explicit session. `display`, `resolve_layout`, and `query` do not
 close or retain the supplied session.
 
+Rendering keyword arguments are forwarded to the selected adapter. Matplotlib accepts
+`depth_order="legacy"` (default) or `"approximate"` through `savefig`, `show` and `display`;
+this does not change `Figure.to_scene()` or enable strict depth testing. See the
+[depth-ordering example](user-guide.md#approximate-depth-with-matplotlib).
+Caller-owned displays also accept `layout_provider=resolver` alongside `layout_snapshot`
+for coherent layout refresh after resize.
+
 `link_axes` requires at least two distinct owned 2D axes and at least one linked dimension.
 Selected limits initially come from the first axes. Groups merge transitively; each axes keeps
 its own view ID. Links apply to setters and data fitting, and remain producer state. Native
@@ -249,7 +256,12 @@ finite DATA-space 3D visual and a finite margin of at least `1.0`.
 `mesh` has the same contract as `Axes.mesh`, but positions must have shape `(N, 3)` and transforms
 are rejected in the current static View3D slice.
 
-`spheres(x, y, z, *, radius, color, id=None)` requires strictly positive DATA-space radii.
+`spheres(x, y, z, *, radius, color, id=None, shading="legacy")` requires strictly positive
+DATA-space radii. `shading` accepts `"legacy"`, `"unlit_rgba"` or `"lambert"`. Legacy
+preserves earlier backend defaults. Explicit Lambert uses the shared clamped ambient and
+directional lighting equation; its Datoviz realization requires compatible native bindings
+and is unavailable in published RC3. Matplotlib draws independent shaded sphere stamps,
+without a shared per-fragment depth buffer.
 
 `vectors(x, y, z, u, v, w, *, color=None, width=1.0, scale=1.0, anchor="tail",
 start_cap="butt", end_cap="triangle_out", id=None)` creates straight DATA-space vectors.

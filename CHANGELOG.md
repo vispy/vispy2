@@ -31,6 +31,11 @@ describes the current experimental candidate rather than a package-index release
 
 ### Documentation
 
+- Documented the opt-in Matplotlib approximate-depth adapter option, explicit sphere shading,
+  live layout refresh, and single-click review decisions with automatic note saving.
+- Recorded the integrated December review baseline separately from the published RC3 runtime
+  checks and the pending qualification of the finished RC4 build.
+
 - Defined the coordinated first alpha scope and added six headless launch examples for measurements, distributions, scalar images, linked subplot grids, fitted 3D geometry and retained point updates. Each selects Matplotlib or Datoviz through an explicit session; Matplotlib supports PNG/SVG/PDF output and Datoviz supports PNG.
 
 - Publish checked-in gallery PNGs in the documentation site and resolve repository source links

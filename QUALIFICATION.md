@@ -3,6 +3,27 @@
 Qualification records are immutable snapshots. The newest source/documentation gate appears first;
 the original producer-only bootstrap remains below with its exact artifact hashes.
 
+## 2026-12-07 integrated review fixes
+
+GSP `d7958cc` and VisPy2 `d9ecf1d` are integrated into their main branches, with passing
+[GSP CI](https://github.com/vispy/gsp/actions/runs/47809598915),
+[VisPy2 CI](https://github.com/vispy/vispy2/actions/runs/47810210617), and
+[published-RC3 compatibility](https://github.com/vispy/vispy2/actions/runs/47810210641).
+
+The local installed-wheel review passed 1,040 GSP and 335 VisPy2 tests; generic suites skipped
+16 and 5 opt-in native cases, covered by separate passing 22-test and 19-test gates. The final
+test-only VisPy2 follow-up passed 337 tests and rebuilt a byte-identical producer wheel.
+The maintainer accepted the updated mesh/sphere/vector example with approximate Matplotlib
+depth. Still images, representative motion frames and desktop/narrow review layouts received
+AI inspection; Qt callback checks covered drag and consumed-layout resize.
+
+This review used the Datoviz development wheel from `9a4178116`, native SHA256
+`8c66fa3694431466f2c5f11de9a2f15b87fe8afbe7c40429b87e78782f381431`.
+It is not the finished RC4 build. The portable
+[integration record](https://github.com/vispy/gsp/blob/main/conformance/qualification/2026-12-07-main-integration.json)
+records exact wheel identities and the remaining native/platform/release gates. Historical
+records below remain unchanged.
+
 ## 2026-12-06 published RC3 wheel
 
 Fresh local GSP and VisPy2 distributions passed against the published PyPI Datoviz `0.4.0rc3` Linux x86_64 wheel, SHA256 `ee760631a8e8f4382c710fd4be62aa4655d275d6b5d9621ce288e24df41eef95`. This artifact differs from the December 4 candidate; earlier records remain unchanged.

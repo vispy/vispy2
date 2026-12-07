@@ -17,6 +17,15 @@ The server prints its loopback URL, normally `http://127.0.0.1:8297`. The `--ope
 
 The page binds to loopback and accepts predefined case/backend actions. It exposes no general command execution endpoint. Your notes are saved under `$XDG_STATE_HOME/gsp/review-web`, or `~/.local/state/gsp/review-web` when that variable is unset. `--state-dir` selects another directory. Test runs should use a separate state directory so they cannot become maintainer feedback.
 
+Assessment controls appear above the captured output. Approve, Issue and Defer save in one
+click; notes save after a brief typing pause. Check the saved status before leaving the page.
+Failed saves keep a browser-local draft and show an error; they are not server-saved feedback.
+
+An authenticated gateway deployment can allow assessment saving while hiding desktop launch
+buttons. Those buttons would launch windows on the server computer, not the browser computer.
+When reviewing on the server itself, open its printed loopback URL to use Run Matplotlib,
+Run Datoviz or Run both. A static exported preview remains view-only.
+
 ## AI visual and layout check before handoff
 
 Before asking the maintainer to review or finalizing a release-review bundle, the preparing agent
@@ -50,9 +59,18 @@ If the selected environment needs the desktop Matplotlib toolkit, run `just revi
 
 Datoviz 3D mouse navigation is experimental. Desktop review children opt into it explicitly; ordinary rendering defaults do not change. Matplotlib mesh-texture sampling remains unsupported: its texture card shows the source image as a clearly labelled reference.
 
-Matplotlib supports direct left-drag panning in 2D and object-grab trackball rotation in 3D. In both 3D windows, right-drag pans, the wheel zooms and a double-click resets the view. Review the initial pose and light direction, then rotate through the poles and check that dragging follows the object naturally. A supplied layout snapshot becomes stale after a physical resize or scale change; rerender before continuing navigation or queries.
+Matplotlib supports direct left-drag panning in 2D and object-grab trackball rotation in 3D.
+In both 3D windows, right-drag pans, the wheel zooms and a double-click resets the view. Review
+the initial pose and light direction, then rotate through the poles and check that dragging
+follows the object naturally. Supported comparison cases supply a caller-owned live layout
+provider to refresh consumed layout after resize. Without a provider, a supplied snapshot
+becomes stale after resize or scale change; rerender before continuing navigation or queries.
 
-The perspective geometry case declares front-side lighting. Its Matplotlib spheres use a Lambert-shaded projected-circle reference; Datoviz uses native sphere materials and analytic surface depth. The texture and Matplotlib mesh-pick cards remain labelled references with their stated limitations.
+The perspective geometry case requests explicit Lambert sphere shading and world-fixed
+front-side lighting. Matplotlib uses individual ray/sphere-shaded stamps and approximate
+cross-visual depth ordering; Datoviz uses its compatible native Lambert material and surface
+depth. Rotate to inspect occlusion, keeping the documented representative-depth limitations
+in mind. The texture and Matplotlib mesh-pick cards remain labelled references.
 
 ## Generate or refresh media
 
@@ -65,7 +83,13 @@ Generation runs each backend in an isolated child with timeouts, disables source
 
 Alternatively, add `--prepare` to the server command to generate media before opening the dashboard. The default recordings contain 48 frames at 12 fps. Media generation can run under a virtual display on a headless Linux machine with a suitable Vulkan driver; desktop launch buttons still need an actual available display on their server computer.
 
-The dashboard checks source/runtime identity and media hashes. Missing or changed inputs mark machine evidence pending, prevent acceptance of a visual case and invalidate affected earlier assessments while retaining their notes/history. Saved assessments survive server restarts. Unsaved note drafts remain browser-local; save them before moving to another browser or computer. Refresh the page after updating media or packages.
+The dashboard checks source/runtime identity and media hashes. Missing or changed inputs mark
+machine evidence pending and prevent acceptance of a visual case. An assessment from another
+candidate appears as stale/pending, with its notes and history retained. The warning asks for
+a fresh judgment of the current output; it does not mean the save failed. Runtime changes can
+invalidate every case even when only some images visibly changed. Saved assessments survive
+server restarts. Wait for automatic note saving before changing browsers or computers, and
+refresh the page after updating media or packages.
 
 Browser acceptance is repeatable with `just review-web-check --media-dir /path/to/review/media --output-dir /path/to/browser-check`, using the same interpreter setting. It needs Playwright and an available Chromium browser, opens bounded native examples and saves screenshots/results in an isolated feedback directory. On headless Linux, run it under a virtual display. It never uses the maintainer's saved assessments.
 

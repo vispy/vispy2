@@ -6,6 +6,30 @@ The first alpha will launch with GSP and final Datoviz v0.4. The [approved featu
 
 The shared checklist and exact RC3 wheel identity are in GSP's `docs/release-readiness.md`. Requested engine changes are recorded in GSP's `docs/datoviz-rc4-requests.md` for RC4 review. No Datoviz source changes are part of this preparation.
 
+## Integrated review baseline
+
+The December 7 code baseline is GSP `d7958cc` paired with VisPy2 `d9ecf1d`, integrated directly
+into `main` after passing review-branch CI. The corresponding main-branch
+[GSP CI](https://github.com/vispy/gsp/actions/runs/47809598915),
+[VisPy2 CI](https://github.com/vispy/vispy2/actions/runs/47810210617), and published-RC3
+[compatibility check](https://github.com/vispy/vispy2/actions/runs/47810210641) passed.
+VisPy2 pins the GSP revision in `.github/gsp-revision`. The final VisPy2 commit fixes only a
+process-cleanup test race; its wheel is byte-identical to reviewed `8fda895`.
+
+The updated mesh/sphere/vector example was accepted by the maintainer with documented
+approximate Matplotlib depth. Other earlier decisions remain attached to their reviewed
+candidates. AI inspection covered the new stills, representative motion frames and dashboard
+at desktop/narrow widths; automated Qt checks covered drag and resize with a live layout
+provider. These checks do not establish all physical platforms or strict Matplotlib depth.
+
+The local review used a development Datoviz wheel from `9a4178116`. It does not qualify the
+independent RC4 lane's newer source or final wheel. Obtain that lane's selected build, record
+its hash, and repeat affected qualification before freezing the release. The portable
+[integration record](https://github.com/vispy/gsp/blob/main/conformance/qualification/2026-12-07-main-integration.json)
+keeps this development-wheel evidence separate from published RC3 compatibility.
+
+## Historical artifact checks
+
 The qualification harness runs the gallery and native input checks from copied scripts outside the repositories. It records wheel hashes, imported module paths, native library identity, source state and capture dimensions. Use an exact runtime wheel with `GSP_DATOVIZ_SOURCE=none`; clear library overrides so a checkout cannot supply the runtime by accident.
 
 The 2026-12-04 Linux candidate gate passed 299 VisPy2 and 902 GSP installed-wheel tests without skips, sixteen 800×600 gallery captures, the six launch examples on both backends, Matplotlib vector output and all three installation combinations. The [qualification history](../QUALIFICATION.md) records exact tested commits and artifact identity. These results leave the manual and platform gates below open.
@@ -24,4 +48,13 @@ The December 6 published-wheel gate passed 316 VisPy2 and 906 GSP installed-whee
 
 Complete the manual paired-window review, supported-platform artifact checks and Datoviz's existing mandatory final profile. Resolve or explicitly retain the experimental 3D mouse-navigation boundary. Published Datoviz RC3 has no retained title API. The approved RC4 title slice and optional GSP adaptation now have local implementation; exact-candidate evidence and maintainer acceptance govern release promotion.
 
-Rebuild and qualify the exact final package versions. The published RC3 runtime resolves from PyPI with local downstream wheels; the December 6 qualification records that artifact separately from the December 4 candidate. GSP and VisPy2 remain unpublished, so fully index-only installation awaits their coordinated publication. Local Linux software-renderer checks cannot establish physical-platform interaction or final release acceptance. No tag, upload, hosted workflow run or publication has been performed by this preparation.
+Rebuild and qualify the exact final package versions. The published RC3 runtime resolves from
+PyPI with local downstream wheels; that is separate from finished RC4 qualification. GSP and
+VisPy2 remain unpublished, so fully index-only installation awaits coordinated publication.
+Local Linux checks do not establish macOS/Windows, monitor transitions or final acceptance.
+
+Before rebuilding, synchronize GSP sibling versions, VisPy2's core dependency and extras, the
+Datoviz requirement and the paired CI revision. Publish the selected Datoviz runtime before
+consumers that require it, then GSP core, its adapters, and VisPy2. Tags and uploads need
+explicit maintainer authorization. After publication, verify index-only producer, Matplotlib
+and Datoviz installations. No release tag or package upload is implied by green CI.

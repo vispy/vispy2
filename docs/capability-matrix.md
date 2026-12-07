@@ -1,6 +1,18 @@
 # Capability matrix
 
-The current Linux RC3 candidate checks are recorded in the [qualification history](../QUALIFICATION.md) and [release readiness](release-readiness.md). They cover the current scientific conveniences, exact runtime wheel, raw native input and all six launch examples. Human interaction and physical-platform acceptance remain separate.
+The [qualification history](../QUALIFICATION.md) and [release readiness](release-readiness.md)
+separate historical RC3 artifact checks, the integrated December review baseline and pending
+qualification of the finished RC4 build. Capability support depends on the installed and
+probed runtime; a passing development-wheel check does not qualify another native artifact.
+
+## Current Matplotlib depth adaptation
+
+`depth_order="approximate"` is an opt-in adapter setting for projected meshes, spheres,
+vectors, pixels and primitives. It sorts individual elements across visuals within explicit
+layers; legacy behavior remains the default. It does not advertise strict surface depth,
+frontmost picking or transparency correctness. See the
+[user guide](user-guide.md#approximate-depth-with-matplotlib) for behavior and failure cases.
+The historical rows below retain their original scope and artifact identities.
 
 ## Historical M292 geometry qualification
 

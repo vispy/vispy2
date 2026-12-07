@@ -111,6 +111,97 @@ class SourceState:
                 artist.stale = stale
 
 
+@dataclass(slots=True)
+class LayoutSeed:
+    """Stable layout inputs without retaining artist data or styles."""
+
+    engine: Any
+    subplot_parameters: dict[str, Any]
+    axes: list[Any]
+
+    @classmethod
+    def capture(cls, figure: Any) -> LayoutSeed:
+        return cls(
+            figure.get_layout_engine(),
+            {
+                name: getattr(figure.subplotpars, name)
+                for name in ("left", "right", "bottom", "top", "wspace", "hspace")
+            },
+            [
+                (
+                    ax,
+                    ax.get_position(original=True).frozen(),
+                    ax.get_position().frozen(),
+                    ax.get_in_layout(),
+                )
+                for ax in figure.axes
+            ],
+        )
+
+    def apply(self, figure: Any) -> None:
+        figure.subplotpars.update(**self.subplot_parameters)
+        for ax, original, active, in_layout in self.axes:
+            ax.set_position(original, which="original")
+            ax.set_position(active, which="active")
+            ax.set_in_layout(in_layout)
+        figure.set_layout_engine(self.engine)
+
+
+@dataclass(slots=True)
+class SourcePublication:
+    """Accepted geometry/limits, plus newly resolved SOURCE normalization only."""
+
+    canvas: Any
+    dpi: float
+    size: Any
+    layout: LayoutSeed
+    axes: list[Any]
+    norms: list[Any]
+
+    @classmethod
+    def capture(cls, figure: Any, *, resolve_norms: bool = False) -> SourcePublication:
+        norms = []
+        if resolve_norms:
+            from matplotlib.cm import ScalarMappable
+
+            unique = {id(a.norm): a.norm for a in figure.findobj() if isinstance(a, ScalarMappable)}
+            norms = [(norm, norm.vmin, norm.vmax) for norm in unique.values()]
+        return cls(
+            figure.canvas,
+            float(figure.dpi),
+            figure.get_size_inches().copy(),
+            LayoutSeed.capture(figure),
+            [
+                (ax, ax.get_xlim(), ax.get_ylim(), ax.get_autoscalex_on(), ax.get_autoscaley_on())
+                for ax in figure.axes
+            ],
+            norms,
+        )
+
+    def apply(self, figure: Any) -> None:
+        stale_callback = figure.stale_callback
+        figure.stale_callback = None
+        try:
+            figure.set_canvas(self.canvas)
+            figure.set_dpi(self.dpi)
+            figure.set_size_inches(self.size, forward=False)
+            self.layout.apply(figure)
+            for ax, xlim, ylim, autox, autoy in self.axes:
+                ax.set_xlim(xlim, emit=False, auto=autox)
+                ax.set_ylim(ylim, emit=False, auto=autoy)
+            for norm, vmin, vmax in self.norms:
+                with norm.callbacks.blocked():
+                    if norm.vmin != vmin:
+                        setattr(norm, "vmin", vmin)
+                    if norm.vmax != vmax:
+                        setattr(norm, "vmax", vmax)
+            # Clear before limit listeners run: their edits must remain dirty.
+            for artist in figure.findobj():
+                artist.stale = False
+        finally:
+            figure.stale_callback = stale_callback
+
+
 @contextmanager
 def source_transaction(figure: Any) -> Iterator[Any]:
     """Temporarily resolve/rasterize a source without taking ownership of its state."""
@@ -118,7 +209,9 @@ def source_transaction(figure: Any) -> Iterator[Any]:
 
     original = SourceState.capture(figure)
     try:
-        yield FigureCanvasAgg(figure)
+        # Temporary decoration/layout draws are not accepted source-canvas draws.
+        with original.canvas.callbacks.blocked(signal="draw_event"):
+            yield FigureCanvasAgg(figure)
     finally:
         original.apply(figure)
 

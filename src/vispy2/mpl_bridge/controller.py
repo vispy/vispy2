@@ -8,15 +8,37 @@ from time import perf_counter
 from typing import Any, Literal
 
 import numpy as np
-from gsp import FrameOutcome, FrameOutcomeStatus, FrameReason, FrameUpdate
-from gsp.frames import FRAME_OUTCOMES_CAPABILITY
+from gsp import (
+    FrameHeldError,
+    FrameOutcome,
+    FrameOutcomeStatus,
+    FrameReason,
+    FrameUpdate,
+    FrameSubscription,
+)
+from gsp.frames import FRAME_OUTCOMES_CAPABILITY, FRAME_DATA_UPDATES_CAPABILITY
 from gsp.protocol import CanvasSize, View2D
 
 from .emission import _routing, _scene
 from .extraction import extract_figure, float32_projection_error_px
 from .layout import UnsupportedPanelLayout, initial_panel_layout, resolved_frame_layout
-from .raster import SourceState, raster_layers, source_transaction
+from .raster import (
+    LayoutSeed,
+    SourcePublication,
+    SourceState,
+    artist_map,
+    raster_layers,
+    source_transaction,
+)
 from .startup import initial_draw
+
+
+class SourceTopologyChanged(ValueError):
+    """A source edit requires a fresh render instead of retained replacements."""
+
+
+class SourceChangedBeforeRefresh(ValueError):
+    """Dirty source data cannot be mixed into an unrelated resize transaction."""
 
 
 class MatplotlibController:
@@ -32,6 +54,7 @@ class MatplotlibController:
         *,
         fast_layout: bool = True,
         ownership: Literal["snapshot", "live"] = "snapshot",
+        updates: bool = False,
     ) -> None:
         from matplotlib.figure import Figure
 
@@ -43,7 +66,20 @@ class MatplotlibController:
             raise ValueError("ownership must be 'snapshot' or 'live'")
         if ownership == "live" and figure.canvas.device_pixel_ratio != 1:
             raise ValueError("live ownership requires a source canvas with device_pixel_ratio=1")
+        if type(updates) is not bool:
+            raise TypeError("updates must be a bool")
+        if updates and ownership != "live":
+            raise ValueError("source updates require live ownership")
         self.ownership = ownership
+        self.updates = updates
+        self._source_dirty = False
+        self._rebuild_pending = False
+        self._rebuild_canvas: Any = None
+        self._accepted_generation = 0
+        self._last_receipt: Any = None
+        self._listeners: list[Any] = []
+        self._diagnostics: list[str] = []
+        self._full_renders = 0
         self._owner = get_ident()
         self._figure: Any = figure
         self._subscription: Any = None
@@ -59,7 +95,7 @@ class MatplotlibController:
         self.timings: dict[str, float] = {}
         start = perf_counter()
         before_source = SourceState.capture(figure)
-        self._layout_seed: SourceState | None = before_source
+        self._layout_seed: LayoutSeed | None = LayoutSeed.capture(figure)
         with source_transaction(figure) as canvas:
             draw = initial_draw(figure, canvas, fast_layout=fast_layout)
             self._startup_report = {
@@ -109,6 +145,7 @@ class MatplotlibController:
             if self._panel_layout is None:
                 self._panel_layout = self.scene.panel_layout
             self.frame_scene = replace(self.scene, panel_layout=self._panel_layout)
+            self._accepted_scene = self.frame_scene
             assert self.scene.canvas_size is not None
             self._resolved_canvas = self.scene.canvas_size.resolve(
                 output_dpi=self._reference_dpi, device_scale=1
@@ -124,6 +161,10 @@ class MatplotlibController:
             self._current_layout = self.initial_layout
             self.timings["scene_build_s"] = perf_counter() - before
         self._confirmed_views = self.scene.views2d
+        self._render_layout = self.initial_layout
+        self._source_axes = tuple(figure.axes)
+        self._source_artists = artist_map(figure)
+        self._published_geometry: Any = None
         self.timings["construction_s"] = perf_counter() - start
 
     @property
@@ -149,6 +190,8 @@ class MatplotlibController:
         figure = self._require_open()
         if self._session is not None:
             raise RuntimeError("bridge is already attached to a session")
+        if self.updates and FRAME_DATA_UPDATES_CAPABILITY not in session.capabilities.extensions:
+            raise TypeError("source updates require GSP scene.frame_data_updates.v1")
         if FRAME_OUTCOMES_CAPABILITY not in session.capabilities.extensions:
             raise TypeError("controller requires GSP scene.frame_outcomes.v1")
         original = SourceState.capture(figure)
@@ -164,7 +207,7 @@ class MatplotlibController:
             if hosted:
                 result = session.display(
                     self.frame_scene,
-                    layout_snapshot=self.initial_layout,
+                    layout_snapshot=self._render_layout,
                     frame_preparer=self.prepare_frame,
                     frame_outcome=self.on_frame_outcome,
                     block=False,
@@ -172,7 +215,7 @@ class MatplotlibController:
                 self._subscription = result.frame_subscription
                 self.timings["session_display_s"] = perf_counter() - before
             else:
-                result = session.render(self.frame_scene, layout_snapshot=self.initial_layout)
+                result = session.render(self.frame_scene, layout_snapshot=self._render_layout)
                 self.timings["session_render_s"] = perf_counter() - before
                 before = perf_counter()
                 self._subscription = session.on_prepare_frame(
@@ -193,6 +236,9 @@ class MatplotlibController:
             raise
         finally:
             self._attaching = False
+        self._baseline_source = None
+        self._published_geometry = self._geometry_signature(figure)
+        self._full_renders += 1
         if hosted and block:
             session.run()
         return result
@@ -211,11 +257,204 @@ class MatplotlibController:
         size = size.with_requested_device_scale(device_scale)
         return session.refresh_frame(
             expected_revision=session.scene_revision(self.scene.id),
-            source_generation=0,
+            source_generation=self._accepted_generation,
             scene_id=self.scene.id,
             canvas_size=size,
             reason=FrameReason.RESIZE,
         )
+
+    @property
+    def render_epoch(self) -> int:
+        return self._full_renders
+
+    @property
+    def accepted_scene(self) -> Any:
+        return self._accepted_scene
+
+    @property
+    def accepted_generation(self) -> int:
+        return self._accepted_generation
+
+    @property
+    def source_dirty(self) -> bool:
+        figure = self._require_open()
+        return self._source_dirty or bool(figure.stale)
+
+    @property
+    def diagnostics(self) -> tuple[str, ...]:
+        return tuple(self._diagnostics)
+
+    @staticmethod
+    def _geometry_signature(figure: Any) -> Any:
+        return (
+            tuple(float(v) for v in figure.get_size_inches()),
+            float(figure.dpi),
+            id(figure.get_layout_engine()),
+            tuple((id(ax), tuple(ax.get_position(original=True).bounds)) for ax in figure.axes),
+        )
+
+    def invalidate_source(self) -> None:
+        self._require_open()
+        if not self.updates:
+            raise ValueError("source updates were not enabled")
+        self._source_dirty = True
+
+    def add_outcome_listener(self, listener: Any) -> FrameSubscription:
+        self._require_open()
+        if not callable(listener):
+            raise TypeError("outcome listener must be callable")
+        self._listeners.append(listener)
+
+        def detach() -> None:
+            if self._figure is None:
+                return
+            self._require_open()
+            if self._publishing or self._preparing:
+                raise RuntimeError("cannot detach during a frame transaction")
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return FrameSubscription(detach)
+
+    def refresh_source(self, *, force: bool = False) -> Any:
+        figure = self._require_open()
+        if not self.updates:
+            raise ValueError("source updates were not enabled")
+        if self._preparing or self._publishing or self._attaching:
+            raise RuntimeError("controller is busy in a frame transaction")
+        if self._session is None:
+            raise RuntimeError("source refresh requires an attached session")
+        if figure.canvas.device_pixel_ratio != 1:
+            raise ValueError("live source canvas requires device_pixel_ratio=1")
+        if self._rebuild_pending:
+            return self._rebuild_source("retry after failed source rebuild")
+        try:
+            revision = self._session.scene_revision(self.scene.id)
+        except FrameHeldError:
+            return self._rebuild_source("frame presentation was held")
+        if not force and not self.source_dirty:
+            return self._last_receipt
+        self._source_dirty = True
+        if self._rebuild_canvas is not None:
+            return self._rebuild_source("source changed during resize")
+        if self._geometry_signature(figure) != self._published_geometry:
+            return self._rebuild_source("source geometry or DPI changed")
+        try:
+            return self._session.refresh_frame(
+                scene_id=self.scene.id,
+                expected_revision=revision,
+                source_generation=self._accepted_generation + 1,
+                reason=FrameReason.SOURCE,
+            )
+        except (SourceTopologyChanged, UnsupportedPanelLayout) as error:
+            return self._rebuild_source(str(error))
+        except FrameHeldError as error:
+            return self._rebuild_source(str(error))
+
+    def _rebuild_source(self, reason: str) -> Any:
+        figure = self._require_open()
+        session = self._session
+        original = SourceState.capture(figure)
+        try:
+            if self._rebuild_canvas is not None:
+                c = self._rebuild_canvas.resolve()
+                figure.set_size_inches(
+                    c.canvas_width_px / self._reference_dpi,
+                    c.canvas_height_px / self._reference_dpi,
+                    forward=False,
+                )
+            candidate = MatplotlibController(
+                figure, ownership="live", updates=True, fast_layout=self._fast_layout
+            )
+        except BaseException:
+            original.apply(figure)
+            raise
+        initial_scene, initial_snapshot, initial_layout = (
+            self.scene,
+            self.snapshot,
+            self.initial_layout,
+        )
+        listeners, diagnostics, renders = self._listeners, self._diagnostics, self._full_renders
+        if self._subscription is not None:
+            self._subscription.close()
+        candidate._render_layout = candidate.initial_layout
+        self.__dict__.update(candidate.__dict__)
+        self.scene, self.snapshot, self.initial_layout = (
+            initial_scene,
+            initial_snapshot,
+            initial_layout,
+        )
+        self._listeners, self._diagnostics, self._full_renders = listeners, diagnostics, renders
+        self._diagnostics.append(f"source_full_render: {reason}")
+        try:
+            self._attach(session, hosted=False)
+        except BaseException:
+            original.apply(figure)
+            self._session = session
+            self._rebuild_pending = True
+            self._source_dirty = True
+            self._diagnostics.append("source_full_render_failed: retry refresh_source")
+            raise
+        self._source_dirty = False
+        return None
+
+    @staticmethod
+    def _reuse_array(value: Any, previous: Any) -> Any:
+        return previous if np.array_equal(value, previous) else value
+
+    def _source_replacements(self, figure: Any) -> tuple[Any, Any]:
+        from gsp.protocol import ImageVisual, PointVisual
+        from gsp.updates import prepare_visual_replacements
+
+        if tuple(figure.axes) != self._source_axes:
+            raise SourceTopologyChanged("source axes changed")
+        current_artists = artist_map(figure)
+        if any(
+            current_artists.get(key) is not self._source_artists.get(key) for key in self._selected
+        ):
+            raise SourceTopologyChanged("source artist identity changed")
+        snapshot = extract_figure(figure)
+        selected, report = _routing(figure, snapshot)
+        if selected != self._selected:
+            raise SourceTopologyChanged("source routing or style changed")
+        # Marker sizes are logical pixels, even when Agg is at physical target DPI.
+        candidate = _scene(replace(snapshot, dpi=self._reference_dpi), selected, ())
+        if candidate.attachments != self._accepted_scene.attachments:
+            raise SourceTopologyChanged("source attachment ordering changed")
+        existing = {v.id: v for v in self._accepted_scene.visuals}
+        changed: list[PointVisual | ImageVisual] = []
+        for visual in candidate.visuals:
+            if not isinstance(visual, (PointVisual, ImageVisual)):
+                raise SourceTopologyChanged("unsupported source visual type")
+            old = existing.get(visual.id)
+            if type(old) is not type(visual):
+                raise SourceTopologyChanged("source representation changed")
+            if isinstance(visual, PointVisual):
+                assert isinstance(old, PointVisual)
+                attrs = {
+                    name: self._reuse_array(getattr(visual, name), getattr(old, name))
+                    for name in ("positions", "colors", "sizes")
+                }
+                if all(value is getattr(old, key) for key, value in attrs.items()):
+                    continue
+                visual = replace(visual, **attrs)
+            elif isinstance(visual, ImageVisual):
+                assert isinstance(old, ImageVisual)
+                image = self._reuse_array(visual.image, old.image)
+                if (
+                    image is old.image
+                    and visual.extent == old.extent
+                    and visual.origin == old.origin
+                ):
+                    continue
+                visual = replace(visual, image=image)
+            changed.append(visual)
+        replacements = tuple(changed)
+        try:
+            prepare_visual_replacements(self._accepted_scene, replacements)
+        except (ValueError, TypeError) as error:
+            raise SourceTopologyChanged(str(error)) from error
+        return replacements, report
 
     def _shared_views(self, figure: Any, views: tuple[View2D, ...]) -> tuple[View2D, ...]:
         requested = {v.panel_id: v for v in views}
@@ -243,18 +482,27 @@ class MatplotlibController:
                         requested[panel] = replace(requested[panel], **{field: limits})
         return tuple(requested[v.panel_id] for v in views)
 
-    def prepare_frame(self, request: Any) -> FrameUpdate:
+    def prepare_frame(self, request: Any) -> FrameUpdate | None:
         figure = self._require_open()
         if self._preparing or self._publishing:
             raise RuntimeError("controller is preparing a frame")
         if request.scene_id != self.scene.id:
             raise ValueError("frame request targets a different scene")
-        if request.reason not in (FrameReason.NAVIGATION, FrameReason.RESIZE):
+        source = request.reason is FrameReason.SOURCE
+        if source and not self.updates:
             raise ValueError("controller supports navigation/resize; source changes are deferred")
+        if request.reason not in (FrameReason.NAVIGATION, FrameReason.RESIZE, FrameReason.SOURCE):
+            raise ValueError("unsupported frame reason")
+        if not source and self.updates and self.source_dirty:
+            if request.reason is FrameReason.NAVIGATION:
+                return None
+            self._rebuild_canvas = request.canvas_size
+            raise SourceChangedBeforeRefresh("source changed before resize; refresh source first")
         if request.canvas_size.reference_dpi != self._reference_dpi:
             raise ValueError("controller reference DPI cannot change")
-        if request.source_generation != 0:
-            raise ValueError("fixed-source controller requires source_generation=0")
+        expected_generation = self._accepted_generation + (1 if source else 0)
+        if request.source_generation != expected_generation:
+            raise ValueError("frame source_generation does not match the controller")
         self._pending = None
         self._preparing = True
         start = perf_counter()
@@ -282,10 +530,21 @@ class MatplotlibController:
                     figure.set_size_inches(inches, forward=False)
                 figure.set_layout_engine(self._layout_engine)
                 by_panel = {v.panel_id: v for v in views}
-                for i, panel in self._panel_ids.items():
-                    ax = figure.axes[i]
-                    ax.set_xlim(by_panel[panel].x_range, emit=False)
-                    ax.set_ylim(by_panel[panel].y_range, emit=False)
+                if not source:
+                    for i, panel in self._panel_ids.items():
+                        ax = figure.axes[i]
+                        autox = (
+                            ax.get_autoscalex_on()
+                            if request.reason is FrameReason.RESIZE
+                            else False
+                        )
+                        autoy = (
+                            ax.get_autoscaley_on()
+                            if request.reason is FrameReason.RESIZE
+                            else False
+                        )
+                        ax.set_xlim(by_panel[panel].x_range, emit=False, auto=autox)
+                        ax.set_ylim(by_panel[panel].y_range, emit=False, auto=autoy)
                 initial_draw(figure, agg, fast_layout=self._fast_layout)
                 # Matplotlib may adjust limits for datalim-aspect axes.
                 views = tuple(
@@ -306,7 +565,8 @@ class MatplotlibController:
                         )
                         > 0.25
                     ):
-                        raise ValueError(
+                        error_type = SourceTopologyChanged if source else ValueError
+                        raise error_type(
                             "view exceeds float32 precision budget; rebuild with CPU fallback"
                         )
                 fresh = resolved_frame_layout(
@@ -317,9 +577,12 @@ class MatplotlibController:
                     snapshot_id=request.layout_snapshot.snapshot_id,
                     panel_ids=self._panel_ids,
                 )
-                desired = SourceState.capture(figure)
+                replacements, report = (
+                    self._source_replacements(figure) if source else ((), self._route_report)
+                )
+                desired = SourcePublication.capture(figure, resolve_norms=source)
                 desired.canvas = original.canvas
-                desired.engine = self._layout_engine
+                desired.layout.engine = self._layout_engine
                 desired.dpi = self._reference_dpi
                 desired.size = (
                     np.array([canvas.canvas_width_px, canvas.canvas_height_px])
@@ -329,16 +592,20 @@ class MatplotlibController:
                 layers = raster_layers(figure, agg, self._selected)
                 for i, before in bounds.items():
                     if not np.allclose(figure.axes[i].bbox.bounds, before.bounds, rtol=0, atol=0.5):
-                        raise ValueError("rasterization changed the resolved plot rectangle")
+                        error_type = SourceTopologyChanged if source else ValueError
+                        raise error_type("rasterization changed the resolved plot rectangle")
                 if any(
                     layer.image.shape[:2] != (canvas.framebuffer_height, canvas.framebuffer_width)
                     for layer in layers
                 ):
-                    raise ValueError(
+                    error_type = SourceTopologyChanged if source else ValueError
+                    raise error_type(
                         "Agg frame dimensions do not match the resolved physical target"
                     )
-            update = FrameUpdate.from_request(request, layers, views2d=views, layout_snapshot=fresh)
-            self._pending = (request, update, desired, canvas)
+            update = FrameUpdate.from_request(
+                request, layers, views2d=views, layout_snapshot=fresh, visuals=replacements
+            )
+            self._pending = (request, update, desired, canvas, report)
             self.timings["last_decoration_raster_s"] = perf_counter() - start
             return update
         finally:
@@ -352,24 +619,54 @@ class MatplotlibController:
             return
         if outcome.status is not FrameOutcomeStatus.COMMITTED:
             return
-        _, update, desired, canvas = pending
+        _, update, desired, canvas, report = pending
+        assert outcome.receipt is not None
+        changed = {v.id: v for v in update.visuals}
+        self._accepted_scene = replace(
+            self._accepted_scene,
+            visuals=tuple(changed.get(v.id, v) for v in self._accepted_scene.visuals),
+            views2d=update.views2d,
+            figure_layers=update.layers,
+            canvas_size=outcome.request.canvas_size,
+        )
+        self._accepted_generation = outcome.receipt.source_generation
+        self._last_receipt = outcome.receipt
+        self._confirmed_views = update.views2d
+        self._current_layout = update.layout_snapshot
+        self._resolved_canvas = canvas
+        self._route_report = report
         self._publishing = True
         try:
             if self.ownership == "live":
                 previous = SourceState.capture(figure)
                 try:
                     desired.apply(figure)
+                    self._source_dirty = False
+                    self._published_geometry = self._geometry_signature(figure)
                     for ax, xlim, ylim, *_ in previous.axes:
-                        if tuple(ax.get_xlim()) != tuple(xlim):
-                            ax.callbacks.process("xlim_changed", ax)
-                        if tuple(ax.get_ylim()) != tuple(ylim):
-                            ax.callbacks.process("ylim_changed", ax)
+                        for signal, changed_limits in (
+                            ("xlim_changed", tuple(ax.get_xlim()) != tuple(xlim)),
+                            ("ylim_changed", tuple(ax.get_ylim()) != tuple(ylim)),
+                        ):
+                            if changed_limits:
+                                try:
+                                    ax.callbacks.process(signal, ax)
+                                except Exception as error:
+                                    self._diagnostics.append(
+                                        f"source_limit_callback_failed: {error!r}"
+                                    )
                 except BaseException:
                     previous.apply(figure)
                     raise
             self._confirmed_views = update.views2d
             self._current_layout = update.layout_snapshot
             self._resolved_canvas = canvas
+            self._route_report = report
+            for listener in tuple(self._listeners):
+                try:
+                    listener(outcome)
+                except Exception as error:
+                    self._diagnostics.append(f"outcome_listener_failed: {error!r}")
         finally:
             self._publishing = False
 
@@ -385,6 +682,9 @@ class MatplotlibController:
         self._pending = None
         self._baseline_source = None
         self._layout_seed = None
+        self._source_axes = ()
+        self._source_artists = {}
+        self._listeners.clear()
         self._figure = None
 
     def __enter__(self) -> MatplotlibController:

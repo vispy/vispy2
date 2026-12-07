@@ -708,7 +708,8 @@ def test_production_sources_import_no_concrete_adapter_or_eager_matplotlib() -> 
                 root = name.split(".")[0]
                 if root in CONCRETE_ADAPTERS:
                     offenders.append(f"{path.name}:{node.lineno} imports {name}")
-                if root == "matplotlib" and id(node) in top_level:
+                # Explicitly selected backend modules need Matplotlib classes.
+                if root == "matplotlib" and id(node) in top_level and path.name != "mpl_backend.py":
                     offenders.append(f"{path.name}:{node.lineno} eagerly imports {name}")
     assert offenders == []
 

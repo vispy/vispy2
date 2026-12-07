@@ -14,6 +14,7 @@ def bridge_figure(
     *,
     fast_layout: bool = True,
     ownership: Literal["snapshot", "live"] = "snapshot",
+    updates: bool = False,
 ) -> MatplotlibBridge:
     """Build a source-preserving export or an explicit live Figure controller."""
-    return MatplotlibBridge(figure, fast_layout=fast_layout, ownership=ownership)
+    return MatplotlibBridge(figure, fast_layout=fast_layout, ownership=ownership, updates=updates)

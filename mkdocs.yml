@@ -58,6 +58,7 @@ nav:
   - Public API: api-reference.md
   - Producer and backends: producer-and-backends.md
   - Experimental Matplotlib bridge: matplotlib-bridge.md
+  - Experimental pyplot backend: matplotlib-backend.md
   - Gallery: gallery.md
   - Capability matrix: capability-matrix.md
   - Interactive project review: review.md

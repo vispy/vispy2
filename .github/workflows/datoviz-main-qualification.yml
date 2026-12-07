@@ -251,6 +251,11 @@ jobs:
               "$RUNNER_TEMP/qualification-venv/bin/python" examples/matplotlib_controller.py \
               --backend "$backend" --output "$RUNNER_TEMP/datoviz-main-gallery/matplotlib-controller-$backend"
           done
+          for backend in agg vispy2; do
+            xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
+              "$RUNNER_TEMP/qualification-venv/bin/python" examples/matplotlib_backend.py \
+              --backend "$backend" --output "$RUNNER_TEMP/datoviz-main-gallery/matplotlib-backend-$backend"
+          done
       - name: Upload qualification evidence
         if: always()
         uses: actions/upload-artifact@v4

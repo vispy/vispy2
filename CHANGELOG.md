@@ -5,9 +5,16 @@ describes the current experimental candidate rather than a package-index release
 
 ## Unreleased
 
+- Added an experimental, optional pyplot backend, `module://vispy2.mpl_backend`, for bounded
+  scatter and image scripts: owned per-figure GSP sessions (Datoviz by default), nonblocking show,
+  `pause` and `draw_idle`, independent close, CPU `savefig` and completed-readback capture.
+- Added opt-in `bridge_figure(..., ownership="live", updates=True)` source updates. Same-shape
+  scatter and image changes are retained; other changes re-render explicitly. `updates` defaults
+  to `False`, which keeps the fixed-source behavior.
+- Added a pyplot backend example, profiler and review case.
 - Added `MatplotlibController` for the experimental bridge: offscreen or hosted display, resize,
   and a choice of source-preserving `snapshot` (default) or `live` figure ownership. It requires
-  GSP `scene.frame_outcomes.v1` sessions; source edits and a GUI backend remain unsupported.
+  GSP `scene.frame_outcomes.v1` sessions.
 - Added a hosted Matplotlib controller example and its review case.
 
 - Resolve qualified Matplotlib bridge layouts without an initial Agg data raster, with a

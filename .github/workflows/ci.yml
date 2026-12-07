@@ -95,5 +95,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/vispy2-wheel-venv/bin/python" -m pytest -q "$GITHUB_WORKSPACE/tests"
           "$RUNNER_TEMP/vispy2-wheel-venv/bin/python" "$GITHUB_WORKSPACE/examples/semantic_scene.py"
+          "$RUNNER_TEMP/vispy2-wheel-venv/bin/python" "$GITHUB_WORKSPACE/examples/matplotlib_backend.py" \
+            --backend agg --output "$RUNNER_TEMP/matplotlib-backend-agg"
           "$RUNNER_TEMP/vispy2-wheel-venv/bin/python" "$GITHUB_WORKSPACE/examples/matplotlib_bridge.py" \
             --backend matplotlib --output "$RUNNER_TEMP/matplotlib-bridge"

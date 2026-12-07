@@ -1,10 +1,11 @@
 # Experimental Matplotlib figure bridge
 
 `vispy2.mpl_bridge` converts an existing Matplotlib Figure into a typed GSP scene.
-It is an explicit producer for a fixed source figure, rendered offscreen or hosted
-in a window. The caller owns the rendering session. This is an early production
-slice of the compatibility study; it does not install a Matplotlib canvas, manager
-or GUI backend.
+It is an explicit producer, rendered offscreen or hosted in a window. The source is
+fixed unless you [enable source updates](#source-updates). The caller owns the
+rendering session. This is an early production slice of the compatibility study;
+the bridge itself installs no Matplotlib canvas or manager. For ordinary pyplot
+scripts, see the separate [experimental pyplot backend](matplotlib-backend.md).
 
 ```python
 from dataclasses import replace
@@ -141,12 +142,76 @@ do not drift under engines such as tight layout.
 
 Use the controller from the thread that created it. Close it before its session.
 
+### Source updates
+
+Source updates are opt-in and need live ownership. `updates` defaults to `False`.
+
+```python
+with gsp.open_session("datoviz") as session:
+    with bridge_figure(source, ownership="live", updates=True) as bridge:
+        bridge.render(session)
+        scatter = source.axes[0].collections[0]
+        scatter.set_offsets([[0, 0], [1, 1], [2, 0]])
+        bridge.refresh_source()
+        print(bridge.accepted_generation, bridge.render_epoch)
+```
+
+The session must advertise `scene.frame_data_updates.v1` as well as
+`scene.frame_outcomes.v1`.
+
+- `bridge.refresh_source()` publishes pending source changes. With nothing pending
+  it returns the last receipt (`None` if there is none).
+- Matplotlib setters mark the figure stale. An in-place array edit does not, so
+  call `bridge.invalidate_source()` before refreshing, or use
+  `bridge.refresh_source(force=True)`.
+- Scatter positions, colors and sizes, and image pixels and extent, are replaced
+  in the retained scene when shapes and routing stay the same.
+- Changes to topology (axes or artists), style or routing, image origin, figure
+  size, DPI or axes geometry, and shapes that cannot be replaced, are classified again and
+  rendered in full. `refresh_source()` then returns `None`, `bridge.diagnostics`
+  records `source_full_render: <reason>`, and `bridge.render_epoch` increases.
+
+A full render retires the previous coordinated result: do not keep using the
+object returned by `render()` or `display()`. It renders without showing, so a
+caller that hosts a window must call `session.show(scene_id=bridge.scene.id)`
+again; this may reopen the window. The Matplotlib adapter cannot show such an
+offscreen render, so a window hosted through it does not survive a full render.
+If the full render itself fails, the source is restored. A later
+`refresh_source()` retries the full render; no navigation is submitted in between.
+
+`bridge.render_epoch` is zero before the first render, one after it, and increases
+with each full render. `bridge.accepted_generation` counts retained source updates
+within the current render epoch and restarts at zero after a full render. The
+session's scene revision keeps advancing.
+
+A source refresh takes its view limits from the source figure, so programmatic
+`set_xlim` or `set_ylim` is published by `refresh_source()`. Native pan and zoom
+request views through navigation frames and, in live ownership, write accepted
+limits back to the source.
+
+While source changes are pending, navigation requests are cancelled. A resize
+request is rejected and its size is kept; the next `refresh_source()` renders in
+full at that size. For a hosted window this can hold the scene and, after recovery,
+reopen the window.
+
+If the scene is held, `refresh_source()` recognizes `gsp.FrameHeldError` and renders
+in full, even with no pending source change.
+
+`bridge.diagnostics` also records exceptions that reach the bridge from source
+limit callbacks (`source_limit_callback_failed`) and outcome listeners
+(`outcome_listener_failed`). The frame stays accepted.
+
 ### Scenes and layout
 
-`bridge.scene` is the standalone, immutable initial export. `bridge.frame_scene`
+`bridge.accepted_scene` is the scene including accepted updates; read it for current
+data. `bridge.scene` is the standalone, immutable initial export. `bridge.frame_scene`
 holds the same initial data with stable outer panel allocations, which hosted and
 offscreen rendering use. `bridge.initial_layout` is the initial resolved layout and
 `bridge.layout_snapshot` is the latest accepted one.
+
+With source updates, `bridge.scene`, `bridge.snapshot` and `bridge.initial_layout`
+stay as first built, even after full renders. Their data copies and full-size layers
+remain in memory until the controller is released, in addition to the current ones.
 
 ### Requesting a view
 
@@ -157,7 +222,7 @@ view = replace(bridge.scene.views2d[0], x_range=(-1, 3))
 session.refresh_frame(
     scene_id=bridge.scene.id,
     expected_revision=session.scene_revision(bridge.scene.id),
-    source_generation=0,
+    source_generation=bridge.accepted_generation,
     views2d=(view,),  # supply every scene view, in scene order
     reason=FrameReason.NAVIGATION,
 )
@@ -168,9 +233,10 @@ window has presented it on screen. Offscreen capture reads back the accepted fra
 
 ### Limits and failures
 
-Keep source data, styles and artist topology fixed while the controller is open.
-Source edits require closing it and creating another one. `SOURCE` frame requests
-are rejected, and picking, lines and 3D acceleration are outside this scope.
+Without `updates=True`, keep source data, styles and artist topology fixed while the
+controller is open: source edits require closing it and creating another one, and
+`SOURCE` frame requests are rejected. Picking, lines and 3D acceleration are
+outside this scope in both modes.
 
 Panel allocations are fixed when the controller is built. Some grid layouts,
 particularly reflowing layouts with uneven pixel-sized margins, cannot hold the
@@ -181,8 +247,9 @@ reason in `route_report`.
 
 A request rejected during preparation raises and leaves the accepted frame and
 source unchanged. A failure while the backend applies a frame, or in publishing the
-outcome, holds that scene; a failed resize of a hosted window can hold it too. To
-recover, close the controller and render again with a new one.
+outcome, holds that scene; a failed resize of a hosted window can hold it too. With
+`updates=True`, `refresh_source()` recovers by rendering in full. Otherwise close the
+controller and render again with a new one.
 
 ## Verification and performance
 

@@ -252,6 +252,27 @@ CASES = (
         ),
     ),
     Case(
+        "mpl-backend",
+        "Matplotlib pyplot backend",
+        "Motion and interaction",
+        "An ordinary pyplot scatter and image, selected with module://vispy2.mpl_backend. "
+        "The Matplotlib column is the same script rendered by Agg.",
+        (
+            "Data, spines and tick labels stay registered.",
+            "In a desktop window, pan, zoom and resize keep both panels coherent.",
+        ),
+        "examples/matplotlib_backend.py",
+        kind="pyplot",
+        limitations=(
+            "Experimental: no general Matplotlib interaction compatibility; picking, canvas "
+            "timers, FuncAnimation, toolbars and 3D parity are not provided.",
+            "The Matplotlib column is a CPU Agg reference, not the GSP Matplotlib adapter.",
+            "The page shows the initial frame; navigation and data-update frames are kept in "
+            "the capture bundle.",
+            "The captured image is a completed readback, not evidence of window presentation.",
+        ),
+    ),
+    Case(
         "camera-motion",
         "Camera orbit, pan and zoom",
         "Motion and interaction",

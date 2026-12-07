@@ -1,9 +1,10 @@
 # Bounded 2D Matplotlib bridge design
 
-Status: bridge proposal with the first GSP primitive implemented, 7 December 2026.
-Production bridge extraction is not started. GSP now implements offscreen figure
-layers and same-target retained updates under ADR-0039; coordinated navigation
-and resize remain proposed. Datoviz engine fixes/performance remain in the
+Status: bridge proposal with GSP layers and coordinated frames implemented,
+7 December 2026. Production bridge extraction is not started. GSP implements
+figure layers under ADR-0039 and `scene.frame_updates.v1` under ADR-0040:
+synchronous preparation, matching view/layer/layout commits, safe resize and
+hosted navigation. Datoviz engine fixes/performance remain in the
 independent RC4 lane. This design does not add a release blocker.
 
 The companion GSP `handoffs/MATPLOTLIB_BRIDGE_CONTRACTS.md` specifies layer,
@@ -122,9 +123,11 @@ The reduced corpus needs ordinary scatter/images, missing/transparent pixels, ma
 
 Maintain one integration owner and at most two independent workers after interfaces are accepted. Keep extraction/corpus work independent from GSP adapter writes. Final integration needs exact-source installed wheels, truthful route/coverage reports, real still/motion visual inspection and identified native artifacts. Existing research results do not qualify the production implementation.
 
-The first GSP layer slice is implemented and qualified independently. Its
-`scene.figure_image_layers.v1` capability explicitly rejects interactive display
-and picking; resized storage currently requires a new render. The next slice is
-coordinated navigation/frame updates, including safe resize replacement, before
-VisPy2 extraction depends on those contracts. The broader scientific plotting
-roadmap remains deferred behind the RC4 bug priorities.
+The GSP infrastructure is implemented independently of the extractor. Layer-only
+use remains offscreen; `scene.frame_updates.v1` and a registered preparer enable
+hosted navigation/resize. Picking remains unsupported. Ordinary navigation
+retains data visuals and layer storage; native resize currently uses a completed
+capture before retiring old fields. This is a conservative correctness path,
+not an optimized resize-latency claim. The next slice is optional lazy VisPy2
+extraction/routing through these public APIs, preserving source ownership and
+explicit CPU fallback. The broader plotting roadmap remains deferred behind RC4.

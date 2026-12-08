@@ -5,6 +5,11 @@ describes the current experimental candidate rather than a package-index release
 
 ## Unreleased
 
+- Added bounded solid `plot()` lines, finite gaps and mixed line/scatter semantic
+  import, with stable painter order and retained authored path-value updates.
+  New review cases compare ordinary QtAgg with native interaction; unsupported
+  line styles and structural updates fail explicitly.
+
 - Removed the experimental hybrid Matplotlib backend, live bridge/controller, raster
   composition, examples, profilers and review cases after approval of the semantic
   importer and native pyplot backend. Use `vispy2.use_matplotlib_backend()` for

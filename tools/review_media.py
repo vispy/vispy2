@@ -360,9 +360,13 @@ def capture(case: Case, backend: str, directory: Path, frames: int, fps: int) ->
     directory.mkdir(parents=True, exist_ok=True)
     evidence = {"case_id": case.id, "backend": backend, "adaptations": []}
     size = (800, 600)
-    if case.kind == "native-pyplot":
+    if case.kind in ("native-pyplot", "native-lines"):
         evidence["adaptations"] = list(
-            example_module("matplotlib_native").run(backend, output=directory / "image.png")
+            example_module(Path(case.script).stem).run(
+                backend,
+                output=directory / "image.png",
+                **({"case": case.scenario} if case.kind == "native-lines" else {}),
+            )
         )
         size = (900, 450)
     elif case.kind == "semantic":
@@ -505,8 +509,12 @@ def live(case: Case, backend: str, frames: int) -> None:
         import matplotlib
 
         matplotlib.use("QtAgg", force=True)
-    if case.kind == "native-pyplot":
-        example_module("matplotlib_native").run(backend, frames=frames)
+    if case.kind in ("native-pyplot", "native-lines"):
+        example_module(Path(case.script).stem).run(
+            backend,
+            frames=frames,
+            **({"case": case.scenario} if case.kind == "native-lines" else {}),
+        )
         return
     if case.kind == "semantic":
         import gsp

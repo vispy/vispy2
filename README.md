@@ -25,6 +25,19 @@ scene = figure.to_scene()
 figure.savefig("figure.png")
 ```
 
+For supported Matplotlib scripts, select the [native backend](docs/matplotlib-native.md)
+before importing pyplot. Solid lines, circular scatter and nearest images compile
+into GSP scenes; native navigation does not call Matplotlib.
+
+```python
+import vispy2
+vispy2.use_matplotlib_backend()
+import matplotlib.pyplot as plt
+
+plt.plot([0, 1, 2], [0, 1, 0])
+plt.show()
+```
+
 Create a grid, fit its data once, and link programmatic limits:
 
 ```python

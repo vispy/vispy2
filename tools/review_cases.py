@@ -252,6 +252,40 @@ CASES = (
         ),
     ),
     Case(
+        "mpl-lines",
+        "Matplotlib solid lines and gaps",
+        "Motion and interaction",
+        "An ordinary pyplot script with two solid curves and a gap in one curve.",
+        (
+            "Both curves, stroke widths and the gap remain correct during pan/zoom.",
+            "Fast dragging and resize remain responsive without Matplotlib work.",
+        ),
+        "examples/matplotlib_lines.py",
+        kind="native-lines",
+        scenario="lines",
+        limitations=(
+            "Solid opaque lines only; dashes, line markers and step styles are unsupported.",
+            "Matplotlib uses its toolbar Pan/Zoom tools; Datoviz uses direct drag/wheel.",
+        ),
+    ),
+    Case(
+        "mpl-mixed",
+        "Matplotlib lines and scatter",
+        "Motion and interaction",
+        "Two ordinary pyplot lines and samples share an axes and preserve painter order.",
+        (
+            "Samples cover the blue line and all data stays registered during navigation.",
+            "Run Both and Stop Both work with independent side-by-side windows.",
+        ),
+        "examples/matplotlib_lines.py",
+        kind="native-lines",
+        scenario="mixed",
+        limitations=(
+            "Opaque line/scatter composition only; mixed images remain unsupported.",
+            "Adding/removing artists or changing vertex counts/gap partitions requires recreating the figure.",
+        ),
+    ),
+    Case(
         "mpl-semantic",
         "Matplotlib semantic import",
         "Motion and interaction",

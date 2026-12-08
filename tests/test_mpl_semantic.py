@@ -139,7 +139,7 @@ def test_unsupported_content_fails_without_raster_fallback(unsupported):
     ax = figure.add_subplot(projection="polar" if unsupported == "projection" else None)
     ax.scatter([1, 2], [1, 2], edgecolors="none")
     if unsupported == "line":
-        ax.plot([1, 2], [1, 2])
+        ax.plot([1, 2], [1, 2], linestyle="--")
     elif unsupported == "log":
         ax.set_xscale("log")
     elif unsupported == "function":
@@ -174,4 +174,86 @@ def test_unsupported_guide_profiles_are_rejected(feature):
     else:
         ax.grid(True, axis="x")
     with pytest.raises(SemanticImportError):
+        compile_figure(figure)
+
+
+def test_solid_line_preserves_gaps_width_caps_and_detached_data():
+    from matplotlib.figure import Figure
+    from gsp.protocol import PathVisual, StrokeCap, StrokeJoin
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure(dpi=144)
+    axes = figure.subplots()
+    (line,) = axes.plot(
+        [0, 1, 2, 3, 4, 5],
+        [0, 1, np.nan, 2, 3, np.inf],
+        color="#e04020",
+        linewidth=2,
+        solid_capstyle="projecting",
+        solid_joinstyle="round",
+    )
+    result = compile_figure(figure)
+    visual = result.scene.visuals[0]
+    assert isinstance(visual, PathVisual)
+    assert visual.path_lengths == (2, 2)
+    assert visual.widths == 4.0
+    assert visual.cap is StrokeCap.SQUARE and visual.join is StrokeJoin.ROUND
+    np.testing.assert_array_equal(visual.positions, [[0, 0], [1, 1], [3, 2], [4, 3]])
+    np.testing.assert_array_equal(visual.colors, [[224, 64, 32, 255]] * 2)
+    line.set_ydata(np.zeros(6))
+    np.testing.assert_array_equal(visual.positions[:, 1], [0, 1, 2, 3])
+    with pytest.raises(ValueError):
+        visual.positions.setflags(write=True)
+
+
+def test_mixed_lines_and_scatter_preserve_stable_painter_order():
+    from matplotlib.figure import Figure
+    from gsp.protocol import PathVisual, PointVisual
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure()
+    axes = figure.subplots()
+    axes.plot([0, 1], [0, 1], color="red", zorder=4)
+    axes.scatter([0.5], [0.5], color="blue", edgecolors="none", zorder=2)
+    axes.plot([0, 1], [1, 0], color="green", zorder=4)
+    scene = compile_figure(figure).scene
+    visuals = scene.visuals_for_panel(scene.panels[0].id)
+    assert [type(v) for v in visuals] == [PointVisual, PathVisual, PathVisual]
+    assert [a.z_order for a in scene.attachments] == [0, 1, 2]
+    assert tuple(visuals[1].colors[0]) == (255, 0, 0, 255)
+    assert tuple(visuals[2].colors[0]) == (0, 128, 0, 255)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"linestyle": "--"},
+        {"marker": "o"},
+        {"drawstyle": "steps-post"},
+        {"alpha": 0.5},
+        {"linewidth": 0},
+        {"antialiased": False},
+    ],
+)
+def test_unsupported_line_semantics_fail_explicitly(options):
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure, SemanticImportError
+
+    figure = Figure()
+    figure.subplots().plot([0, 1], [0, 1], **options)
+    with pytest.raises(SemanticImportError):
+        compile_figure(figure)
+
+
+def test_masked_line_gaps_and_empty_lines():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure, SemanticImportError
+
+    figure = Figure()
+    ax = figure.subplots()
+    ax.plot(np.arange(5), np.ma.array(np.arange(5), mask=[False, False, True, False, False]))
+    assert compile_figure(figure).scene.visuals[0].path_lengths == (2, 2)
+    ax.clear()
+    ax.plot([0, 1], [np.nan, np.nan])
+    with pytest.raises(SemanticImportError, match="finite run"):
         compile_figure(figure)

@@ -174,7 +174,7 @@ def test_rejected_update_preserves_last_valid_scene_and_window(native):
     native.plt.show(block=False)
     session = native.sessions[0]
     initial = session.scene
-    line = ax.plot([0, 1], [0, 1])[0]
+    line = ax.plot([0, 1], [0, 1], linestyle="--")[0]
     with pytest.raises(SemanticImportError):
         fig.canvas.draw()
     assert session.scene is initial and not session.closed
@@ -319,3 +319,31 @@ def test_resetting_axes_rejects_before_mutation_and_observers_still_cleanup(nati
     assert session.scene is before and not session.closed
     native.plt.close(fig)
     assert not registry.callbacks
+
+
+def test_line_value_updates_preserve_native_pan_and_coalesce(native):
+    from gsp.protocol import PathVisual
+
+    fig, ax = native.plt.subplots()
+    x = np.arange(10)
+    (first,) = ax.plot(x, x, color="red")
+    ax.plot(x, 9 - x, color="blue")
+    ax.scatter([4], [4], edgecolors="none")
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene
+    pan = replace(initial.views2d[0], x_range=(-5, 15))
+    session.scene = replace(initial, views2d=(pan,))
+    for value in (1, 2, 3):
+        first.set_ydata(x + value)
+        fig.canvas.draw_idle()
+    fig.canvas.flush_events()
+    assert session.updates == 1
+    assert session.scene.views2d[0].x_range == (-5, 15)
+    paths = [v for v in session.scene.visuals if isinstance(v, PathVisual)]
+    np.testing.assert_array_equal(paths[0].positions[:, 1], x + 3)
+    assert session.scene.visuals[2] is initial.visuals[2]
+    first.set_data(x[:5], x[:5])
+    with pytest.raises(ValueError, match="vertex count"):
+        fig.canvas.draw()
+    assert not session.closed

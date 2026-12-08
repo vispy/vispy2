@@ -73,6 +73,36 @@ def multi_window(plt):
     return {"native_close_one": True, "other_window_updates": True, "close_all": True}
 
 
+def painter_order(plt, output):
+    """Check real mixed-family occlusion, independently of compiler ordering."""
+    from io import BytesIO
+    from PIL import Image
+
+    checks = {}
+    for point_order, expected in ((3, (0, 0, 255)), (5, (0, 204, 0))):
+        figure, axes = plt.subplots()
+        axes.plot([0, 1], [0.5, 0.5], color="#ff0000", linewidth=12, zorder=2)
+        axes.scatter([0.5], [0.5], color="#00cc00", s=600, edgecolors="none", zorder=point_order)
+        axes.plot([0, 1], [0.5, 0.5], color="#0000ff", linewidth=12, zorder=4)
+        axes.set(xlim=(0, 1), ylim=(0, 1))
+        plt.show(block=False)
+        canvas = figure.canvas
+        renderer = canvas._session._scene_renderers[canvas._compiled.scene.id][1]
+        rect = next(iter(renderer.live_navigations.values())).panel_rect
+        image = Image.open(BytesIO(canvas.capture_png_bytes())).convert("RGB")
+        color = image.getpixel(
+            (round(rect.x + 0.5 * rect.width), round(image.height - rect.y - 0.5 * rect.height))
+        )
+        image.save(output / f"painter-z{point_order}.png")
+        print(
+            f"painter point order {point_order}: {color}, expected {expected}, rect {rect}, image {image.size}",
+            flush=True,
+        )
+        checks[f"painter_point_z{point_order}"] = color == expected
+        plt.close(figure)
+    return checks
+
+
 def authored_updates(figure, canvas, session, renderer):
     """Exercise the explicit authoring path before poisoning runtime operations."""
     from dataclasses import replace
@@ -96,6 +126,8 @@ def authored_updates(figure, canvas, session, renderer):
     point.set_offsets(offsets)
     image = figure.axes[1].images[0]
     image.set_data(-np.asarray(image.get_array()))
+    for line in axes.lines:
+        line.set_ydata(np.asarray(line.get_ydata()) + 0.15)
     previous_compile = canvas.compile_count
     for _ in range(8):
         canvas.draw_idle()
@@ -107,6 +139,26 @@ def authored_updates(figure, canvas, session, renderer):
         "changed_pixels": canvas.capture_png_bytes() != before_png,
         "renderer_retained": session._scene_renderers[scene.id][1] is renderer,
     }
+    if axes.lines:
+        previous_scene = session._scene_renderers[scene.id][0]
+        old_handles = dict(renderer.visuals)
+        before_line = canvas.capture_png_bytes()
+        axes.lines[0].set_ydata(np.asarray(axes.lines[0].get_ydata()) + 0.2)
+        axes.lines[0].set_color("#8b36c8")
+        axes.lines[0].set_linewidth(4)
+        canvas.draw()
+        checks["path_only_changed_pixels"] = canvas.capture_png_bytes() != before_line
+        checks["path_handles_retained"] = all(
+            renderer.visuals[key] is value for key, value in old_handles.items()
+        )
+        from gsp.protocol import PathVisual
+
+        unchanged = {v.id: v for v in previous_scene.visuals if not isinstance(v, PathVisual)}
+        checks["path_update_reuses_other_visuals"] = all(
+            v is unchanged[v.id]
+            for v in session._scene_renderers[scene.id][0].visuals
+            if v.id in unchanged
+        )
     # Same-value source setters must reset the native pan, not be mistaken for
     # an unchanged source snapshot. Restore the pan afterward to test explicit sync.
     axes.set_xlim(authored_x)
@@ -124,7 +176,7 @@ def authored_updates(figure, canvas, session, renderer):
     canvas.draw()
     checks["authored_limit_override"] = canvas.native_views[0].x_range == authored_x
     before_invalid = canvas.capture_png_bytes()
-    line = axes.plot([0, 1], [0, 1])[0]
+    line = axes.plot([0, 1], [0, 1], linestyle="--")[0]
     try:
         canvas.draw()
     except SemanticImportError:
@@ -151,7 +203,15 @@ def run(args):
     from matplotlib_native import make_figure
 
     multi_checks = multi_window(plt)
+    if args.lines:
+        multi_checks.update(painter_order(plt, args.output))
     figure = make_figure(plt, points=args.points, image_side=args.image_side)
+    if args.lines:
+        x = np.linspace(0, 10, args.points)
+        figure.axes[0].plot(x, 0.6 * np.cos(x), color="#d45436", linewidth=2, zorder=3)
+        y = 0.8 * np.sin(x)
+        y[(x > 4) & (x < 5)] = np.nan
+        figure.axes[0].plot(x, y, color="#26a269", linewidth=3, zorder=4)
     if args.colored_points:
         t = np.linspace(0, 1, args.points)
         figure.axes[0].collections[0].set_facecolors(
@@ -195,7 +255,12 @@ def run(args):
     (args.output / "initial.png").write_bytes(canvas.capture_png_bytes())
     counts = {}
     originals = {}
-    for name in ("dvz_visual_set_data", "dvz_visual_set_data_many", "dvz_sampled_field_set_data"):
+    for name in (
+        "dvz_visual_set_data",
+        "dvz_visual_set_data_many",
+        "dvz_sampled_field_set_data",
+        "dvz_path_set_subpaths",
+    ):
         if not hasattr(native, name):
             continue
         originals[name] = getattr(native, name)
@@ -230,6 +295,7 @@ def run(args):
         raise AssertionError("Matplotlib operation during native interaction")
 
     from matplotlib.figure import Figure
+    from matplotlib.lines import Line2D
     from matplotlib.axes import Axes
     from matplotlib.axis import Axis
     from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -239,6 +305,7 @@ def run(args):
     for owner, names in (
         (Figure, ("draw", "draw_without_rendering", "set_size_inches", "get_layout_engine")),
         (FigureCanvasAgg, ("draw",)),
+        (Line2D, ("get_xydata", "get_path")),
         (Axes, ("set_xlim", "set_ylim", "get_xlim", "get_ylim", "get_position")),
         (Axis, ("get_major_locator", "get_major_formatter")),
         (AutoLocator, ("__call__", "tick_values")),
@@ -347,6 +414,7 @@ def run(args):
         "native_sha256": hashlib.sha256(Path(native_library).read_bytes()).hexdigest(),
         "points": args.points,
         "colored_points": args.colored_points,
+        "lines": args.lines,
         "image_side": args.image_side,
         "inverted": args.inverted,
         "python": sys.executable,
@@ -356,7 +424,8 @@ def run(args):
     report["source_collected_after_close"] = reference() is None
     report["checks"]["source_collected_after_close"] = report["source_collected_after_close"]
     (args.output / "trace.json").write_text(json.dumps(report, indent=2) + "\n")
-    assert all(report["checks"].values()), report["checks"]
+    for group in ("checks", "authored_checks", "multi_window_checks"):
+        assert all(report[group].values()), (group, report[group])
     print(json.dumps({k: v for k, v in report.items() if k not in ("rows", "native_frames")}))
 
 
@@ -370,6 +439,11 @@ def main():
     p.add_argument("--image-side", type=int, default=128)
     p.add_argument("--inverted", action="store_true")
     p.add_argument("--colored-points", action="store_true")
+    p.add_argument(
+        "--lines",
+        action="store_true",
+        help="Qualify mixed solid paths/scatter and authored path values",
+    )
     p.add_argument("--inject", nargs=3, type=int)
     p.add_argument("--window", type=int)
     args = p.parse_args()

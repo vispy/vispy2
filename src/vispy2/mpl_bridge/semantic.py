@@ -27,6 +27,9 @@ from gsp.protocol import (
     PanelTextGuide,
     PanelTextRole,
     PointVisual,
+    PathVisual,
+    StrokeCap,
+    StrokeJoin,
     TickSpec,
     TickSpecKind,
     View2D,
@@ -140,6 +143,7 @@ def _preflight(source: Any) -> None:
     from matplotlib.figure import Figure
     from matplotlib.collections import PathCollection
     from matplotlib.image import AxesImage
+    from matplotlib.lines import Line2D
     from matplotlib.text import Text
 
     if type(source) is not Figure:
@@ -181,7 +185,11 @@ def _preflight(source: Any) -> None:
             id(t) for t in (ax.title, getattr(ax, "_left_title"), getattr(ax, "_right_title"))
         }
         for child in ax.get_children():
-            if id(child) not in infrastructure and type(child) not in (PathCollection, AxesImage):
+            if id(child) not in infrastructure and type(child) not in (
+                PathCollection,
+                AxesImage,
+                Line2D,
+            ):
                 _reject(
                     f"{context}: unsupported artist type {type(child).__name__} (including invisible artists)"
                 )
@@ -227,10 +235,72 @@ def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
     return {left.id: (0.0, 0.0, boundary, 1.0), right.id: (boundary, 0.0, 1.0 - boundary, 1.0)}
 
 
-def compile_figure(source: Any) -> CompiledFigure:
-    """Compile one stock linear scatter/image figure without retaining its source.
+def _compile_visual(
+    snapshot: Any, axis: Any, artist: Any
+) -> PointVisual | ImageVisual | PathVisual:
+    visual_id = f"mpl:{artist.id}"
+    visual: PointVisual | ImageVisual | PathVisual
+    if artist.kind == "scatter":
+        assert artist.positions is not None
+        assert artist.colors is not None
+        assert artist.sizes is not None
+        visual = PointVisual(
+            visual_id,
+            _frozen(artist.positions, np.float64),
+            colors=_frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
+            sizes=_frozen(np.sqrt(artist.sizes) * snapshot.dpi / 72.0, np.float32),
+            coordinate_space=CoordinateSpace.DATA,
+        )
+    elif artist.kind == "line":
+        assert artist.positions is not None and artist.colors is not None
+        for index, limits, pixels in (
+            (0, axis.xlim, snapshot.width_px),
+            (1, axis.ylim, snapshot.height_px),
+        ):
+            if (
+                float32_projection_error_px(
+                    limits, pixels, float(np.max(np.abs(artist.positions[:, index])))
+                )
+                > MAX_PROJECTION_ERROR_PX
+            ):
+                _reject(
+                    f"{artist.id}: line vertices exceed float32 precision at native allocation size"
+                )
+        visual = PathVisual(
+            visual_id,
+            _frozen(artist.positions, np.float64),
+            artist.path_lengths,
+            _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
+            artist.width * snapshot.dpi / 72.0,
+            cap=StrokeCap(artist.cap),
+            join=StrokeJoin(artist.join),
+            coordinate_space=CoordinateSpace.DATA,
+        )
+    else:
+        assert artist.extent is not None
+        for limits, pixels, coordinates in (
+            (axis.xlim, snapshot.width_px, artist.extent[:2]),
+            (axis.ylim, snapshot.height_px, artist.extent[2:]),
+        ):
+            if float32_projection_error_px(limits, pixels, *coordinates) > MAX_PROJECTION_ERROR_PX:
+                _reject(
+                    f"{artist.id}: image extent exceeds float32 precision at native allocation size"
+                )
+        visual = ImageVisual(
+            visual_id,
+            _frozen(artist.image, np.uint8),
+            extent=artist.extent,
+            origin=ImageOrigin(artist.origin),
+            interpolation=ImageInterpolation.NEAREST,
+            coordinate_space=CoordinateSpace.DATA,
+        )
+    return visual
 
-    Supports one or two aligned horizontal axes, one visible circular scatter or
+
+def compile_figure(source: Any) -> CompiledFigure:
+    """Compile one stock linear line/scatter/image figure without retaining its source.
+
+    Supports one or two aligned horizontal axes, solid lines and circular scatters, or one
     nearest image per axes, native automatic or explicit major ticks, grids and
     plain titles/labels. Unsupported semantics raise ``SemanticImportError``.
     Call on the source's owning thread. Compilation temporarily resolves layout
@@ -264,71 +334,38 @@ def compile_figure(source: Any) -> CompiledFigure:
         for axis in snapshot.axes:
             if not axis.eligible:
                 _reject(f"{axis.id}: {'; '.join(axis.reasons)}")
-            if len(axis.artists) != 1:
-                _reject(
-                    f"{axis.id}: exactly one visible data artist is required; mixed/interleaved painter order is unsupported"
-                )
-            artist = axis.artists[0]
-            if not artist.eligible:
-                _reject(f"{artist.id}: {'; '.join(artist.reasons)}")
+            if not axis.artists:
+                _reject(f"{axis.id}: at least one visible data artist is required")
+            if len(axis.artists) > 1 and any(a.kind == "image" for a in axis.artists):
+                _reject(f"{axis.id}: mixed image composition is outside the line/scatter profile")
+            for artist in axis.artists:
+                if not artist.eligible:
+                    _reject(f"{artist.id}: {'; '.join(artist.reasons)}")
+                if not np.isfinite(artist.zorder):
+                    _reject(f"{artist.id}: nonfinite painter order")
             # The native plot may grow beyond the source inner rectangle. Bound
             # coordinate precision against the whole reference target instead.
             for limits, pixels in ((axis.xlim, snapshot.width_px), (axis.ylim, snapshot.height_px)):
                 if float32_projection_error_px(limits, pixels) > MAX_PROJECTION_ERROR_PX:
                     _reject(f"{axis.id}: limits exceed float32 precision at native allocation size")
             ax = source.axes[axis.source_index]
-            panel_id, view_id, visual_id = (
-                f"mpl:{axis.id}",
-                f"mpl:view:{axis.source_index}",
-                f"mpl:{artist.id}",
-            )
+            panel_id, view_id = f"mpl:{axis.id}", f"mpl:view:{axis.source_index}"
             panels.append(Panel(panel_id))
             placements.append(
                 PanelPlacement(panel_id, NormalizedRenderTargetRect(*allocations[axis.id]))
             )
             views.append(View2D(view_id, panel_id, axis.xlim, axis.ylim))
-            visual: PointVisual | ImageVisual
-            if artist.kind == "scatter":
-                assert artist.positions is not None
-                assert artist.colors is not None
-                assert artist.sizes is not None
-                visual = PointVisual(
-                    visual_id,
-                    _frozen(artist.positions, np.float64),
-                    colors=_frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
-                    sizes=_frozen(np.sqrt(artist.sizes) * snapshot.dpi / 72.0, np.float32),
-                    coordinate_space=CoordinateSpace.DATA,
+            for order, artist in enumerate(sorted(axis.artists, key=lambda a: a.draw_index)):
+                visual = _compile_visual(snapshot, axis, artist)
+                visuals.append(visual)
+                attachments.append(VisualAttachment(visual.id, panel_id, view_id, z_order=order))
+                report.append(
+                    SemanticDiagnostic(
+                        "native-data",
+                        f"Detached {artist.kind} payload; source limits, line gaps/stroke style, image origin and painted marker diameter preserved.",
+                        artist.id,
+                    )
                 )
-            else:
-                assert artist.extent is not None
-                for limits, pixels, coordinates in (
-                    (axis.xlim, snapshot.width_px, artist.extent[:2]),
-                    (axis.ylim, snapshot.height_px, artist.extent[2:]),
-                ):
-                    if (
-                        float32_projection_error_px(limits, pixels, *coordinates)
-                        > MAX_PROJECTION_ERROR_PX
-                    ):
-                        _reject(
-                            f"{artist.id}: image extent exceeds float32 precision at native allocation size"
-                        )
-                visual = ImageVisual(
-                    visual_id,
-                    _frozen(artist.image, np.uint8),
-                    extent=artist.extent,
-                    origin=ImageOrigin(artist.origin),
-                    interpolation=ImageInterpolation.NEAREST,
-                    coordinate_space=CoordinateSpace.DATA,
-                )
-            visuals.append(visual)
-            attachments.append(VisualAttachment(visual_id, panel_id, view_id))
-            report.append(
-                SemanticDiagnostic(
-                    "native-data",
-                    f"Detached {artist.kind} payload; source limits, image origin and painted marker diameter preserved.",
-                    artist.id,
-                )
-            )
             for name, mpl_axis, dimension, side in (
                 ("x", ax.xaxis, AxisDimension.X, AxisSide.BOTTOM),
                 ("y", ax.yaxis, AxisDimension.Y, AxisSide.LEFT),

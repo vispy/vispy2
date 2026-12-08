@@ -164,6 +164,8 @@ def _script(case: Case, backend: str) -> str:
             "Initial authored figure. The recorded motion uses programmatic snapshots; "
             "this script opens the initial view."
         )
+    if case.kind == "native-lines":
+        values["case"] = case.scenario
     source = _Source(path)
     if retained:
         render = source.function("render")
@@ -249,7 +251,7 @@ def _script(case: Case, backend: str) -> str:
             # qualification assertions or evidence-reporting machinery.
             native_pick = pick.body[1:end]
             native_pick += ast.parse("print(result.status.value, result.extension_payload)").body
-    if case.kind == "native-pyplot":
+    if case.kind in ("native-pyplot", "native-lines"):
         dependencies = source.dependencies(body)
         selection = (
             "import vispy2\nvispy2.use_matplotlib_backend()\n"

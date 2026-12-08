@@ -60,6 +60,10 @@ class ArtistSnapshot:
     image: npt.NDArray[np.uint8] | None = None
     extent: tuple[float, float, float, float] | None = None
     origin: str | None = None
+    path_lengths: tuple[int, ...] = ()
+    width: float = 1.0
+    cap: str = "butt"
+    join: str = "miter"
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -301,6 +305,65 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     return [], {"image": _frozen(rgba, np.uint8), "extent": extent, "origin": artist.origin}
 
 
+def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Extract solid Line2D runs; gaps remain explicit semantic subpaths."""
+    from matplotlib.colors import to_rgba
+
+    reasons = []
+    if artist.get_transform() is not ax.transData:
+        reasons.append("line is not in data coordinates")
+    if artist.get_linestyle() != "-":
+        reasons.append("only solid lines are supported")
+    if artist.get_marker() not in (None, "None", "none", "", " "):
+        reasons.append("line markers are unsupported; use a separate scatter artist")
+    if artist.get_drawstyle() != "default":
+        reasons.append("non-default line drawstyle")
+    if not artist.get_antialiased():
+        reasons.append("antialiasing disabled")
+    if artist.get_snap():
+        reasons.append("forced pixel snapping")
+    width = float(artist.get_linewidth())
+    if not np.isfinite(width) or width <= 0:
+        reasons.append("line width must be finite and positive")
+    rgba = np.asarray(to_rgba(artist.get_color(), artist.get_alpha()), dtype=np.float64)
+    if not np.all(np.isfinite(rgba)) or rgba[3] != 1:
+        reasons.append("transparent lines are unsupported")
+    xy = np.ma.asarray(artist.get_xydata(), dtype=np.float64).filled(np.nan)
+    if xy.ndim != 2 or xy.shape[1] != 2:
+        return [*reasons, "line data is not (N, 2)"], {}
+    finite = np.all(np.isfinite(xy), axis=1)
+    edges = np.diff(np.r_[False, finite, False].astype(np.int8))
+    runs = [
+        xy[a:b]
+        for a, b in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1))
+        if b - a >= 2
+    ]
+    if not runs:
+        return [*reasons, "line has no finite run with at least two vertices"], {}
+    positions = np.concatenate(runs)
+    if np.abs(positions).max() > np.finfo(np.float32).max:
+        reasons.append("line positions overflow float32")
+    for i, limits, pixels in (
+        (0, ax.get_xlim(), ax.bbox.width),
+        (1, ax.get_ylim(), ax.bbox.height),
+    ):
+        if (
+            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
+            > MAX_PROJECTION_ERROR_PX
+        ):
+            reasons.append("line positions exceed float32 precision")
+    return reasons, {
+        "positions": _frozen(positions, np.float64),
+        "colors": _frozen(np.tile(rgba, (len(runs), 1)), np.float64),
+        "path_lengths": tuple(len(run) for run in runs),
+        "width": width,
+        "cap": {"projecting": "square", "butt": "butt", "round": "round"}[
+            artist.get_solid_capstyle()
+        ],
+        "join": str(artist.get_solid_joinstyle()),
+    }
+
+
 def _snapshot_axes(
     fig: Figure,
     ax: Axes,
@@ -310,6 +373,7 @@ def _snapshot_axes(
 ) -> AxesSnapshot:
     from matplotlib.collections import PathCollection
     from matplotlib.image import AxesImage
+    from matplotlib.lines import Line2D
     from matplotlib.text import Text
 
     reasons = _axes_reasons(fig, ax)
@@ -332,6 +396,8 @@ def _snapshot_axes(
             extractor, success_kind = _scatter, "scatter"
         elif type(artist) is AxesImage:
             extractor, success_kind = _image, "image"
+        elif type(artist) is Line2D:
+            extractor, success_kind = _line, "line"
         else:
             extractor = None
         if reasons:

@@ -100,7 +100,7 @@ def test_authoring_prefix_constructs_real_geometry(case):
     # The producer code is safe without a graphics context. Drop the final
     # display/session statement; pyplot is covered by syntax/global checks as
     # selecting its Datoviz backend would create actual backend resources.
-    if case.kind == "native-pyplot":
+    if case.kind in ("native-pyplot", "native-lines"):
         pytest.skip("Matplotlib bridge/backend requires GUI-specific qualification")
     for backend, script in user_scripts(case).items():
         tree = ast.parse(script)

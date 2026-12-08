@@ -43,7 +43,7 @@ hook in this profile. Canvas operations require their owning thread.
 
 `figure.canvas.draw()` compiles an authored change immediately. `draw_idle()`
 coalesces requests until the next event-loop turn, flush or pause. Supported
-same-shape point/image value updates retain native resources. Unchanged payloads
+same-shape point/image/path value updates retain native resources. Unchanged payloads
 are reused. Data updates preserve the current native pan/zoom unless an authored
 axis range explicitly changed. Each range is reconciled independently. Public source limit-change signals are
 observed during authoring, so an explicit same-value `set_xlim`/`set_ylim` can reset
@@ -51,7 +51,7 @@ a native pan. Source edits made with `emit=False` are detected by changed values
 same-value requests with signals suppressed have no observable source change.
 
 This initial profile rejects changes to panel layout, guides/titles, topology,
-point count, image dimensions or storage kinds. Clearing/replacing source axes
+point count, path vertex count/gap partition, stroke cap/join style, image dimensions or storage kinds. Clearing/replacing source axes
 after show also requires recreating the figure. Unsupported changes are rejected
 before native mutation, leaving the last accepted scene visible. Fix the source
 and draw again, or close and recreate the figure for a different structure.
@@ -69,8 +69,11 @@ Native resize does not rewrite the authored Figure size.
 
 The supported artists, layout, ticks and adaptations are exactly the bounded
 [semantic import contract](matplotlib-semantic.md#bounded-contract): qualified
-opaque circular scatter or nearest images, one supported artist per axes, one
-or two horizontally aligned axes, linear/inverted views, native labels and guides.
+opaque solid lines and circular scatters (including multiple artists per axes), or
+one nearest image per axes, one or two horizontally aligned axes, linear/inverted
+views, native labels and guides. Lines preserve finite runs separated by NaN/masked
+gaps, widths, solid caps and joins. Dashed lines, embedded line markers, step styles,
+transparent lines and mixed image composition are rejected.
 Unsupported plots raise a diagnostic; there is no implicit raster fallback.
 
 Matplotlib mouse/key/draw/resize callbacks, axes limit callbacks, toolbar/history
@@ -125,3 +128,22 @@ immutable scene copies and driver allocations remain resident; this is not a
 zero-copy claim. The native runtime was the same frozen RC4 development library
 identified in the semantic qualification. Source-driven incremental compilation
 and host-memory reductions are subsequent work, separate from the input loop.
+
+## Solid lines and mixed samples
+
+The same backend-selection call supports ordinary `axes.plot(...)`. Multiple
+opaque solid lines and separate scatter artists preserve Matplotlib's stable
+painter order (z-order, then insertion order). Finite line runs become independent
+GSP subpaths; isolated vertices do not draw a line. Line geometry and stroke
+widths/colors update on explicit draws while native camera movement stays source-free.
+The vertex count and each subpath length must remain fixed during retained updates;
+changing gap structure or adding/removing artists requires a new figure.
+
+```console
+python examples/matplotlib_lines.py --case lines --backend datoviz
+python examples/matplotlib_lines.py --case mixed --backend matplotlib
+```
+
+The `mpl-lines` and `mpl-mixed` review cases compare ordinary QtAgg with this native
+path. This extension has automated qualification; earlier scatter/image approvals
+do not imply maintainer acceptance of the new line cases.

@@ -6,7 +6,7 @@ The experimental hybrid bridge has been removed. `bridge_figure`,
 For an existing Figure, use [`compile_figure`](matplotlib-semantic.md) to create a
 detached GSP scene. For ordinary pyplot scripts, use the
 [native Matplotlib backend](matplotlib-native.md). These paths support the documented
-scatter/image subset and reject unsupported semantics explicitly.
+line/scatter/image subset and reject unsupported semantics explicitly.
 
 The hybrid controller, raster composition, examples, profiling tools and review
 cases were removed after maintainer approval of the semantic and native examples.

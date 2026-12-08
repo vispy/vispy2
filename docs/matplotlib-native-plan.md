@@ -126,8 +126,9 @@ nonoverlapping writes, and obey each repository's identity and pre-commit rules.
 
 Commit 6 is the first useful delivery: a one-line native facade for the already validated
 scatter/image subset. It does not depend on general Matplotlib compatibility.
-Ordinary lines, multiple supported artists per axes, paths/collections, bars and bands
-are subsequent semantic coverage increments, selected from actual user scripts.
+The next implemented slice adds solid lines, finite gaps and multiple line/scatter
+artists per axes with retained authored path updates. Dashed lines, markers, step
+styles, transparency, general collections, bars and bands remain later increments.
 They should not delay the first bounded facade or acquire an implicit raster escape hatch.
 
 The work is primarily in VisPy2. GSP changes are limited to demonstrated public API gaps;

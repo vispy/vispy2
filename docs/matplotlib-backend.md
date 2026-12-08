@@ -10,5 +10,5 @@ import matplotlib.pyplot as plt
 ```
 
 The standard selector is `module://vispy2.mpl_native`. Review the native backend's
-supported scatter/image subset and source-update contract before migrating.
+supported line/scatter/image subset and source-update contract before migrating.
 Unsupported figures fail explicitly; there is no hybrid fallback.

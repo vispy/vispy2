@@ -20,6 +20,14 @@ matplotlib = pytest.importorskip("matplotlib")
 matplotlib.use("Agg")
 
 
+@pytest.fixture(autouse=True)
+def isolated_rcparams():
+    import matplotlib
+
+    with matplotlib.rc_context():
+        yield
+
+
 def _example(name):
     path = Path(__file__).resolve().parents[1] / "examples" / f"matplotlib_{name}.py"
     spec = importlib.util.spec_from_file_location(f"semantic_example_{name}", path)

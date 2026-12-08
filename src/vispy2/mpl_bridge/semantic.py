@@ -39,7 +39,7 @@ from .extraction import (
     extract_figure,
     float32_projection_error_px,
 )
-from .raster import source_transaction
+from .source import source_transaction
 from .startup import _full_agg_reason, initial_draw
 
 

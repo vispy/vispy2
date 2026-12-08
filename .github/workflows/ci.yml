@@ -40,8 +40,16 @@ jobs:
             _gsp/packages/*/pyproject.toml
             .github/workflows/ci.yml
       - name: Install review media tools
+        timeout-minutes: 6
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            # Regional EC2 HTTP mirrors have stalled for the entire job timeout.
+            # Keep Ubuntu's signed packages, using its canonical HTTPS mirror.
+            for sources in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
+              if [[ -f "$sources" ]]; then
+                sudo sed -i -E 's@http://([a-z0-9-]+\.ec2\.)?archive\.ubuntu\.com/ubuntu/?@https://archive.ubuntu.com/ubuntu/@g' "$sources"
+              fi
+            done
             sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 update
             sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 install -y --no-install-recommends ffmpeg
           fi

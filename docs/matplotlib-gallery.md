@@ -14,6 +14,8 @@ The examples are independently authored adaptations of gallery themes, not copie
 | `scatter` | Gallery scatter styling | Four independently generated data sets with scalar colors and varied circular marker areas. No edges, transparency or legends. |
 | `bars` | [Grouped bar chart](https://matplotlib.org/stable/gallery/lines_bars_and_markers/barchart.html), [Stacked bar chart](https://matplotlib.org/stable/gallery/lines_bars_and_markers/bar_stacked.html), [Horizontal bar chart](https://matplotlib.org/stable/gallery/lines_bars_and_markers/barh.html) | Grouped signed bars, explicit `bottom` stacking, `barh` with `left`, and edge-aligned negative width. No labels, legends, error bars, edges or hatching. |
 | `histograms` | [Histograms](https://matplotlib.org/stable/gallery/statistics/hist.html) | Bar-type histograms: counts, density with explicit edges, horizontal orientation and stacked datasets. No `step`/`stepfilled` polygons, transparency or legends. |
+| `errorbars` | [Errorbar limit selection](https://matplotlib.org/stable/gallery/statistics/errorbar_limits.html), [Different ways of specifying error bars](https://matplotlib.org/stable/gallery/statistics/errorbar_features.html) | Uncapped (`capsize=0`, the default) asymmetric X/Y errors with separate scatter markers or a plain connecting line. No caps, limit arrows, embedded markers or transparency. |
+| `segments` | [hlines and vlines](https://matplotlib.org/stable/gallery/lines_bars_and_markers/vline_hline_demo.html), [Line collections](https://matplotlib.org/stable/gallery/shapes_and_collections/line_collection.html) | `hlines`/`vlines` with cycled colors and widths, a zero baseline, and a direct `LineCollection`. No dashes, color mapping or offsets. |
 
 ```sh
 python examples/matplotlib_gallery.py --case steps
@@ -22,7 +24,15 @@ python examples/matplotlib_gallery.py --case images --output build/gallery/image
 python examples/matplotlib_gallery.py --case images --backend matplotlib --output build/gallery/images-reference.png
 ```
 
-The eight cases are also listed in the existing review catalog as `mpl-gallery-steps`, `mpl-gallery-gaps`, `mpl-gallery-stacked`, `mpl-gallery-grid`, `mpl-gallery-images`, `mpl-gallery-scatter`, `mpl-gallery-bars` and `mpl-gallery-histograms`. No attended review is launched automatically. Compiler tests cover all eight, step corner positions and gaps, grid coverage and rejection of ambiguous layouts. Retained authored updates keep the existing topology restriction: changing expanded vertex count or gap partition requires recreating the figure.
+The ten cases are also listed in the existing review catalog as `mpl-gallery-steps`, `mpl-gallery-gaps`, `mpl-gallery-stacked`, `mpl-gallery-grid`, `mpl-gallery-images`, `mpl-gallery-scatter`, `mpl-gallery-bars`, `mpl-gallery-histograms`, `mpl-gallery-errorbars` and `mpl-gallery-segments`. No attended review is launched automatically. Compiler tests cover all ten, step corner positions and gaps, grid coverage and rejection of ambiguous layouts. Retained authored updates keep the existing topology restriction: changing expanded vertex count or gap partition requires recreating the figure.
+
+### Error bars and line segments
+
+Each stock, visible `LineCollection` in data coordinates (from `errorbar`, `hlines`, `vlines` or `add_collection`) becomes one GSP `PathVisual` with one open subpath per segment. Endpoints are copied exactly, so asymmetric lower/upper errors and signed extents are preserved, and segments are never joined. Matplotlib's cycling of shorter color and width sequences is applied per segment; widths are always stored per segment so retained width edits keep the same storage. Collections without an explicit style use Matplotlib's renderer defaults: butt caps and round joins. Painter order with other artists follows the source z-order.
+
+Explicit refusals: error-bar caps (`capsize > 0` creates pixel-sized `_`/`|` markers; there is no screen-space cap contract, and caps are not converted into data-space lengths), dashed or transparent segments, color-mapped collections, offsets, non-data transforms, filled collections, curves or closed paths, and masked/nonfinite vertices (Matplotlib's `get_segments()` would drop these silently).
+
+Segment endpoints, colors and widths update in place through the existing retained path transaction when the segment count and vertex counts stay the same; adding or removing segments is rejected before native mutation.
 
 ### Bars and histograms
 
@@ -38,7 +48,7 @@ Bar values update in place. An explicit draw that keeps the same rectangle count
 | --- | --- | --- |
 | Bar translucency and edges | Translucent faces, edge strokes and hatching | Translucent ordering checks and an explicit outline representation. |
 | Bands and polygons | `fill_between`, masks, crossings, alpha and layering | Correct polygon topology and holes; explicit limits rather than silent triangulation or raster substitution. |
-| Error bars and segment collections | Asymmetric errors, caps, multiple segments and scalar styles | Preserve each independent segment and endpoint; retained updates and clipping checks. |
+| Error-bar caps and limit markers | Pixel-sized caps and arrow markers | A screen-space marker or segment-extent contract; caps are refused rather than baked into data-space lengths. |
 | Nonlinear axes | Log/symlog transforms, ticks, invalid-domain values and navigation | A documented GSP view/guide contract, not pretransformed data with misleading limits. |
 | Scalar meshes and contours | `pcolormesh`, contour geometry, normalization and colorbars | Explicit supported topology, sampling/levels and native scientific encodings. |
 | 3D and animation | Projection/depth/lifetime and source-event contracts | Separate bounded designs; not implied by the 2D gallery results. |

@@ -54,7 +54,7 @@ CASES = (
             "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
             (
                 "All panels and labels remain legible after resize.",
-                "Pan/zoom changes only the intended panel; step corners, gaps, bar baselines and widths remain intact.",
+                "Pan/zoom changes only the intended panel; step corners, gaps, bar baselines, segment endpoints and widths remain intact.",
             ),
             "examples/matplotlib_gallery.py",
             kind="native-lines",
@@ -62,7 +62,7 @@ CASES = (
             capture_size=(1000, 800),
             limitations=(
                 "Independent axes with native theme, ticks and guide reserves; no pixel-parity claim.",
-                "Gallery adaptations omit unsupported legends, shared-axis links and embedded line markers.",
+                "Gallery adaptations omit unsupported legends, shared-axis links, embedded line markers and error-bar caps.",
             ),
         )
         for name, title in (
@@ -74,6 +74,8 @@ CASES = (
             ("scatter", "Size and color mapped scatter grid"),
             ("bars", "Grouped, stacked and horizontal bars"),
             ("histograms", "Opaque bar histograms"),
+            ("errorbars", "Uncapped asymmetric error bars"),
+            ("segments", "hlines, vlines and line segments"),
         )
     ),
     Case(

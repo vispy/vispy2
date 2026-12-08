@@ -63,6 +63,8 @@ class ArtistSnapshot:
     path_lengths: tuple[int, ...] = ()
     # Opaque filled rectangle: ``positions`` holds two DATA-space triangles.
     width: float = 1.0
+    # Per-subpath stroke widths in points (segment collections only).
+    widths: npt.NDArray[np.float64] | None = None
     cap: str = "butt"
     join: str = "miter"
 
@@ -315,7 +317,10 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("line is not in data coordinates")
     if artist.get_linestyle() != "-":
         reasons.append("only solid lines are supported")
-    if artist.get_marker() not in (None, "None", "none", "", " "):
+    marker = artist.get_marker()
+    if marker in ("_", "|", 2, 3) and artist.get_linestyle() in ("None", "none", "", " "):
+        reasons.append("error-bar caps are pixel-sized markers and are unsupported; use capsize=0")
+    elif marker not in (None, "None", "none", "", " "):
         reasons.append("line markers are unsupported; use a separate scatter artist")
     drawstyle = artist.get_drawstyle()
     if drawstyle not in ("default", "steps-pre", "steps-post", "steps-mid"):
@@ -366,6 +371,96 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             artist.get_solid_capstyle()
         ],
         "join": str(artist.get_solid_joinstyle()),
+    }
+
+
+def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Extract an opaque solid LineCollection; each segment stays a separate subpath.
+
+    Used by ``errorbar`` (uncapped bars), ``hlines``/``vlines`` and direct
+    collections. Endpoints are kept exactly in data coordinates; nothing is
+    joined, resampled or clipped here.
+    """
+    from matplotlib.transforms import IdentityTransform
+
+    reasons = []
+    if artist.get_transform() is not ax.transData:
+        reasons.append("segments are not in data coordinates")
+    offsets = np.asarray(artist.get_offsets(), dtype=np.float64)
+    if offsets.size and np.any(offsets != 0):
+        reasons.append("segment offsets are unsupported")
+    if offsets.size and not isinstance(artist.get_offset_transform(), IdentityTransform):
+        reasons.append("segment offsets are unsupported")
+    if any(dashes is not None for _, dashes in artist.get_linestyles()):
+        reasons.append("dashed segments are unsupported")
+    if artist.get_array() is not None:
+        reasons.append("color-mapped segments are unsupported")
+    if artist.get_hatch():
+        reasons.append("hatch")
+    if artist.get_snap():
+        reasons.append("forced pixel snapping")
+    if not np.all(artist.get_antialiased()):
+        reasons.append("antialiasing disabled")
+    faces = np.asarray(artist.get_facecolor(), dtype=np.float64).reshape(-1, 4)
+    if faces.size and np.any(faces[:, 3] != 0):
+        reasons.append("filled segment collections are unsupported")
+    from matplotlib.path import Path
+
+    # Paths keep nonfinite vertices; get_segments() would silently drop them.
+    paths = artist.get_paths()
+    if not paths:
+        return [*reasons, "empty segment collection"], {}
+    if any(
+        p.codes is not None
+        and np.any((p.codes != Path.MOVETO) & (p.codes != Path.LINETO))
+        or p.codes is not None
+        and np.count_nonzero(p.codes == Path.MOVETO) > 1
+        for p in paths
+    ):
+        return [
+            *reasons,
+            "segment paths with curves, closures or multiple moves are unsupported",
+        ], {}
+    segments = [np.ma.asarray(p.vertices, dtype=np.float64).filled(np.nan) for p in paths]
+    if any(s.ndim != 2 or s.shape[1] != 2 or len(s) < 2 for s in segments):
+        return [*reasons, "segments must have at least two 2D vertices"], {}
+    positions = np.concatenate(segments)
+    if not np.all(np.isfinite(positions)):
+        return [*reasons, "masked or nonfinite segment vertices"], {}
+    count = len(segments)
+    colors = np.asarray(artist.get_edgecolor(), dtype=np.float64).reshape(-1, 4)
+    widths = np.atleast_1d(np.asarray(artist.get_linewidths(), dtype=np.float64))
+    if not colors.size or not widths.size:
+        return [*reasons, "missing segment colors or widths"], {}
+    # Matplotlib cycles shorter property sequences across segments.
+    colors, widths = np.resize(colors, (count, 4)), np.resize(widths, count)
+    if not np.all(np.isfinite(colors)) or np.any(colors[:, 3] != 1):
+        reasons.append("transparent segments are unsupported")
+    if not np.all(np.isfinite(widths)) or np.any(widths <= 0):
+        reasons.append("segment widths must be finite and positive")
+    if np.abs(positions).max() > np.finfo(np.float32).max:
+        reasons.append("segment positions overflow float32")
+    for i, limits, pixels in (
+        (0, ax.get_xlim(), ax.bbox.width),
+        (1, ax.get_ylim(), ax.bbox.height),
+    ):
+        if (
+            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
+            > MAX_PROJECTION_ERROR_PX
+        ):
+            reasons.append("segment positions exceed float32 precision")
+    # Collections without explicit styles use the renderer defaults: butt caps, round joins.
+    cap = artist.get_capstyle() or "butt"
+    join = artist.get_joinstyle() or "round"
+    return reasons, {
+        "positions": _frozen(positions, np.float64),
+        "colors": _frozen(colors, np.float64),
+        "path_lengths": tuple(len(s) for s in segments),
+        "width": float(widths[0]),
+        # Always per segment, so retained width edits never change storage kind.
+        "widths": _frozen(widths, np.float64),
+        "cap": {"projecting": "square", "butt": "butt", "round": "round"}[str(cap)],
+        "join": str(join),
     }
 
 
@@ -422,7 +517,7 @@ def _snapshot_axes(
     width: int,
     height: int,
 ) -> AxesSnapshot:
-    from matplotlib.collections import PathCollection
+    from matplotlib.collections import LineCollection, PathCollection
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
     from matplotlib.patches import Rectangle
@@ -450,6 +545,8 @@ def _snapshot_axes(
             extractor, success_kind = _image, "image"
         elif type(artist) is Line2D:
             extractor, success_kind = _line, "line"
+        elif type(artist) is LineCollection:
+            extractor, success_kind = _segments, "segments"
         elif type(artist) is Rectangle:
             extractor, success_kind = _rectangle, "bar"
         else:

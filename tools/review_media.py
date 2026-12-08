@@ -362,8 +362,20 @@ STATE_FILES = {"initial": "image.png", "pan": "pan.png", "update": "update.png"}
 def gallery_update(ax) -> None:
     """Deterministic first-panel authored value update for gallery state captures."""
     import numpy as np
+    from matplotlib.collections import LineCollection
 
-    if ax.patches:
+    segments = [c for c in ax.collections if type(c) is LineCollection]
+    if segments:  # Same segment count: scale Y extents, recolor and widen the first segment.
+        collection = segments[0]
+        count = len(collection.get_segments())
+        collection.set_segments([np.asarray(s) * [1, 0.7] for s in collection.get_segments()])
+        colors = np.resize(np.asarray(collection.get_edgecolor()), (count, 4))
+        colors[0] = (0.125, 0.125, 0.125, 1.0)
+        collection.set_color(colors)
+        widths = np.resize(np.asarray(collection.get_linewidths(), dtype=float), count)
+        widths[0] *= 3
+        collection.set_linewidths(widths)
+    elif ax.patches:
         for patch in ax.patches:
             patch.set_height(patch.get_height() * 0.7)
         ax.patches[len(ax.patches) // 2].set_facecolor("#202020")

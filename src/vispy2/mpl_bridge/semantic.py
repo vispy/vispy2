@@ -143,7 +143,7 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
 def _preflight(source: Any) -> None:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
-    from matplotlib.collections import PathCollection
+    from matplotlib.collections import LineCollection, PathCollection
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
     from matplotlib.patches import Rectangle
@@ -193,6 +193,7 @@ def _preflight(source: Any) -> None:
                 AxesImage,
                 Line2D,
                 Rectangle,
+                LineCollection,
             ):
                 _reject(
                     f"{context}: unsupported artist type {type(child).__name__} (including invisible artists)"
@@ -314,7 +315,7 @@ def _compile_visual(
             sizes=_frozen(np.sqrt(artist.sizes) * snapshot.dpi / 72.0, np.float32),
             coordinate_space=CoordinateSpace.DATA,
         )
-    elif artist.kind == "line":
+    elif artist.kind in ("line", "segments"):
         assert artist.positions is not None and artist.colors is not None
         for index, limits, pixels in (
             (0, axis.xlim, snapshot.width_px),
@@ -334,7 +335,9 @@ def _compile_visual(
             _frozen(artist.positions, np.float64),
             artist.path_lengths,
             _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
-            artist.width * snapshot.dpi / 72.0,
+            artist.width * snapshot.dpi / 72.0
+            if artist.widths is None
+            else _frozen(np.asarray(artist.widths) * snapshot.dpi / 72.0, np.float32),
             cap=StrokeCap(artist.cap),
             join=StrokeJoin(artist.join),
             coordinate_space=CoordinateSpace.DATA,

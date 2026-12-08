@@ -69,7 +69,7 @@ Native resize does not rewrite the authored Figure size.
 
 The supported artists, layout, ticks and adaptations are exactly the bounded
 [semantic import contract](matplotlib-semantic.md#bounded-contract): qualified
-opaque solid lines, circular scatters and unstroked bars/bar histograms (including multiple artists per axes), or
+opaque solid lines, circular scatters, unstroked bars/bar histograms and uncapped segment collections (error bars, hlines/vlines) (including multiple artists per axes), or
 one nearest image per axes, complete regular grids of up to nine axes, linear/inverted
 views, native labels and guides. Lines preserve finite runs separated by NaN/masked
 gaps, widths, solid caps and joins. Step plots support pre, post and mid placement through expanded native path geometry. Dashed lines, embedded line markers,
@@ -100,7 +100,7 @@ for required comparisons against ordinary Matplotlib, and the scoped existing
 
 Bar heights, positions and face colors update in place when the rectangle count and grouping stay fixed.
 
-See [the gallery adaptations](matplotlib-gallery.md) for eight runnable comparisons and the next compatibility increments. Shared axes, spanning/overlapping panels and incomplete grids remain unsupported.
+See [the gallery adaptations](matplotlib-gallery.md) for ten runnable comparisons and the next compatibility increments. Shared axes, spanning/overlapping panels and incomplete grids remain unsupported.
 
 ## Initial facade performance
 

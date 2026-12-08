@@ -548,3 +548,30 @@ def test_bar_value_updates_retain_visual_ids_and_native_pan(native):
     with pytest.raises(ValueError, match="vertex count|topology"):
         fig.canvas.draw()
     assert session.scene.visuals[0] is updated and not session.closed
+
+
+def test_segment_value_updates_retain_paths_and_reject_new_segments(native):
+    from gsp.protocol import PathVisual
+
+    fig, ax = native.plt.subplots()
+    container = ax.errorbar(
+        [0, 1, 2], [1, 2, 1], yerr=[[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]], fmt="none"
+    )
+    lines = container.lines[2][0]
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene
+    segments = [np.asarray(s) * [1, 0.5] for s in lines.get_segments()]
+    lines.set_segments(segments)
+    lines.set_linewidths([1, 4, 1])
+    lines.set_color(["red", "blue", "red"])
+    fig.canvas.draw()
+    updated = session.scene.visuals[0]
+    assert isinstance(updated, PathVisual) and updated.id == initial.visuals[0].id
+    assert updated.path_lengths == initial.visuals[0].path_lengths == (2, 2, 2)
+    np.testing.assert_allclose(updated.positions, np.concatenate(segments))
+    assert updated.widths[1] > updated.widths[0]
+    lines.set_segments([*segments, [[3, 0], [3, 1]]])
+    with pytest.raises(ValueError, match="vertex count"):
+        fig.canvas.draw()
+    assert session.scene.visuals[0] is updated and not session.closed

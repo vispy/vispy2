@@ -241,7 +241,7 @@ def _focus_file(path: Path, cases: list[str]) -> Path:
 
 def test_default_focus_is_the_current_bars_histograms_increment():
     focus = web.load_focus(web.DEFAULT_FOCUS)
-    assert focus["cases"] == ["mpl-gallery-bars", "mpl-gallery-histograms"]
+    assert focus["cases"] == ["mpl-gallery-errorbars", "mpl-gallery-segments"]
     assert focus["changes"] and focus["inspect"]
 
 

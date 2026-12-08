@@ -13,7 +13,18 @@ from typing import Any
 
 import numpy as np
 
-CASES = ("steps", "gaps", "stacked", "grid", "images", "scatter", "bars", "histograms")
+CASES = (
+    "steps",
+    "gaps",
+    "stacked",
+    "grid",
+    "images",
+    "scatter",
+    "bars",
+    "histograms",
+    "errorbars",
+    "segments",
+)
 
 
 def make_figure(plt: Any, *, case: str = "steps") -> Any:
@@ -100,6 +111,61 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                 other = rng.normal(1, 0.6, 1500)
                 ax.hist([samples, other], bins=20, stacked=True, color=["#8050b0", "#e0a030"])
                 title = "Stacked histograms"
+        elif case == "errorbars":
+            ex = np.arange(1, 9, dtype=float)
+            ey = np.sin(ex * 0.7) + 0.2 * index
+            low, high = 0.1 + 0.05 * ex, 0.3 + 0.03 * ex[::-1]
+            if index == 0:
+                ax.errorbar(ex, ey, yerr=[low, high], fmt="none", ecolor="#2878c8", elinewidth=1.5)
+                ax.scatter(ex, ey, s=25, color="#2878c8", edgecolors="none")
+                title = "Asymmetric Y errors (no caps)"
+            elif index == 1:
+                ax.errorbar(ex, ey, xerr=[low, high], yerr=0.25, fmt="none", ecolor="#d45436")
+                ax.scatter(ex, ey, s=25, color="#d45436", edgecolors="none")
+                title = "Asymmetric X and symmetric Y errors"
+            elif index == 2:
+                ax.errorbar(ex, ey, yerr=[low, high], color="#3a9a5a", linewidth=2)
+                title = "Error bars with a connecting line"
+            else:
+                values = np.array([0.4, -0.8, 1.6, -2.2, 0.9, 2.8, -1.1, 0.2])
+                ax.errorbar(ex, values, yerr=[high * 2, low * 2], fmt="none", ecolor="#8050b0")
+                ax.scatter(ex, values, s=25, color="#8050b0", edgecolors="none")
+                title = "Signed values, large lower errors"
+        elif case == "segments":
+            sx = np.arange(8, dtype=float)
+            if index == 0:
+                ax.hlines(
+                    sx * 0.5,
+                    sx * 0.3,
+                    sx * 0.3 + 3,
+                    colors=["#2878c8", "#d45436", "#3a9a5a", "#8050b0"],
+                    linewidths=[1, 2, 3, 4],
+                )
+                title = "hlines: cycled colors and widths"
+            elif index == 1:
+                values = np.cos(sx * 0.8) * 2
+                ax.vlines(sx, 0, values, colors="#2878c8", linewidths=3)
+                ax.hlines(0, -0.5, 7.5, colors="#202020", linewidths=1)
+                title = "vlines from a zero baseline"
+            elif index == 2:
+                from matplotlib.collections import LineCollection
+
+                rng = np.random.default_rng(3)
+                starts = rng.uniform(0, 8, (12, 2))
+                ends = starts + rng.normal(0, 1.2, (12, 2))
+                ax.add_collection(
+                    LineCollection(
+                        np.stack([starts, ends], axis=1),
+                        colors=[("#d45436" if i % 2 else "#2878c8") for i in range(12)],
+                        linewidths=np.linspace(1, 5, 12),
+                    )
+                )
+                ax.set(xlim=(-2, 10), ylim=(-2, 10))
+                title = "Direct LineCollection, 12 segments"
+            else:
+                ax.vlines([1, 3, 5, 7], [-2, -1, 0, 1], [2, 3, -1, 4], colors="#3a9a5a")
+                ax.hlines([-1.5, 3.5], [0, 2], [8, 6], colors=["#8050b0", "#e0a030"])
+                title = "Mixed vlines/hlines extents"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

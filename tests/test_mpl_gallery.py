@@ -88,7 +88,19 @@ def test_ambiguous_grid_layouts_remain_explicitly_unsupported(kind):
 
 
 @pytest.mark.parametrize(
-    "case", ["steps", "gaps", "stacked", "grid", "images", "scatter", "bars", "histograms"]
+    "case",
+    [
+        "steps",
+        "gaps",
+        "stacked",
+        "grid",
+        "images",
+        "scatter",
+        "bars",
+        "histograms",
+        "errorbars",
+        "segments",
+    ],
 )
 def test_gallery_cases_compile_without_raster_fallback(case):
     from vispy2.mpl_bridge import compile_figure
@@ -190,4 +202,97 @@ def test_polygon_histograms_remain_unsupported(histtype):
     figure = Figure()
     figure.subplots().hist(np.arange(10.0), histtype=histtype)
     with pytest.raises(SemanticImportError, match="Polygon"):
+        compile_figure(figure)
+
+
+def _segments_of(visual):
+    return np.split(np.asarray(visual.positions), np.cumsum(visual.path_lengths)[:-1])
+
+
+def test_uncapped_asymmetric_errorbars_keep_each_extent_as_a_segment():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    x, y = np.array([0.0, 1.0, 2.0]), np.array([1.0, -2.0, 3.0])
+    low, high = np.array([0.1, 0.2, 0.3]), np.array([0.5, 0.6, 0.7])
+    figure = Figure()
+    figure.subplots().errorbar(x, y, yerr=[low, high], xerr=0.25, fmt="none", ecolor="red")
+    visuals = compile_figure(figure).scene.visuals
+    assert [type(v).__name__ for v in visuals] == ["PathVisual", "PathVisual"]
+    xs, ys = (_segments_of(v) for v in visuals)
+    assert visuals[0].path_lengths == (2, 2, 2) and visuals[1].path_lengths == (2, 2, 2)
+    np.testing.assert_allclose([s[:, 0] for s in xs], np.c_[x - 0.25, x + 0.25])
+    np.testing.assert_allclose([s[:, 1] for s in ys], np.c_[y - low, y + high])
+    np.testing.assert_array_equal(visuals[1].colors, [[255, 0, 0, 255]] * 3)
+    assert visuals[1].cap.value == "butt"
+
+
+def test_hlines_cycle_per_segment_colors_and_widths():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure(dpi=72)
+    figure.subplots().hlines(
+        [0, 1, 2], [0, 1, 2], [3, 4, 5], colors=["red", "blue"], linewidths=[1, 4]
+    )
+    visual = compile_figure(figure).scene.visuals[0]
+    np.testing.assert_array_equal(
+        _segments_of(visual), [[[0, 0], [3, 0]], [[1, 1], [4, 1]], [[2, 2], [5, 2]]]
+    )
+    np.testing.assert_array_equal(visual.widths, [1, 4, 1])
+    np.testing.assert_array_equal(visual.colors[:, :3], [[255, 0, 0], [0, 0, 255], [255, 0, 0]])
+
+
+def test_segments_keep_painter_order_with_points():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure()
+    ax = figure.subplots()
+    ax.scatter([0], [0], edgecolors="none", zorder=3)
+    ax.vlines([0], -1, 1, zorder=1)
+    scene = compile_figure(figure).scene
+    assert [type(v).__name__ for v in scene.visuals] == ["PathVisual", "PointVisual"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "match"),
+    [
+        ("caps", "caps"),
+        ("dashed", "dashed"),
+        ("alpha", "transparent"),
+        ("mapped", "color-mapped"),
+        ("offsets", "offsets"),
+        ("nan", "nonfinite"),
+        ("filled", "filled"),
+        ("transform", "data coordinates"),
+    ],
+)
+def test_unsupported_segment_styles_are_refused(kind, match):
+    from matplotlib.collections import LineCollection
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure = Figure()
+    ax = figure.subplots()
+    segments = [[[0, 0], [1, 1]], [[1, 0], [2, 1]]]
+    if kind == "caps":
+        ax.errorbar([0, 1], [1, 2], yerr=0.2, capsize=3, fmt="none")
+    elif kind == "dashed":
+        ax.vlines([0, 1], 0, 1, linestyles="dashed")
+    elif kind == "alpha":
+        ax.vlines([0, 1], 0, 1, alpha=0.5)
+    elif kind == "mapped":
+        collection = LineCollection(segments, array=np.array([0.0, 1.0]))
+        ax.add_collection(collection)
+    elif kind == "offsets":
+        ax.add_collection(LineCollection(segments, offsets=[(1, 1)], offset_transform=ax.transData))
+    elif kind == "nan":
+        ax.add_collection(LineCollection([[[0, 0], [np.nan, 1]], [[1, 0], [2, 1]]]))
+    elif kind == "filled":
+        ax.add_collection(LineCollection(segments, facecolors="red"))
+    else:
+        ax.add_collection(LineCollection(segments, transform=ax.transAxes))
+    ax.set(xlim=(-1, 3), ylim=(-1, 3))
+    with pytest.raises(SemanticImportError, match=match):
         compile_figure(figure)

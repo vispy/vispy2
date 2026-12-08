@@ -1,5 +1,6 @@
 """High-level scientific plotting producer for GSP."""
 
+from ._matplotlib import use_matplotlib_backend
 from .emission_features import EMISSION_FEATURES, EmissionFeature
 from .protocol import (
     Axes,
@@ -28,6 +29,7 @@ __version__ = "0.2.0a1"
 
 __all__ = [
     "__version__",
+    "use_matplotlib_backend",
     "EMISSION_FEATURES",
     "EmissionFeature",
     "Axes",

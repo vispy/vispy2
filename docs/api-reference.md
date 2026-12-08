@@ -39,6 +39,16 @@ Opens an explicit caller-owned GSP session. `require` is the set of capabilities
 available. `adaptation` is the set of adaptations the caller accepts. Use the returned object as a
 context manager.
 
+### `use_matplotlib_backend`
+
+`use_matplotlib_backend() -> None`
+
+Selects `module://vispy2.mpl_native` before importing pyplot or creating Matplotlib
+figures. Importing VisPy2 stays lazy; calling this helper imports Matplotlib but opens
+no GSP session or graphics resources. Late selection is rejected. This is the bounded
+[native Matplotlib facade](matplotlib-native.md), independent of the legacy hybrid
+backend. Each pyplot manager owns its session after first draw/show.
+
 ### Module-level visual helpers
 
 `scatter`, `markers`, `pixels`, `segments`, `path`, `plot`, `vectors`, `quiver`, `primitives`,

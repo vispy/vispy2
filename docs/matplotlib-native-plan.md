@@ -1,7 +1,9 @@
 # Plan: one-line native Matplotlib acceleration
 
-Status: planned implementation, following the accepted detached scatter/image slice.
-The APIs below are proposed, not available in the current package.
+Status: the bounded native facade is implemented following the accepted detached
+scatter/image slice. See the [native backend contract](matplotlib-native.md) and
+review the `mpl-native` entry point separately. Broader coverage and hybrid retirement
+remain planned; no legacy API is removed in this delivery.
 
 ## Product direction and review evidence
 
@@ -28,7 +30,7 @@ cases. No native mode will silently fall back to hybrid rendering.
 
 This plan records the intended direction; it does not remove existing APIs now.
 
-## Proposed user API
+## User API
 
 Preferred convenience spelling, selected before importing pyplot or creating figures:
 
@@ -50,7 +52,7 @@ import matplotlib
 matplotlib.use("module://vispy2.mpl_native")
 ```
 
-The final helper/module names should be fixed in the first implementation commit.
+The helper/module names are `use_matplotlib_backend` and `vispy2.mpl_native`.
 The helper will select a Matplotlib backend; it will not patch global artist methods.
 It must reject switching an active figure/session rather than partially migrating it.
 The current `module://vispy2.mpl_backend` remains hybrid until an explicit, documented

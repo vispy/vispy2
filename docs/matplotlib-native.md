@@ -1,0 +1,123 @@
+# Native Matplotlib backend
+
+Enable the bounded native backend before importing pyplot:
+
+```python
+import vispy2
+vispy2.use_matplotlib_backend()
+
+import matplotlib.pyplot as plt
+
+figure, axes = plt.subplots()
+points = axes.scatter([0, 1, 2], [1, 0, 1], edgecolors="none")
+axes.set(xlim=(-1, 3), ylim=(-1, 2), title="Measurements")
+plt.show()
+```
+
+The equivalent standard selection is
+`matplotlib.use("module://vispy2.mpl_native")`, before pyplot or figure creation.
+The convenience helper rejects late selection rather than closing existing figures.
+Use paired development GSP/VisPy2 wheels: this backend requires GSP's
+`scene.update.retained_2d.v1` extension and an installed native adapter.
+It does not change `module://vispy2.mpl_backend`, the legacy hybrid backend.
+
+## Ownership and interaction
+
+The canvas compiles at an explicit draw/show boundary using the
+[detached semantic importer](matplotlib-semantic.md). A manager owns one GSP
+session, which renders an ordinary scene with native views and guides. Native
+pan, zoom and resize do not call Matplotlib drawing, layout, transforms or a
+producer frame preparer. Native navigation makes no Python-facing point/image
+payload uploads. No hybrid controller is imported or used.
+
+Pyplot retains the authored Figure for subsequent Python edits. The compiled
+scene contains no source references; native interaction uses native state only.
+The manager closes its session on native window close or `plt.close()`.
+`plt.show()` services all native windows until closed, following Matplotlib's
+blocking defaults. `plt.show(block=False)` opens windows and returns. In a script,
+use `plt.pause(...)` or `figure.canvas.flush_events()` to service them while doing
+other work. There is no background GUI thread or automatic notebook/IPython input
+hook in this profile. Canvas operations require their owning thread.
+
+## Authored updates and native limits
+
+`figure.canvas.draw()` compiles an authored change immediately. `draw_idle()`
+coalesces requests until the next event-loop turn, flush or pause. Supported
+same-shape point/image value updates retain native resources. Unchanged payloads
+are reused. Data updates preserve the current native pan/zoom unless an authored
+axis range explicitly changed. Each range is reconciled independently.
+
+This initial profile rejects changes to panel layout, guides/titles, topology,
+point count, image dimensions or storage kinds. Unsupported changes are rejected
+before native mutation, leaving the last accepted scene visible. Fix the source
+and draw again, or close and recreate the figure for a different structure.
+A native mutation failure closes the session, rather than presenting partially
+committed semantic state; recreate the figure after such a failure.
+
+Matplotlib limit getters report authored limits. They do not automatically track
+native dragging. Read `figure.canvas.native_views` for current native `View2D`
+values. At an explicit Python boundary, `figure.canvas.sync_native_limits()`
+copies native limits into source axes without emitting axes callbacks. It requires
+that no authored changes are pending. This is intentionally outside the input loop.
+Native resize does not rewrite the authored Figure size.
+
+## Supported profile and output
+
+The supported artists, layout, ticks and adaptations are exactly the bounded
+[semantic import contract](matplotlib-semantic.md#bounded-contract): qualified
+opaque circular scatter or nearest images, one supported artist per axes, one
+or two horizontally aligned axes, linear/inverted views, native labels and guides.
+Unsupported plots raise a diagnostic; there is no implicit raster fallback.
+
+Matplotlib mouse/key/draw/resize callbacks, axes limit callbacks, toolbar/history
+parity, picking, canvas timers, `FuncAnimation`, notebooks and 3D are not provided.
+User canvas callback registration is rejected except for `close_event`. The
+ordinary Matplotlib backend remains the appropriate choice for callback-driven
+scripts. This backend does not patch Matplotlib artist classes globally.
+
+`figure.savefig(...)` explicitly uses Matplotlib's CPU writers, including PNG,
+SVG and PDF. It does not open a native session and promises no pixel parity with
+the adapted native window. It exports authored limits; synchronize them explicitly
+if native limits are wanted. `figure.canvas.capture_png_bytes()` instead returns
+a completed native PNG readback. Readback is not a physical presentation timestamp.
+
+Use `python examples/matplotlib_native.py` for the one-line entry point itself.
+The review case `mpl-native` compares it with ordinary Matplotlib, while
+`mpl-semantic` remains the accepted explicit-compiler example. The reference uses
+standard QtAgg controls: select its toolbar Pan/Zoom tools for interaction.
+
+The backend selection is one call, not a universal speed guarantee. See the
+[implementation plan](matplotlib-native-plan.md#performance-claims-and-qualification)
+for required comparisons against ordinary Matplotlib, and the scoped existing
+[snapshot measurements](matplotlib-semantic.md#initial-performance-qualification).
+
+## Initial facade performance
+
+A 2026-12-08 Linux/NVIDIA qualification used one million opaque points with varied
+colors and a 1024² image. Three-sample medians, including completed PNG readback
+and encoding, were:
+
+| Operation | Native facade | Ordinary Agg |
+| --- | --- | --- |
+| Resident view navigation snapshot | 17.6 ms | 3.50 s |
+| Source-authored limit change, draw and snapshot | 204 ms | 3.48 s |
+| Source-authored point/image replacement, draw and snapshot | 201 ms | 3.47 s |
+
+Resident native navigation updates native view state without recompilation. That
+approximately 200× snapshot result is distinct from the approximately 17× authored
+update results: explicit source draws still compile the bounded Figure. Native
+first completed output took 511 ms after source authoring, including 202 ms of
+compilation, versus 3.77 s Agg. These are observational single-host timings with
+adapted native styling/layout, not pixel parity or universal acceleration claims.
+
+A separate real-window 120 Hz drag over 1.2 seconds observed 33 content changes
+on the native path and none during motion with ordinary QtAgg, sampled at 30 Hz.
+This establishes visible progress for this large workload, not an FPS multiplier.
+Small QtAgg figures can already be responsive.
+
+Keeping the authored Matplotlib Figure has a memory cost: peak process RSS for
+this qualification was about 776 MiB native versus 307 MiB Agg. Source data,
+immutable scene copies and driver allocations remain resident; this is not a
+zero-copy claim. The native runtime was the same frozen RC4 development library
+identified in the semantic qualification. Source-driven incremental compilation
+and host-memory reductions are subsequent work, separate from the input loop.

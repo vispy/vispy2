@@ -1,0 +1,281 @@
+"""Native pyplot owns sessions, while compilation and input remain separate."""
+
+from dataclasses import replace
+from io import BytesIO
+import os
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+matplotlib = pytest.importorskip("matplotlib")
+
+
+class Session:
+    backend_name = "datoviz"
+
+    def __init__(self):
+        self.capabilities = SimpleNamespace(supports_extension=lambda name: True)
+        self.diagnostics = ()
+        self.scene = None
+        self.revision = 0
+        self.events = self.updates = self.shows = 0
+        self.closed = False
+        self.lifetime = None
+
+    def render(self, scene):
+        self.scene = scene
+
+    def show(self, **kw):
+        self.shows += 1
+
+    def scene_revision(self, scene_id=None):
+        return self.revision
+
+    def view2d_snapshot(self, **kw):
+        return self.scene.views2d
+
+    def update_scene_2d(self, scene, *, expected_revision, **kw):
+        from gsp.retained import prepare_retained_2d_update
+
+        assert expected_revision == self.revision
+        self.scene = prepare_retained_2d_update(self.scene, scene)
+        self.updates += 1
+        self.revision += 1
+        return self.revision
+
+    def process_events(self):
+        self.events += 1
+        return not self.closed and (self.lifetime is None or self.events < self.lifetime)
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def native():
+    previous = matplotlib.get_backend()
+    matplotlib.use("module://vispy2.mpl_native", force=True)
+    import matplotlib.pyplot as plt
+    from vispy2 import mpl_native
+
+    plt.ioff()
+    sessions = []
+
+    def factory():
+        session = Session()
+        sessions.append(session)
+        return session
+
+    mpl_native.configure(session_factory=factory)
+    with matplotlib.rc_context():
+        yield SimpleNamespace(plt=plt, backend=mpl_native, sessions=sessions)
+    plt.close("all")
+    for canvas in list(mpl_native._live):
+        canvas.close()
+    mpl_native.configure()
+    plt.switch_backend(previous)
+
+
+def author(plt):
+    fig, axes = plt.subplots()
+    points = axes.scatter([0, 1, 2], [1, 0, 1], edgecolors="none")
+    axes.set(xlim=(-1, 3), ylim=(-1, 2), title="Points")
+    return fig, axes, points
+
+
+def test_selection_helper_lazy_import_and_guard():
+    code = """
+import sys
+import vispy2
+assert 'matplotlib' not in sys.modules
+vispy2.use_matplotlib_backend()
+assert 'gsp_datoviz' not in sys.modules
+assert 'gsp_matplotlib' not in sys.modules
+import matplotlib.pyplot as plt
+assert plt.get_backend() == 'module://vispy2.mpl_native'
+try:
+    vispy2.use_matplotlib_backend()
+except RuntimeError:
+    pass
+else:
+    raise AssertionError('late selection accepted')
+plt.figure()
+try:
+    vispy2.use_matplotlib_backend()
+except RuntimeError:
+    pass
+else:
+    raise AssertionError('active figure selection accepted')
+plt.close('all')
+"""
+    subprocess.run([sys.executable, "-c", code], env=os.environ.copy(), check=True)
+
+
+def test_native_compile_does_not_import_hybrid_runtime():
+    code = """
+import sys
+from matplotlib.figure import Figure
+from vispy2.mpl_bridge import compile_figure
+f=Figure();f.subplots().scatter([0,1],[1,0],edgecolors='none')
+compile_figure(f)
+for name in ('controller','bridge','raster'):
+    assert 'vispy2.mpl_bridge.'+name not in sys.modules
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_show_compiles_once_and_polling_never_reenters_matplotlib(native, monkeypatch):
+    fig, _, _ = author(native.plt)
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    canvas = fig.canvas
+    assert canvas.compile_count == 1 and not session.scene.figure_layers
+
+    def forbidden(*a, **k):
+        raise AssertionError("Matplotlib called from native input loop")
+
+    monkeypatch.setattr(canvas, "draw", forbidden)
+    monkeypatch.setattr(fig, "findobj", forbidden)
+    monkeypatch.setattr(fig, "get_layout_engine", forbidden)
+    for _ in range(10):
+        canvas.flush_events()
+    assert session.events == 10 and session.updates == 0
+
+
+def test_coalesced_updates_preserve_native_pan_and_unchanged_payloads(native):
+    fig, ax, point = author(native.plt)
+    native.plt.show(block=False)
+    canvas = fig.canvas
+    session = native.sessions[0]
+    initial = session.scene.visuals[0]
+    session.scene = replace(
+        session.scene, views2d=(replace(session.scene.views2d[0], x_range=(8, 12)),)
+    )
+    point.set_offsets([[0, 0], [1, 1], [2, 0]])
+    for _ in range(8):
+        canvas.draw_idle()
+    canvas.flush_events()
+    assert session.updates == 1 and canvas.compile_count == 2
+    assert canvas.native_views[0].x_range == (8, 12)
+    assert ax.get_xlim() == (-1, 3)
+    assert session.scene.visuals[0].colors is initial.colors
+    ax.set_xlim(-2, 6)
+    canvas.draw()
+    assert canvas.native_views[0].x_range == (-2, 6)
+
+
+def test_rejected_update_preserves_last_valid_scene_and_window(native):
+    from vispy2.mpl_bridge import SemanticImportError
+
+    fig, ax, point = author(native.plt)
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene
+    line = ax.plot([0, 1], [0, 1])[0]
+    with pytest.raises(SemanticImportError):
+        fig.canvas.draw()
+    assert session.scene is initial and not session.closed
+    line.remove()
+    point.set_offsets([[0, 0]])
+    with pytest.raises(ValueError, match="point count"):
+        fig.canvas.draw()
+    assert session.scene is initial and not session.closed
+
+
+def test_multi_window_blocking_pumps_all_and_close_removes_managers(native):
+    figures = [author(native.plt)[0] for _ in range(2)]
+    native.plt.show(block=False)
+    assert len(native.sessions) == 2
+    native.sessions[0].lifetime = 2
+    native.sessions[1].lifetime = 5
+    native.plt.show(block=True)
+    assert [s.events for s in native.sessions] == [2, 5]
+    assert all(s.closed for s in native.sessions)
+    assert not native.plt.get_fignums()
+    for figure in figures:
+        figure.canvas.close()
+
+
+def test_close_one_keeps_other_alive_and_repeated_show_reuses_session(native):
+    first = author(native.plt)[0]
+    second = author(native.plt)[0]
+    native.plt.show(block=False)
+    native.plt.show(block=False)
+    assert len(native.sessions) == 2
+    assert [s.shows for s in native.sessions] == [1, 1]
+    native.plt.close(first)
+    assert native.sessions[0].closed and not native.sessions[1].closed
+    second.canvas.flush_events()
+    assert native.sessions[1].events == 1
+
+
+def test_explicit_sync_limits_blocks_callbacks_and_pending_edits(native):
+    fig, ax, _ = author(native.plt)
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    session.scene = replace(
+        session.scene, views2d=(replace(session.scene.views2d[0], x_range=(8, 12)),)
+    )
+    fig.canvas.sync_native_limits()
+    assert ax.get_xlim() == (8, 12)
+    ax.set_xlim(0, 4)
+    with pytest.raises(RuntimeError, match="pending authored"):
+        fig.canvas.sync_native_limits()
+
+
+@pytest.mark.parametrize("format", ["png", "svg", "pdf"])
+def test_cpu_export_is_independent_of_native_session(native, format):
+    fig, _, _ = author(native.plt)
+    stream = BytesIO()
+    fig.savefig(stream, format=format)
+    assert stream.getvalue() and not native.sessions
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    before = session.scene
+    fig.savefig(BytesIO(), format=format)
+    assert session.scene is before and session.updates == 0
+
+
+def test_unsupported_callbacks_and_timers_are_explicit(native):
+    fig, ax, _ = author(native.plt)
+    with pytest.raises(NotImplementedError, match="callbacks"):
+        fig.canvas.mpl_connect("motion_notify_event", lambda event: None)
+    with pytest.raises(NotImplementedError, match="timers"):
+        fig.canvas.new_timer()
+    ax.callbacks.connect("xlim_changed", lambda axes: None)
+    with pytest.raises(ValueError, match="limit callbacks"):
+        native.plt.show(block=False)
+    assert not native.sessions
+
+
+def test_shared_session_factory_is_rejected_without_closing_other_window(native):
+    first = author(native.plt)[0]
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    native.backend._session_factory = lambda: session
+    author(native.plt)
+    with pytest.raises(RuntimeError, match="fresh session"):
+        native.plt.show(block=False)
+    assert not session.closed
+    first.canvas.flush_events()
+
+
+def test_image_replacement_is_explicit_and_shape_changes_preserve_last_scene(native):
+    fig, ax = native.plt.subplots()
+    image = ax.imshow(np.zeros((3, 4)), interpolation="nearest", aspect="auto", vmin=0, vmax=1)
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    before = session.scene.visuals[0]
+    image.set_data(np.ones((3, 4)))
+    fig.canvas.draw_idle()
+    fig.canvas.flush_events()
+    assert session.updates == 1
+    assert not np.array_equal(before.image, session.scene.visuals[0].image)
+    last = session.scene
+    image.set_data(np.ones((6, 8)))
+    with pytest.raises(ValueError, match="image.*shape"):
+        fig.canvas.draw()
+    assert session.scene is last and not session.closed

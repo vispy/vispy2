@@ -1,0 +1,352 @@
+"""One-shot semantic pyplot compilation with source-independent native interaction.
+
+Select before creating figures: ``matplotlib.use('module://vispy2.mpl_native')``.
+Sessions belong to figure managers. No hybrid controller is imported or used.
+Lifecycle patterns follow src/vispy2/mpl_backend.py at VisPy2
+fa5bb32ba12fcb603391ba0e8fbb69951362eb1b, blob
+0ff118bb42a0c19d7cabc6319c416e5bfe181904. The compile/update path is independent. See docs/matplotlib-native.md for the bounded contract.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import replace
+from threading import get_ident
+import time
+from typing import Any, cast
+
+from matplotlib._pylab_helpers import Gcf
+from matplotlib.backend_bases import CloseEvent, FigureCanvasBase, FigureManagerBase, _Backend
+
+from .mpl_bridge.semantic import CompiledFigure, SemanticImportError, compile_figure
+from .mpl_bridge.source import source_transaction
+
+__all__ = ["FigureCanvas", "FigureManager", "configure"]
+_BACKEND_NAME = "module://vispy2.mpl_native"
+_POLL_S = 0.001
+_backend = "datoviz"
+_session_factory: Callable[[], Any] | None = None
+_live: set[FigureCanvasNative] = set()
+
+
+def configure(backend: str = "datoviz", session_factory: Callable[[], Any] | None = None) -> None:
+    """Configure future managers, without opening sessions or selecting pyplot.
+
+    A factory transfers ownership of a fresh session to each manager. Hosting the
+    Matplotlib reference adapter here would recursively select this pyplot backend.
+    """
+    global _backend, _session_factory
+    if not isinstance(backend, str) or not backend or backend == "matplotlib":
+        raise ValueError("native pyplot requires a native GSP backend, not Matplotlib")
+    if session_factory is not None and not callable(session_factory):
+        raise TypeError("session_factory must be callable")
+    if _live:
+        raise RuntimeError("close all native figures before configuring the backend")
+    _backend, _session_factory = backend, session_factory
+
+
+@contextmanager
+def _authoring(figure: Any) -> Iterator[None]:
+    callback = figure.stale_callback
+    figure.stale_callback = None
+    try:
+        yield
+    finally:
+        figure.stale_callback = callback
+
+
+def _open_session() -> Any:
+    if _session_factory is not None:
+        return _session_factory()
+    from .session import require_session
+
+    return require_session(_backend, extra=_backend)
+
+
+class FigureCanvasNative(FigureCanvasBase):
+    """Matplotlib authoring canvas; native views own the interaction hot loop."""
+
+    def __init__(self, figure: Any = None) -> None:
+        super().__init__(figure)
+        self._owner = get_ident()
+        self._session: Any = None
+        self._compiled: CompiledFigure | None = None
+        self._shown = self._closed = self._drawing = self._pumping = False
+        self._pending_draw = self._close_requested = self._looping = False
+        self.compile_count = 0
+        self.compile_seconds = 0.0
+
+    def _require_owner(self) -> None:
+        if get_ident() != self._owner:
+            raise RuntimeError("native canvas operations require the owning GUI thread")
+
+    def mpl_connect(self, s: str, func: Callable[..., Any]) -> int:
+        if s != "close_event" and not getattr(func, "__module__", "").startswith("matplotlib."):
+            raise NotImplementedError(
+                "native pyplot does not provide Matplotlib input/draw callbacks; "
+                "use ordinary Matplotlib for callback-driven figures"
+            )
+        return int(super().mpl_connect(cast(Any, s), func))
+
+    def draw(self) -> None:
+        """Compile an explicit authoring update; never called by native navigation."""
+        self._require_owner()
+        if self._closed or self._drawing:
+            return
+        if self._pumping:
+            self._pending_draw = True
+            return
+        self._pending_draw = False
+        self._drawing = True
+        try:
+            with _authoring(self.figure):
+                if any(ax.callbacks.callbacks for ax in self.figure.axes):
+                    raise SemanticImportError("native pyplot does not support axes limit callbacks")
+                start = time.perf_counter()
+                compiled = compile_figure(self.figure)
+                self.compile_seconds += time.perf_counter() - start
+                self.compile_count += 1
+                if self._compiled is None:
+                    self._start(compiled)
+                else:
+                    self._update(compiled)
+                # Explicit draw acceptance clears stale state; polling never scans artists.
+                for artist in self.figure.findobj():
+                    artist.stale = False
+        finally:
+            self._drawing = False
+            if self._close_requested:
+                self.close()
+
+    def _start(self, compiled: CompiledFigure) -> None:
+        from gsp import RETAINED_2D_CAPABILITY, Retained2DSession
+        from gsp.backends import BackendSession
+
+        session = _open_session()
+        if any(c is not self and c._session is session for c in _live):
+            raise RuntimeError("session_factory must return a fresh session per figure")
+        host = cast(BackendSession, session)
+        try:
+            if getattr(session, "backend_name", None) == "matplotlib":
+                raise RuntimeError("native pyplot cannot recursively host the Matplotlib adapter")
+            if not isinstance(
+                session, Retained2DSession
+            ) or not host.capabilities.supports_extension(RETAINED_2D_CAPABILITY):
+                raise RuntimeError("native pyplot requires GSP retained 2D value transactions")
+            host.render(compiled.scene)
+        except BaseException:
+            session.close()
+            raise
+        self._session, self._compiled = session, compiled
+        _live.add(self)
+
+    def _update(self, compiled: CompiledFigure) -> None:
+        assert self._compiled is not None
+        native = {v.id: v for v in self.native_views}
+        authored = {v.id: v for v in self._compiled.scene.views2d}
+        views = []
+        for proposed in compiled.scene.views2d:
+            old = authored.get(proposed.id)
+            live = native.get(proposed.id)
+            if old is not None and live is not None:
+                proposed = replace(
+                    proposed,
+                    x_range=live.x_range if proposed.x_range == old.x_range else proposed.x_range,
+                    y_range=live.y_range if proposed.y_range == old.y_range else proposed.y_range,
+                )
+            views.append(proposed)
+        scene = replace(compiled.scene, views2d=tuple(views))
+        self._session.update_scene_2d(
+            scene, expected_revision=self._session.scene_revision(scene.id), scene_id=scene.id
+        )
+        # Keep authored ranges separate from native ranges for subsequent reconciliation.
+        self._compiled = compiled
+
+    @property
+    def native_views(self) -> tuple[Any, ...]:
+        """Read current native limits without changing the authored Figure."""
+        self._require_owner()
+        if self._compiled is None:
+            return ()
+        return tuple(self._session.view2d_snapshot(scene_id=self._compiled.scene.id))
+
+    @property
+    def diagnostics(self) -> tuple[str, ...]:
+        if self._compiled is None:
+            return ()
+        return tuple(d.message for d in self._compiled.report) + tuple(self._session.diagnostics)
+
+    def sync_native_limits(self) -> None:
+        """Explicitly copy native limits into source axes, without callbacks.
+
+        Source getters otherwise report authored limits. Synchronize before further
+        authoring, not while a source update is pending, to avoid discarding edits.
+        """
+        self._require_owner()
+        if self._compiled is None or self._closed:
+            raise RuntimeError("show the figure before synchronizing native limits")
+        if self._pending_draw or self.figure.stale:
+            raise RuntimeError("draw pending authored changes before synchronizing native limits")
+        views = self.native_views
+        with _authoring(self.figure):
+            for ax, view in zip(self.figure.axes, views, strict=True):
+                ax.set_xlim(view.x_range, emit=False, auto=None)
+                ax.set_ylim(view.y_range, emit=False, auto=None)
+            for artist in self.figure.findobj():
+                artist.stale = False
+        self._compiled = replace(self._compiled, scene=replace(self._compiled.scene, views2d=views))
+
+    def draw_idle(self, *args: Any, **kwargs: Any) -> None:
+        self._require_owner()
+        if not self._closed and self._compiled is not None:
+            self._pending_draw = True
+
+    def _show(self) -> None:
+        self._require_owner()
+        if self._closed:
+            return
+        if self._compiled is None or self._pending_draw or self.figure.stale:
+            self.draw()
+        if not self._shown and not self._closed:
+            assert self._compiled is not None
+            self._session.show(scene_id=self._compiled.scene.id)
+            self._shown = True
+
+    def _pump(self) -> None:
+        if self._closed or self._drawing or self._pumping:
+            return
+        if self._pending_draw:
+            self.draw()
+        if not self._shown or self._closed:
+            return
+        self._pumping = True
+        try:
+            alive = self._session.process_events()
+        finally:
+            self._pumping = False
+            if self._close_requested:
+                self.close()
+        if not self._closed and not alive:
+            if self.manager is not None:
+                Gcf.destroy(self.manager)
+            else:
+                self.close()
+
+    def flush_events(self) -> None:
+        self._require_owner()
+        _pump_all(self)
+
+    def start_event_loop(self, timeout: float = 0) -> None:
+        self._require_owner()
+        deadline = time.monotonic() + timeout if timeout > 0 else None
+        self._looping = True
+        try:
+            while self._looping and _has_windows():
+                _pump_all(self)
+                if deadline is not None and time.monotonic() >= deadline:
+                    break
+                time.sleep(_POLL_S)
+        finally:
+            self._looping = False
+
+    def stop_event_loop(self) -> None:
+        self._require_owner()
+        self._looping = False
+
+    def new_timer(self, *args: Any, **kwargs: Any) -> Any:
+        raise NotImplementedError("native pyplot canvas timers/FuncAnimation are unsupported")
+
+    def print_figure(self, filename: Any, *args: Any, **kwargs: Any) -> Any:
+        self._require_owner()
+        if self._drawing or self._pumping:
+            raise RuntimeError("cannot export during a native canvas transaction")
+        if kwargs.get("backend") == _BACKEND_NAME:
+            raise ValueError("savefig requires a Matplotlib export writer")
+        with _authoring(self.figure), source_transaction(self.figure) as agg:
+            return agg.print_figure(filename, *args, **kwargs)
+
+    def capture_png_bytes(self) -> bytes:
+        self._require_owner()
+        if self._closed or self._drawing or self._pumping:
+            raise RuntimeError("cannot capture a closed or busy native canvas")
+        if self._compiled is None or self._pending_draw or self.figure.stale:
+            self.draw()
+        assert self._compiled is not None
+        return bytes(self._session.capture(scene_id=self._compiled.scene.id))
+
+    def close(self) -> None:
+        self._require_owner()
+        if self._closed:
+            return
+        if self._drawing or self._pumping:
+            self._close_requested = True
+            return
+        self._closed = True
+        self._shown = self._looping = self._pending_draw = self._close_requested = False
+        try:
+            if self._session is not None:
+                self._session.close()
+        finally:
+            self._session = None
+            self._compiled = None
+            _live.discard(self)
+            self.callbacks.process("close_event", CloseEvent("close_event", self))
+
+
+def _managed(extra: FigureCanvasNative | None = None) -> list[FigureCanvasNative]:
+    canvases = [m.canvas for m in Gcf.get_all_fig_managers() if isinstance(m, FigureManagerNative)]
+    if extra is not None and extra not in canvases:
+        canvases.append(extra)
+    return [
+        c
+        for c in canvases
+        if isinstance(c, FigureCanvasNative) and c._owner == get_ident() and not c._closed
+    ]
+
+
+def _has_windows() -> bool:
+    return any(c._shown for c in _managed())
+
+
+def _pump_all(extra: FigureCanvasNative | None = None) -> None:
+    if any(c._pumping or c._drawing for c in _live if c._owner == get_ident()):
+        return
+    for canvas in _managed(extra):
+        canvas._pump()
+
+
+class FigureManagerNative(FigureManagerBase):
+    def __init__(self, canvas: FigureCanvasNative, num: int | str) -> None:
+        super().__init__(canvas, num)
+        _live.add(canvas)
+
+    def show(self) -> None:
+        assert isinstance(self.canvas, FigureCanvasNative)
+        self.canvas._show()
+
+    def destroy(self) -> None:
+        assert isinstance(self.canvas, FigureCanvasNative)
+        self.canvas.close()
+
+    @classmethod
+    def start_main_loop(cls) -> None:
+        while _has_windows():
+            if any(c._pumping or c._drawing for c in _managed()):
+                return
+            _pump_all()
+            time.sleep(_POLL_S)
+
+
+FigureCanvasNative.manager_class = FigureManagerNative  # type: ignore[assignment,method-assign]
+
+
+@_Backend.export
+class _BackendNative(_Backend):
+    FigureCanvas = FigureCanvasNative
+    FigureManager = FigureManagerNative
+    mainloop = FigureManagerNative.start_main_loop
+
+
+FigureCanvas = FigureCanvasNative
+FigureManager = FigureManagerNative

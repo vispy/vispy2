@@ -92,5 +92,6 @@ host-specific timing ratios.
 
 The [one-line native backend plan](matplotlib-native-plan.md) records the intended
 pyplot facade, runtime contract, implementation commits and hybrid retirement path.
-The semantic review case was accepted by the maintainer on 2026-12-08; the future
-one-line facade remains to be implemented and reviewed.
+The semantic review case was accepted by the maintainer on 2026-12-08. The
+[one-line native facade](matplotlib-native.md) is now implemented for the same
+bounded profile; review its pyplot entry point separately.

@@ -1,6 +1,7 @@
 # Experimental pyplot backend
 
-This page describes the legacy hybrid implementation. The
+This page describes the legacy hybrid implementation. For native semantic
+interaction use the [one-line native backend](matplotlib-native.md). The
 [native backend plan](matplotlib-native-plan.md) makes detached semantic import the
 primary direction and freezes further hybrid feature/performance work. Native mode
 will not silently fall back to this backend. Existing APIs remain available pending

@@ -155,7 +155,36 @@ source view updates added no point/image uploads, and data changes used retained
 updates. Decoration layers still use CPU rendering. Source limit setters are
 SOURCE frames, not measurements of native pan/zoom latency.
 
-Large scatter updates benefit here; images do not yet. First completed frames
+In that initial run, large scatter updates benefited, while images did not. First completed frames
 also pay session and bridge setup: roughly 427 ms for 100k scatter and 371 ms for
 the smaller image, compared with Agg's 401 ms and 94 ms. These measurements do not
 establish physical presentation latency or raw GPU transfer bandwidth.
+
+
+### Image capture follow-up
+
+A separate profile found that much of the apparent image-update regression was
+PNG encoding for the benchmark's completed readback. For a 1024 × 1024 source
+image in an 800 × 600 figure, the old capture spent about 104 ms in compression,
+compared with 68 ms preparing the source/decorations and 5 ms rendering/readback.
+The preparation pass also resamples the source image before disabled drawing;
+there is still useful CPU work to remove, with layout fidelity preserved.
+
+GSP now uses zlib level 1 for low-latency, lossless PNG capture. It adds no
+dependency, cache or invalidation policy. Identical pixel content was verified
+across 54 before/after captures, including alpha. Encoded byte size may change;
+the 256-image test PNG grew by about 22%, while the 1024-image PNG became smaller.
+
+A paired rerun with the same host, preserved native runtime and three fresh
+processes per backend/workload measured these median warm data updates:
+
+| Source image | Agg | Old Datoviz capture | Fast lossless capture |
+|---|---:|---:|---:|
+| 256 × 256 | 62 ms | 90 ms | 70 ms |
+| 1024 × 1024 | 126 ms | 184 ms | 113 ms |
+
+These totals still include PNG readback. The change improves capture/export;
+it does not speed up ordinary window updates, which do not encode screenshots.
+The smaller image remains slower than Agg in this test. Upload/coordination work
+is much smaller than CPU preparation and compression; no raw GPU bandwidth or
+physical presentation claim follows from these measurements.

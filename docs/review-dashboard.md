@@ -46,6 +46,28 @@ AI findings do not grant human acceptance. Preserve the maintainer's notes and r
 observations came from the maintainer or the AI check. When the maintainer reports only issues,
 record the remainder of that reviewed case as fine; do not infer acceptance of unvisited cases.
 
+## Current review focus
+
+The overview defaults to the increment named in `tools/review_focus.json`
+(`vispy2.review-focus.v1`): a title, what changed, what to inspect and the
+catalogued case IDs. To focus a new batch, edit only that file (or pass
+`--focus PATH`); the server rejects unknown case IDs. All other cases, release
+decisions and earlier feedback stay available under the collapsed *History and
+all examples* view. Each history row shows the latest saved judgment with its
+original timestamp and case fingerprint, marked *earlier candidate* when it no
+longer matches; cases without a saved judgment are marked *Unreviewed*. An
+earlier acceptance never counts as a pass for new inputs, and the feedback file
+is only written by an explicit save, which moves the previous judgment into history.
+
+Gallery cases capture three states per backend: *Initial*, *Pan first panel*
+(a scripted native view change, not physical input) and *Retained update* (a
+deterministic first-panel value change). The state buttons switch both backends
+together; *Open full size* links point at the hashed capture files. A state is
+served only while its file hash matches the current media manifest. Technical
+evidence (scripts, machine checks, candidate provenance) is collapsed by default;
+the candidate panel reports whether each installed wheel's sources equal the
+local GSP/VisPy2 checkout.
+
 ## What to review
 
 - **Starting examples:** measured signal, distribution and uncertainty, scalar image/colorbar/overlay, mixed scientific grid, 3D geometry and retained point updates.

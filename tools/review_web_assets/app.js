@@ -6,7 +6,17 @@
   const drafts = new Map();
   const feedbackTimers = new Map();
   const verdictLabels = {pending: 'Pending', accept: 'Accepted', issue: 'Issue found', defer: 'Deferred'};
-  let state, busy = false, logId = null, logText = '', pollTimer;
+  let state, busy = false, logId = null, logText = '', pollTimer, mediaState = 'initial';
+  const stateLabels = {initial: 'Initial', pan: 'Pan first panel', update: 'Retained update'};
+  const focusIds = () => state.focus?.cases || [];
+  const inFocus = (item) => focusIds().includes(item.id);
+  const shortHash = (value) => value ? String(value).slice(0, 12) : 'not recorded';
+  function recordedLabel(item) {
+    const recorded = item.feedback?.recorded;
+    if (!recorded) return 'Unreviewed';
+    const current = recorded.case_fingerprint === item.fingerprint;
+    return `${verdictLabels[recorded.verdict] || recorded.verdict} · ${recorded.timestamp || 'time not recorded'} · ${current ? 'this candidate' : 'earlier candidate'} · case ${shortHash(recorded.case_fingerprint)}`;
+  }
   const verdictIcons = {accept:'✓', passed:'✓', issue:'!', failed:'!', defer:'↷', pending:'○'};
   const badge = (value, label) => { const node = el('span', `badge ${value}`); if (verdictIcons[value]) { const icon = el('span','status-icon',verdictIcons[value]); icon.setAttribute('aria-hidden','true'); node.append(icon); } node.append(document.createTextNode(label || verdictLabels[value] || value)); return node; };
   const button = (label, action, cls = '') => { const node = el('button', cls, label); node.type = 'button'; node.addEventListener('click', action); return node; };
@@ -125,13 +135,16 @@
   function renderNavigation() {
     const nav = $('#navigation'); nav.replaceChildren();
     const overview = el('a', selectedId() === 'overview' || !selectedId() ? 'active' : '', 'Overview'); overview.href = '#overview'; add(overview, el('span', 'nav-count', `${state.cases.length}`)); nav.append(overview);
+    const caseLink = (item) => { const link = el('a', selectedId() === item.id ? 'active' : ''); link.href = `#${encodeURIComponent(item.id)}`; add(link, el('span', `nav-status ${item.feedback?.verdict || 'pending'}`), el('span', '', item.title)); return link; };
+    const focused = state.cases.filter(inFocus);
+    if (focused.length) { nav.append(el('div', 'group-label', 'Current focus')); focused.forEach(item => nav.append(caseLink(item))); }
+    const others = state.cases.filter(item => !inFocus(item));
+    const target = focused.length ? el('details', 'nav-history') : nav;
+    if (focused.length) { target.append(el('summary', '', `History and all examples (${others.length})`)); target.open = others.some(item => item.id === selectedId()) || selectedId() === 'requests'; nav.append(target); }
     const groups = new Map();
-    for (const item of state.cases) { const group = item.group || 'Review cases'; if (!groups.has(group)) groups.set(group, []); groups.get(group).push(item); }
-    for (const [name, items] of groups) {
-      nav.append(el('div', 'group-label', name));
-      for (const item of items) { const link = el('a', selectedId() === item.id ? 'active' : ''); link.href = `#${encodeURIComponent(item.id)}`; add(link, el('span', `nav-status ${item.feedback?.verdict || 'pending'}`), el('span', '', item.title)); nav.append(link); }
-    }
-    if (state.requests?.length) { const link = el('a', selectedId() === 'requests' ? 'active' : '', 'RC4 requests'); link.href = '#requests'; nav.append(el('div', 'group-label', 'Next candidate'), link); }
+    for (const item of others) { const group = item.group || 'Review cases'; if (!groups.has(group)) groups.set(group, []); groups.get(group).push(item); }
+    for (const [name, items] of groups) { target.append(el('div', 'group-label', name)); items.forEach(item => target.append(caseLink(item))); }
+    if (state.requests?.length) { const link = el('a', selectedId() === 'requests' ? 'active' : '', 'RC4 requests'); link.href = '#requests'; target.append(el('div', 'group-label', 'Release decisions'), link); }
   }
   function render() {
     if (!state) return;
@@ -141,7 +154,7 @@
     renderNavigation();
     const main = $('#main'); main.replaceChildren();
     const id = selectedId(); const item = state.cases.find(c => c.id === id);
-    if (item) renderCase(main, item); else if (id === 'requests') renderRequests(main, true); else renderOverview(main);
+    if (item) renderCase(main, item); else if (id === 'requests') renderRequests(main, true); else { renderOverview(main); if (id === 'history') $('#history')?.scrollIntoView(); }
     if (openSource && $('.source')) $('.source').open = true;
     if (focused && document.getElementById(focused)) { document.getElementById(focused).focus({preventScroll:true}); if (selection) document.getElementById(focused).setSelectionRange(...selection); }
   }
@@ -151,7 +164,35 @@
   function panel(title, subtitle) {
     const node = el('section', 'panel'); const heading = el('div'); add(heading, el('h2', '', title), subtitle && el('p', '', subtitle)); add(node, add(el('div', 'panel-heading'), heading)); const body = el('div', 'panel-body'); node.append(body); return {node, body};
   }
+  function renderFocus(main) {
+    const focus = state.focus;
+    intro(main, 'CURRENT REVIEW FOCUS', focus.title, 'Only this increment needs review now. Earlier examples, decisions and feedback are kept under History below.');
+    const changed = panel('What changed'); const changes = el('ul','text-list'); (focus.changes || []).forEach(text => changes.append(el('li','',text))); changed.body.append(changes); main.append(changed.node);
+    const inspect = panel('What to inspect'); const steps = el('ol','text-list'); (focus.inspect || []).forEach(text => steps.append(el('li','',text))); inspect.body.append(steps); main.append(inspect.node);
+    const review = panel('Cases to review', 'Open a case to compare both backends, switch Initial/Pan/Update, and record your assessment.'); const list = el('div','focus-cases');
+    for (const item of state.cases.filter(inFocus)) { const card = el('a','focus-case'); card.href = `#${encodeURIComponent(item.id)}`; add(card, el('strong','',item.title), add(el('span','focus-badges'), badge(item.automated?.status || 'pending', item.automated?.status === 'passed' ? 'Machine check passed' : 'Machine check pending'), badge(item.feedback?.verdict || 'pending'))); list.append(card); }
+    review.body.append(list); main.append(review.node);
+    const history = el('details','history-all'); history.id = 'history'; history.open = selectedId() === 'history';
+    const others = state.cases.filter(item => !inFocus(item));
+    history.append(el('summary','',`History and all examples (${others.length}) · earlier judgments keep their original identities`));
+    history.append(el('p','muted','Earlier verdicts are not passes for this candidate. Cases without a saved judgment are marked Unreviewed.'));
+    const table = el('table','case-table history-table'); const tr = el('tr'); ['Case','Recorded judgment','Machine check (this candidate)'].forEach(t => tr.append(el('th','',t))); table.append(add(el('thead'),tr)); const tbody = el('tbody');
+    others.forEach(item => { const row = el('tr'); const title = el('td'); const link = el('a','',item.title); link.href = `#${encodeURIComponent(item.id)}`; add(title,link,el('small','',item.group)); const judgment = el('td'); judgment.append(item.feedback?.recorded ? badge(item.feedback.recorded.verdict) : badge('pending','Unreviewed')); judgment.append(el('small','recorded-identity',item.feedback?.recorded ? recordedLabel(item) : 'No saved judgment')); add(row,title,judgment,add(el('td'),badge(item.automated?.status || 'pending'))); tbody.append(row); });
+    table.append(tbody); history.append(add(el('div','table-scroll'),table));
+    if (state.requests?.length) { const decisions = el('div'); renderRequests(decisions, false); history.append(decisions); }
+    main.append(history);
+    const technical = el('details','technical'); technical.append(el('summary','','Technical evidence: candidate, installed runtime and reports'));
+    const holder = el('div'); renderCandidate(holder); renderEvidence(holder); technical.append(holder); main.append(technical);
+  }
+  function renderCandidate(main) {
+    const candidate = panel('Candidate under review', 'Decisions apply to this candidate fingerprint.'); const fields = el('div','candidate');
+    const matches = state.candidate?.checkout_matches_installed || {};
+    const match = (name) => matches[name] === true ? 'installed wheel matches checkout' : matches[name] === false ? 'installed wheel differs from checkout' : 'not compared';
+    for (const [label, value] of [['GSP checkout',`${state.candidate?.gsp_revision || ''} · gsp-core ${match('gsp-core')}, gsp-datoviz ${match('gsp-datoviz')}`],['VisPy2 checkout',`${state.candidate?.vispy2_revision || ''} · ${match('vispy2')}`],['Installed packages',Object.entries(state.candidate?.installed || {}).map(([k,v]) => `${k} ${v}`).join(', ')],['Native library sha256',state.candidate?.native_sha256],['Runtime fingerprint',state.candidate?.runtime_fingerprint],['Platform',state.candidate?.platform],['Candidate fingerprint',state.candidate?.fingerprint]]) add(fields, add(el('div'),el('span','field-label',label),el('code','', value || 'Not recorded')));
+    candidate.body.append(fields); main.append(candidate.node);
+  }
   function renderOverview(main) {
+    if (focusIds().length) { renderFocus(main); return; }
     intro(main, 'VISUAL VALIDATION', 'Release review', 'Compare both backends, inspect the source, and record a decision for each case. Automated checks provide supporting evidence.');
     const counts = {accept:0,issue:0,defer:0,pending:0}; state.cases.forEach(c => counts[c.feedback?.verdict || 'pending']++);
     const stats = el('div', 'stats');
@@ -192,7 +233,7 @@
     if (!list.childElementCount) list.append(el('p','','No requests recorded.')); section.body.append(list); main.append(section.node);
   }
   function media(item, backend) {
-    const asset = item.media?.[backend] || {}; const imageUrl = safeUrl(asset.image); const videoUrl = safeUrl(asset.video); const beforeUrl = safeUrl(asset.before);
+    const asset = item.media?.[backend] || {}; const stateUrl = safeUrl(asset.states?.[mediaState]); const imageUrl = stateUrl || safeUrl(asset.image); const videoUrl = safeUrl(asset.video); const beforeUrl = safeUrl(asset.before);
     const card = el('section','media-card'); add(card,add(el('div','media-heading'),el('h3','',backend === 'matplotlib' ? 'Matplotlib' : 'Datoviz'),el('span','',imageUrl || videoUrl ? 'Captured output' : 'No capture')));
     if (imageUrl) {
       let displayedUrl = imageUrl; let displayedLabel = beforeUrl ? 'After' : '';
@@ -207,6 +248,8 @@
         image.alt += ' · after'; card.append(toggles);
       }
       card.append(zoom);
+      if (stateUrl) { image.alt += ` · ${stateLabels[mediaState].toLowerCase()}`; displayedLabel = stateLabels[mediaState]; }
+      const full = el('a','full-size','Open full size'); full.href = imageUrl; full.target = '_blank'; full.rel = 'noopener'; full.setAttribute('aria-label',`Open full-size ${backend} image${stateUrl ? ` · ${stateLabels[mediaState]}` : ''}`); card.append(full);
       image.addEventListener('error', () => { zoom.replaceWith(el('div','media-empty','This capture could not be loaded. Refresh after generating new media.')); });
       card.append(el('div','media-caption','Select the image to inspect it at full size.'));
     } else if (!videoUrl) card.append(el('div','media-empty','No media recorded for this backend. Use the run controls below to inspect it locally.'));
@@ -214,33 +257,47 @@
     return card;
   }
   function renderCaseNavigation(main, item) {
-    const index = state.cases.findIndex(c => c.id === item.id);
+    const sequence = inFocus(item) ? state.cases.filter(inFocus) : state.cases.filter(c => !inFocus(c));
+    const index = sequence.findIndex(c => c.id === item.id);
     const navigation = el('nav','case-navigation'); navigation.setAttribute('aria-label','Case navigation');
     const actions = el('div','actions');
     for (const [offset,label,name] of [[-1,'← Previous','Previous case'],[1,'Next →','Next case']]) {
-      const target = state.cases[index + offset];
+      const target = sequence[index + offset];
       const step = button(label,() => { if (target) location.hash = target.id; },'quiet');
       step.setAttribute('aria-label',name);
       if (target) step.title = target.title;
       else { step.disabled = true; step.dataset.permanentlyDisabled = 'true'; }
       actions.append(step);
     }
-    add(navigation,actions,el('span','muted',`${index + 1} of ${state.cases.length}`)); main.append(navigation);
+    add(navigation,actions,el('span','muted',`${index + 1} of ${sequence.length}${inFocus(item) ? ' in current focus' : ' in history'}`)); main.append(navigation);
   }
   function renderCase(main, item) {
-    intro(main,item.group || 'REVIEW CASE',item.title,item.description,badge(item.feedback?.verdict || 'pending'));
+    intro(main,inFocus(item) ? 'CURRENT REVIEW FOCUS' : `HISTORY · ${item.group || 'REVIEW CASE'}`,item.title,item.description,badge(item.feedback?.verdict || 'pending'));
+    if (!inFocus(item) && focusIds().length) main.append(el('p','history-note',`Not part of the current focus. Recorded judgment: ${recordedLabel(item)}.`));
     renderCaseNavigation(main,item);
     const reading = item.kind === 'reading';
     if (!reading && !state.read_only) renderRuns(main,item);
     renderFeedback(main,item);
     const backends = ['matplotlib','datoviz'].filter(backend => !reading || ['image','video','before'].some(key => safeUrl(item.media?.[backend]?.[key])));
+    const states = Object.keys(stateLabels).filter(name => backends.some(backend => safeUrl(item.media?.[backend]?.states?.[name])));
+    if (states.length > 1) {
+      const toggles = el('div','media-toggles state-toggles'); toggles.setAttribute('role','group'); toggles.setAttribute('aria-label','Captured state for both backends');
+      if (!states.includes(mediaState)) mediaState = 'initial';
+      for (const name of states) { const toggle = button(stateLabels[name],() => { mediaState = name; render(); }); toggle.dataset.state = name; toggle.id = `state-${name}`; toggle.setAttribute('aria-pressed',String(name === mediaState)); toggles.append(toggle); }
+      main.append(add(el('div','state-bar'),el('span','muted','Same captured state on both backends:'),toggles));
+    }
     if (backends.length) add(main,add(el('div','media-grid'),...backends.map(backend => media(item,backend))));
     if (reading && item.code) renderDocument(main,item.code);
-    if (!reading && item.code) renderCodeComparison(main,item);
+    const technical = el('details','technical'); technical.append(el('summary','','Technical evidence: user scripts, machine checks and capture details'));
+    const technicalBody = el('div'); technical.append(technicalBody);
+    if (!reading && item.code) renderCodeComparison(technicalBody,item);
     const expectations = panel('What to inspect'); const columns = el('div','two-columns');
     for (const [title,values,fallback] of [['Expected behavior',item.expected,'No specific expectations recorded.'],['Known limitations',item.limitations,'No limitations recorded.']]) { const column = add(el('div'),el('h3','',title)); if (values?.length) { const list = el('ul','text-list'); values.forEach(text => list.append(el('li','',text))); column.append(list); } else column.append(el('p','muted',fallback)); columns.append(column); }
     expectations.body.append(columns); main.append(expectations.node);
-    const automated = panel('Automated evidence'); const description = add(el('div'),el('h3','','Machine check'),el('p','',item.automated?.summary || 'No automated result recorded.')); add(automated.body,add(el('div','automation'),badge(item.automated?.status || 'pending'),description)); main.append(automated.node);
+    const automated = panel('Automated evidence'); const description = add(el('div'),el('h3','','Machine check'),el('p','',item.automated?.summary || 'No automated result recorded.')); add(automated.body,add(el('div','automation'),badge(item.automated?.status || 'pending'),description));
+    const checks = backends.map(backend => [backend,item.media?.[backend]?.state_checks]).filter(([,value]) => value && Object.keys(value).length);
+    if (checks.length) { const list = el('ul','text-list'); checks.forEach(([backend,value]) => list.append(el('li','',`${backend}: ${Object.entries(value).map(([k,v]) => `${k.replaceAll('_',' ')} ${Array.isArray(v) ? v.join('/') : v}`).join('; ')}`))); add(automated.body,el('h3','','State capture checks'),list); }
+    technicalBody.append(automated.node); main.append(technical);
 
   }
   function alignCode(left, right) {
@@ -359,7 +416,7 @@
     if (state.read_only) { const note = panel('View-only preview', 'Inspect the visuals, videos and code here. Desktop actions and saved assessments remain in the local dashboard.'); main.append(note.node); return; }
     const feedback = item.feedback || {}; const draft = getDraft(item); const review = panel('Your assessment','Saved automatically'); review.node.classList.add('assessment-panel');
     const stale = feedback.stale || feedback.candidate_fingerprint && feedback.candidate_fingerprint !== state.candidate?.fingerprint;
-    if (stale) review.body.append(el('div','stale','This assessment was recorded for a different candidate. Inspect the current output before choosing a verdict.'));
+    if (stale) review.body.append(el('div','stale',`An earlier judgment is kept (${recordedLabel(item)}). It does not apply to this candidate; inspect the current output before choosing a verdict.`));
     const oldDraft = earlierDraft(item);
     if (oldDraft) {
       const warning = el('div','stale'); add(warning,el('p','','An unsaved draft exists for an earlier candidate. Inspect the current output before using its notes.'),button('Use earlier notes',() => { draft.note = oldDraft.note; draft.verdict = 'pending'; draft.dirty = true; persistDraft(item,draft); render(); }));

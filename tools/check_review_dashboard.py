@@ -37,14 +37,54 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
             page = browser.new_page(viewport={"width": 1500, "height": 1000})
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(url, wait_until="networkidle")
-            page.get_by_role("heading", name="Release review", exact=True).wait_for()
             snapshot = page.request.get(url + "/api/review").json()
+            focus = snapshot["focus"]["cases"]
+            page.get_by_role("heading", name=snapshot["focus"]["title"], exact=True).wait_for()
             if snapshot["summary"]["machine_passed"] != sum(
                 bool(case["runnable"]) for case in snapshot["cases"]
             ):
                 raise RuntimeError("prepare current media before browser acceptance")
             assert snapshot["summary"]["human_accepted"] == 0
+            # Default view: only the current increment; history and evidence stay collapsed.
+            assert page.locator(".focus-case").count() == len(focus)
+            assert page.locator("#navigation > a").count() == len(focus) + 1
+            assert not page.locator("#history").evaluate("node => node.open")
+            assert not page.locator("main details.technical").evaluate("node => node.open")
+            assert not page.locator(".nav-history").evaluate("node => node.open")
             page.screenshot(path=str(output / "overview.png"), full_page=True)
+            page.locator("#history > summary").click()
+            others = len(snapshot["cases"]) - len(focus)
+            assert page.locator(".history-table tbody tr").count() == others
+            assert page.locator(".history-table .badge", has_text="Unreviewed").count() == others
+            result["history_rows"] = others
+            page.screenshot(path=str(output / "overview-history.png"), full_page=True)
+            page.goto(url + "/#" + focus[0], wait_until="networkidle")
+            assert not page.get_by_role("button", name="Previous case").is_enabled()
+            images = page.locator(".media-grid img")
+            assert images.count() == 2
+            for label, name in (
+                ("Pan first panel", "pan.png"),
+                ("Retained update", "update.png"),
+                ("Initial", "image.png"),
+            ):
+                page.get_by_role("button", name=label, exact=True).click()
+                sources = [image.get_attribute("src") for image in images.all()]
+                assert all(source.endswith(name) for source in sources), sources
+                links = [link.get_attribute("href") for link in page.locator("a.full-size").all()]
+                assert links == sources, links
+                assert all(page.request.get(link).ok for link in links)
+            page.get_by_role("button", name="Retained update", exact=True).click()
+            assert page.evaluate("document.activeElement.id") == "state-update"
+            page.get_by_role("button", name="Enlarge datoviz image").click()
+            assert page.locator("#full-image").get_attribute("src").endswith("update.png")
+            page.get_by_role("button", name="Close image", exact=True).click()
+            assert not page.locator("details.technical").evaluate("node => node.open")
+            page.locator("details.technical > summary").click()
+            assert page.locator(".code-card").count() == 2
+            page.screenshot(path=str(output / "focus-case.png"), full_page=True)
+            page.get_by_role("button", name="Next case").click()
+            page.wait_for_url("**#" + focus[1])
+            result["state_controls"] = "pass"
             page.goto(url + "/#camera-motion", wait_until="networkidle")
             assert page.locator("video").count() == 2
             for video in page.locator("video").all():
@@ -63,6 +103,7 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
             assert page.locator(".media-grid").count() == 0
             page.get_by_role("heading", name="First alpha scope", exact=True).wait_for()
             page.goto(url + "/#measurements", wait_until="networkidle")
+            assert page.locator(".history-note").count() == 1
             assert (
                 page.locator(".run-actions button").first.get_attribute("aria-label") == "Run both"
             )
@@ -72,17 +113,19 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
                     "y"
                 ]
             )
+            page.locator("details.technical > summary").click()
             assert page.locator(".code-card").count() == 2
             assert page.locator(".syntax-keyword").count() > 0
             assert page.locator(".code-changed").count() >= 2
             for code in page.locator(".comparison-code").all_text_contents():
                 assert "tools.review" not in code and "launch_common" not in code
                 assert "axes.scatter" in code
-            assert not page.get_by_role("button", name="Previous case").is_enabled()
             page.get_by_role("button", name="Next case").click()
             page.get_by_role("heading", name="Distribution and uncertainty", exact=True).wait_for()
             page.get_by_role("button", name="Previous case").click()
             page.get_by_role("heading", name="Measured signal", exact=True).wait_for()
+            # Interactive controls and feedback are exercised on the focused case.
+            page.goto(url + "/#" + focus[0], wait_until="networkidle")
             page.get_by_role("button", name="Run both", exact=True).click()
             deadline = time.monotonic() + 40
             runs = []
@@ -154,6 +197,7 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
                 page.get_by_role("textbox").input_value() == "QA edit typed while save was pending"
             )
             snapshot = page.request.get(url + "/api/review").json()
+            assert snapshot["cases"][0]["id"] == focus[0]
             assert (
                 snapshot["cases"][0]["feedback"]["note"] == "QA edit typed while save was pending"
             )
@@ -171,6 +215,15 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
             )
             page.screenshot(path=str(output / "case.png"), full_page=True)
             page.set_viewport_size({"width": 390, "height": 844})
+            page.goto(url + "/", wait_until="networkidle")
+            page.screenshot(path=str(output / "mobile-overview.png"), full_page=True)
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.goto(url + "/#" + focus[0], wait_until="networkidle")
+            page.get_by_role("button", name="Retained update", exact=True).click()
+            page.screenshot(path=str(output / "mobile-focus-case.png"), full_page=True)
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.goto(url + "/#mpl-native", wait_until="networkidle")
+            page.locator("details.technical > summary").click()
             page.locator(".code-comparison").scroll_into_view_if_needed()
             page.evaluate(
                 "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
@@ -191,6 +244,8 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
                 "stop_both": "pass",
                 "user_scripts_and_syntax": "pass",
                 "case_navigation": "pass",
+                "default_focus": focus,
+                "history_collapsed_by_default": True,
                 "mobile_overflow": False,
                 "javascript_errors": errors,
                 "feedback_state": "isolated automated test state, not maintainer feedback",

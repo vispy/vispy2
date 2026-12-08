@@ -24,6 +24,12 @@ def test_gallery_reference_capture_uses_catalog_scenario_and_dimensions(name, tm
     assert evidence["case_id"] == case.id
     assert evidence["backend"] == "matplotlib"
     assert evidence["artifacts"]["image.png"]["bytes"] > 1000
+    assert evidence["states"] == {"initial": "image.png", "pan": "pan.png", "update": "update.png"}
+    for name in ("pan.png", "update.png"):
+        assert evidence["artifacts"][name]["bytes"] > 1000
+    assert (
+        evidence["artifacts"]["pan.png"]["sha256"] != evidence["artifacts"]["update.png"]["sha256"]
+    )
 
 
 def test_approximate_depth_is_explicit_and_matplotlib_only():

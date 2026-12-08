@@ -354,13 +354,125 @@ def review_render_options(case: Case, backend: str) -> dict:
     return {}
 
 
+GALLERY_SCRIPT = "examples/matplotlib_gallery.py"
+GALLERY_STATES = ("initial", "pan", "update")
+STATE_FILES = {"initial": "image.png", "pan": "pan.png", "update": "update.png"}
+
+
+def gallery_update(ax) -> None:
+    """Deterministic first-panel authored value update for gallery state captures."""
+    import numpy as np
+
+    if ax.patches:
+        for patch in ax.patches:
+            patch.set_height(patch.get_height() * 0.7)
+        ax.patches[len(ax.patches) // 2].set_facecolor("#202020")
+    elif ax.lines:
+        ax.lines[0].set_ydata(np.asarray(ax.lines[0].get_ydata()) * 0.7)
+    elif ax.images:
+        ax.images[0].set_data(np.asarray(ax.images[0].get_array()) * 0.7)
+    else:
+        points = ax.collections[0]
+        points.set_offsets(np.asarray(points.get_offsets()) + [0, 0.15])
+
+
+def capture_gallery_states(case: Case, backend: str, directory: Path) -> dict:
+    """Capture initial, first-panel pan and retained value-update states.
+
+    The native pan is a programmatic view change through the retained GSP session,
+    not physical input. Native checks prove no recompilation for the pan and
+    unchanged native visual handles across the authored update.
+    """
+    if backend == "datoviz":
+        import vispy2
+
+        vispy2.use_matplotlib_backend()
+    else:
+        import matplotlib
+
+        matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    figure = example_module("matplotlib_gallery").make_figure(plt, case=case.scenario)
+    checks: dict[str, object] = {}
+
+    def save(state: str) -> None:
+        path = directory / STATE_FILES[state]
+        if backend == "datoviz":
+            path.write_bytes(figure.canvas.capture_png_bytes())
+        else:
+            figure.savefig(path)
+
+    try:
+        if backend == "datoviz":
+            canvas = figure.canvas
+            canvas.draw()
+            session, scene = canvas._session, canvas._compiled.scene
+            renderer = session._scene_renderers[scene.id][1]
+            handles = dict(renderer.visuals)
+            compiles = canvas.compile_count
+            others = session.view2d_snapshot(scene_id=scene.id)[1:]
+        save("initial")
+        left, right = figure.axes[0].get_xlim()
+        shift = (right - left) * 0.13
+        panned = (left + shift, right + shift)
+        if backend == "datoviz":
+            views = (replace(scene.views2d[0], x_range=panned), *scene.views2d[1:])
+            session.update_scene_2d(
+                replace(scene, views2d=views),
+                expected_revision=session.scene_revision(scene.id),
+                scene_id=scene.id,
+            )
+            if canvas.compile_count != compiles or figure.axes[0].get_xlim() != (left, right):
+                raise RuntimeError("native pan recompiled or rewrote source limits")
+            if session.view2d_snapshot(scene_id=scene.id)[1:] != others:
+                raise RuntimeError("native pan changed another panel")
+        else:
+            figure.axes[0].set_xlim(panned)
+        save("pan")
+        gallery_update(figure.axes[0])
+        if backend == "datoviz":
+            revision = session.scene_revision(scene.id)
+            canvas.draw()
+            if session.scene_revision(scene.id) != revision + 1:
+                raise RuntimeError("authored update was not one retained transaction")
+            if canvas.native_views[0].x_range != panned:
+                raise RuntimeError("authored update discarded the native pan")
+            if set(renderer.visuals) != set(handles) or any(
+                renderer.visuals[key] is not value for key, value in handles.items()
+            ):
+                raise RuntimeError("authored update replaced native visual handles")
+            checks = {
+                "pan_recompiled": False,
+                "other_panels_unchanged": True,
+                "update_retained_revision": True,
+                "native_handles_retained": True,
+                "pan_kept_after_update": True,
+                "visual_kinds": sorted({type(v).__name__ for v in scene.visuals}),
+            }
+        save("update")
+        adaptations = (
+            list(canvas.diagnostics)
+            if backend == "datoviz"
+            else ["Ordinary Matplotlib reference; no GSP rendering."]
+        )
+    finally:
+        plt.close(figure)
+    return {"adaptations": adaptations, "states": dict(STATE_FILES), "state_checks": checks}
+
+
 def capture(case: Case, backend: str, directory: Path, frames: int, fps: int) -> None:
     import vispy2 as vp
 
     directory.mkdir(parents=True, exist_ok=True)
     evidence = {"case_id": case.id, "backend": backend, "adaptations": []}
     size = (800, 600)
-    if case.kind in ("native-pyplot", "native-lines"):
+    if case.script == GALLERY_SCRIPT:
+        evidence.update(capture_gallery_states(case, backend, directory))
+        size = case.capture_size or (900, 450)
+        for state in ("pan", "update"):
+            validate_png(directory / STATE_FILES[state], size)
+    elif case.kind in ("native-pyplot", "native-lines"):
         evidence["adaptations"] = list(
             example_module(Path(case.script).stem).run(
                 backend,

@@ -54,6 +54,7 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         media=media,
         state=tmp_path / "state",
         runtime_probe=lambda _: dict(runtime),
+        focus=None,
     )
     yield state, image, sources, runtime
     state.close()
@@ -95,6 +96,7 @@ def test_feedback_survives_restart_and_changed_artifact_invalidates_it(workspace
         media=state.media,
         state=state.directory,
         runtime_probe=lambda _: dict(runtime),
+        focus=None,
     )
     assert restarted.snapshot()["cases"][0]["feedback"]["verdict"] == "accept"
     image.write_bytes(b"changed capture")
@@ -219,3 +221,125 @@ def test_http_origin_token_range_export_and_path_controls(workspace):
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
+
+
+def _focus_file(path: Path, cases: list[str]) -> Path:
+    path.write_text(
+        json.dumps(
+            {
+                "schema": "vispy2.review-focus.v1",
+                "id": "test-focus",
+                "title": "Test focus",
+                "changes": ["Changed"],
+                "inspect": ["Inspect"],
+                "cases": cases,
+            }
+        )
+    )
+    return path
+
+
+def test_default_focus_is_the_current_bars_histograms_increment():
+    focus = web.load_focus(web.DEFAULT_FOCUS)
+    assert focus["cases"] == ["mpl-gallery-bars", "mpl-gallery-histograms"]
+    assert focus["changes"] and focus["inspect"]
+
+
+def test_focus_manifest_selects_default_cases_without_code_changes(workspace, tmp_path):
+    state = workspace[0]
+    state.focus_path = _focus_file(tmp_path / "focus.json", ["scope"])
+    snapshot = state.snapshot()
+    assert snapshot["focus"]["cases"] == ["scope"]
+    assert [c["id"] for c in snapshot["cases"]] == ["scope", "measurements"]
+    assert [c["in_focus"] for c in snapshot["cases"]] == [True, False]
+    _focus_file(state.focus_path, ["measurements"])
+    assert state.snapshot()["cases"][0]["id"] == "measurements"
+    state.focus_path = None
+    assert state.snapshot()["focus"] == {} and not any(
+        c["in_focus"] for c in state.snapshot()["cases"]
+    )
+
+
+def test_unknown_focus_cases_are_rejected(tmp_path):
+    with pytest.raises(ValueError, match="catalogued"):
+        web.load_focus(_focus_file(tmp_path / "focus.json", ["not-a-case"]))
+
+
+def test_older_judgment_keeps_identity_and_unreviewed_is_explicit(workspace):
+    state, _, _, runtime = workspace
+    first = state.snapshot()
+    assert all(c["feedback"]["recorded"] is None for c in first["cases"])
+    submit(state, {"case_id": "measurements", "verdict": "accept", "note": "ok"})
+    before = state.feedback_path.read_bytes()
+    original = state.snapshot()["cases"][0]["feedback"]["recorded"]
+    runtime["fingerprint"] = "runtime-two"
+    state.current_runtime(force=True)
+    item = next(c for c in state.snapshot()["cases"] if c["id"] == "measurements")
+    # The new candidate is not passed by the old acceptance, but the judgment is kept.
+    assert item["feedback"]["stale"] and item["feedback"]["verdict"] == "pending"
+    assert item["feedback"]["recorded"] == original
+    assert original["verdict"] == "accept" and original["case_fingerprint"] != item["fingerprint"]
+    assert item["automated"]["status"] == "pending"
+    assert state.feedback_path.read_bytes() == before
+
+
+def test_state_captures_are_served_only_while_artifacts_match(workspace):
+    state, image, _, _ = workspace
+    directory = image.parent
+    manifest_path = state.media / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    for name in ("pan.png", "update.png"):
+        (directory / name).write_bytes(name.encode())
+    for record in manifest["cases"]["measurements"].values():
+        record["states"] = {"initial": "image.png", "pan": "pan.png", "update": "update.png"}
+        record["state_checks"] = {"native_handles_retained": True}
+        for name in ("pan.png", "update.png"):
+            record["artifacts"][name] = {"sha256": digest(directory / name)}
+    manifest_path.write_text(json.dumps(manifest))
+    item = state.snapshot()["cases"][0]
+    states = item["media"]["datoviz"]["states"]
+    assert set(states) == {"initial", "pan", "update"}
+    assert states["pan"].endswith("/pan.png") and item["automated"]["status"] == "passed"
+    (directory / "update.png").write_bytes(b"stale or replaced capture")
+    item = state.snapshot()["cases"][0]
+    assert item["media"]["datoviz"]["states"] == {}
+    assert item["media"]["datoviz"]["image"] is None
+    assert item["automated"]["status"] == "pending"
+
+
+def test_installed_wheel_provenance_is_compared_with_checkouts(tmp_path, monkeypatch):
+    root = tmp_path / "src"
+    (root / "pkg").mkdir(parents=True)
+    module = root / "pkg/__init__.py"
+    module.write_text("x = 1\n")
+    monkeypatch.setattr(web, "SOURCE_ROOTS", {"vispy2": root})
+    runtime = {
+        "packages": {
+            "vispy2": {
+                "payload": {
+                    "pkg/__init__.py": digest(module),
+                    "vispy2-0.dist-info/x.py": "ignored",
+                }
+            }
+        }
+    }
+    assert web.installed_matches_checkout(runtime) == {"vispy2": True}
+    module.write_text("x = 2\n")
+    assert web.installed_matches_checkout(runtime) == {"vispy2": False}
+    assert web.installed_matches_checkout({"packages": {}}) == {"vispy2": None}
+
+
+def test_dashboard_assets_keep_history_collapsed_and_states_selectable():
+    source = (web.ASSETS / "app.js").read_text()
+    for text in (
+        "History and all examples",
+        "CURRENT REVIEW FOCUS",
+        "Unreviewed",
+        "No saved judgment",
+        "state-${name}",
+        "earlier candidate",
+        "Open full size",
+        "Retained update",
+        "details','technical'",
+    ):
+        assert text in source

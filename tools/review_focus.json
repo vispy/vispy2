@@ -1,0 +1,15 @@
+{
+  "schema": "vispy2.review-focus.v1",
+  "id": "gallery-bars-histograms",
+  "title": "Gallery increment: bars and histograms",
+  "changes": [
+    "Opaque Matplotlib bars and bar-type histograms now compile to native GSP triangle geometry with exact corners, baselines, signed widths and orientation.",
+    "Changing bar heights, positions or face colors after show updates the existing native visuals in place and keeps the current pan/zoom."
+  ],
+  "inspect": [
+    "Compare bar positions, negative heights, stacked bottoms, horizontal bars and the edge-aligned negative width against Matplotlib.",
+    "Use Initial, Pan and Update: after Pan, only the first panel moves; after Update, first-panel bars are scaled to 70% and one bar turns dark, and the pan is kept.",
+    "Run both locally to try drag/zoom on the native window. Gridlines over bars match Matplotlib's default; fonts, ticks and spacing are documented native adaptations."
+  ],
+  "cases": ["mpl-gallery-bars", "mpl-gallery-histograms"]
+}

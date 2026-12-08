@@ -1019,3 +1019,23 @@ body:has(dialog[open]) {
 .syntax-operator { color: #b7c8d1; }
 .comparison-code { max-height: 600px; }
 .code-changed .line-content { text-decoration: underline; text-decoration-color: #ffffff60; text-underline-offset: 3px; }
+/* Current review focus and collapsed history. */
+.focus-cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.focus-case { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); text-decoration: none; background: #151b1f; }
+.focus-case:hover { border-color: var(--teal); }
+.focus-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.history-all, .technical { margin: 22px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.history-all > summary, .technical > summary { padding: 14px 18px; cursor: pointer; font-weight: 600; }
+.history-all > :not(summary), .technical > :not(summary) { margin: 0 18px 18px; }
+.history-all .panel, .technical .panel { margin-left: 0; margin-right: 0; }
+.recorded-identity { display: block; margin-top: 4px; color: var(--muted); overflow-wrap: anywhere; }
+.history-note { color: var(--amber); margin: 0 0 14px; }
+.nav-history { margin-top: 14px; }
+.nav-history > summary { padding: 6px 10px; color: var(--muted); font-size: .85rem; cursor: pointer; }
+.state-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.state-bar .media-toggles { border-bottom: 0; padding: 0; flex-wrap: wrap; }
+.full-size { display: inline-block; margin: 8px 16px 0; color: var(--teal); }
+@media(max-width:760px) {
+  .nav-history { flex-basis: 100%; margin-top: 4px; }
+  .nav-history .group-label { display: none; }
+}

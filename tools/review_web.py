@@ -33,7 +33,61 @@ except ImportError:
     from review_media import clean_environment, digest, fingerprint, prepare, probe, source_inputs
 
 ASSETS = ROOT / "tools/review_web_assets"
+DEFAULT_FOCUS = ROOT / "tools/review_focus.json"
 VERDICTS = {"pending", "accept", "issue", "defer"}
+# Installed wheel payload roots, compared with the local checkouts for provenance.
+SOURCE_ROOTS = {
+    "vispy2": ROOT / "src",
+    "gsp-core": ROOT.parent / "gsp/packages/gsp-core/src",
+    "gsp-matplotlib": ROOT.parent / "gsp/packages/gsp-matplotlib/src",
+    "gsp-datoviz": ROOT.parent / "gsp/packages/gsp-datoviz/src",
+}
+
+
+def load_focus(path: Path | None) -> dict:
+    """Read the focused review selection; an absent file means no focus."""
+    if path is None or not path.is_file():
+        return {}
+    value = json.loads(path.read_text())
+    if value.get("schema") != "vispy2.review-focus.v1":
+        raise ValueError("unsupported review focus manifest")
+    cases = value.get("cases")
+    known = {case.id for case in CASES}
+    if not isinstance(cases, list) or not cases or any(c not in known for c in cases):
+        raise ValueError("review focus must name catalogued cases")
+    return {
+        "id": str(value.get("id", "")),
+        "title": str(value.get("title", "Current review focus")),
+        "changes": [str(x) for x in value.get("changes", [])],
+        "inspect": [str(x) for x in value.get("inspect", [])],
+        "cases": list(dict.fromkeys(cases)),
+    }
+
+
+def installed_matches_checkout(runtime: dict) -> dict:
+    """Report, per project, whether installed wheel sources equal the local checkout."""
+    result = {}
+    for project, root in SOURCE_ROOTS.items():
+        payload = runtime.get("packages", {}).get(project, {}).get("payload")
+        if not payload:
+            result[project] = None
+            continue
+        files = {
+            k: v for k, v in payload.items() if ".dist-info/" not in k and not k.startswith("..")
+        }
+        checkout = (
+            {
+                str(path.relative_to(root)): digest(path)
+                for path in root.rglob("*")
+                if path.is_file()
+                and (path.suffix == ".py" or path.name == "py.typed")
+                and "__pycache__" not in path.parts
+            }
+            if root.is_dir()
+            else {}
+        )
+        result[project] = bool(files) and files == checkout
+    return result
 
 
 def now() -> str:
@@ -81,6 +135,7 @@ class Workspace:
         evidence: Path | None = None,
         launch_frames: int = 0,
         runtime_probe=probe,
+        focus: Path | None = DEFAULT_FOCUS,
     ) -> None:
         # Preserve a virtual environment's executable symlink, rather than resolving to base Python.
         self.python = python.expanduser().absolute()
@@ -90,6 +145,8 @@ class Workspace:
         self.evidence = evidence.resolve() if evidence else None
         self.launch_frames = launch_frames
         self.runtime_probe = runtime_probe
+        self.focus_path = focus
+        load_focus(focus)  # Fail at startup rather than on the first page load.
         self.runtime = runtime_probe(self.python)
         self.last_probe = time.monotonic()
         self.lock = threading.RLock()
@@ -150,6 +207,7 @@ class Workspace:
                     "criteria": [case.public() for case in CASES],
                 }
             )
+            focus = load_focus(self.focus_path)
             cases = []
             for case in CASES:
                 item = case.public()
@@ -169,7 +227,14 @@ class Workspace:
                         )
                     )
                     valid &= backend_valid
+                    states = {
+                        state: f"/media/{directory}/{name}"
+                        for state, name in record.get("states", {}).items()
+                        if backend_valid and name in artifacts
+                    }
                     media[backend] = {
+                        "states": states,
+                        "state_checks": record.get("state_checks", {}),
                         "image": f"/media/{directory}/image.png" if backend_valid else None,
                         "video": f"/media/{directory}/motion.mp4"
                         if backend_valid and "motion.mp4" in artifacts
@@ -225,7 +290,20 @@ class Workspace:
                     "stale": stale,
                     "candidate_fingerprint": candidate_hash,
                     "history": saved.get("history", []),
+                    # The latest saved judgment keeps its original identity, even when stale.
+                    "recorded": {
+                        key: saved.get(key)
+                        for key in (
+                            "verdict",
+                            "timestamp",
+                            "candidate_fingerprint",
+                            "case_fingerprint",
+                        )
+                    }
+                    if saved
+                    else None,
                 }
+                item["in_focus"] = case.id in focus.get("cases", [])
                 if case.kind != "reading":
                     item["user_scripts"] = user_scripts(case)
                     item["script_tokens"] = {
@@ -280,8 +358,15 @@ class Workspace:
                     "runtime_version": runtime["packages"]["datoviz"]["version"],
                     "platform": runtime["platform"],
                     "native_sha256": runtime["native_sha256"],
+                    "runtime_fingerprint": runtime["fingerprint"],
+                    "installed": {
+                        name: info.get("version")
+                        for name, info in runtime.get("packages", {}).items()
+                    },
+                    "checkout_matches_installed": installed_matches_checkout(runtime),
                 },
-                "cases": cases,
+                "focus": focus,
+                "cases": sorted(cases, key=lambda c: c["id"] not in focus.get("cases", [])),
                 "processes": summaries,
                 "evidence": evidence_items,
                 "summary": {
@@ -622,6 +707,12 @@ def main() -> None:
     parser.add_argument("--state-dir", type=Path, default=default_state_dir())
     parser.add_argument("--media-dir", type=Path)
     parser.add_argument("--evidence-dir", type=Path)
+    parser.add_argument(
+        "--focus",
+        type=Path,
+        default=DEFAULT_FOCUS,
+        help="review focus manifest selecting the default cases",
+    )
     parser.add_argument("--port", type=int, default=8297)
     parser.add_argument("--prepare", action="store_true", help="generate media before serving")
     parser.add_argument("--open", action="store_true", help="open the local page in a browser")
@@ -638,6 +729,7 @@ def main() -> None:
         state=args.state_dir,
         evidence=args.evidence_dir,
         launch_frames=args.launch_frames,
+        focus=args.focus,
     )
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(workspace))
     url = f"http://127.0.0.1:{server.server_port}"

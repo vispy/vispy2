@@ -382,7 +382,12 @@ def capture(case: Case, backend: str, directory: Path, frames: int, fps: int) ->
     directory.mkdir(parents=True, exist_ok=True)
     evidence = {"case_id": case.id, "backend": backend, "adaptations": []}
     size = (800, 600)
-    if case.kind == "semantic":
+    if case.kind == "native-pyplot":
+        evidence["adaptations"] = list(
+            example_module("matplotlib_native").run(backend, output=directory / "image.png")
+        )
+        size = (900, 450)
+    elif case.kind == "semantic":
         import gsp
 
         compiled = semantic_figure()
@@ -558,6 +563,9 @@ def live(case: Case, backend: str, frames: int) -> None:
         import matplotlib
 
         matplotlib.use("QtAgg", force=True)
+    if case.kind == "native-pyplot":
+        example_module("matplotlib_native").run(backend, frames=frames)
+        return
     if case.kind == "semantic":
         import gsp
 

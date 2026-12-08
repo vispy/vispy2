@@ -110,7 +110,7 @@ def test_authoring_prefix_constructs_real_geometry(case):
     # The producer code is safe without a graphics context. Drop the final
     # display/session statement; pyplot is covered by syntax/global checks as
     # selecting its Datoviz backend would create actual backend resources.
-    if case.kind in ("controller", "pyplot"):
+    if case.kind in ("controller", "pyplot", "native-pyplot"):
         pytest.skip("Matplotlib bridge/backend requires GUI-specific qualification")
     for backend, script in user_scripts(case).items():
         tree = ast.parse(script)
@@ -135,3 +135,16 @@ def test_semantic_review_uses_detached_api_without_hybrid_machinery():
         assert "session.display(compiled.scene" in script
         assert "bridge_figure" not in script
         assert "argparse" not in script
+
+
+def test_native_pyplot_review_uses_real_one_line_selection_and_standard_reference():
+    scripts = user_scripts(get_case("mpl-native"))
+    native = scripts["datoviz"]
+    assert native.index("vispy2.use_matplotlib_backend()") < native.index(
+        "import matplotlib.pyplot"
+    )
+    assert "plt.show()" in native
+    assert "compile_figure" not in native
+    assert "gsp.open_session" not in native
+    assert "matplotlib.use('QtAgg')" in scripts["matplotlib"]
+    assert "import vispy2" not in scripts["matplotlib"]

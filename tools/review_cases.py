@@ -234,6 +234,24 @@ CASES = (
         ),
     ),
     Case(
+        "mpl-native",
+        "Matplotlib one-line native backend",
+        "Motion and interaction",
+        "An ordinary pyplot script with one native backend-selection call. Compare it with standard Matplotlib; this is the new user-facing entry point.",
+        (
+            "Datoviz remains responsive during fast dragging, zoom and resize.",
+            "Titles, axes and data remain registered after resize and subsequent dragging.",
+            "Run Both opens the two windows side by side; Stop Both closes both.",
+        ),
+        "examples/matplotlib_native.py",
+        kind="native-pyplot",
+        limitations=(
+            "The Matplotlib window uses standard QtAgg: select its toolbar Pan/Zoom tools to interact.",
+            "Native source limits stay authored until explicitly synchronized; native dragging does not invoke Matplotlib.",
+            "This bounded scatter/image profile rejects unsupported plots without hybrid fallback; native theme and layout are adapted.",
+        ),
+    ),
+    Case(
         "mpl-semantic",
         "Matplotlib semantic import",
         "Motion and interaction",

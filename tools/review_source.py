@@ -249,7 +249,16 @@ def _script(case: Case, backend: str) -> str:
             # qualification assertions or evidence-reporting machinery.
             native_pick = pick.body[1:end]
             native_pick += ast.parse("print(result.status.value, result.extension_payload)").body
-    if case.kind == "pyplot":
+    if case.kind == "native-pyplot":
+        dependencies = source.dependencies(body)
+        selection = (
+            "import vispy2\nvispy2.use_matplotlib_backend()\n"
+            if backend == "datoviz"
+            else "import matplotlib\nmatplotlib.use('QtAgg')\n"
+        )
+        header = selection + "import matplotlib.pyplot as plt\n"
+        ending = "plt.show()"
+    elif case.kind == "pyplot":
         dependencies = [
             node
             for node in source.dependencies(body)

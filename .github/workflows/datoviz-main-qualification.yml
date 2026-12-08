@@ -31,6 +31,7 @@ on:
       - "examples/**"
       - "tests/**"
       - "tools/check_mpl_semantic.py"
+      - "tools/check_mpl_native.py"
       - "docs/gallery.md"
       - "docs/installation.md"
       - "DEVELOPMENT.md"
@@ -42,6 +43,7 @@ on:
       - "examples/**"
       - "tests/**"
       - "tools/check_mpl_semantic.py"
+      - "tools/check_mpl_native.py"
       - "docs/gallery.md"
       - "docs/installation.md"
       - "DEVELOPMENT.md"
@@ -279,6 +281,20 @@ jobs:
                   --gpu-lock "$RUNNER_TEMP/semantic-gpu.lock" \
                   --output "$RUNNER_TEMP/datoviz-main-gallery/semantic-$case-$orientation"
             done
+          done
+      - name: Check one-line native pyplot and authored updates from installed wheels
+        timeout-minutes: 5
+        env:
+          GSP_DATOVIZ_SOURCE: ${{ env.DATOVIZ_WHEEL_URL == '' && format('{0}/_datoviz', github.workspace) || 'none' }}
+        run: |
+          for orientation in normal inverted; do
+            flags=()
+            if [ "$orientation" = inverted ]; then flags+=(--inverted); fi
+            xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
+              "$RUNNER_TEMP/qualification-venv/bin/python" tools/check_mpl_native.py \
+                --rate 120 --duration 1.2 "${flags[@]}" \
+                --gpu-lock "$RUNNER_TEMP/semantic-gpu.lock" \
+                --output "$RUNNER_TEMP/datoviz-main-gallery/pyplot-native-$orientation"
           done
       - name: Upload qualification evidence
         if: always()

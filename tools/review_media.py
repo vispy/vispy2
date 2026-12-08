@@ -375,6 +375,15 @@ def gallery_update(ax) -> None:
         widths = np.resize(np.asarray(collection.get_linewidths(), dtype=float), count)
         widths[0] *= 3
         collection.set_linewidths(widths)
+    elif ax.patches and not all(type(p).__name__ == "Rectangle" for p in ax.patches):
+        # Step outlines: same vertex count, Y scaled; the first outline turns dark and wider.
+        for patch in ax.patches:
+            if type(patch).__name__ == "StepPatch":
+                patch.set_data(np.asarray(patch.get_data().values) * 0.7)
+            else:
+                patch.set_xy(np.asarray(patch.get_xy()) * [1, 0.7])
+        ax.patches[0].set_edgecolor("#202020")
+        ax.patches[0].set_linewidth(ax.patches[0].get_linewidth() * 2)
     elif ax.patches:
         for patch in ax.patches:
             patch.set_height(patch.get_height() * 0.7)

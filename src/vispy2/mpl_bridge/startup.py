@@ -43,7 +43,9 @@ _ARTIST_TYPES = frozenset(
         "offsetbox.VPacker",
         "patches.FancyBboxPatch",
         "patches.PathPatch",
+        "patches.Polygon",
         "patches.Rectangle",
+        "patches.StepPatch",
         "spines.Spine",
         "text.Text",
     )

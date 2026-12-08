@@ -79,6 +79,10 @@ class ArtistSnapshot:
     marker_positions: npt.NDArray[np.float64] | None = None
     marker_colors: npt.NDArray[np.float64] | None = None
     marker_sizes: npt.NDArray[np.float64] | None = None
+    # Rectangle edge stroke: a closed DATA loop (5 vertices), opaque RGBA, points.
+    outline: npt.NDArray[np.float64] | None = None
+    outline_color: npt.NDArray[np.float64] | None = None
+    outline_width: float = 0.0
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -632,33 +636,55 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
+def _patch_stroke(artist: Any) -> tuple[list[str], npt.NDArray[np.float64] | None, float]:
+    """Return an opaque solid patch edge colour and width in points, or reasons.
+
+    ``None`` means no visible stroke.
+    """
+    edge = np.asarray(artist.get_edgecolor(), dtype=np.float64)
+    width = float(artist.get_linewidth())
+    if not np.isfinite(width) or width < 0:
+        return ["invalid edge width"], None, 0.0
+    if width == 0 or edge[3] == 0:
+        return [], None, 0.0
+    reasons = []
+    if not np.all(np.isfinite(edge)) or edge[3] != 1:
+        reasons.append("transparent edge strokes are unsupported")
+    if artist.get_linestyle() not in ("-", "solid"):
+        reasons.append("dashed edge strokes are unsupported")
+    return reasons, edge, width
+
+
 def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """Extract one opaque, unstroked, axis-aligned bar/histogram rectangle.
+    """Extract one opaque axis-aligned bar/histogram rectangle and its edge stroke.
 
     Corners keep the authored baseline, signed width/height and orientation;
-    they are emitted as two DATA-space triangles in a stable corner order.
+    the fill is emitted as two DATA-space triangles in a stable corner order. A
+    mitred solid edge becomes a closed corner loop; the fill is painted first.
     """
     reasons = []
     if artist.get_data_transform() is not ax.transData:
         reasons.append("rectangle is not in data coordinates")
     if artist.get_angle() != 0 or artist.rotation_point != "xy":
         reasons.append("rotated rectangles are unsupported")
-    if not artist.get_fill():
-        reasons.append("unfilled rectangles are unsupported")
     if artist.get_hatch():
         reasons.append("hatch")
     if artist.get_snap():
         reasons.append("forced pixel snapping")
     face = np.asarray(artist.get_facecolor(), dtype=np.float64)
-    if face.shape != (4,) or not np.all(np.isfinite(face)) or face[3] != 1:
+    filled = bool(artist.get_fill()) and face.shape == (4,) and face[3] != 0
+    if filled and (not np.all(np.isfinite(face)) or face[3] != 1):
         reasons.append("transparent rectangle faces are unsupported")
-    edge = np.asarray(artist.get_edgecolor(), dtype=np.float64)
-    width = float(artist.get_linewidth())
-    if width != 0 and edge[3] != 0:
-        # A stroke would change the painted footprint; no outline is synthesized.
-        reasons.append("rectangle edge strokes are unsupported; use edgecolor='none'")
+    found, edge, width = _patch_stroke(artist)
+    reasons += found
+    if edge is not None and str(artist.get_joinstyle()) != "miter":
+        reasons.append("only mitred rectangle edges are supported")
+    if not filled and edge is None:
+        reasons.append("rectangle has neither an opaque face nor an edge")
     x0, y0 = (float(v) for v in artist.get_xy())
     w, h = float(artist.get_width()), float(artist.get_height())
+    if edge is not None and w == 0 and h == 0:
+        reasons.append("stroked zero-size rectangles are unsupported")
     corners = np.array([(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)])
     if not np.all(np.isfinite(corners)):
         return [*reasons, "nonfinite rectangle geometry"], {}
@@ -671,10 +697,94 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             > MAX_PROJECTION_ERROR_PX
         ):
             reasons.append("rectangle corners exceed float32 precision")
-    triangles = corners[[0, 1, 2, 0, 2, 3]]
-    return reasons, {
-        "positions": _frozen(triangles, np.float64),
-        "colors": _frozen(np.tile(face, (6, 1)), np.float64),
+    if reasons:
+        return reasons, {}
+    data: dict[str, Any] = {}
+    if filled:
+        data["positions"] = _frozen(corners[[0, 1, 2, 0, 2, 3]], np.float64)
+        data["colors"] = _frozen(np.tile(face, (6, 1)), np.float64)
+    if edge is not None:
+        # An open loop with square caps paints the closing 90-degree corner exactly
+        # as a mitred join would. A zero-height (or zero-width) rectangle, e.g. an
+        # empty histogram bin, is painted by Agg as one butt-capped band between its
+        # two distinct corners (the 180-degree turns add no miter extension).
+        loop = corners[[0, 1, 2, 3, 0]] if w != 0 and h != 0 else corners[[0, 1 if w else 3]]
+        data["outline"] = _frozen(loop, np.float64)
+        data["outline_color"] = _frozen(edge, np.float64)
+        data["outline_width"] = width
+    return [], data
+
+
+def _outline(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Extract an unfilled open step outline (``hist(histtype="step")``, ``stairs``).
+
+    Each MOVETO run becomes one open subpath with exact DATA vertices; repeated
+    consecutive vertices (zero-length segments) are removed. Closed or filled
+    polygons are refused: they need a separate fill and closed-stroke contract.
+    """
+    from matplotlib.path import Path
+
+    reasons = []
+    if artist.get_data_transform() is not ax.transData:
+        reasons.append("outline is not in data coordinates")
+    patch = artist.get_patch_transform()
+    if not (patch.is_affine and np.array_equal(patch.get_matrix(), np.eye(3))):
+        reasons.append("outline has a patch transform")
+    if artist.get_fill():
+        reasons.append("filled polygons (stepfilled, fill) are unsupported")
+    if artist.get_hatch():
+        reasons.append("hatch")
+    if artist.get_snap():
+        reasons.append("forced pixel snapping")
+    found, edge, width = _patch_stroke(artist)
+    reasons += found
+    if edge is None and not found:
+        reasons.append("outline has no visible edge")
+    path = artist.get_path()
+    vertices = np.asarray(path.vertices, dtype=np.float64)
+    codes = (
+        np.full(len(vertices), Path.LINETO, dtype=np.uint8)
+        if path.codes is None
+        else np.asarray(path.codes)
+    )
+    if len(codes):
+        codes = codes.copy()
+        codes[0] = Path.MOVETO
+    if np.any((codes != Path.MOVETO) & (codes != Path.LINETO)):
+        return [*reasons, "closed or curved outlines are unsupported"], {}
+    if getattr(artist, "get_closed", lambda: False)():
+        return [*reasons, "closed outlines are unsupported"], {}
+    if not np.all(np.isfinite(vertices)):
+        return [*reasons, "masked or nonfinite outline vertices"], {}
+    runs = []
+    for run in np.split(vertices, np.flatnonzero(codes == Path.MOVETO)[1:]):
+        keep = np.r_[True, np.any(run[1:] != run[:-1], axis=1)]
+        run = run[keep]
+        if len(run) >= 2:
+            runs.append(run)
+    if not runs:
+        return [*reasons, "outline has no visible segment"], {}
+    positions = np.concatenate(runs)
+    for i, limits, pixels in (
+        (0, ax.get_xlim(), ax.bbox.width),
+        (1, ax.get_ylim(), ax.bbox.height),
+    ):
+        if (
+            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
+            > MAX_PROJECTION_ERROR_PX
+        ):
+            reasons.append("outline vertices exceed float32 precision")
+    if reasons:
+        return reasons, {}
+    return [], {
+        "positions": _frozen(positions, np.float64),
+        "colors": _frozen(np.tile(edge, (len(runs), 1)), np.float64),
+        "path_lengths": tuple(len(run) for run in runs),
+        "width": width,
+        "cap": {"projecting": "square", "butt": "butt", "round": "round"}[
+            str(artist.get_capstyle())
+        ],
+        "join": str(artist.get_joinstyle()),
     }
 
 
@@ -688,7 +798,7 @@ def _snapshot_axes(
     from matplotlib.collections import LineCollection, PathCollection
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
-    from matplotlib.patches import Rectangle
+    from matplotlib.patches import Polygon, Rectangle, StepPatch
     from matplotlib.text import Text
 
     reasons = _axes_reasons(fig, ax)
@@ -717,6 +827,8 @@ def _snapshot_axes(
             extractor, success_kind = _segments, "segments"
         elif type(artist) is Rectangle:
             extractor, success_kind = _rectangle, "bar"
+        elif type(artist) in (Polygon, StepPatch):
+            extractor, success_kind = _outline, "outline"
         else:
             extractor = None
         if reasons:

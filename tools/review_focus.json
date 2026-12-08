@@ -1,6 +1,6 @@
 {
   "schema": "vispy2.review-focus.v2",
-  "default": "gallery-markers",
+  "default": "gallery-outlines",
   "batches": [
     {
       "id": "gallery-errorbars-segments",
@@ -17,7 +17,10 @@
         "Use Initial, Pan and Update: after Update, first-panel segments are scaled to 70% in Y and the first segment turns dark and three times wider; the pan is kept.",
         "Fonts, ticks and spacing are documented native adaptations. Bars and histograms were accepted earlier and are only in History."
       ],
-      "cases": ["mpl-gallery-errorbars", "mpl-gallery-segments"]
+      "cases": [
+        "mpl-gallery-errorbars",
+        "mpl-gallery-segments"
+      ]
     },
     {
       "id": "gallery-markers",
@@ -36,7 +39,32 @@
         "Use Initial, Pan and Update: Update moves the first panel's markers (and grows scatter markers 1.8x, or turns the first line and its markers dark) while keeping the pan.",
         "Deliberate differences: scatter shapes use linewidths=0 and line triangles markeredgewidth=0; Agg snaps marker centres to pixels, native does not."
       ],
-      "cases": ["mpl-gallery-markers", "mpl-gallery-line-markers"]
+      "cases": [
+        "mpl-gallery-markers",
+        "mpl-gallery-line-markers"
+      ]
+    },
+    {
+      "id": "gallery-outlines",
+      "item": "G03",
+      "title": "Gallery increment: bar outlines and step histograms",
+      "changes": [
+        "Opaque solid bar/histogram edges (edgecolor, linewidth) become native point-sized outlines around each rectangle; unfilled bars (fill=False) draw only the outline. Each outline is painted right after its own fill and before later bars, as in Matplotlib.",
+        "Empty histogram bins with edges draw the flat band Matplotlib draws (a butt-capped line across the bin).",
+        "hist(histtype='step') and stairs() become open native paths with exact step vertices, baselines and NaN gaps; horizontal and stacked step histograms are included.",
+        "Outline positions, colours and widths update in place; stepfilled/closed polygons, dashed, transparent or round-joined edges and hatching are refused explicitly."
+      ],
+      "inspect": [
+        "Compare edge corners, signed baselines and widths against Matplotlib, including the stacked bars where each upper bar's edge overlaps the lower bar's edge.",
+        "Step histograms: the outline steps through every bin edge, has no line along the baseline, and NaN gaps in stairs split the outline.",
+        "Edges stay the same pixel width during Pan; they must not scale with the data.",
+        "Use Initial, Pan and Update: Update scales the first panel to 70% in Y and darkens the middle bar fill, or darkens and widens the first step outline; the pan is kept.",
+        "Known differences: Agg snaps rectilinear strokes to pixels (native edges can show a lighter anti-aliased fringe), and Matplotlib draws the grid above patches while the native grid stays underneath."
+      ],
+      "cases": [
+        "mpl-gallery-bar-outlines",
+        "mpl-gallery-step-histograms"
+      ]
     }
   ]
 }

@@ -102,6 +102,30 @@ CASES = (
             ("line-markers", "Solid lines with markers"),
         )
     ),
+    *(
+        Case(
+            f"mpl-gallery-{name}",
+            title,
+            "Matplotlib gallery adaptations",
+            "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
+            (
+                "All panels and labels remain legible after resize.",
+                "Outline corners, baselines and stroke widths match the reference; each outline overlaps neighbouring fills in source order and stays point-sized during pan/zoom.",
+            ),
+            "examples/matplotlib_gallery.py",
+            kind="native-lines",
+            scenario=name,
+            capture_size=(1000, 800),
+            limitations=(
+                "Independent axes with native theme, ticks and guide reserves; no pixel-parity claim.",
+                "Only opaque solid mitred rectangle edges and open unfilled step outlines; stepfilled/closed polygons, dashes, hatching and transparency are refused. Agg pixel-snaps rectilinear strokes; native strokes are not snapped.",
+            ),
+        )
+        for name, title in (
+            ("bar-outlines", "Bars with opaque edges and unfilled bars"),
+            ("step-histograms", "Step histograms and stairs"),
+        )
+    ),
     Case(
         "measurements",
         "Measured signal",

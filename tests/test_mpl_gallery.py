@@ -179,9 +179,11 @@ def test_bar_painter_order_interleaves_with_lines():
     "kwargs",
     [
         {"alpha": 0.5, "edgecolor": "none"},
-        {"edgecolor": "black", "linewidth": 1},
+        {"edgecolor": "black", "linestyle": "--"},
+        {"edgecolor": (0, 0, 0, 0.5)},
+        {"edgecolor": "black", "joinstyle": "round"},
+        {"fill": False, "edgecolor": "none"},
         {"hatch": "//", "edgecolor": "none"},
-        {"fill": False},
     ],
 )
 def test_unsupported_bar_styles_are_refused(kwargs):
@@ -194,14 +196,13 @@ def test_unsupported_bar_styles_are_refused(kwargs):
         compile_figure(figure)
 
 
-@pytest.mark.parametrize("histtype", ["step", "stepfilled"])
-def test_polygon_histograms_remain_unsupported(histtype):
+def test_filled_polygon_histograms_remain_unsupported():
     from matplotlib.figure import Figure
     from vispy2.mpl_bridge import SemanticImportError, compile_figure
 
     figure = Figure()
-    figure.subplots().hist(np.arange(10.0), histtype=histtype)
-    with pytest.raises(SemanticImportError, match="Polygon"):
+    figure.subplots().hist(np.arange(10.0), histtype="stepfilled")
+    with pytest.raises(SemanticImportError, match="filled polygons"):
         compile_figure(figure)
 
 

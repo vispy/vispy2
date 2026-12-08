@@ -241,7 +241,7 @@ def _focus_file(path: Path, cases: list[str]) -> Path:
 
 def test_default_focus_is_the_latest_increment_and_keeps_earlier_ones():
     focus = web.load_focus(web.DEFAULT_FOCUS)
-    assert focus["cases"] == ["mpl-gallery-markers", "mpl-gallery-line-markers"]
+    assert focus["cases"] == focus["batches"][-1]["cases"]
     assert focus["changes"] and focus["inspect"]
     batches = focus["batches"]
     assert [b["id"] for b in batches][-1] == focus["default"] == focus["id"]

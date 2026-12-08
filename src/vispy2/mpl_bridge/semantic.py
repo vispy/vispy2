@@ -148,7 +148,7 @@ def _preflight(source: Any) -> None:
     from matplotlib.collections import LineCollection, PathCollection
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
-    from matplotlib.patches import Rectangle
+    from matplotlib.patches import Polygon, Rectangle, StepPatch
     from matplotlib.text import Text
 
     if type(source) is not Figure:
@@ -196,6 +196,8 @@ def _preflight(source: Any) -> None:
                 Line2D,
                 Rectangle,
                 LineCollection,
+                Polygon,
+                StepPatch,
             ):
                 _reject(
                     f"{context}: unsupported artist type {type(child).__name__} (including invisible artists)"
@@ -278,27 +280,60 @@ def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
 
 
 def _bar_groups(artists: list[Any]) -> list[list[Any]]:
-    """Group painter-adjacent rectangles; any other artist starts a new group."""
+    """Group painter-adjacent rectangles; any other artist starts a new group.
+
+    A stroked rectangle closes its group, so each outline is painted after its own
+    fill and before any later fill, exactly as Matplotlib interleaves them.
+    """
     groups: list[list[Any]] = []
     for artist in artists:
-        if artist.kind == "bar" and groups and groups[-1][-1].kind == "bar":
+        if (
+            artist.kind == "bar"
+            and groups
+            and groups[-1][-1].kind == "bar"
+            and groups[-1][-1].outline is None  # An edge must paint before later fills.
+        ):
             groups[-1].append(artist)
         else:
             groups.append([artist])
     return groups
 
 
-def _compile_bars(artists: list[Any]) -> PrimitiveVisual:
-    """Concatenate rectangles in painter order as one opaque triangle list."""
-    return PrimitiveVisual(
-        f"mpl:bars:{artists[0].id}",
-        PrimitiveTopology.TRIANGLE_LIST,
-        _frozen(np.concatenate([a.positions for a in artists]), np.float64),
-        _frozen(
-            np.rint(np.clip(np.concatenate([a.colors for a in artists]), 0, 1) * 255), np.uint8
-        ),
-        coordinate_space=CoordinateSpace.DATA,
-    )
+def _compile_bars(snapshot: Any, artists: list[Any]) -> list[PrimitiveVisual | PathVisual]:
+    """Concatenate rectangle fills in painter order as one opaque triangle list.
+
+    Only the last rectangle of a group can have an outline; it follows the fills.
+    """
+    visuals: list[PrimitiveVisual | PathVisual] = []
+    filled = [a for a in artists if a.positions is not None]
+    if filled:
+        visuals.append(
+            PrimitiveVisual(
+                f"mpl:bars:{artists[0].id}",
+                PrimitiveTopology.TRIANGLE_LIST,
+                _frozen(np.concatenate([a.positions for a in filled]), np.float64),
+                _frozen(
+                    np.rint(np.clip(np.concatenate([a.colors for a in filled]), 0, 1) * 255),
+                    np.uint8,
+                ),
+                coordinate_space=CoordinateSpace.DATA,
+            )
+        )
+    last = artists[-1]
+    if last.outline is not None:
+        visuals.append(
+            PathVisual(
+                f"mpl:{last.id}:outline",
+                _frozen(last.outline, np.float64),
+                (len(last.outline),),
+                _frozen(np.rint(np.clip(last.outline_color[None], 0, 1) * 255), np.uint8),
+                last.outline_width * snapshot.dpi / 72.0,
+                cap=StrokeCap.SQUARE if len(last.outline) == 5 else StrokeCap.BUTT,
+                join=StrokeJoin.MITER,
+                coordinate_space=CoordinateSpace.DATA,
+            )
+        )
+    return visuals
 
 
 def _check_precision(snapshot: Any, axis: Any, artist_id: str, positions: Any) -> None:
@@ -365,7 +400,7 @@ def _compile_visuals(
                 artist.sizes,
             ),
         )
-    if artist.kind in ("line", "segments"):
+    if artist.kind in ("line", "segments", "outline"):
         markers = ()
         if artist.marker_positions is not None:
             _check_precision(snapshot, axis, artist.id, artist.marker_positions)
@@ -493,15 +528,24 @@ def compile_figure(source: Any) -> CompiledFigure:
             compiled: list[Any] = []
             for group in _bar_groups(ordered):
                 if group[0].kind == "bar":
-                    visual = _compile_bars(group)
-                    report.append(
-                        SemanticDiagnostic(
-                            "native-bars",
-                            f"{len(group)} painter-adjacent opaque rectangles became one DATA triangle list; corners, baselines, signed widths and orientation preserved. Native triangles are not pixel-snapped or edge-antialiased.",
-                            group[0].id,
+                    produced_bars = _compile_bars(snapshot, group)
+                    if any(a.positions is not None for a in group):
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-bars",
+                                f"{len(group)} painter-adjacent opaque rectangles became one DATA triangle list; corners, baselines, signed widths and orientation preserved. Native triangles are not pixel-snapped or edge-antialiased.",
+                                group[0].id,
+                            )
                         )
-                    )
-                    compiled.append(visual)
+                    if group[-1].outline is not None:
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-outlines",
+                                "Mitred rectangle edge became a closed DATA corner loop with square end caps and a point-sized width, painted after its own fill and before later fills. Agg pixel-snaps rectilinear strokes; native strokes are not snapped.",
+                                group[-1].id,
+                            )
+                        )
+                    compiled.extend(produced_bars)
                 else:
                     produced = _compile_visuals(snapshot, axis, group[0])
                     compiled.extend(produced)

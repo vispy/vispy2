@@ -26,6 +26,8 @@ CASES = (
     "segments",
     "markers",
     "line-markers",
+    "bar-outlines",
+    "step-histograms",
 )
 
 
@@ -208,6 +210,77 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                 gy[[3, 7]] = np.nan
                 ax.plot(lx, gy, "s-", color="#2878c8", markersize=7, linewidth=2)
                 title = "NaN gaps keep finite markers"
+        elif case == "bar-outlines":
+            bx = np.arange(6, dtype=float)
+            if index == 0:
+                ax.bar(
+                    bx,
+                    [3, -1.5, 2, 4, -2.5, 1],
+                    color="#2878c8",
+                    edgecolor="#202020",
+                    linewidth=1.5,
+                )
+                title = "Signed bars with black edges"
+            elif index == 1:
+                ax.barh(
+                    bx,
+                    [2, 3, 1.5, 4, 2.5, 3.5],
+                    left=[0, -1, 0.5, -0.5, 0, 1],
+                    fill=False,
+                    edgecolor="#d45436",
+                    linewidth=2,
+                )
+                title = "Unfilled horizontal bars, left offsets"
+            elif index == 2:
+                rng = np.random.default_rng(11)
+                ax.hist(
+                    rng.normal(0, 1, 800), bins=20, color="#3a9a5a", edgecolor="white", linewidth=1
+                )
+                title = "Histogram with white bin edges"
+            else:
+                low, high = np.array([1, 2, 1.5, 3]), np.array([2, 1, 2.5, 1])
+                ax.bar(bx[:4], low, width=0.9, color="#8050b0", edgecolor="#202020")
+                ax.bar(bx[:4], high, width=0.9, bottom=low, color="#e0a030", edgecolor="#202020")
+                title = "Stacked bars; each edge after its fill"
+        elif case == "step-histograms":
+            rng = np.random.default_rng(5 + index)
+            if index == 0:
+                ax.hist(
+                    rng.normal(0, 1, 1000), bins=25, histtype="step", color="#2878c8", linewidth=2
+                )
+                title = "Step histogram"
+            elif index == 1:
+                for offset, color in ((-1, "#d45436"), (0.5, "#3a9a5a"), (2, "#8050b0")):
+                    ax.hist(
+                        rng.normal(offset, 0.8, 600),
+                        bins=np.linspace(-4, 5, 31),
+                        histtype="step",
+                        color=color,
+                    )
+                title = "Overlaid step histograms"
+            elif index == 2:
+                values = np.abs(np.sin(np.arange(12) * 0.6)) * 3 + 0.5
+                values[[4, 9]] = np.nan
+                ax.stairs(values, np.arange(13), baseline=None, color="#e0a030", linewidth=2)
+                ax.stairs(values * 0.5, np.arange(13), color="#202020")
+                title = "stairs: NaN gaps, with and without baseline"
+            else:
+                ax.stairs(
+                    rng.uniform(1, 4, 8),
+                    np.linspace(0, 8, 9) ** 1.2,
+                    orientation="horizontal",
+                    color="#2878c8",
+                    linewidth=1.5,
+                )
+                ax.hist(
+                    [rng.normal(3, 1, 300), rng.normal(5, 1, 300)],
+                    bins=12,
+                    histtype="step",
+                    stacked=True,
+                    orientation="horizontal",
+                    color=["#d45436", "#3a9a5a"],
+                )
+                title = "Horizontal stairs and stacked steps"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

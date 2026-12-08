@@ -601,3 +601,26 @@ def test_marker_value_updates_retain_ids_and_reject_new_markers(native):
     with pytest.raises(ValueError, match="count"):
         fig.canvas.draw()
     assert session.scene.visuals[2] is markers and not session.closed
+
+
+def test_outline_value_updates_retain_ids_and_reject_new_groups(native):
+    from gsp.protocol import PathVisual
+
+    fig, ax = native.plt.subplots()
+    bars = ax.bar([0, 1], [1, 2], edgecolor="black")
+    step = ax.stairs([1, 2, 1], [0, 1, 2, 3])
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene
+    bars[0].set_height(3)
+    bars[1].set_edgecolor("red")
+    step.set_data([2, 1, 2])
+    fig.canvas.draw()
+    assert [v.id for v in session.scene.visuals] == [v.id for v in initial.visuals]
+    outline = session.scene.visuals[1]
+    assert isinstance(outline, PathVisual) and outline.positions[2, 1] == 3
+    assert tuple(session.scene.visuals[3].colors[0]) == (255, 0, 0, 255)
+    bars[0].set_edgecolor("none")  # Removing an outline changes topology.
+    with pytest.raises(ValueError, match="topology|attachments"):
+        fig.canvas.draw()
+    assert not session.closed

@@ -147,3 +147,12 @@ python examples/matplotlib_lines.py --case mixed --backend matplotlib
 The `mpl-lines` and `mpl-mixed` review cases compare ordinary QtAgg with this native
 path. This extension has automated qualification; earlier scatter/image approvals
 do not imply maintainer acceptance of the new line cases.
+
+For two million total line vertices plus 50,000 scatter samples, a Fractal RTX 5090
+checkpoint measured about 25 ms native versus 297 ms ordinary QtAgg for completed
+resident-view snapshots. Full authored data replacement was slower natively
+(about 1.14 s versus 310 ms), and peak process RSS was substantially higher.
+These are three-sample completed-readback observations with adapted native layout,
+not FPS or a universal speed claim. See the [line performance checkpoint](../handoffs/NATIVE_LINE_PERFORMANCE.md)
+for exact revisions, methodology, profiling boundaries and the remaining native
+frame/memory investigation.

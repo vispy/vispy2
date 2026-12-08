@@ -45,6 +45,13 @@ jobs:
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             # Regional EC2 HTTP mirrors have stalled for the entire job timeout.
             # Keep Ubuntu's signed packages, using its canonical HTTPS mirror.
+            # Hosted runners can select mirrors indirectly through these lists.
+            if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+              echo 'https://archive.ubuntu.com/ubuntu' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+            fi
+            if [[ -f /etc/apt/apt-mirrors-security.txt ]]; then
+              echo 'https://security.ubuntu.com/ubuntu' | sudo tee /etc/apt/apt-mirrors-security.txt >/dev/null
+            fi
             for sources in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
               if [[ -f "$sources" ]]; then
                 sudo sed -i -E 's@http://([a-z0-9-]+\.ec2\.)?archive\.ubuntu\.com/ubuntu/?@https://archive.ubuntu.com/ubuntu/@g' "$sources"

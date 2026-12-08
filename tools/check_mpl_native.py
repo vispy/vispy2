@@ -107,6 +107,17 @@ def authored_updates(figure, canvas, session, renderer):
         "changed_pixels": canvas.capture_png_bytes() != before_png,
         "renderer_retained": session._scene_renderers[scene.id][1] is renderer,
     }
+    # Same-value source setters must reset the native pan, not be mistaken for
+    # an unchanged source snapshot. Restore the pan afterward to test explicit sync.
+    axes.set_xlim(authored_x)
+    canvas.draw()
+    checks["same_value_limit_override"] = canvas.native_views[0].x_range == authored_x
+    current = canvas._compiled.scene
+    session.update_scene_2d(
+        replace(current, views2d=(shifted, *current.views2d[1:])),
+        expected_revision=session.scene_revision(scene.id),
+        scene_id=scene.id,
+    )
     canvas.sync_native_limits()
     checks["explicit_sync"] = tuple(axes.get_xlim()) == shifted.x_range
     axes.set_xlim(authored_x)

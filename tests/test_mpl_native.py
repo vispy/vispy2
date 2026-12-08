@@ -279,3 +279,43 @@ def test_image_replacement_is_explicit_and_shape_changes_preserve_last_scene(nat
     with pytest.raises(ValueError, match="image.*shape"):
         fig.canvas.draw()
     assert session.scene is last and not session.closed
+
+
+def test_explicit_same_value_limit_request_resets_native_pan(native):
+    fig, axes, _ = author(native.plt)
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    session.scene = replace(
+        session.scene,
+        views2d=(replace(session.scene.views2d[0], x_range=(8, 12), y_range=(10, 13)),),
+    )
+    axes.set_xlim(-1, 3)  # Same authored values, explicit request to reset X.
+    fig.canvas.draw()
+    assert fig.canvas.native_views[0].x_range == (-1, 3)
+    assert fig.canvas.native_views[0].y_range == (10, 13)
+    axes.set_ylim(-1, 2)
+    fig.canvas.draw()
+    assert fig.canvas.native_views[0].y_range == (-1, 2)
+
+
+def test_source_limit_observers_disconnect_on_close(native):
+    fig, axes, _ = author(native.plt)
+    native.plt.show(block=False)
+    assert axes.callbacks.callbacks
+    native.plt.close(fig)
+    assert not axes.callbacks.callbacks
+
+
+def test_resetting_axes_rejects_before_mutation_and_observers_still_cleanup(native):
+    fig, axes, _ = author(native.plt)
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    before = session.scene
+    registry = axes.callbacks
+    axes.clear()
+    axes.scatter([0, 1, 2], [1, 0, 1], edgecolors="none")
+    with pytest.raises(ValueError, match="reset source axes"):
+        fig.canvas.draw()
+    assert session.scene is before and not session.closed
+    native.plt.close(fig)
+    assert not registry.callbacks

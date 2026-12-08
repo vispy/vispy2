@@ -74,6 +74,10 @@ class FigureCanvasNative(FigureCanvasBase):
         self._compiled: CompiledFigure | None = None
         self._shown = self._closed = self._drawing = self._pumping = False
         self._pending_draw = self._close_requested = self._looping = False
+        self._source_axes: tuple[Any, ...] = ()
+        self._source_registries: tuple[Any, ...] = ()
+        self._limit_connections: dict[tuple[int, str], int] = {}
+        self._range_requests: set[tuple[int, str]] = set()
         self.compile_count = 0
         self.compile_seconds = 0.0
 
@@ -101,8 +105,7 @@ class FigureCanvasNative(FigureCanvasBase):
         self._drawing = True
         try:
             with _authoring(self.figure):
-                if any(ax.callbacks.callbacks for ax in self.figure.axes):
-                    raise SemanticImportError("native pyplot does not support axes limit callbacks")
+                self._validate_axes_callbacks()
                 start = time.perf_counter()
                 compiled = compile_figure(self.figure)
                 self.compile_seconds += time.perf_counter() - start
@@ -111,6 +114,9 @@ class FigureCanvasNative(FigureCanvasBase):
                     self._start(compiled)
                 else:
                     self._update(compiled)
+                if not self._source_axes:
+                    self._observe_source_limits()
+                self._range_requests.clear()
                 # Explicit draw acceptance clears stale state; polling never scans artists.
                 for artist in self.figure.findobj():
                     artist.stale = False
@@ -118,6 +124,36 @@ class FigureCanvasNative(FigureCanvasBase):
             self._drawing = False
             if self._close_requested:
                 self.close()
+
+    def _validate_axes_callbacks(self) -> None:
+        if self._source_axes and tuple(self.figure.axes) != self._source_axes:
+            raise SemanticImportError(
+                "native pyplot cannot replace/reorder source axes; recreate the figure"
+            )
+        for index, ax in enumerate(self.figure.axes):
+            if self._source_axes and ax.callbacks is not self._source_registries[index]:
+                raise SemanticImportError(
+                    "native pyplot cannot reset source axes; recreate the figure"
+                )
+            for signal, registered in ax.callbacks.callbacks.items():
+                own = self._limit_connections.get((index, signal))
+                if any(cid != own for cid in registered):
+                    raise SemanticImportError(
+                        "native pyplot does not support user axes limit callbacks"
+                    )
+
+    def _observe_source_limits(self) -> None:
+        self._source_axes = tuple(self.figure.axes)
+        self._source_registries = tuple(ax.callbacks for ax in self._source_axes)
+        for index, axes in enumerate(self._source_axes):
+            for signal in ("xlim_changed", "ylim_changed"):
+                # These public authoring signals also fire for explicit same-value
+                # requests. They are never emitted by native camera interaction.
+                cid = axes.callbacks.connect(
+                    signal,
+                    lambda ax, _i=index, _s=signal: self._range_requests.add((_i, _s)),
+                )
+                self._limit_connections[(index, signal)] = cid
 
     def _start(self, compiled: CompiledFigure) -> None:
         from gsp import RETAINED_2D_CAPABILITY, Retained2DSession
@@ -146,14 +182,24 @@ class FigureCanvasNative(FigureCanvasBase):
         native = {v.id: v for v in self.native_views}
         authored = {v.id: v for v in self._compiled.scene.views2d}
         views = []
-        for proposed in compiled.scene.views2d:
+        for index, proposed in enumerate(compiled.scene.views2d):
             old = authored.get(proposed.id)
             live = native.get(proposed.id)
             if old is not None and live is not None:
                 proposed = replace(
                     proposed,
-                    x_range=live.x_range if proposed.x_range == old.x_range else proposed.x_range,
-                    y_range=live.y_range if proposed.y_range == old.y_range else proposed.y_range,
+                    x_range=(
+                        live.x_range
+                        if proposed.x_range == old.x_range
+                        and (index, "xlim_changed") not in self._range_requests
+                        else proposed.x_range
+                    ),
+                    y_range=(
+                        live.y_range
+                        if proposed.y_range == old.y_range
+                        and (index, "ylim_changed") not in self._range_requests
+                        else proposed.y_range
+                    ),
                 )
             views.append(proposed)
         scene = replace(compiled.scene, views2d=tuple(views))
@@ -186,7 +232,7 @@ class FigureCanvasNative(FigureCanvasBase):
         self._require_owner()
         if self._compiled is None or self._closed:
             raise RuntimeError("show the figure before synchronizing native limits")
-        if self._pending_draw or self.figure.stale:
+        if self._pending_draw or self.figure.stale or self._range_requests:
             raise RuntimeError("draw pending authored changes before synchronizing native limits")
         views = self.native_views
         with _authoring(self.figure):
@@ -290,6 +336,12 @@ class FigureCanvasNative(FigureCanvasBase):
         finally:
             self._session = None
             self._compiled = None
+            for (index, signal), cid in self._limit_connections.items():
+                self._source_registries[index].disconnect(cid)
+            self._limit_connections.clear()
+            self._source_axes = ()
+            self._source_registries = ()
+            self._range_requests.clear()
             _live.discard(self)
             self.callbacks.process("close_event", CloseEvent("close_event", self))
 

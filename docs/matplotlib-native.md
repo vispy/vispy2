@@ -45,10 +45,14 @@ hook in this profile. Canvas operations require their owning thread.
 coalesces requests until the next event-loop turn, flush or pause. Supported
 same-shape point/image value updates retain native resources. Unchanged payloads
 are reused. Data updates preserve the current native pan/zoom unless an authored
-axis range explicitly changed. Each range is reconciled independently.
+axis range explicitly changed. Each range is reconciled independently. Public source limit-change signals are
+observed during authoring, so an explicit same-value `set_xlim`/`set_ylim` can reset
+a native pan. Source edits made with `emit=False` are detected by changed values;
+same-value requests with signals suppressed have no observable source change.
 
 This initial profile rejects changes to panel layout, guides/titles, topology,
-point count, image dimensions or storage kinds. Unsupported changes are rejected
+point count, image dimensions or storage kinds. Clearing/replacing source axes
+after show also requires recreating the figure. Unsupported changes are rejected
 before native mutation, leaving the last accepted scene visible. Fix the source
 and draw again, or close and recreate the figure for a different structure.
 A native mutation failure closes the session, rather than presenting partially

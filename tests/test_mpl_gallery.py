@@ -87,7 +87,9 @@ def test_ambiguous_grid_layouts_remain_explicitly_unsupported(kind):
         compile_figure(figure)
 
 
-@pytest.mark.parametrize("case", ["steps", "gaps", "stacked", "grid", "images", "scatter"])
+@pytest.mark.parametrize(
+    "case", ["steps", "gaps", "stacked", "grid", "images", "scatter", "bars", "histograms"]
+)
 def test_gallery_cases_compile_without_raster_fallback(case):
     from vispy2.mpl_bridge import compile_figure
 
@@ -102,8 +104,90 @@ def test_gallery_cases_compile_without_raster_fallback(case):
         compiled = compile_figure(figure)
         assert len(compiled.scene.panels) == len(figure.axes)
         assert all(
-            type(v).__name__ in ("PathVisual", "PointVisual", "ImageVisual")
+            type(v).__name__ in ("PathVisual", "PointVisual", "ImageVisual", "PrimitiveVisual")
             for v in compiled.scene.visuals
         )
     finally:
         plt.close(figure)
+
+
+def _triangles_to_rects(visual):
+    quads = np.asarray(visual.positions).reshape(-1, 6, 2)
+    return [(q[0, 0], q[0, 1], q[1, 0] - q[0, 0], q[2, 1] - q[0, 1]) for q in quads]
+
+
+def test_bars_preserve_baselines_signed_widths_and_orientation():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure()
+    ax = figure.subplots()
+    ax.bar([0, 1, 2], [2, -1, 3], width=0.5, bottom=[0, 1, -1], edgecolor="none")
+    ax.barh([5], [4], height=0.2, left=-2, edgecolor="none")
+    ax.bar([7], [1], width=-0.4, align="edge", edgecolor="none")
+    visuals = compile_figure(figure).scene.visuals
+    assert len(visuals) == 1 and visuals[0].topology.value == "triangle_list"
+    rects = _triangles_to_rects(visuals[0])
+    expected = [(p.get_x(), p.get_y(), p.get_width(), p.get_height()) for p in ax.patches]
+    np.testing.assert_allclose(rects, expected)
+    assert expected[1][3] == -1 and expected[3][2] == 4
+    assert expected[4][2] == pytest.approx(-0.4)
+
+
+def test_histogram_bars_keep_numpy_edges_and_counts():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    data = np.random.default_rng(0).normal(size=500)
+    figure = Figure()
+    counts, edges, _ = figure.subplots().hist(data, bins=12)
+    rects = np.array(_triangles_to_rects(compile_figure(figure).scene.visuals[0]))
+    np.testing.assert_allclose(rects[:, 1], 0)
+    np.testing.assert_allclose(rects[:, 3], counts)
+    np.testing.assert_allclose(rects[:, 0], edges[:-1])
+
+
+def test_bar_painter_order_interleaves_with_lines():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure()
+    ax = figure.subplots()
+    ax.bar([0], [1], color="red", edgecolor="none", zorder=1)
+    ax.plot([0, 1], [0, 1], zorder=2)
+    ax.bar([1], [1], color="blue", edgecolor="none", zorder=3)
+    scene = compile_figure(figure).scene
+    kinds = [type(v).__name__ for v in scene.visuals]
+    assert kinds == ["PrimitiveVisual", "PathVisual", "PrimitiveVisual"]
+    assert [a.z_order for a in scene.attachments] == [0, 1, 2]
+    assert tuple(scene.visuals[0].colors[0]) == (255, 0, 0, 255)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"alpha": 0.5, "edgecolor": "none"},
+        {"edgecolor": "black", "linewidth": 1},
+        {"hatch": "//", "edgecolor": "none"},
+        {"fill": False},
+    ],
+)
+def test_unsupported_bar_styles_are_refused(kwargs):
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure = Figure()
+    figure.subplots().bar([0, 1], [1, 2], **kwargs)
+    with pytest.raises(SemanticImportError):
+        compile_figure(figure)
+
+
+@pytest.mark.parametrize("histtype", ["step", "stepfilled"])
+def test_polygon_histograms_remain_unsupported(histtype):
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure = Figure()
+    figure.subplots().hist(np.arange(10.0), histtype=histtype)
+    with pytest.raises(SemanticImportError, match="Polygon"):
+        compile_figure(figure)

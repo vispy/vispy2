@@ -28,6 +28,8 @@ from gsp.protocol import (
     PanelTextRole,
     PointVisual,
     PathVisual,
+    PrimitiveTopology,
+    PrimitiveVisual,
     StrokeCap,
     StrokeJoin,
     TickSpec,
@@ -144,6 +146,7 @@ def _preflight(source: Any) -> None:
     from matplotlib.collections import PathCollection
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
+    from matplotlib.patches import Rectangle
     from matplotlib.text import Text
 
     if type(source) is not Figure:
@@ -189,6 +192,7 @@ def _preflight(source: Any) -> None:
                 PathCollection,
                 AxesImage,
                 Line2D,
+                Rectangle,
             ):
                 _reject(
                     f"{context}: unsupported artist type {type(child).__name__} (including invisible artists)"
@@ -268,6 +272,30 @@ def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
         )
         for axis in axes
     }
+
+
+def _bar_groups(artists: list[Any]) -> list[list[Any]]:
+    """Group painter-adjacent rectangles; any other artist starts a new group."""
+    groups: list[list[Any]] = []
+    for artist in artists:
+        if artist.kind == "bar" and groups and groups[-1][-1].kind == "bar":
+            groups[-1].append(artist)
+        else:
+            groups.append([artist])
+    return groups
+
+
+def _compile_bars(artists: list[Any]) -> PrimitiveVisual:
+    """Concatenate rectangles in painter order as one opaque triangle list."""
+    return PrimitiveVisual(
+        f"mpl:bars:{artists[0].id}",
+        PrimitiveTopology.TRIANGLE_LIST,
+        _frozen(np.concatenate([a.positions for a in artists]), np.float64),
+        _frozen(
+            np.rint(np.clip(np.concatenate([a.colors for a in artists]), 0, 1) * 255), np.uint8
+        ),
+        coordinate_space=CoordinateSpace.DATA,
+    )
 
 
 def _compile_visual(
@@ -390,17 +418,29 @@ def compile_figure(source: Any) -> CompiledFigure:
                 PanelPlacement(panel_id, NormalizedRenderTargetRect(*allocations[axis.id]))
             )
             views.append(View2D(view_id, panel_id, axis.xlim, axis.ylim))
-            for order, artist in enumerate(sorted(axis.artists, key=lambda a: a.draw_index)):
-                visual = _compile_visual(snapshot, axis, artist)
+            ordered = sorted(axis.artists, key=lambda a: a.draw_index)
+            for order, group in enumerate(_bar_groups(ordered)):
+                visual: PointVisual | ImageVisual | PathVisual | PrimitiveVisual
+                if group[0].kind == "bar":
+                    visual = _compile_bars(group)
+                    report.append(
+                        SemanticDiagnostic(
+                            "native-bars",
+                            f"{len(group)} painter-adjacent opaque rectangles became one DATA triangle list; corners, baselines, signed widths and orientation preserved. Native triangles are not pixel-snapped or edge-antialiased.",
+                            group[0].id,
+                        )
+                    )
+                else:
+                    visual = _compile_visual(snapshot, axis, group[0])
+                    report.append(
+                        SemanticDiagnostic(
+                            "native-data",
+                            f"Detached {group[0].kind} payload; source limits, line gaps/stroke style, image origin and painted marker diameter preserved.",
+                            group[0].id,
+                        )
+                    )
                 visuals.append(visual)
                 attachments.append(VisualAttachment(visual.id, panel_id, view_id, z_order=order))
-                report.append(
-                    SemanticDiagnostic(
-                        "native-data",
-                        f"Detached {artist.kind} payload; source limits, line gaps/stroke style, image origin and painted marker diameter preserved.",
-                        artist.id,
-                    )
-                )
             for name, mpl_axis, dimension, side in (
                 ("x", ax.xaxis, AxisDimension.X, AxisSide.BOTTOM),
                 ("y", ax.yaxis, AxisDimension.Y, AxisSide.LEFT),

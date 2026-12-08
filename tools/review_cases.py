@@ -54,7 +54,7 @@ CASES = (
             "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
             (
                 "All panels and labels remain legible after resize.",
-                "Pan/zoom changes only the intended panel; step corners and gaps remain intact.",
+                "Pan/zoom changes only the intended panel; step corners, gaps, bar baselines and widths remain intact.",
             ),
             "examples/matplotlib_gallery.py",
             kind="native-lines",
@@ -72,6 +72,8 @@ CASES = (
             ("grid", "Four-panel signal grid"),
             ("images", "Four nearest-sampled images"),
             ("scatter", "Size and color mapped scatter grid"),
+            ("bars", "Grouped, stacked and horizontal bars"),
+            ("histograms", "Opaque bar histograms"),
         )
     ),
     Case(

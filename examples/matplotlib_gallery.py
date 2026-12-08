@@ -13,11 +13,11 @@ from typing import Any
 
 import numpy as np
 
-CASES = ("steps", "gaps", "stacked", "grid", "images", "scatter")
+CASES = ("steps", "gaps", "stacked", "grid", "images", "scatter", "bars", "histograms")
 
 
 def make_figure(plt: Any, *, case: str = "steps") -> Any:
-    if case not in ("steps", "gaps", "stacked", "grid", "images", "scatter"):
+    if case not in CASES:
         raise ValueError(f"unknown gallery case: {case}")
     shape = (3, 1) if case in ("steps", "stacked") else (2, 2)
     figure, axes = plt.subplots(*shape, figsize=(10, 8), dpi=100, squeeze=False)
@@ -66,6 +66,40 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                 vmax=1,
             )
             title = f"Nearest image {index + 1}"
+        elif case == "bars":
+            groups = np.arange(5)
+            first = np.array([3.0, -1.5, 2.2, 4.1, -0.6])
+            second = np.array([1.2, 2.5, -2.0, 1.8, 3.1])
+            if index == 0:
+                ax.bar(groups - 0.2, first, width=0.4, color="#2878c8", edgecolor="none")
+                ax.bar(groups + 0.2, second, width=0.4, color="#d45436", edgecolor="none")
+                title = "Grouped bars, signed heights"
+            elif index == 1:
+                ax.bar(groups, np.abs(first), color="#2878c8", edgecolor="none")
+                ax.bar(groups, np.abs(second), bottom=np.abs(first), color="#e0a030")
+                title = "Stacked bars (explicit bottom)"
+            elif index == 2:
+                ax.barh(groups, first, height=0.6, left=0.5, color="#3a9a5a", edgecolor="none")
+                title = "Horizontal bars, left=0.5"
+            else:
+                ax.bar(groups, first, width=-0.6, align="edge", color="#8050b0", edgecolor="none")
+                title = "Edge-aligned negative width"
+        elif case == "histograms":
+            rng = np.random.default_rng(7 + index)
+            samples = rng.normal(index - 1.5, 1 + 0.2 * index, 2000)
+            if index == 0:
+                ax.hist(samples, bins=30, color="#2878c8")
+                title = "Histogram, 30 bins"
+            elif index == 1:
+                ax.hist(samples, bins=np.linspace(-6, 4, 21), density=True, color="#d45436")
+                title = "Density, explicit edges"
+            elif index == 2:
+                ax.hist(samples, bins=25, orientation="horizontal", color="#3a9a5a")
+                title = "Horizontal histogram"
+            else:
+                other = rng.normal(1, 0.6, 1500)
+                ax.hist([samples, other], bins=20, stacked=True, color=["#8050b0", "#e0a030"])
+                title = "Stacked histograms"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

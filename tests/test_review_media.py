@@ -12,7 +12,9 @@ from tools import review_media as media
 from tools.review_cases import get_case
 
 
-@pytest.mark.parametrize("name", ("steps", "gaps", "stacked", "grid", "images", "scatter"))
+@pytest.mark.parametrize(
+    "name", ("steps", "gaps", "stacked", "grid", "images", "scatter", "bars", "histograms")
+)
 def test_gallery_reference_capture_uses_catalog_scenario_and_dimensions(name, tmp_path):
     import json
 

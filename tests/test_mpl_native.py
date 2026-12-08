@@ -519,3 +519,19 @@ for options, error in [({"line_rendering":"bad"}, ValueError),
         raise AssertionError(options)
 """
     subprocess.run([sys.executable, "-c", code], check=True, env=os.environ.copy())
+
+
+def test_bar_figures_refuse_retained_value_updates_explicitly(native):
+    from vispy2.mpl_bridge import SemanticImportError
+
+    fig, ax = native.plt.subplots()
+    bars = ax.bar([0, 1, 2], [1, 3, 2], edgecolor="none")
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene
+    fig.canvas.draw()  # An unchanged redraw is a no-op, not a refusal.
+    assert session.scene is initial
+    bars[1].set_height(4)
+    with pytest.raises(SemanticImportError, match="recreate the figure"):
+        fig.canvas.draw()
+    assert session.scene is initial and not session.closed

@@ -61,6 +61,7 @@ class ArtistSnapshot:
     extent: tuple[float, float, float, float] | None = None
     origin: str | None = None
     path_lengths: tuple[int, ...] = ()
+    # Opaque filled rectangle: ``positions`` holds two DATA-space triangles.
     width: float = 1.0
     cap: str = "butt"
     join: str = "miter"
@@ -368,6 +369,52 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
+def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Extract one opaque, unstroked, axis-aligned bar/histogram rectangle.
+
+    Corners keep the authored baseline, signed width/height and orientation;
+    they are emitted as two DATA-space triangles in a stable corner order.
+    """
+    reasons = []
+    if artist.get_data_transform() is not ax.transData:
+        reasons.append("rectangle is not in data coordinates")
+    if artist.get_angle() != 0 or artist.rotation_point != "xy":
+        reasons.append("rotated rectangles are unsupported")
+    if not artist.get_fill():
+        reasons.append("unfilled rectangles are unsupported")
+    if artist.get_hatch():
+        reasons.append("hatch")
+    if artist.get_snap():
+        reasons.append("forced pixel snapping")
+    face = np.asarray(artist.get_facecolor(), dtype=np.float64)
+    if face.shape != (4,) or not np.all(np.isfinite(face)) or face[3] != 1:
+        reasons.append("transparent rectangle faces are unsupported")
+    edge = np.asarray(artist.get_edgecolor(), dtype=np.float64)
+    width = float(artist.get_linewidth())
+    if width != 0 and edge[3] != 0:
+        # A stroke would change the painted footprint; no outline is synthesized.
+        reasons.append("rectangle edge strokes are unsupported; use edgecolor='none'")
+    x0, y0 = (float(v) for v in artist.get_xy())
+    w, h = float(artist.get_width()), float(artist.get_height())
+    corners = np.array([(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)])
+    if not np.all(np.isfinite(corners)):
+        return [*reasons, "nonfinite rectangle geometry"], {}
+    for i, limits, pixels in (
+        (0, ax.get_xlim(), ax.bbox.width),
+        (1, ax.get_ylim(), ax.bbox.height),
+    ):
+        if (
+            float32_projection_error_px(limits, pixels, float(np.max(np.abs(corners[:, i]))))
+            > MAX_PROJECTION_ERROR_PX
+        ):
+            reasons.append("rectangle corners exceed float32 precision")
+    triangles = corners[[0, 1, 2, 0, 2, 3]]
+    return reasons, {
+        "positions": _frozen(triangles, np.float64),
+        "colors": _frozen(np.tile(face, (6, 1)), np.float64),
+    }
+
+
 def _snapshot_axes(
     fig: Figure,
     ax: Axes,
@@ -378,6 +425,7 @@ def _snapshot_axes(
     from matplotlib.collections import PathCollection
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
+    from matplotlib.patches import Rectangle
     from matplotlib.text import Text
 
     reasons = _axes_reasons(fig, ax)
@@ -402,6 +450,8 @@ def _snapshot_axes(
             extractor, success_kind = _image, "image"
         elif type(artist) is Line2D:
             extractor, success_kind = _line, "line"
+        elif type(artist) is Rectangle:
+            extractor, success_kind = _rectangle, "bar"
         else:
             extractor = None
         if reasons:

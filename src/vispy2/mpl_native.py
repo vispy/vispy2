@@ -271,6 +271,17 @@ class FigureCanvasNative(FigureCanvasBase):
 
     def _update(self, compiled: CompiledFigure) -> None:
         assert self._compiled is not None
+        from gsp.protocol import PrimitiveVisual
+        from gsp.retained import same_value
+
+        if any(isinstance(v, PrimitiveVisual) for v in compiled.scene.visuals):
+            # GSP retained 2D value transactions cover point/image/path visuals only.
+            if same_value(self._compiled.scene, compiled.scene):
+                return
+            raise SemanticImportError(
+                "bar/histogram figures cannot apply retained authored updates in this profile; "
+                "close and recreate the figure (the last accepted scene remains visible)"
+            )
         native = {v.id: v for v in self.native_views}
         authored = {v.id: v for v in self._compiled.scene.views2d}
         views = []

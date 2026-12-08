@@ -24,7 +24,7 @@ Inspect `compiled.report` before interpreting the result as a faithful visual co
 
 ## Bounded contract
 
-The bounded slice supports complete regular grids of one to nine independent axes, with multiple opaque solid/step lines and circular scatters, or one nearest/none-sampled image per axis. It supports linear and inverted limits, native automatic linear ticks or supported explicit ticks/labels, grid visibility, axis labels and panel titles. Data coordinates, marker diameters, image extent and origin are retained. Scalar images are currently imported as resolved RGBA pixels; later color-limit changes require an explicit new import.
+The bounded slice supports complete regular grids of one to nine independent axes, with multiple opaque solid/step lines, circular scatters and unstroked opaque rectangles (bars and bar-type histograms as DATA triangle lists), or one nearest/none-sampled image per axis. It supports linear and inverted limits, native automatic linear ticks or supported explicit ticks/labels, grid visibility, axis labels and panel titles. Data coordinates, marker diameters, image extent and origin are retained. Scalar images are currently imported as resolved RGBA pixels; later color-limit changes require an explicit new import.
 
 This initial profile requires visible bottom/left axes and spines, nonempty major ticks,
 and matching X/Y grid visibility. Hidden axes/ticks and independently enabled X/Y

@@ -128,9 +128,24 @@ jobs:
             vispy2/.github/workflows/datoviz-main-qualification.yml
       - uses: extractions/setup-just@v4
       - name: Install native build dependencies
+        timeout-minutes: 15
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
+          # Regional EC2 HTTP mirrors have stalled for the entire job timeout.
+          # Keep Ubuntu's signed packages, using its canonical HTTPS mirror.
+          # Hosted runners can select mirrors indirectly through these lists.
+          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+            echo 'https://archive.ubuntu.com/ubuntu' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+          fi
+          if [[ -f /etc/apt/apt-mirrors-security.txt ]]; then
+            echo 'https://security.ubuntu.com/ubuntu' | sudo tee /etc/apt/apt-mirrors-security.txt >/dev/null
+          fi
+          for sources in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
+            if [[ -f "$sources" ]]; then
+              sudo sed -i -E 's@http://([a-z0-9-]+\.ec2\.)?archive\.ubuntu\.com/ubuntu/?@https://archive.ubuntu.com/ubuntu/@g' "$sources"
+            fi
+          done
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 install -y \
             build-essential ccache cmake glslc libfreetype-dev libvulkan-dev \
             spirv-tools libshaderc-dev mesa-vulkan-drivers ninja-build \
             vulkan-tools vulkan-validationlayers webp xorg-dev xvfb libxtst6 x11-utils

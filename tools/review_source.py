@@ -191,6 +191,9 @@ def _script(case: Case, backend: str) -> str:
             )
         ]
         notes.append("Update the existing point visual once, then keep the window open.")
+    elif case.kind == "semantic":
+        body = source.body("make_source", points=200, image_side=128)
+        update = []
     else:
         body = source.body(**values)
         update = []
@@ -263,6 +266,16 @@ def _script(case: Case, backend: str) -> str:
         # pyplot backend selection must precede importing pyplot or making figures.
         header = "import matplotlib\n" + selection + "\nimport matplotlib.pyplot as plt\n"
         ending = "plt.show()"
+    elif case.kind == "semantic":
+        dependencies = source.dependencies(body)
+        header = "import gsp\nfrom vispy2.mpl_bridge import compile_figure\n"
+        ending = (
+            "compiled = compile_figure(figure)\n"
+            "del figure, left, right\n"
+            f"with gsp.open_session({backend!r}) as session:\n"
+            "    session.display(compiled.scene, block=False)\n"
+            "    session.run()"
+        )
     elif case.kind == "controller":
         dependencies = source.dependencies(body)
         header = "import gsp\nfrom vispy2.mpl_bridge import bridge_figure\n"

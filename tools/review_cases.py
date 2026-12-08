@@ -234,8 +234,26 @@ CASES = (
         ),
     ),
     Case(
+        "mpl-semantic",
+        "Matplotlib semantic import",
+        "Motion and interaction",
+        "Compile a scatter/image figure once, release its Matplotlib source, then use an ordinary GSP session. This is the new native interaction path.",
+        (
+            "Datoviz dragging stays responsive during fast continuous input.",
+            "Zoom, resize and post-resize dragging preserve panel registration.",
+            "Both panels, titles and labels remain visible without overlap.",
+        ),
+        "examples/matplotlib_semantic.py",
+        kind="semantic",
+        limitations=(
+            "Native theme, ticks and layout adapt the source; pixel parity is not promised.",
+            "The Matplotlib column is GSP's reference adapter and intentionally uses Matplotlib while rendering.",
+            "This bounded scatter/image importer does not replace the two legacy hybrid cases below.",
+        ),
+    ),
+    Case(
         "mpl-controller",
-        "Matplotlib live controller",
+        "Matplotlib live controller (legacy hybrid)",
         "Motion and interaction",
         "A fixed Matplotlib figure with a scatter and an image is hosted with live source ownership.",
         (
@@ -253,7 +271,7 @@ CASES = (
     ),
     Case(
         "mpl-backend",
-        "Matplotlib pyplot backend",
+        "Matplotlib pyplot backend (legacy hybrid)",
         "Motion and interaction",
         "An ordinary pyplot scatter and image, selected with module://vispy2.mpl_backend. "
         "The Matplotlib column is the same script rendered by Agg.",

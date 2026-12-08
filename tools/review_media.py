@@ -382,7 +382,21 @@ def capture(case: Case, backend: str, directory: Path, frames: int, fps: int) ->
     directory.mkdir(parents=True, exist_ok=True)
     evidence = {"case_id": case.id, "backend": backend, "adaptations": []}
     size = (800, 600)
-    if case.video:
+    if case.kind == "semantic":
+        import gsp
+
+        compiled = semantic_figure()
+        with gsp.open_session(backend) as session:
+            result = session.render(compiled.scene)
+            if backend == "datoviz":
+                (directory / "image.png").write_bytes(result.capture_png_bytes())
+            else:
+                result.figure.savefig(directory / "image.png")
+            evidence["adaptations"] = [d.message for d in compiled.report] + list(
+                session.diagnostics
+            )
+        size = (900, 450)
+    elif case.video:
         evidence.update(capture_motion(case, backend, directory, frames, fps))
     elif case.id == "retained-points":
         example_module("launch_retained_points").render(backend, directory / "image.png")
@@ -519,6 +533,22 @@ def live_pyplot(backend: str, frames: int) -> None:
         plt.close(figure)
 
 
+def semantic_figure():
+    """Compile the public example, retaining neither source artists nor a producer."""
+    import gc
+    import weakref
+    from vispy2.mpl_bridge import compile_figure
+
+    source = example_module("matplotlib_semantic").make_source()
+    reference = weakref.ref(source)
+    compiled = compile_figure(source)
+    del source
+    gc.collect()
+    if reference() is not None:
+        raise RuntimeError("semantic review retained its source figure")
+    return compiled
+
+
 def live(case: Case, backend: str, frames: int) -> None:
     import vispy2 as vp
 
@@ -528,6 +558,20 @@ def live(case: Case, backend: str, frames: int) -> None:
         import matplotlib
 
         matplotlib.use("QtAgg", force=True)
+    if case.kind == "semantic":
+        import gsp
+
+        compiled = semantic_figure()
+        with gsp.open_session(backend) as session:
+            renderer = session.display(compiled.scene, block=False)
+            if frames:
+                if backend == "datoviz":
+                    renderer.show(frame_count=frames)
+                else:
+                    renderer.figure.canvas.draw()
+                return
+            session.run()
+        return
     if case.kind == "controller":
         example_module("matplotlib_controller").run(backend, frames)
         return

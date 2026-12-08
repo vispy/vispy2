@@ -118,6 +118,20 @@ def test_authoring_prefix_constructs_real_geometry(case):
         tree.body.pop()
         namespace = {}
         exec(compile(tree, f"{case.id}-{backend}", "exec"), namespace)
-        scene = namespace["figure"].to_scene()
+        scene = (
+            namespace["compiled"].scene
+            if case.kind == "semantic"
+            else namespace["figure"].to_scene()
+        )
         assert scene.visuals
         assert scene.views2d or scene.views3d
+
+
+def test_semantic_review_uses_detached_api_without_hybrid_machinery():
+    for backend, script in user_scripts(get_case("mpl-semantic")).items():
+        assert "compiled = compile_figure(figure)" in script
+        assert "del figure, left, right" in script
+        assert f"gsp.open_session('{backend}')" in script
+        assert "session.display(compiled.scene" in script
+        assert "bridge_figure" not in script
+        assert "argparse" not in script

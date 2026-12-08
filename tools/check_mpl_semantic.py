@@ -334,6 +334,7 @@ def run(args):
         (args.output / "initial.png").write_bytes(session.capture(scene_id=compiled.scene.id))
         for name in (
             "dvz_sampled_field_set_data",
+            "dvz_visual_set_data",
             "dvz_visual_set_data_many",
             "dvz_view_render_frame",
         ):
@@ -479,6 +480,7 @@ def run(args):
         }
         assert all(checks.values()), {"checks": checks, "trace": str(args.output / "trace.json")}
         assert not counts.get("dvz_sampled_field_set_data", 0), "camera uploaded image data"
+        assert not counts.get("dvz_visual_set_data", 0), "camera uploaded visual data"
         assert not counts.get("dvz_visual_set_data_many", 0), "camera uploaded visual data"
         assert report["closed"]
 

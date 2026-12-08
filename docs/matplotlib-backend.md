@@ -188,3 +188,37 @@ it does not speed up ordinary window updates, which do not encode screenshots.
 The smaller image remains slower than Agg in this test. Upload/coordination work
 is much smaller than CPU preparation and compression; no raw GPU bandwidth or
 physical presentation claim follows from these measurements.
+
+
+### Frame preparation and copying
+
+Qualified stock 2D frame updates now resolve geometry through Matplotlib's public
+layout-engine, aspect and tight-bounding-box APIs, instead of drawing source data
+with output disabled. Initial export keeps the established path. No data artist
+is hidden or has its drawing method replaced during geometry preparation.
+Unresolved/custom scalar mappings, custom formatters/locators, effects, and artist property/stale callbacks
+use the existing draw path. Colorbars and other locator-driven layouts also retain
+that fallback.
+
+Source payloads have controller-owned tokens. Matplotlib's `stale` flag alone is
+not a revision: `set_array` can omit it, and an external draw can clear it. Tokens
+hold source array references and scalar mapping metadata; buffers that setters can
+retain, such as sizes and edge widths, receive content revisions. Contiguous style
+buffers are hashed directly; strided style buffers may need a temporary copy.
+Accepted tokens and detached payloads advance together only after a committed
+frame. Failed frames keep the prior cache. Explicit invalidation and forced refresh
+bypass reuse, and geometry, clipping, effects and routing are checked every frame.
+
+View-only source updates can reuse immutable position/color/image snapshots and
+typed visuals. Actual data replacement still converts and copies the new payload.
+Use `invalidate_source()` or `canvas.invalidate()` after in-place array edits;
+this remains the supported way to announce edits that normal setters do not expose.
+
+
+In the paired installed-wheel follow-up (same host and runtime as above, three
+fresh processes and three warm samples each), image data updates measured about
+59 ms for 256² and 85 ms for 1024², versus Agg's 61 ms and 127 ms. The 1M-point
+programmatic view update fell from 212 ms to 160 ms; replacing all of its data
+remained around 250 ms. All 36 before/after frame pairs were pixel-identical and
+kept the same render epoch. These remain capture-inclusive timings; the benefit
+comes from preparation and reuse, with no change to GPU allocation policy.

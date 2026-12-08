@@ -34,6 +34,11 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
+          # Per-workflow key: an exact hit is never re-saved, and installs are declared here.
+          cache-dependency-path: |
+            pyproject.toml
+            _gsp/packages/*/pyproject.toml
+            .github/workflows/ci.yml
       - name: Install review media tools
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then

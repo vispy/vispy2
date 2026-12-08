@@ -131,3 +131,21 @@ qualification evidence and must be replaced only by the transactional exact-whee
 
 
 CI checks out the exact GSP commit in `.github/gsp-revision` for this producer revision. Update that pin when a VisPy2 change requires a new GSP API, and publish the GSP commit before running downstream CI. The Datoviz candidate workflow accepts an explicit GSP ref override for deliberate cross-version qualification. The published RC3 gallery retains its legacy sphere profile; the live review explicitly requests the RC4 Lambert contract.
+
+
+## CI download caches
+
+The standard and native qualification workflows keep separate pip download cache
+keys. Each hashes its workflow YAML and producer/paired GSP dependency metadata,
+in addition to setup-python's platform and Python identity. This avoids an exact
+cache hit from the smaller native dependency set preventing CI from retaining its
+mypy, Ruff and documentation downloads.
+
+Only dependency downloads are reused. Project wheels, virtual environments, tests,
+render captures and native build evidence are rebuilt or run for each candidate.
+Keep both source and installed-wheel gates. The December 2026 investigation found
+baseline job times of 53 s (GSP), 210 s (VisPy2) and 98 s (native qualification);
+most VisPy2 time was source/installed-wheel tests (58 + 75 s), not downloads.
+The expected caching gain is modest. A cold run saves each new key; validate the
+warm contract with a second run of the same revision, rather than treating a cache
+hit as test or native qualification evidence.

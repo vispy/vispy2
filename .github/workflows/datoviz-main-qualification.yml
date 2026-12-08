@@ -117,6 +117,11 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
+          # Per-workflow key: an exact hit is never re-saved, and installs are declared here.
+          cache-dependency-path: |
+            vispy2/pyproject.toml
+            _gsp/packages/*/pyproject.toml
+            vispy2/.github/workflows/datoviz-main-qualification.yml
       - uses: extractions/setup-just@v4
       - name: Install native build dependencies
         run: |

@@ -21,6 +21,8 @@ from gsp.protocol import (
     ImageInterpolation,
     ImageOrigin,
     ImageVisual,
+    MarkerShape,
+    MarkerVisual,
     NormalizedRenderTargetRect,
     Panel,
     PanelPlacement,
@@ -299,24 +301,88 @@ def _compile_bars(artists: list[Any]) -> PrimitiveVisual:
     )
 
 
-def _compile_visual(
+def _check_precision(snapshot: Any, axis: Any, artist_id: str, positions: Any) -> None:
+    for index, limits, pixels in (
+        (0, axis.xlim, snapshot.width_px),
+        (1, axis.ylim, snapshot.height_px),
+    ):
+        if (
+            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, index]))))
+            > MAX_PROJECTION_ERROR_PX
+        ):
+            _reject(f"{artist_id}: vertices exceed float32 precision at native allocation size")
+
+
+def _compile_markers(
+    snapshot: Any,
+    visual_id: str,
+    shape: str | None,
+    angle: float,
+    positions: Any,
+    colors: Any,
+    sizes: Any,
+) -> PointVisual | MarkerVisual:
+    """Discs stay qualified points; other shapes use the existing marker visual."""
+    rgba = _frozen(np.rint(np.clip(colors, 0, 1) * 255), np.uint8)
+    pixels = _frozen(np.sqrt(sizes) * snapshot.dpi / 72.0, np.float32)
+    if shape is None:
+        return PointVisual(
+            visual_id,
+            _frozen(positions, np.float64),
+            colors=rgba,
+            sizes=pixels,
+            coordinate_space=CoordinateSpace.DATA,
+        )
+    return MarkerVisual(
+        visual_id,
+        _frozen(positions, np.float64),
+        MarkerShape(shape),
+        fill_colors=rgba,
+        sizes=pixels,
+        angle=float(angle),
+        coordinate_space=CoordinateSpace.DATA,
+    )
+
+
+def _compile_visuals(
     snapshot: Any, axis: Any, artist: Any
-) -> PointVisual | ImageVisual | PathVisual:
+) -> tuple[PointVisual | MarkerVisual | ImageVisual | PathVisual, ...]:
+    """Compile one artist in its own painter order: a line before its markers."""
     visual_id = f"mpl:{artist.id}"
-    visual: PointVisual | ImageVisual | PathVisual
+    visual: PointVisual | MarkerVisual | ImageVisual | PathVisual
     if artist.kind == "scatter":
         assert artist.positions is not None
         assert artist.colors is not None
         assert artist.sizes is not None
-        visual = PointVisual(
-            visual_id,
-            _frozen(artist.positions, np.float64),
-            colors=_frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
-            sizes=_frozen(np.sqrt(artist.sizes) * snapshot.dpi / 72.0, np.float32),
-            coordinate_space=CoordinateSpace.DATA,
+        return (
+            _compile_markers(
+                snapshot,
+                visual_id,
+                artist.marker,
+                artist.marker_angle,
+                artist.positions,
+                artist.colors,
+                artist.sizes,
+            ),
         )
-    elif artist.kind in ("line", "segments"):
-        assert artist.positions is not None and artist.colors is not None
+    if artist.kind in ("line", "segments"):
+        markers = ()
+        if artist.marker_positions is not None:
+            _check_precision(snapshot, axis, artist.id, artist.marker_positions)
+            markers = (
+                _compile_markers(
+                    snapshot,
+                    f"{visual_id}:markers",
+                    artist.marker,
+                    artist.marker_angle,
+                    artist.marker_positions,
+                    artist.marker_colors,
+                    artist.marker_sizes,
+                ),
+            )
+        if artist.positions is None:
+            return markers
+        assert artist.colors is not None
         for index, limits, pixels in (
             (0, axis.xlim, snapshot.width_px),
             (1, axis.ylim, snapshot.height_px),
@@ -342,6 +408,7 @@ def _compile_visual(
             join=StrokeJoin(artist.join),
             coordinate_space=CoordinateSpace.DATA,
         )
+        return (visual, *markers)
     else:
         assert artist.extent is not None
         for limits, pixels, coordinates in (
@@ -360,13 +427,14 @@ def _compile_visual(
             interpolation=ImageInterpolation.NEAREST,
             coordinate_space=CoordinateSpace.DATA,
         )
-    return visual
+    return (visual,)
 
 
 def compile_figure(source: Any) -> CompiledFigure:
     """Compile one stock linear line/scatter/image figure without retaining its source.
 
-    Supports regular grids of up to nine axes, solid/step lines and circular scatters, or one
+    Supports regular grids of up to nine axes, solid/step lines, exact disc/square/diamond/triangle
+    markers on scatters and lines, bars and segments, or one
     nearest image per axes, native automatic or explicit major ticks, grids and
     plain titles/labels. Unsupported semantics raise ``SemanticImportError``.
     Call on the source's owning thread. Compilation temporarily resolves layout
@@ -422,8 +490,8 @@ def compile_figure(source: Any) -> CompiledFigure:
             )
             views.append(View2D(view_id, panel_id, axis.xlim, axis.ylim))
             ordered = sorted(axis.artists, key=lambda a: a.draw_index)
-            for order, group in enumerate(_bar_groups(ordered)):
-                visual: PointVisual | ImageVisual | PathVisual | PrimitiveVisual
+            compiled: list[Any] = []
+            for group in _bar_groups(ordered):
                 if group[0].kind == "bar":
                     visual = _compile_bars(group)
                     report.append(
@@ -433,8 +501,10 @@ def compile_figure(source: Any) -> CompiledFigure:
                             group[0].id,
                         )
                     )
+                    compiled.append(visual)
                 else:
-                    visual = _compile_visual(snapshot, axis, group[0])
+                    produced = _compile_visuals(snapshot, axis, group[0])
+                    compiled.extend(produced)
                     report.append(
                         SemanticDiagnostic(
                             "native-data",
@@ -442,6 +512,16 @@ def compile_figure(source: Any) -> CompiledFigure:
                             group[0].id,
                         )
                     )
+                    if group[0].marker is not None or group[0].marker_positions is not None:
+                        after = " after their own line" if len(produced) > 1 else ""
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-markers",
+                                f"{group[0].marker or 'disc'} markers matched exactly from the source marker path; point-sized extent, orientation and finite positions preserved, drawn{after} in painter order. Agg pixel-snaps marker centres; native markers are not snapped.",
+                                group[0].id,
+                            )
+                        )
+            for order, visual in enumerate(compiled):
                 visuals.append(visual)
                 attachments.append(VisualAttachment(visual.id, panel_id, view_id, z_order=order))
             for name, mpl_axis, dimension, side in (

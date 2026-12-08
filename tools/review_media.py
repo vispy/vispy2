@@ -380,12 +380,17 @@ def gallery_update(ax) -> None:
             patch.set_height(patch.get_height() * 0.7)
         ax.patches[len(ax.patches) // 2].set_facecolor("#202020")
     elif ax.lines:
-        ax.lines[0].set_ydata(np.asarray(ax.lines[0].get_ydata()) * 0.7)
+        line = ax.lines[0]
+        line.set_ydata(np.asarray(line.get_ydata()) * 0.7)
+        if line.get_marker() not in (None, "None", "none", "", " "):
+            line.set_color("#202020")  # Recolors the line and its face-coloured markers.
     elif ax.images:
         ax.images[0].set_data(np.asarray(ax.images[0].get_array()) * 0.7)
     else:
         points = ax.collections[0]
         points.set_offsets(np.asarray(points.get_offsets()) + [0, 0.15])
+        if len(points.get_paths()[0].vertices) <= 5:  # Polygon markers: also grow them.
+            points.set_sizes(np.asarray(points.get_sizes()) * 1.8)
 
 
 def capture_gallery_states(case: Case, backend: str, directory: Path) -> dict:

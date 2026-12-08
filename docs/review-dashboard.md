@@ -48,10 +48,16 @@ record the remainder of that reviewed case as fine; do not infer acceptance of u
 
 ## Current review focus
 
-The overview defaults to the increment named in `tools/review_focus.json`
-(`vispy2.review-focus.v1`): a title, what changed, what to inspect and the
-catalogued case IDs. To focus a new batch, edit only that file (or pass
-`--focus PATH`); the server rejects unknown case IDs. All other cases, release
+The overview defaults to one small increment from `tools/review_focus.json`
+(`vispy2.review-focus.v2`): an ordered list of `batches`, each with an id,
+queue item, title, what changed, what to inspect and normally two catalogued case
+IDs, plus the `default` batch id (the latest increment). When more than one batch is
+listed, a *Review increments* list (and sidebar links) shows every batch with its
+count of unreviewed cases; `#batch=ID` selects one without touching feedback. Add a
+new batch instead of replacing an earlier unreviewed one, so no increment is hidden;
+drop a batch only after its cases are judged. The v1 single-increment form is still
+read. Pass `--focus PATH` for another manifest; the server rejects unknown case IDs
+and duplicate or missing batch ids. All other cases, release
 decisions and earlier feedback stay available under the collapsed *History and
 all examples* view. Each history row shows the latest saved judgment with its
 original timestamp and case fingerprint, marked *earlier candidate* when it no

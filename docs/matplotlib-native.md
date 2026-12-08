@@ -69,10 +69,10 @@ Native resize does not rewrite the authored Figure size.
 
 The supported artists, layout, ticks and adaptations are exactly the bounded
 [semantic import contract](matplotlib-semantic.md#bounded-contract): qualified
-opaque solid lines, circular scatters, unstroked bars/bar histograms and uncapped segment collections (error bars, hlines/vlines) (including multiple artists per axes), or
+opaque solid lines, scatters and line markers with exact disc/square/diamond/triangle shapes, unstroked bars/bar histograms and uncapped segment collections (error bars, hlines/vlines) (including multiple artists per axes), or
 one nearest image per axes, complete regular grids of up to nine axes, linear/inverted
 views, native labels and guides. Lines preserve finite runs separated by NaN/masked
-gaps, widths, solid caps and joins. Step plots support pre, post and mid placement through expanded native path geometry. Dashed lines, embedded line markers,
+gaps, widths, solid caps and joins. Step plots support pre, post and mid placement through expanded native path geometry. Dashed lines, other marker shapes,
 transparent lines and mixed image composition are rejected.
 Unsupported plots raise a diagnostic; there is no implicit raster fallback.
 

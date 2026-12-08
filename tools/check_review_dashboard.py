@@ -47,7 +47,10 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
             assert snapshot["summary"]["human_accepted"] == 0
             # Default view: only the current increment; history and evidence stay collapsed.
             assert page.locator(".focus-case").count() == len(focus)
-            assert page.locator("#navigation > a").count() == len(focus) + 1
+            batches = snapshot.get("batches", [])
+            listed = len(batches) if len(batches) > 1 else 0
+            assert page.locator("#navigation > a").count() == len(focus) + 1 + listed
+            assert page.locator(".increment-list li").count() == listed
             assert not page.locator("#history").evaluate("node => node.open")
             assert not page.locator("main details.technical").evaluate("node => node.open")
             assert not page.locator(".nav-history").evaluate("node => node.open")
@@ -58,6 +61,27 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
             assert page.locator(".history-table .badge", has_text="Unreviewed").count() == others
             result["history_rows"] = others
             page.screenshot(path=str(output / "overview-history.png"), full_page=True)
+            # Every unreviewed increment stays reachable; selecting one is navigation only.
+            for batch in batches if listed else []:
+                page.goto(url + "/#batch=" + batch["id"], wait_until="networkidle")
+                page.get_by_role("heading", name=batch["title"], exact=True).wait_for()
+                assert page.locator(".focus-case").count() == len(batch["cases"])
+                assert page.locator(".increment-list li.selected").count() == 1
+                first = batch["cases"][0]
+                page.locator(".focus-case").first.click()
+                page.wait_for_url("**#" + first)
+                assert page.locator(".history-note").count() == 0
+                label = page.locator(".case-navigation .muted").inner_text()
+                expected = (
+                    "current focus" if batch["id"] == snapshot["focus"]["id"] else "this increment"
+                )
+                assert label.endswith(f"of {len(batch['cases'])} in {expected}"), label
+                if batch["id"] != snapshot["focus"]["id"]:
+                    page.screenshot(path=str(output / "earlier-increment-case.png"), full_page=True)
+            if listed:
+                result["increments_checked"] = [b["id"] for b in batches]
+                page.goto(url + "/", wait_until="networkidle")
+                page.get_by_role("heading", name=snapshot["focus"]["title"], exact=True).wait_for()
             page.goto(url + "/#" + focus[0], wait_until="networkidle")
             assert not page.get_by_role("button", name="Previous case").is_enabled()
             images = page.locator(".media-grid img")
@@ -218,6 +242,10 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
             page.goto(url + "/", wait_until="networkidle")
             page.screenshot(path=str(output / "mobile-overview.png"), full_page=True)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            if listed:
+                page.goto(url + "/#batch=" + batches[0]["id"], wait_until="networkidle")
+                page.screenshot(path=str(output / "mobile-increment.png"), full_page=True)
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.goto(url + "/#" + focus[0], wait_until="networkidle")
             page.get_by_role("button", name="Retained update", exact=True).click()
             page.screenshot(path=str(output / "mobile-focus-case.png"), full_page=True)
@@ -245,6 +273,7 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
                 "user_scripts_and_syntax": "pass",
                 "case_navigation": "pass",
                 "default_focus": focus,
+                "batch_navigation": "pass" if listed else "single increment",
                 "history_collapsed_by_default": True,
                 "mobile_overflow": False,
                 "javascript_errors": errors,

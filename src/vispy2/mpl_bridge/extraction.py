@@ -18,8 +18,15 @@ Conventions of the returned records:
   zero at ``top``, ``"lower"`` at ``bottom``.
 * ``colors`` is ``(N, 4)`` straight RGBA float64 in [0, 1]. ``image`` is
   ``(H, W, 4)`` straight RGBA uint8 with cmap, norm and alpha already applied.
-* ``sizes`` is the painted marker area in points^2: the painted diameter in
-  points is ``sqrt(sizes)``. It includes an opaque same-colour edge stroke.
+* ``sizes`` is the squared painted marker extent in points^2: the painted
+  diameter (disc), side (square, triangle) or diagonal (diamond) in points is
+  ``sqrt(sizes)``. It includes an opaque same-colour edge stroke when that
+  stroke is exactly a larger marker of the same shape.
+* ``marker`` is ``None`` for the qualified disc, otherwise one of the existing
+  GSP shapes ``"square"``, ``"triangle"`` or ``"diamond"``, matched exactly
+  from the source marker path. ``marker_angle`` is counter-clockwise radians on
+  screen. Line2D markers use ``marker_positions``/``marker_colors``/``marker_sizes``
+  with the same conventions; their line part, if any, uses ``positions``.
 * ``draw_index`` is the rank in a stable zorder sort of all axes children except
   the background patch, including hidden children and axes infrastructure, as
   ``Axes.draw`` orders them. Values are comparable within one axes only.
@@ -67,6 +74,11 @@ class ArtistSnapshot:
     widths: npt.NDArray[np.float64] | None = None
     cap: str = "butt"
     join: str = "miter"
+    marker: str | None = None
+    marker_angle: float = 0.0
+    marker_positions: npt.NDArray[np.float64] | None = None
+    marker_colors: npt.NDArray[np.float64] | None = None
+    marker_sizes: npt.NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -162,8 +174,82 @@ def _axes_reasons(fig: Figure, ax: Axes) -> list[str]:
     return reasons
 
 
-def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+_SQUARE = np.array([(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)])
+_TRIANGLE_UP = np.array([(0.0, 0.5), (-0.5, -0.5), (0.5, -0.5)])
+
+
+def _same_points(a: Any, b: Any) -> bool:
+    """Order-independent exact match of polygon vertices (within float noise)."""
+    if a.shape != b.shape:
+        return False
+    used = np.zeros(len(b), dtype=bool)
+    for point in a:
+        hits = np.flatnonzero(~used & np.all(np.abs(b - point) <= 1e-9, axis=1))
+        if not hits.size:
+            return False
+        used[hits[0]] = True
+    return True
+
+
+def _marker_geometry(path: Any) -> tuple[str | None, float, float] | str:
+    """Match a unit marker path to the disc or an existing GSP marker shape.
+
+    Returns ``(shape, angle, extent)`` where ``extent`` multiplies the marker
+    size to give the painted diameter/side/diagonal, or a refusal reason. Only
+    geometry that the existing shapes reproduce exactly is accepted.
+    """
     from matplotlib.path import Path
+
+    vertices = np.asarray(path.vertices, dtype=np.float64)
+    circle = Path.unit_circle()
+    unit = np.asarray(circle.vertices, dtype=np.float64)
+    if (
+        vertices.shape == unit.shape
+        and np.allclose(vertices, 0.5 * unit, rtol=0, atol=1e-12)
+        and np.array_equal(np.asarray(path.codes), np.asarray(circle.codes))
+    ):
+        return None, 0.0, 1.0
+    codes = None if path.codes is None else np.asarray(path.codes)
+    if (
+        codes is None
+        or len(codes) < 4
+        or codes[0] != Path.MOVETO
+        or codes[-1] != Path.CLOSEPOLY
+        or np.any(codes[1:-1] != Path.LINETO)
+    ):
+        return "marker is not a closed polygon matching an existing native shape"
+    polygon = vertices[:-1]
+    if _same_points(polygon, _SQUARE):
+        return "square", 0.0, 1.0
+    radius = float(np.max(np.abs(polygon))) if polygon.size else 0.0
+    diamond = radius * np.array([(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)])
+    if radius > 0 and _same_points(polygon, diamond):
+        return "diamond", 0.0, 2.0 * radius
+    for quarter in range(4):
+        angle = quarter * np.pi / 2
+        c, s = round(np.cos(angle)), round(np.sin(angle))
+        if _same_points(polygon, _TRIANGLE_UP @ np.array([[c, s], [-s, c]])):
+            return "triangle", float(angle), 1.0
+    return "marker shape has no exact existing native equivalent"
+
+
+def _stroke_extent(shape: str | None, extent: Any, width: Any, joinstyle: str) -> Any | str:
+    """Return the painted extent of an opaque same-colour stroke, or a reason.
+
+    A centred stroke of width ``w`` grows a disc by ``w`` and, with mitred
+    corners, a square by ``w`` and a diamond diagonal by ``w * sqrt(2)``. A
+    stroked triangle grows about its incentre, which moves its centre.
+    """
+    if shape is None:
+        return extent + width
+    if shape == "triangle":
+        return "stroked triangle markers move the painted centre; set the edge width to 0"
+    if joinstyle != "miter":
+        return f"{joinstyle}-joined marker edge strokes round the corners; set the edge width to 0"
+    return extent + (width if shape == "square" else np.sqrt(2.0) * width)
+
+
+def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     from matplotlib.transforms import IdentityTransform
 
     reasons = []
@@ -174,15 +260,13 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         transform.is_affine and np.array_equal(transform.get_affine().get_matrix(), np.eye(3))
     ):
         reasons.append("non-standard marker transform")
-    paths, circle = artist.get_paths(), Path.unit_circle()
-    unit = np.asarray(circle.vertices, dtype=np.float64)
-    if not (
-        len(paths) == 1
-        and np.shape(paths[0].vertices) == unit.shape
-        and np.allclose(paths[0].vertices, 0.5 * unit, rtol=0, atol=1e-12)
-        and np.array_equal(np.asarray(paths[0].codes), np.asarray(circle.codes))
-    ):
-        reasons.append("marker is not the exact circle 'o'")
+    paths = artist.get_paths()
+    geometry = _marker_geometry(paths[0]) if len(paths) == 1 else "multiple marker paths"
+    if isinstance(geometry, str):
+        reasons.append(geometry)
+        shape, angle, factor = None, 0.0, 1.0
+    else:
+        shape, angle, factor = geometry
     if artist.get_hatch():
         reasons.append("hatch")
     if artist.get_snap():
@@ -213,7 +297,7 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not np.all(np.isfinite(faces)):
         return [*reasons, "nonfinite colors"], {}
     # Matplotlib cycles shorter (and truncates longer) property sequences.
-    areas = np.resize(np.asarray(sizes.data, dtype=np.float64).ravel(), count)
+    areas = np.resize(np.asarray(sizes.data, dtype=np.float64).ravel(), count) * factor**2
     faces = np.resize(faces, (count, 4))
     if np.any(faces[:, 3] != 1.0):
         reasons.append("transparent markers")
@@ -233,7 +317,14 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             elif any(dashes is not None for _, dashes in artist.get_linestyle()):
                 reasons.append("dashed edge stroke")
             else:
-                areas = np.where(stroked, (np.sqrt(areas) + widths) ** 2, areas)
+                # Collections without an explicit join use the renderer's round join.
+                grown = _stroke_extent(
+                    shape, np.sqrt(areas), widths, str(artist.get_joinstyle() or "round")
+                )
+                if isinstance(grown, str):
+                    reasons.append(grown)
+                else:
+                    areas = np.where(stroked, grown**2, areas)
 
     if reasons:
         return reasons, {}
@@ -241,6 +332,8 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         "positions": _frozen(positions, np.float64),
         "colors": _frozen(faces, np.float64),
         "sizes": _frozen(areas, np.float64),
+        "marker": shape,
+        "marker_angle": angle,
     }
 
 
@@ -308,20 +401,80 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     return [], {"image": _frozen(rgba, np.uint8), "extent": extent, "origin": artist.origin}
 
 
+_NO_STYLE = (None, "None", "none", "", " ")
+
+
+def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
+    """Extract Line2D markers at every finite vertex, or refuse them explicitly."""
+    from matplotlib.colors import to_rgba
+
+    from matplotlib.markers import MarkerStyle
+
+    # Line2D has no public accessor for its resolved MarkerStyle (including any
+    # user marker transform); get_marker() returns only the original spec.
+    style = getattr(artist, "_marker", None)
+    if not isinstance(style, MarkerStyle):
+        return ["marker style is unavailable"], {}
+    if artist.get_marker() in ("_", "|", 2, 3) and artist.get_linestyle() in _NO_STYLE:
+        return ["error-bar caps are pixel-sized markers and are unsupported; use capsize=0"], {}
+    reasons = []
+    if artist.get_markevery() is not None:
+        reasons.append("markevery is unsupported")
+    if artist.get_fillstyle() != "full" or not style.is_filled():
+        reasons.append("unfilled or partially filled markers are unsupported")
+    if artist.get_drawstyle() != "default":
+        reasons.append("markers on step drawstyles are unsupported")
+    geometry = _marker_geometry(style.get_path().transformed(style.get_transform()))
+    if isinstance(geometry, str):
+        return [*reasons, geometry], {}
+    shape, angle, factor = geometry
+    size = float(artist.get_markersize())
+    if not np.isfinite(size) or size <= 0:
+        reasons.append("marker size must be finite and positive")
+    face = np.asarray(to_rgba(artist.get_markerfacecolor(), artist.get_alpha()), dtype=np.float64)
+    if not np.all(np.isfinite(face)) or face[3] != 1:
+        reasons.append("transparent markers are unsupported")
+    extent = size * factor
+    width = float(artist.get_markeredgewidth())
+    edge = np.asarray(to_rgba(artist.get_markeredgecolor(), artist.get_alpha()), dtype=np.float64)
+    if not np.isfinite(width) or width < 0:
+        reasons.append("invalid marker edge width")
+    elif width > 0 and edge[3] != 0:
+        if not np.allclose(edge, face, rtol=0, atol=1e-6):
+            reasons.append("marker edge colour differs from face")
+        else:
+            grown = _stroke_extent(shape, extent, width, str(style.get_joinstyle()))
+            if isinstance(grown, str):
+                reasons.append(grown)
+            else:
+                extent = float(grown)
+    points = xy[np.all(np.isfinite(xy), axis=1)]
+    if not len(points):
+        reasons.append("line has no finite marker positions")
+    if reasons:
+        return reasons, {}
+    return [], {
+        "marker": shape,
+        "marker_angle": angle,
+        "marker_positions": _frozen(points, np.float64),
+        "marker_colors": _frozen(np.tile(face, (len(points), 1)), np.float64),
+        "marker_sizes": _frozen(np.full(len(points), extent**2), np.float64),
+    }
+
+
 def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """Extract solid Line2D runs; gaps remain explicit semantic subpaths."""
+    """Extract solid Line2D runs and markers; gaps remain explicit semantic subpaths."""
     from matplotlib.colors import to_rgba
 
     reasons = []
     if artist.get_transform() is not ax.transData:
         reasons.append("line is not in data coordinates")
-    if artist.get_linestyle() != "-":
+    has_line = artist.get_linestyle() not in _NO_STYLE
+    has_markers = artist.get_marker() not in _NO_STYLE
+    if has_line and artist.get_linestyle() != "-":
         reasons.append("only solid lines are supported")
-    marker = artist.get_marker()
-    if marker in ("_", "|", 2, 3) and artist.get_linestyle() in ("None", "none", "", " "):
-        reasons.append("error-bar caps are pixel-sized markers and are unsupported; use capsize=0")
-    elif marker not in (None, "None", "none", "", " "):
-        reasons.append("line markers are unsupported; use a separate scatter artist")
+    if not has_line and not has_markers:
+        reasons.append("line has neither a line style nor markers")
     drawstyle = artist.get_drawstyle()
     if drawstyle not in ("default", "steps-pre", "steps-post", "steps-mid"):
         reasons.append("unsupported line drawstyle")
@@ -333,7 +486,7 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not np.isfinite(width) or width <= 0:
         reasons.append("line width must be finite and positive")
     rgba = np.asarray(to_rgba(artist.get_color(), artist.get_alpha()), dtype=np.float64)
-    if not np.all(np.isfinite(rgba)) or rgba[3] != 1:
+    if has_line and (not np.all(np.isfinite(rgba)) or rgba[3] != 1):
         reasons.append("transparent lines are unsupported")
     # Matplotlib's public path already expands step corners in data space and
     # retains gap sentinels. Do not interpolate across missing samples ourselves.
@@ -348,9 +501,20 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         for a, b in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1))
         if b - a >= 2
     ]
-    if not runs:
+    markers: dict[str, Any] = {}
+    if has_markers:
+        found, markers = _line_markers(
+            artist, np.ma.asarray(artist.get_xydata(), dtype=np.float64).filled(np.nan)
+        )
+        reasons += found
+    if not has_line:
+        runs = []
+    elif not runs and not has_markers:
         return [*reasons, "line has no finite run with at least two vertices"], {}
-    positions = np.concatenate(runs)
+    checked = [*runs, markers["marker_positions"]] if markers else runs
+    if not checked:
+        return reasons, {}
+    positions = np.concatenate(checked)
     if np.abs(positions).max() > np.finfo(np.float32).max:
         reasons.append("line positions overflow float32")
     for i, limits, pixels in (
@@ -362,8 +526,12 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             > MAX_PROJECTION_ERROR_PX
         ):
             reasons.append("line positions exceed float32 precision")
-    return reasons, {
-        "positions": _frozen(positions, np.float64),
+    if reasons:
+        return reasons, {}
+    if not runs:
+        return [], markers
+    return [], markers | {
+        "positions": _frozen(np.concatenate(runs), np.float64),
         "colors": _frozen(np.tile(rgba, (len(runs), 1)), np.float64),
         "path_lengths": tuple(len(run) for run in runs),
         "width": width,

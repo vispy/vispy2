@@ -239,10 +239,54 @@ def _focus_file(path: Path, cases: list[str]) -> Path:
     return path
 
 
-def test_default_focus_is_the_current_bars_histograms_increment():
+def test_default_focus_is_the_latest_increment_and_keeps_earlier_ones():
     focus = web.load_focus(web.DEFAULT_FOCUS)
-    assert focus["cases"] == ["mpl-gallery-errorbars", "mpl-gallery-segments"]
+    assert focus["cases"] == ["mpl-gallery-markers", "mpl-gallery-line-markers"]
     assert focus["changes"] and focus["inspect"]
+    batches = focus["batches"]
+    assert [b["id"] for b in batches][-1] == focus["default"] == focus["id"]
+    assert ["mpl-gallery-errorbars", "mpl-gallery-segments"] in [b["cases"] for b in batches]
+    assert all(1 <= len(b["cases"]) <= 3 for b in batches)
+
+
+def test_focus_v2_batches_count_unreviewed_and_validate(workspace, tmp_path):
+    state = workspace[0]
+    path = tmp_path / "focus.json"
+    path.write_text(
+        json.dumps(
+            {
+                "schema": "vispy2.review-focus.v2",
+                "default": "first",
+                "batches": [
+                    {"id": "first", "title": "First", "cases": ["scope"]},
+                    {"id": "second", "title": "Second", "cases": ["measurements"]},
+                ],
+            }
+        )
+    )
+    state.focus_path = path
+    snapshot = state.snapshot()
+    assert snapshot["focus"]["id"] == "first" and snapshot["focus"]["cases"] == ["scope"]
+    assert [(b["id"], b["unreviewed"]) for b in snapshot["batches"]] == [
+        ("first", 1),
+        ("second", 1),
+    ]
+    for bad in (
+        {"default": "missing"},
+        {"batches": [{"id": "x", "cases": ["scope"]}, {"id": "x", "cases": ["scope"]}]},
+        {"batches": []},
+    ):
+        path.write_text(
+            json.dumps(
+                {
+                    "schema": "vispy2.review-focus.v2",
+                    "batches": [{"id": "first", "cases": ["scope"]}],
+                    **bad,
+                }
+            )
+        )
+        with pytest.raises(ValueError):
+            web.load_focus(path)
 
 
 def test_focus_manifest_selects_default_cases_without_code_changes(workspace, tmp_path):

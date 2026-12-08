@@ -44,24 +44,51 @@ SOURCE_ROOTS = {
 }
 
 
-def load_focus(path: Path | None) -> dict:
-    """Read the focused review selection; an absent file means no focus."""
-    if path is None or not path.is_file():
-        return {}
-    value = json.loads(path.read_text())
-    if value.get("schema") != "vispy2.review-focus.v1":
-        raise ValueError("unsupported review focus manifest")
+def _focus_batch(value: dict, known: set[str]) -> dict:
     cases = value.get("cases")
-    known = {case.id for case in CASES}
     if not isinstance(cases, list) or not cases or any(c not in known for c in cases):
         raise ValueError("review focus must name catalogued cases")
+    batch_id = str(value.get("id", ""))
+    if not batch_id:
+        raise ValueError("review focus batches need an id")
     return {
-        "id": str(value.get("id", "")),
+        "id": batch_id,
         "title": str(value.get("title", "Current review focus")),
+        "item": str(value.get("item", "")),
         "changes": [str(x) for x in value.get("changes", [])],
         "inspect": [str(x) for x in value.get("inspect", [])],
         "cases": list(dict.fromkeys(cases)),
     }
+
+
+def load_focus(path: Path | None) -> dict:
+    """Read the review increments; an absent file means no focus.
+
+    ``vispy2.review-focus.v2`` lists small increments (``batches``) in completion
+    order and names the ``default`` one. Earlier increments stay listed until
+    the manifest is edited, so advancing the default never hides them. The v1
+    single-increment form is still accepted. The result is the default batch
+    plus a ``batches`` list.
+    """
+    if path is None or not path.is_file():
+        return {}
+    value = json.loads(path.read_text())
+    known = {case.id for case in CASES}
+    if value.get("schema") == "vispy2.review-focus.v1":
+        batches = [_focus_batch({"id": "focus", **value}, known)]
+        default = batches[0]["id"]
+    elif value.get("schema") == "vispy2.review-focus.v2":
+        raw = value.get("batches")
+        if not isinstance(raw, list) or not raw:
+            raise ValueError("review focus v2 needs at least one batch")
+        batches = [_focus_batch(batch, known) for batch in raw]
+        default = str(value.get("default") or batches[-1]["id"])
+    else:
+        raise ValueError("unsupported review focus manifest")
+    ids = [batch["id"] for batch in batches]
+    if len(set(ids)) != len(ids) or default not in ids:
+        raise ValueError("review focus batch ids must be unique and include the default")
+    return {**batches[ids.index(default)], "default": default, "batches": batches}
 
 
 def installed_matches_checkout(runtime: dict) -> dict:
@@ -366,6 +393,17 @@ class Workspace:
                     "checkout_matches_installed": installed_matches_checkout(runtime),
                 },
                 "focus": focus,
+                "batches": [
+                    {
+                        **batch,
+                        "unreviewed": sum(
+                            c["feedback"]["verdict"] == "pending"
+                            for c in cases
+                            if c["id"] in batch["cases"]
+                        ),
+                    }
+                    for batch in focus.get("batches", [])
+                ],
                 "cases": sorted(cases, key=lambda c: c["id"] not in focus.get("cases", [])),
                 "processes": summaries,
                 "evidence": evidence_items,

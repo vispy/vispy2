@@ -1039,3 +1039,15 @@ body:has(dialog[open]) {
   .nav-history { flex-basis: 100%; margin-top: 4px; }
   .nav-history .group-label { display: none; }
 }
+/* Review increments: a compact list of small batches. */
+.increment-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.increment-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: #151b1f; }
+.increment-list li.selected { border-color: var(--teal); }
+.increment-list a { color: var(--text); font-weight: 600; text-decoration: none; flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.increment-list a:hover, .increment-list a:focus-visible { color: var(--teal); text-decoration: underline; }
+.increment-item { font-family: var(--mono, monospace); font-size: .8rem; color: var(--muted); }
+.nav-batch .nav-count { margin-left: auto; }
+@media(max-width:760px) {
+  nav .nav-batch { flex-basis: 100%; }
+  .increment-list li { padding: 10px; }
+}

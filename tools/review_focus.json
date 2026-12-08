@@ -1,17 +1,42 @@
 {
-  "schema": "vispy2.review-focus.v1",
-  "id": "gallery-errorbars-segments",
-  "title": "Gallery increment: error bars and line segments",
-  "changes": [
-    "Opaque solid Matplotlib LineCollections (uncapped error bars, hlines, vlines and direct collections) compile to native GSP paths with one separate subpath per segment, exact data-space endpoints and per-segment colors and widths.",
-    "Changing segment endpoints, colors or widths after show updates the existing native path in place and keeps the current pan/zoom.",
-    "Error-bar caps (capsize > 0), dashes, transparency, color mapping, offsets and non-data transforms are refused with explicit errors instead of being dropped."
-  ],
-  "inspect": [
-    "Compare each error extent against Matplotlib: asymmetric lower/upper Y errors, asymmetric X errors, and the signed panel with large lower errors.",
-    "Check that hlines/vlines keep their exact endpoints, cycled colors and widths, and that no segments are joined together.",
-    "Use Initial, Pan and Update: after Update, first-panel segments are scaled to 70% in Y and the first segment turns dark and three times wider; the pan is kept.",
-    "Fonts, ticks and spacing are documented native adaptations. Bars and histograms were accepted earlier and are only in History."
-  ],
-  "cases": ["mpl-gallery-errorbars", "mpl-gallery-segments"]
+  "schema": "vispy2.review-focus.v2",
+  "default": "gallery-markers",
+  "batches": [
+    {
+      "id": "gallery-errorbars-segments",
+      "item": "G01",
+      "title": "Gallery increment: error bars and line segments",
+      "changes": [
+        "Opaque solid Matplotlib LineCollections (uncapped error bars, hlines, vlines and direct collections) compile to native GSP paths with one separate subpath per segment, exact data-space endpoints and per-segment colors and widths.",
+        "Changing segment endpoints, colors or widths after show updates the existing native path in place and keeps the current pan/zoom.",
+        "Error-bar caps (capsize > 0), dashes, transparency, color mapping, offsets and non-data transforms are refused with explicit errors instead of being dropped."
+      ],
+      "inspect": [
+        "Compare each error extent against Matplotlib: asymmetric lower/upper Y errors, asymmetric X errors, and the signed panel with large lower errors.",
+        "Check that hlines/vlines keep their exact endpoints, cycled colors and widths, and that no segments are joined together.",
+        "Use Initial, Pan and Update: after Update, first-panel segments are scaled to 70% in Y and the first segment turns dark and three times wider; the pan is kept.",
+        "Fonts, ticks and spacing are documented native adaptations. Bars and histograms were accepted earlier and are only in History."
+      ],
+      "cases": ["mpl-gallery-errorbars", "mpl-gallery-segments"]
+    },
+    {
+      "id": "gallery-markers",
+      "item": "G02",
+      "title": "Gallery increment: marker shapes and lines with markers",
+      "changes": [
+        "Scatter and plot markers 's' (square), 'D' (diamond) and '^', 'v', '<', '>' (one triangle in four orientations) map to the existing native marker shapes, matched exactly from the Matplotlib marker path. Discs stay ordinary native points.",
+        "plot() lines with markers ('o-', 's-', 'D-', marker-only styles) draw the line first and its markers immediately after, at every finite sample; NaN gaps keep isolated markers.",
+        "Marker positions, colours and sizes update in place through a new GSP retained marker value transaction; marker count, shape and orientation stay fixed.",
+        "Other shapes, unfilled/partial markers, edge colours unlike the face, stroked triangles, round-joined scatter edges on cornered shapes, markevery and transparency are refused explicitly."
+      ],
+      "inspect": [
+        "Compare each shape and orientation against Matplotlib: squares, diamonds (diagonal = sqrt(2) x size), up/down and left/right triangles.",
+        "Marker sizes stay the same on screen in Pan; they must not scale with the data.",
+        "Lines with markers: markers sit on the line vertices, above the line, and default face-coloured edges make 'o', 's' and 'D' slightly larger exactly as in Matplotlib.",
+        "Use Initial, Pan and Update: Update moves the first panel's markers (and grows scatter markers 1.8x, or turns the first line and its markers dark) while keeping the pan.",
+        "Deliberate differences: scatter shapes use linewidths=0 and line triangles markeredgewidth=0; Agg snaps marker centres to pixels, native does not."
+      ],
+      "cases": ["mpl-gallery-markers", "mpl-gallery-line-markers"]
+    }
+  ]
 }

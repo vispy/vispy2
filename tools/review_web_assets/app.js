@@ -8,7 +8,20 @@
   const verdictLabels = {pending: 'Pending', accept: 'Accepted', issue: 'Issue found', defer: 'Deferred'};
   let state, busy = false, logId = null, logText = '', pollTimer, mediaState = 'initial';
   const stateLabels = {initial: 'Initial', pan: 'Pan first panel', update: 'Retained update'};
-  const focusIds = () => state.focus?.cases || [];
+  let rememberedBatch = null;
+  const batches = () => state.batches || [];
+  function currentBatch() {
+    const id = selectedId();
+    const all = batches();
+    if (id.startsWith('batch=')) { const chosen = all.find(b => b.id === id.slice(6)); if (chosen) { rememberedBatch = chosen.id; return chosen; } }
+    const remembered = all.find(b => b.id === rememberedBatch);
+    if (remembered && (!all.some(b => b.cases.includes(id)) || remembered.cases.includes(id))) return remembered;
+    const owner = all.find(b => b.cases.includes(id));
+    if (owner) { rememberedBatch = owner.id; return owner; }
+    return all.find(b => b.id === state.focus?.default) || state.focus;
+  }
+  const isDefaultBatch = (batch) => !batch || !state.focus?.default || batch.id === state.focus.default;
+  const focusIds = () => currentBatch()?.cases || [];
   const inFocus = (item) => focusIds().includes(item.id);
   const shortHash = (value) => value ? String(value).slice(0, 12) : 'not recorded';
   function recordedLabel(item) {
@@ -134,10 +147,15 @@
   }
   function renderNavigation() {
     const nav = $('#navigation'); nav.replaceChildren();
-    const overview = el('a', selectedId() === 'overview' || !selectedId() ? 'active' : '', 'Overview'); overview.href = '#overview'; add(overview, el('span', 'nav-count', `${state.cases.length}`)); nav.append(overview);
+    const overview = el('a', selectedId() === 'overview' || !selectedId() || selectedId().startsWith('batch=') ? 'active' : '', 'Overview'); overview.href = '#overview'; add(overview, el('span', 'nav-count', `${state.cases.length}`)); nav.append(overview);
     const caseLink = (item) => { const link = el('a', selectedId() === item.id ? 'active' : ''); link.href = `#${encodeURIComponent(item.id)}`; add(link, el('span', `nav-status ${item.feedback?.verdict || 'pending'}`), el('span', '', item.title)); return link; };
     const focused = state.cases.filter(inFocus);
-    if (focused.length) { nav.append(el('div', 'group-label', 'Current focus')); focused.forEach(item => nav.append(caseLink(item))); }
+    if (batches().length > 1) {
+      nav.append(el('div', 'group-label', 'Review increments'));
+      const chosen = currentBatch();
+      for (const batch of batches()) { const link = el('a', `nav-batch${batch.id === chosen?.id ? ' active' : ''}`); link.href = `#batch=${encodeURIComponent(batch.id)}`; if (batch.id === chosen?.id) link.setAttribute('aria-current','true'); add(link, el('span', `nav-status ${batch.unreviewed ? 'pending' : 'accept'}`), el('span', '', `${batch.item ? batch.item + ' · ' : ''}${batch.title.replace(/^Gallery increment: /, '')}`), el('span', 'nav-count', `${batch.unreviewed}`)); nav.append(link); }
+    }
+    if (focused.length) { nav.append(el('div', 'group-label', isDefaultBatch(currentBatch()) ? 'Current focus' : 'Selected increment')); focused.forEach(item => nav.append(caseLink(item))); }
     const others = state.cases.filter(item => !inFocus(item));
     const target = focused.length ? el('details', 'nav-history') : nav;
     if (focused.length) { target.append(el('summary', '', `History and all examples (${others.length})`)); target.open = others.some(item => item.id === selectedId()) || selectedId() === 'requests'; nav.append(target); }
@@ -154,7 +172,7 @@
     renderNavigation();
     const main = $('#main'); main.replaceChildren();
     const id = selectedId(); const item = state.cases.find(c => c.id === id);
-    if (item) renderCase(main, item); else if (id === 'requests') renderRequests(main, true); else { renderOverview(main); if (id === 'history') $('#history')?.scrollIntoView(); }
+    if (item) renderCase(main, item); else if (id === 'requests') renderRequests(main, true); else { renderOverview(main); if (id === 'history') $('#history')?.scrollIntoView(); else if (id.startsWith('batch=')) window.scrollTo(0, 0); }
     if (openSource && $('.source')) $('.source').open = true;
     if (focused && document.getElementById(focused)) { document.getElementById(focused).focus({preventScroll:true}); if (selection) document.getElementById(focused).setSelectionRange(...selection); }
   }
@@ -164,9 +182,23 @@
   function panel(title, subtitle) {
     const node = el('section', 'panel'); const heading = el('div'); add(heading, el('h2', '', title), subtitle && el('p', '', subtitle)); add(node, add(el('div', 'panel-heading'), heading)); const body = el('div', 'panel-body'); node.append(body); return {node, body};
   }
+  function renderIncrements(main) {
+    const all = batches(); if (all.length < 2) return;
+    const chosen = currentBatch();
+    const section = panel('Review increments', 'Small batches in completion order. Each keeps its own cases; selecting one does not change saved judgments.');
+    const list = el('ol','increment-list');
+    for (const batch of all) {
+      const row = el('li', batch.id === chosen?.id ? 'selected' : ''); const link = el('a','',batch.title); link.href = `#batch=${encodeURIComponent(batch.id)}`; if (batch.id === chosen?.id) link.setAttribute('aria-current','true');
+      add(row, batch.item ? el('span','increment-item',batch.item) : null, link, badge(batch.unreviewed ? 'pending' : 'accept', batch.unreviewed ? `${batch.unreviewed} of ${batch.cases.length} unreviewed` : 'All judged'), batch.id === state.focus?.default ? el('span','muted','latest') : null);
+      list.append(row);
+    }
+    section.body.append(list); main.append(section.node);
+  }
   function renderFocus(main) {
-    const focus = state.focus;
-    intro(main, 'CURRENT REVIEW FOCUS', focus.title, 'Only this increment needs review now. Earlier examples, decisions and feedback are kept under History below.');
+    const focus = currentBatch();
+    const latest = isDefaultBatch(focus);
+    intro(main, latest ? 'CURRENT REVIEW FOCUS' : `REVIEW INCREMENT${focus.item ? ' · ' + focus.item : ''}`, focus.title, latest ? 'Only this increment needs review now. Other unreviewed increments are listed below; earlier examples, decisions and feedback are kept under History.' : 'An earlier unreviewed increment. Use the list below to switch increments; earlier examples, decisions and feedback are kept under History.');
+    renderIncrements(main);
     const changed = panel('What changed'); const changes = el('ul','text-list'); (focus.changes || []).forEach(text => changes.append(el('li','',text))); changed.body.append(changes); main.append(changed.node);
     const inspect = panel('What to inspect'); const steps = el('ol','text-list'); (focus.inspect || []).forEach(text => steps.append(el('li','',text))); inspect.body.append(steps); main.append(inspect.node);
     const review = panel('Cases to review', 'Open a case to compare both backends, switch Initial/Pan/Update, and record your assessment.'); const list = el('div','focus-cases');
@@ -269,10 +301,10 @@
       else { step.disabled = true; step.dataset.permanentlyDisabled = 'true'; }
       actions.append(step);
     }
-    add(navigation,actions,el('span','muted',`${index + 1} of ${sequence.length}${inFocus(item) ? ' in current focus' : ' in history'}`)); main.append(navigation);
+    add(navigation,actions,el('span','muted',`${index + 1} of ${sequence.length}${inFocus(item) ? (isDefaultBatch(currentBatch()) ? ' in current focus' : ' in this increment') : ' in history'}`)); main.append(navigation);
   }
   function renderCase(main, item) {
-    intro(main,inFocus(item) ? 'CURRENT REVIEW FOCUS' : `HISTORY · ${item.group || 'REVIEW CASE'}`,item.title,item.description,badge(item.feedback?.verdict || 'pending'));
+    intro(main,inFocus(item) ? (isDefaultBatch(currentBatch()) ? 'CURRENT REVIEW FOCUS' : `REVIEW INCREMENT${currentBatch().item ? ' · ' + currentBatch().item : ''}`) : `HISTORY · ${item.group || 'REVIEW CASE'}`,item.title,item.description,badge(item.feedback?.verdict || 'pending'));
     if (!inFocus(item) && focusIds().length) main.append(el('p','history-note',`Not part of the current focus. Recorded judgment: ${recordedLabel(item)}.`));
     renderCaseNavigation(main,item);
     const reading = item.kind === 'reading';

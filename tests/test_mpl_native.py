@@ -575,3 +575,29 @@ def test_segment_value_updates_retain_paths_and_reject_new_segments(native):
     with pytest.raises(ValueError, match="vertex count"):
         fig.canvas.draw()
     assert session.scene.visuals[0] is updated and not session.closed
+
+
+def test_marker_value_updates_retain_ids_and_reject_new_markers(native):
+    from gsp.protocol import MarkerVisual, PathVisual
+
+    fig, ax = native.plt.subplots()
+    (line,) = ax.plot([0, 1, 2], [1, 2, 1], "s-")
+    points = ax.scatter([0, 1], [0, 1], marker="^", linewidths=0)
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene
+    line.set_ydata([2, 0, 2])
+    points.set_offsets([[0, 0.5], [1, 1.5]])
+    points.set_sizes([400])
+    fig.canvas.draw()
+    triangles, path, markers = session.scene.visuals  # Scatter zorder 1 < line zorder 2.
+    assert isinstance(path, PathVisual) and isinstance(markers, MarkerVisual)
+    assert [v.id for v in session.scene.visuals] == [v.id for v in initial.visuals]
+    np.testing.assert_array_equal(markers.positions[:, 1], [2, 0, 2])
+    assert markers.sizes is initial.visuals[2].sizes  # Unchanged payloads are reused.
+    np.testing.assert_array_equal(triangles.positions[:, 1], [0.5, 1.5])
+    assert triangles.sizes[0] > initial.visuals[0].sizes[0]
+    line.set_ydata([2, 0, np.nan])  # One fewer finite marker and line vertex.
+    with pytest.raises(ValueError, match="count"):
+        fig.canvas.draw()
+    assert session.scene.visuals[2] is markers and not session.closed

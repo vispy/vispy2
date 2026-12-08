@@ -24,7 +24,7 @@ Inspect `compiled.report` before interpreting the result as a faithful visual co
 
 ## Bounded contract
 
-The bounded slice supports complete regular grids of one to nine independent axes, with multiple opaque solid/step lines, circular scatters and unstroked opaque rectangles (bars and bar-type histograms as DATA triangle lists), solid opaque line collections (one path subpath per segment), or one nearest/none-sampled image per axis. It supports linear and inverted limits, native automatic linear ticks or supported explicit ticks/labels, grid visibility, axis labels and panel titles. Data coordinates, marker diameters, image extent and origin are retained. Scalar images are currently imported as resolved RGBA pixels; later color-limit changes require an explicit new import.
+The bounded slice supports complete regular grids of one to nine independent axes, with multiple opaque solid/step lines (optionally with markers), disc/square/diamond/triangle scatters and unstroked opaque rectangles (bars and bar-type histograms as DATA triangle lists), solid opaque line collections (one path subpath per segment), or one nearest/none-sampled image per axis. It supports linear and inverted limits, native automatic linear ticks or supported explicit ticks/labels, grid visibility, axis labels and panel titles. Data coordinates, marker diameters, image extent and origin are retained. Scalar images are currently imported as resolved RGBA pixels; later color-limit changes require an explicit new import.
 
 This initial profile requires visible bottom/left axes and spines, nonempty major ticks,
 and matching X/Y grid visibility. Hidden axes/ticks and independently enabled X/Y
@@ -101,7 +101,8 @@ bounded profile; review its pyplot entry point separately.
 Stock `Line2D` artists with solid strokes compile into ordinary `PathVisual`
 values. Finite runs separated by NaN, infinity or masks become explicit subpaths;
 widths convert from source points to reference pixels, and solid caps/joins are
-preserved. Multiple lines and circular scatters use stable painter order.
+preserved. Multiple lines, their markers and scatters use stable painter order; a line's
+markers are drawn immediately after its stroke.
 There is no raster fallback. Native styling remains an explicit adaptation.
 See the [native backend contract](matplotlib-native.md#solid-lines-and-mixed-samples)
 for authored updates and unsupported style/topology changes.

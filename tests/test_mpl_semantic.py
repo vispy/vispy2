@@ -228,7 +228,12 @@ def test_mixed_lines_and_scatter_preserve_stable_painter_order():
     "options",
     [
         {"linestyle": "--"},
-        {"marker": "o"},
+        {"marker": "*"},
+        {"marker": "^"},
+        {"marker": "s", "markeredgecolor": "k"},
+        {"marker": "o", "fillstyle": "left"},
+        {"marker": "o", "markevery": 2},
+        {"marker": "o", "drawstyle": "steps-pre"},
         {"alpha": 0.5},
         {"linewidth": 0},
         {"antialiased": False},

@@ -24,6 +24,8 @@ CASES = (
     "histograms",
     "errorbars",
     "segments",
+    "markers",
+    "line-markers",
 )
 
 
@@ -166,6 +168,46 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                 ax.vlines([1, 3, 5, 7], [-2, -1, 0, 1], [2, 3, -1, 4], colors="#3a9a5a")
                 ax.hlines([-1.5, 3.5], [0, 2], [8, 6], colors=["#8050b0", "#e0a030"])
                 title = "Mixed vlines/hlines extents"
+        elif case == "markers":
+            # Scatter edges default to round joins; linewidths=0 keeps shapes exact.
+            rng = np.random.default_rng(7 + index)
+            mx, my = rng.uniform(0, 10, 24), rng.uniform(-1, 1, 24)
+            if index == 0:
+                ax.scatter(
+                    mx, my, s=rng.uniform(30, 160, 24), marker="s", color="#2878c8", linewidths=0
+                )
+                title = "Squares, varied sizes"
+            elif index == 1:
+                ax.scatter(mx, my, s=90, marker="D", color="#d45436", linewidths=0)
+                title = "Diamonds"
+            elif index == 2:
+                ax.scatter(mx[:12], my[:12], s=110, marker="^", color="#3a9a5a", linewidths=0)
+                ax.scatter(mx[12:], my[12:], s=110, marker="v", color="#8050b0", linewidths=0)
+                title = "Up and down triangles"
+            else:
+                ax.scatter(mx[:8], my[:8], s=110, marker="<", color="#e0a030", linewidths=0)
+                ax.scatter(mx[8:16], my[8:16], s=110, marker=">", color="#2878c8", linewidths=0)
+                ax.scatter(mx[16:], my[16:], s=60, color="#202020", edgecolors="none")
+                title = "Left/right triangles over discs"
+        elif case == "line-markers":
+            lx = np.arange(10, dtype=float)
+            if index == 0:
+                ax.plot(lx, np.sin(lx * 0.6), "o-", color="#2878c8")
+                ax.plot(lx, np.cos(lx * 0.6), "s-", color="#d45436")
+                title = "Disc and square markers on lines"
+            elif index == 1:
+                ax.plot(lx, np.sin(lx * 0.4) * 2, "D-", color="#3a9a5a", markersize=7)
+                title = "Diamond markers, default edge"
+            elif index == 2:
+                # Stroked triangles grow about their incentre; edge width 0 keeps them exact.
+                ax.plot(lx, lx * 0.2, "^", color="#8050b0", markersize=9, markeredgewidth=0)
+                ax.plot(lx, 2 - lx * 0.2, "v", color="#e0a030", markersize=9, markeredgewidth=0)
+                title = "Marker-only triangles"
+            else:
+                gy = np.sin(lx * 0.7)
+                gy[[3, 7]] = np.nan
+                ax.plot(lx, gy, "s-", color="#2878c8", markersize=7, linewidth=2)
+                title = "NaN gaps keep finite markers"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

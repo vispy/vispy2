@@ -144,3 +144,10 @@ def test_retired_hybrid_cases_are_not_catalogued_or_launchable():
     for retired in ("mpl-controller", "mpl-backend"):
         with pytest.raises(ValueError, match="unknown review case"):
             get_case(retired)
+
+
+def test_dense_opt_in_script_matches_the_launched_policy():
+    scripts = user_scripts(get_case("mpl-dense"))
+    assert 'use_matplotlib_backend(line_rendering="envelope")' in scripts["datoviz"]
+    assert "use_matplotlib_backend" not in scripts["matplotlib"]
+    assert "200_000" in scripts["datoviz"] or "200000" in scripts["datoviz"]

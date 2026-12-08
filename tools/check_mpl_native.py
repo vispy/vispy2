@@ -195,7 +195,7 @@ def authored_updates(figure, canvas, session, renderer):
 def run(args):
     import vispy2
 
-    vispy2.use_matplotlib_backend()
+    vispy2.use_matplotlib_backend(line_rendering=args.line_rendering)
     import matplotlib.pyplot as plt
     import numpy as np
 
@@ -415,6 +415,7 @@ def run(args):
         "points": args.points,
         "colored_points": args.colored_points,
         "lines": args.lines,
+        "line_rendering": args.line_rendering,
         "image_side": args.image_side,
         "inverted": args.inverted,
         "python": sys.executable,
@@ -435,6 +436,7 @@ def main():
     p.add_argument("--gpu-lock", type=Path)
     p.add_argument("--rate", type=int, choices=(0, 15, 60, 120), default=120)
     p.add_argument("--duration", type=float, default=1.2)
+    p.add_argument("--line-rendering", choices=("stroked", "auto", "envelope"), default="stroked")
     p.add_argument("--points", type=int, default=200)
     p.add_argument("--image-side", type=int, default=128)
     p.add_argument("--inverted", action="store_true")

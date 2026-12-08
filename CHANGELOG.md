@@ -5,6 +5,10 @@ describes the current experimental candidate rather than a package-index release
 
 ## Unreleased
 
+- Add opt-in per-line dense-path preferences to the native Matplotlib helper,
+  with one grouped, suppressible performance warning per figure. STROKED remains
+  the default; AUTO/ENVELOPE require a compatible RC4 runtime.
+
 - Added bounded solid `plot()` lines, finite gaps and mixed line/scatter semantic
   import, with stable painter order and retained authored path-value updates.
   New review cases compare ordinary QtAgg with native interaction; unsupported

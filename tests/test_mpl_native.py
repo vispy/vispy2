@@ -347,3 +347,155 @@ def test_line_value_updates_preserve_native_pan_and_coalesce(native):
     with pytest.raises(ValueError, match="vertex count"):
         fig.canvas.draw()
     assert not session.closed
+
+
+def _dense_report(visual_id, **changes):
+    from gsp import PathRenderingReport
+
+    return replace(
+        PathRenderingReport(
+            scene_id="mpl:figure",
+            visual_id=visual_id,
+            panel_id="panel:main",
+            policy="stroked",
+            requested_mode="stroked",
+            effective_mode=None,
+            eligible=True,
+            reason="policy_stroked",
+            sample_count=100_000,
+            panel_width_px=800,
+            samples_per_pixel=125,
+            dense=True,
+            supported_modes=("stroked", "auto", "envelope"),
+        ),
+        **changes,
+    )
+
+
+def test_dense_warning_grouped_labelled_once_and_no_navigation_inspection(native):
+    from vispy2 import DenseLinePerformanceWarning
+
+    fig, ax = native.plt.subplots()
+    ax.plot([0, 1], [1, 0], label="measured signal")
+    ax.plot([0, 1], [0, 1])
+    reports = []
+    calls = []
+
+    def inspect(**kw):
+        calls.append(kw)
+        return tuple(reports)
+
+    original = Session.render
+
+    def render(session, scene):
+        original(session, scene)
+        reports.extend(_dense_report(v.id) for v in scene.visuals if v.id.startswith("mpl:artist"))
+        session.path_rendering_reports = inspect
+
+    from unittest.mock import patch
+
+    with patch.object(Session, "render", render):
+        with pytest.warns(DenseLinePerformanceWarning) as warnings_seen:
+            fig.canvas.draw()
+    assert len(warnings_seen) == 1
+    message = str(warnings_seen[0].message)
+    assert "measured signal" in message and "axes 1, line 2" in message
+    assert 'vispy2.use_matplotlib_backend(line_rendering="envelope")' in message
+    assert 'line_rendering="auto"' in message
+    fig.canvas._show()
+    for _ in range(10):
+        fig.canvas.flush_events()
+    fig.canvas.draw()
+    assert len(calls) == 1
+
+
+def test_auto_warning_waits_for_effective_mode_and_reports_fallback(native):
+    from vispy2 import DenseLinePerformanceWarning
+
+    fig, ax = native.plt.subplots()
+    ax.plot([0, 1], [1, 0], label="dense")
+    fig.canvas.draw()
+    session = native.sessions[-1]
+    path_id = next(v.id for v in session.scene.visuals if v.id.startswith("mpl:artist"))
+    report = _dense_report(path_id, policy="auto", requested_mode="auto", reason="not_emitted")
+    session.path_rendering_reports = lambda **kw: (report,)
+    fig.canvas.draw()
+    assert fig.canvas._dense_warning_pending
+    report = replace(report, effective_mode="stroked", reason="native_uncalibrated")
+    fig.canvas._show()
+    with pytest.warns(DenseLinePerformanceWarning, match="native_uncalibrated"):
+        fig.canvas.flush_events()
+    assert not fig.canvas._dense_warning_pending
+
+
+def test_ineligible_warning_does_not_recommend_unusable_envelope(native):
+    from vispy2 import DenseLinePerformanceWarning
+
+    fig, ax = native.plt.subplots()
+    ax.plot([0, 1], [1, 0])
+    fig.canvas.draw()
+    session = native.sessions[-1]
+    path_id = next(v.id for v in session.scene.visuals if v.id.startswith("mpl:artist"))
+    report = _dense_report(path_id, eligible=False, reason="ineligible_non_monotone_x")
+    session.path_rendering_reports = lambda **kw: (report,)
+    with pytest.warns(DenseLinePerformanceWarning) as seen:
+        fig.canvas.draw()
+    assert "ineligible_non_monotone_x" in str(seen[0].message)
+    assert "use_matplotlib_backend(" not in str(seen[0].message)
+
+
+def test_warning_error_does_not_leave_canvas_busy_and_suppression(native):
+    import warnings
+    from vispy2 import DenseLinePerformanceWarning
+
+    fig, ax = native.plt.subplots()
+    ax.plot([0, 1], [1, 0])
+    fig.canvas.draw()
+    session = native.sessions[-1]
+    path_id = next(v.id for v in session.scene.visuals if v.id.startswith("mpl:artist"))
+    session.path_rendering_reports = lambda **kw: (_dense_report(path_id),)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DenseLinePerformanceWarning)
+        with pytest.raises(DenseLinePerformanceWarning):
+            fig.canvas.draw()
+    assert not fig.canvas._drawing and not fig.stale
+    fig.canvas.draw()  # No repeated warning after an error filter.
+    fig.canvas.close()
+    native.backend.configure(session_factory=Session, warn_dense_lines=False)
+    fig, ax = native.plt.subplots()
+    ax.plot([0, 1], [1, 0])
+    fig.canvas.draw()
+    fig.canvas._session.path_rendering_reports = lambda **kw: pytest.fail("inspection disabled")
+    fig.canvas.draw()
+
+
+def test_configure_rejects_ambiguous_factory_policy(native):
+    from gsp import PathRenderingOptions
+
+    with pytest.raises(ValueError, match="custom session factory"):
+        native.backend.configure(
+            session_factory=Session, path_rendering=PathRenderingOptions("auto")
+        )
+
+
+def test_selection_helper_policy_and_validation_subprocess():
+    code = """
+import vispy2
+from gsp import PathRenderingOptions
+vispy2.use_matplotlib_backend(line_rendering="envelope", warn_dense_lines=False,
+                             dense_line_min_samples=500, dense_line_samples_per_pixel=2)
+from vispy2 import mpl_native
+assert mpl_native._path_rendering == PathRenderingOptions("envelope", 500, 2)
+assert not mpl_native._warn_dense_lines
+for options, error in [({"line_rendering":"bad"}, ValueError),
+                       ({"warn_dense_lines":1}, TypeError),
+                       ({"dense_line_min_samples":True}, TypeError),
+                       ({"dense_line_samples_per_pixel":float("nan")}, ValueError)]:
+    try:
+        vispy2.use_matplotlib_backend(**options)
+    except error:
+        pass
+    else:
+        raise AssertionError(options)
+"""
+    subprocess.run([sys.executable, "-c", code], check=True, env=os.environ.copy())

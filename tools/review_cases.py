@@ -286,6 +286,23 @@ CASES = (
         ),
     ),
     Case(
+        "mpl-dense",
+        "Matplotlib dense-line opt-in",
+        "Motion and interaction",
+        "A 200,000-sample signal opts into ENVELOPE while the sparse reference remains STROKED.",
+        (
+            "The signal envelope and sparse reference remain registered during fast drag, zoom and resize.",
+            "Reduction preserves the signal's visible extent; stroke details need not match Matplotlib.",
+        ),
+        "examples/matplotlib_dense.py",
+        kind="native-pyplot",
+        limitations=(
+            "This explicit opt-in needs the RC4 path line-mode API; older runtimes reject it.",
+            "ENVELOPE has no item picking. AUTO can retain STROKED on uncalibrated workloads.",
+            "Dense means at least 100,000 samples and 100 samples per framebuffer pixel of panel width.",
+        ),
+    ),
+    Case(
         "mpl-semantic",
         "Matplotlib semantic import",
         "Motion and interaction",

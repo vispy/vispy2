@@ -14,13 +14,18 @@ from contextlib import contextmanager
 from dataclasses import replace
 from threading import get_ident
 import time
-from typing import Any, cast
+import warnings
+from typing import TYPE_CHECKING, Any, cast
 
 from matplotlib._pylab_helpers import Gcf
 from matplotlib.backend_bases import CloseEvent, FigureCanvasBase, FigureManagerBase, _Backend
 
+from ._matplotlib import DenseLinePerformanceWarning
 from .mpl_bridge.semantic import CompiledFigure, SemanticImportError, compile_figure
 from .mpl_bridge.source import source_transaction
+
+if TYPE_CHECKING:
+    from gsp import PathRenderingOptions
 
 __all__ = ["FigureCanvas", "FigureManager", "configure"]
 _BACKEND_NAME = "module://vispy2.mpl_native"
@@ -28,15 +33,31 @@ _POLL_S = 0.001
 _backend = "datoviz"
 _session_factory: Callable[[], Any] | None = None
 _live: set[FigureCanvasNative] = set()
+_path_rendering: PathRenderingOptions | None = None
+_warn_dense_lines = True
 
 
-def configure(backend: str = "datoviz", session_factory: Callable[[], Any] | None = None) -> None:
+def configure(
+    backend: str = "datoviz",
+    session_factory: Callable[[], Any] | None = None,
+    *,
+    path_rendering: PathRenderingOptions | None = None,
+    warn_dense_lines: bool = True,
+) -> None:
     """Configure future managers, without opening sessions or selecting pyplot.
 
     A factory transfers ownership of a fresh session to each manager. Hosting the
     Matplotlib reference adapter here would recursively select this pyplot backend.
     """
-    global _backend, _session_factory
+    from gsp import PathRenderingOptions
+
+    global _backend, _session_factory, _path_rendering, _warn_dense_lines
+    if path_rendering is not None and not isinstance(path_rendering, PathRenderingOptions):
+        raise TypeError("path_rendering must be PathRenderingOptions")
+    if type(warn_dense_lines) is not bool:
+        raise TypeError("warn_dense_lines must be a bool")
+    if session_factory is not None and path_rendering is not None:
+        raise ValueError("configure path rendering in the custom session factory")
     if not isinstance(backend, str) or not backend or backend == "matplotlib":
         raise ValueError("native pyplot requires a native GSP backend, not Matplotlib")
     if session_factory is not None and not callable(session_factory):
@@ -44,6 +65,7 @@ def configure(backend: str = "datoviz", session_factory: Callable[[], Any] | Non
     if _live:
         raise RuntimeError("close all native figures before configuring the backend")
     _backend, _session_factory = backend, session_factory
+    _path_rendering, _warn_dense_lines = path_rendering, warn_dense_lines
 
 
 @contextmanager
@@ -61,7 +83,7 @@ def _open_session() -> Any:
         return _session_factory()
     from .session import require_session
 
-    return require_session(_backend, extra=_backend)
+    return require_session(_backend, extra=_backend, path_rendering=_path_rendering)
 
 
 class FigureCanvasNative(FigureCanvasBase):
@@ -78,6 +100,10 @@ class FigureCanvasNative(FigureCanvasBase):
         self._source_registries: tuple[Any, ...] = ()
         self._limit_connections: dict[tuple[int, str], int] = {}
         self._range_requests: set[tuple[int, str]] = set()
+        self._warn_dense_lines = _warn_dense_lines
+        self._dense_warning_emitted = False
+        self._dense_warning_pending = False
+        self._line_labels: dict[str, str] = {}
         self.compile_count = 0
         self.compile_seconds = 0.0
 
@@ -117,6 +143,20 @@ class FigureCanvasNative(FigureCanvasBase):
                 if not self._source_axes:
                     self._observe_source_limits()
                 self._range_requests.clear()
+                if self._warn_dense_lines and not self._dense_warning_emitted:
+                    from matplotlib.lines import Line2D
+
+                    self._line_labels = {
+                        f"mpl:artist:{i}:{j}": (
+                            str(line.get_label())
+                            if line.get_label() and not str(line.get_label()).startswith("_")
+                            else f"axes {i + 1}, line {ax.lines.index(line) + 1}"
+                        )
+                        for i, ax in enumerate(self.figure.axes)
+                        for j, line in enumerate(ax.get_children())
+                        if type(line) is Line2D
+                    }
+                    self._dense_warning_pending = True
                 # Explicit draw acceptance clears stale state; polling never scans artists.
                 for artist in self.figure.findobj():
                     artist.stale = False
@@ -124,6 +164,58 @@ class FigureCanvasNative(FigureCanvasBase):
             self._drawing = False
             if self._close_requested:
                 self.close()
+
+        self._check_dense_lines(after_emit=False)
+
+    def _check_dense_lines(self, *, after_emit: bool) -> None:
+        # Called only after authoring or once after the next completed native emit.
+        if not self._dense_warning_pending or self._closed:
+            return
+        from gsp import PathRenderingSession
+
+        self._dense_warning_pending = False
+        if not isinstance(self._session, PathRenderingSession):
+            return
+        assert self._compiled is not None
+        reports = self._session.path_rendering_reports(scene_id=self._compiled.scene.id)
+        dense = [r for r in reports if r.dense]
+        if not after_emit and any(
+            r.effective_mode is None and r.requested_mode != "stroked" for r in dense
+        ):
+            self._dense_warning_pending = True
+            return
+        slow = [
+            r
+            for r in dense
+            if r.effective_mode == "stroked"
+            or (r.effective_mode is None and r.requested_mode == "stroked")
+        ]
+        if not slow:
+            return
+        names = [
+            f"{self._line_labels.get(r.visual_id, r.visual_id)!r} "
+            f"({r.sample_count:,} samples, {r.samples_per_pixel:.0f}/framebuffer pixel; {r.reason})"
+            for r in slow[:5]
+        ]
+        message = "Dense lines use STROKED rendering: " + "; ".join(names)
+        if len(slow) > 5:
+            message += f"; and {len(slow) - 5} more"
+        if any(r.eligible and "envelope" in r.supported_modes for r in slow):
+            message += (
+                ". For eligible dense lines, select before importing pyplot:\n"
+                '    vispy2.use_matplotlib_backend(line_rendering="envelope")\n'
+                "ENVELOPE changes the line representation and does not support item picking. "
+                'line_rendering="auto" is another option; it may retain STROKED when '
+                "the workload/device is uncalibrated. Sparse or ineligible lines remain STROKED"
+            )
+        else:
+            message += ". ENVELOPE is unavailable for these lines or this runtime"
+        message += (
+            ". Thresholds are advisory; configure dense_line_min_samples and "
+            "dense_line_samples_per_pixel, or set warn_dense_lines=False to silence this warning."
+        )
+        self._dense_warning_emitted = True
+        warnings.warn(message, DenseLinePerformanceWarning, stacklevel=3)
 
     def _validate_axes_callbacks(self) -> None:
         if self._source_axes and tuple(self.figure.axes) != self._source_axes:
@@ -273,6 +365,8 @@ class FigureCanvasNative(FigureCanvasBase):
             self._pumping = False
             if self._close_requested:
                 self.close()
+        if not self._closed:
+            self._check_dense_lines(after_emit=True)
         if not self._closed and not alive:
             if self.manager is not None:
                 Gcf.destroy(self.manager)
@@ -319,7 +413,9 @@ class FigureCanvasNative(FigureCanvasBase):
         if self._compiled is None or self._pending_draw or self.figure.stale:
             self.draw()
         assert self._compiled is not None
-        return bytes(self._session.capture(scene_id=self._compiled.scene.id))
+        result = bytes(self._session.capture(scene_id=self._compiled.scene.id))
+        self._check_dense_lines(after_emit=True)
+        return result
 
     def close(self) -> None:
         self._require_owner()

@@ -156,3 +156,54 @@ These are three-sample completed-readback observations with adapted native layou
 not FPS or a universal speed claim. See the [line performance checkpoint](../handoffs/NATIVE_LINE_PERFORMANCE.md)
 for exact revisions, methodology, profiling boundaries and the remaining native
 frame/memory investigation.
+
+## Dense lines and opt-in representations
+
+The default is STROKED. A figure emits at most one
+`vispy2.DenseLinePerformanceWarning` when dense lines remain stroked. It names the
+lines, counts their samples and explains eligibility or native fallback reasons.
+A figure that starts sparse may warn after a later authored update. No Matplotlib
+work or source-array scan is added to native navigation.
+
+For eligible dense signals, select before importing pyplot:
+
+```python
+import vispy2
+vispy2.use_matplotlib_backend(line_rendering="envelope")
+import matplotlib.pyplot as plt
+```
+
+This preference is global, but each line is assessed separately. Sparse and
+ineligible lines retain STROKED. ENVELOPE requires a recent RC4 runtime exposing
+Datoviz's path line-mode API; older runtimes reject the explicit opt-in rather
+than silently accepting it. The default continues to work on RC3.
+
+ENVELOPE is a reduced display representation for monotone-x, planar, uniformly
+styled opaque lines in a native 2D view. It is not a guarantee of matching stroke
+caps, joins or anti-aliasing, and it does not support item picking. Native queries
+on the envelope return UNSUPPORTED. Data remains available for authored updates.
+
+`line_rendering="auto"` lets Datoviz use its calibrated choice. It may keep STROKED
+when the particular workload/device is uncalibrated. The warning then explains
+that fallback; it never promises a performance multiplier.
+
+Both density tests must pass: 100,000 samples and 100 samples per framebuffer
+pixel of panel width by default. These are configurable advisory heuristics, not
+latency predictions. Width is fixed at publication, using the panel allocation
+(or a consumed plot layout); resizing does not recompute the density policy.
+
+```python
+vispy2.use_matplotlib_backend(
+    dense_line_min_samples=200_000,
+    dense_line_samples_per_pixel=150,
+    warn_dense_lines=False,  # Optional suppression; ordinary warnings filters also work.
+)
+```
+
+Advanced callers can configure `gsp.PathRenderingOptions` on their own session
+factory. Do not combine a factory with `mpl_native.configure(path_rendering=...)`:
+the factory owns its session configuration. Optional public
+`gsp.PathRenderingSession.path_rendering_reports()` distinguishes the policy,
+requested mode, effective emitted mode and fallback reason per visual. Effective
+mode is unknown until the current values have been emitted. Eligibility is
+recomputed only during publication/authored value replacement.

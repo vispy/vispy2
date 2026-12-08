@@ -13,7 +13,7 @@ axes = source.subplots()
 axes.scatter([0, 1, 2], [1, 0, 1], edgecolors="none")
 axes.set(xlim=(-1, 3), ylim=(-1, 2), title="Measurements", xlabel="Time", ylabel="Signal")
 compiled = compile_figure(source)
-del source
+del axes, source
 
 with gsp.open_session("datoviz") as session:
     session.display(compiled.scene)
@@ -32,7 +32,7 @@ grids are rejected explicitly.
 
 The source axes bounds describe inner plots, while GSP placements allocate outer panels including guides. This slice deliberately uses deterministic native panel allocation and guide reserves. Native fonts, colors, spines, tick placement, formatting and layout are adaptations, rather than a promise of Matplotlib pixel parity. The existing native translucent-grid composition issue remains an engine review item; the importer does not conceal it by changing grid opacity.
 
-Unsupported semantics raise `SemanticImportError`. There is no implicit raster or hybrid fallback. Lines/paths, 3D, unsupported transforms/scales, custom drawing/formatting, unsupported artist composition, overlaps and linked-axis groups are outside this first slice. Use the existing [hybrid figure bridge](matplotlib-bridge.md) explicitly when its compatibility tradeoffs are appropriate. The [pyplot backend](matplotlib-backend.md) remains the hybrid controller; this importer does not silently change its behavior.
+Unsupported semantics raise `SemanticImportError`. There is no implicit raster or hybrid fallback. Lines/paths, 3D, unsupported transforms/scales, custom drawing/formatting, unsupported artist composition, overlaps and linked-axis groups are outside this first slice. The existing [hybrid figure bridge](matplotlib-bridge.md) remains available as an explicit legacy path. The [pyplot backend](matplotlib-backend.md) remains the hybrid controller; this importer does not silently change its behavior.
 
 Native title rendering follows the selected backend's capabilities. The native acceptance
 uses an exact RC4 development runtime; published Datoviz RC3 has no retained title API.
@@ -87,3 +87,10 @@ library SHA256 `4a1b52445dc1680e479205cbe97b12034c1e0618bf12a35373f33c8b38691abc
 The CI gate separately exercises the published RC3 runtime and records its
 native hash in each trace; it asserts correctness and independence, not these
 host-specific timing ratios.
+
+## Next implementation
+
+The [one-line native backend plan](matplotlib-native-plan.md) records the intended
+pyplot facade, runtime contract, implementation commits and hybrid retirement path.
+The semantic review case was accepted by the maintainer on 2026-12-08; the future
+one-line facade remains to be implemented and reviewed.

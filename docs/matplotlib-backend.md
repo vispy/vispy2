@@ -1,5 +1,11 @@
 # Experimental pyplot backend
 
+This page describes the legacy hybrid implementation. The
+[native backend plan](matplotlib-native-plan.md) makes detached semantic import the
+primary direction and freezes further hybrid feature/performance work. Native mode
+will not silently fall back to this backend. Existing APIs remain available pending
+an explicit migration.
+
 `module://vispy2.mpl_backend` is an optional Matplotlib backend that presents ordinary
 pyplot figures through GSP sessions. It is experimental and bounded to scatter and image
 scripts. Nothing selects it unless you do, and the semantic VisPy2 API and the

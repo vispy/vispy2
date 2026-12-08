@@ -20,7 +20,7 @@ from gsp.frames import FRAME_OUTCOMES_CAPABILITY, FRAME_DATA_UPDATES_CAPABILITY
 from gsp.protocol import CanvasSize, View2D
 
 from .emission import _routing, _scene
-from .extraction import extract_figure, float32_projection_error_px
+from .extraction import _extract_figure_reusing, extract_figure, float32_projection_error_px
 from .layout import UnsupportedPanelLayout, initial_panel_layout, resolved_frame_layout
 from .raster import (
     LayoutSeed,
@@ -30,7 +30,8 @@ from .raster import (
     raster_layers,
     source_transaction,
 )
-from .startup import initial_draw
+from .startup import initial_draw, prepare_layout
+from .payloads import payload_tokens
 
 
 class SourceTopologyChanged(ValueError):
@@ -42,10 +43,10 @@ class SourceChangedBeforeRefresh(ValueError):
 
 
 class MatplotlibController:
-    """One fixed-data producer, with snapshot or explicitly live source ownership.
+    """A producer with snapshot or explicitly live source ownership.
 
-    The caller owns the session. Source data/topology edits require a new
-    controller. Source canvas identity and layout policy stay caller-owned.
+    The caller owns the session. Opt-in source updates retain supported data and
+    rebuild structural changes. Source canvas identity and layout stay caller-owned.
     """
 
     def __init__(
@@ -73,6 +74,7 @@ class MatplotlibController:
         self.ownership = ownership
         self.updates = updates
         self._source_dirty = False
+        self._payloads_dirty = False
         self._rebuild_pending = False
         self._rebuild_canvas: Any = None
         self._accepted_generation = 0
@@ -111,6 +113,8 @@ class MatplotlibController:
             )
             before = perf_counter()
             self.snapshot = extract_figure(figure)
+            self._source_snapshot = self.snapshot
+            self._source_tokens = payload_tokens(figure)
             self.timings["extraction_s"] = perf_counter() - before
             before = perf_counter()
             self._selected, self._route_report = _routing(figure, self.snapshot)
@@ -278,7 +282,12 @@ class MatplotlibController:
     @property
     def source_dirty(self) -> bool:
         figure = self._require_open()
-        return self._source_dirty or bool(figure.stale)
+        if self._source_dirty or bool(figure.stale):
+            return True
+        current = payload_tokens(figure, previous=self._source_tokens)
+        return current.keys() != self._source_tokens.keys() or any(
+            not token.matches(current[key]) for key, token in self._source_tokens.items()
+        )
 
     @property
     def diagnostics(self) -> tuple[str, ...]:
@@ -298,6 +307,7 @@ class MatplotlibController:
         if not self.updates:
             raise ValueError("source updates were not enabled")
         self._source_dirty = True
+        self._payloads_dirty = True
 
     def add_outcome_listener(self, listener: Any) -> FrameSubscription:
         self._require_open()
@@ -335,6 +345,7 @@ class MatplotlibController:
         if not force and not self.source_dirty:
             return self._last_receipt
         self._source_dirty = True
+        self._payloads_dirty = self._payloads_dirty or force
         if self._rebuild_canvas is not None:
             return self._rebuild_source("source changed during resize")
         if self._geometry_signature(figure) != self._published_geometry:
@@ -402,7 +413,7 @@ class MatplotlibController:
     def _reuse_array(value: Any, previous: Any) -> Any:
         return previous if np.array_equal(value, previous) else value
 
-    def _source_replacements(self, figure: Any) -> tuple[Any, Any]:
+    def _source_replacements(self, figure: Any, reusable: Any) -> tuple[Any, Any, Any]:
         from gsp.protocol import ImageVisual, PointVisual
         from gsp.updates import prepare_visual_replacements
 
@@ -413,12 +424,28 @@ class MatplotlibController:
             current_artists.get(key) is not self._source_artists.get(key) for key in self._selected
         ):
             raise SourceTopologyChanged("source artist identity changed")
-        snapshot = extract_figure(figure)
+        snapshot = _extract_figure_reusing(figure, reusable)
         selected, report = _routing(figure, snapshot)
         if selected != self._selected:
             raise SourceTopologyChanged("source routing or style changed")
         # Marker sizes are logical pixels, even when Agg is at physical target DPI.
-        candidate = _scene(replace(snapshot, dpi=self._reference_dpi), selected, ())
+        retained: dict[str, PointVisual | ImageVisual] = {}
+        existing = {v.id: v for v in self._accepted_scene.visuals}
+        for axis in snapshot.axes:
+            for artist in axis.artists:
+                prior = reusable.get(artist.id)
+                if (
+                    prior is not None
+                    and artist.extent == prior.extent
+                    and artist.origin == prior.origin
+                ):
+                    visual_id = f"mpl:{artist.id}"
+                    value = existing.get(visual_id)
+                    if isinstance(value, (PointVisual, ImageVisual)):
+                        retained[visual_id] = value
+        candidate = _scene(
+            replace(snapshot, dpi=self._reference_dpi), selected, (), reusable=retained
+        )
         if candidate.attachments != self._accepted_scene.attachments:
             raise SourceTopologyChanged("source attachment ordering changed")
         existing = {v.id: v for v in self._accepted_scene.visuals}
@@ -427,6 +454,8 @@ class MatplotlibController:
             if not isinstance(visual, (PointVisual, ImageVisual)):
                 raise SourceTopologyChanged("unsupported source visual type")
             old = existing.get(visual.id)
+            if visual is old:
+                continue
             if type(old) is not type(visual):
                 raise SourceTopologyChanged("source representation changed")
             if isinstance(visual, PointVisual):
@@ -454,7 +483,7 @@ class MatplotlibController:
             prepare_visual_replacements(self._accepted_scene, replacements)
         except (ValueError, TypeError) as error:
             raise SourceTopologyChanged(str(error)) from error
-        return replacements, report
+        return replacements, report, snapshot
 
     def _shared_views(self, figure: Any, views: tuple[View2D, ...]) -> tuple[View2D, ...]:
         requested = {v.panel_id: v for v in views}
@@ -507,6 +536,23 @@ class MatplotlibController:
         self._preparing = True
         start = perf_counter()
         original = SourceState.capture(figure)
+        reusable = {}
+        current_tokens = payload_tokens(figure, previous=self._source_tokens) if source else {}
+        if source and not self._payloads_dirty:
+            artists = artist_map(figure)
+            reusable = {
+                item.id: item
+                for axis in self._source_snapshot.axes
+                for item in axis.artists
+                if item.eligible
+                and item.kind in ("scatter", "image")
+                and item.id in artists
+                and not artists[item.id].stale
+                and artists[item.id] is self._source_artists.get(item.id)
+                and item.id in self._source_tokens
+                and item.id in current_tokens
+                and self._source_tokens[item.id].matches(current_tokens[item.id])
+            }
         try:
             views = self._shared_views(figure, request.views2d)
             canvas = request.resolved_canvas
@@ -545,7 +591,15 @@ class MatplotlibController:
                         )
                         ax.set_xlim(by_panel[panel].x_range, emit=False, auto=autox)
                         ax.set_ylim(by_panel[panel].y_range, emit=False, auto=autoy)
-                initial_draw(figure, agg, fast_layout=self._fast_layout)
+                draw = prepare_layout(
+                    figure,
+                    agg,
+                    fast_layout=self._fast_layout,
+                    unchanged=frozenset(id(artist_map(figure)[key]) for key in reusable),
+                )
+                if draw.reason != "qualified stock geometry preparation":
+                    reusable = {}
+                self.timings["last_layout_s"] = draw.elapsed_s
                 # Matplotlib may adjust limits for datalim-aspect axes.
                 views = tuple(
                     replace(
@@ -577,9 +631,13 @@ class MatplotlibController:
                     snapshot_id=request.layout_snapshot.snapshot_id,
                     panel_ids=self._panel_ids,
                 )
-                replacements, report = (
-                    self._source_replacements(figure) if source else ((), self._route_report)
+                extraction_start = perf_counter()
+                replacements, report, source_snapshot = (
+                    self._source_replacements(figure, reusable)
+                    if source
+                    else ((), self._route_report, None)
                 )
+                self.timings["last_extraction_s"] = perf_counter() - extraction_start
                 desired = SourcePublication.capture(figure, resolve_norms=source)
                 desired.canvas = original.canvas
                 desired.layout.engine = self._layout_engine
@@ -602,10 +660,11 @@ class MatplotlibController:
                     raise error_type(
                         "Agg frame dimensions do not match the resolved physical target"
                     )
+                tokens = payload_tokens(figure) if source else None
             update = FrameUpdate.from_request(
                 request, layers, views2d=views, layout_snapshot=fresh, visuals=replacements
             )
-            self._pending = (request, update, desired, canvas, report)
+            self._pending = (request, update, desired, canvas, report, source_snapshot, tokens)
             self.timings["last_decoration_raster_s"] = perf_counter() - start
             return update
         finally:
@@ -619,7 +678,7 @@ class MatplotlibController:
             return
         if outcome.status is not FrameOutcomeStatus.COMMITTED:
             return
-        _, update, desired, canvas, report = pending
+        _, update, desired, canvas, report, source_snapshot, tokens = pending
         assert outcome.receipt is not None
         changed = {v.id: v for v in update.visuals}
         self._accepted_scene = replace(
@@ -629,6 +688,10 @@ class MatplotlibController:
             figure_layers=update.layers,
             canvas_size=outcome.request.canvas_size,
         )
+        if source_snapshot is not None:
+            self._source_snapshot = source_snapshot
+            self._source_tokens = tokens
+            self._payloads_dirty = False
         self._accepted_generation = outcome.receipt.source_generation
         self._last_receipt = outcome.receipt
         self._confirmed_views = update.views2d
@@ -682,6 +745,7 @@ class MatplotlibController:
         self._pending = None
         self._baseline_source = None
         self._layout_seed = None
+        self._source_tokens = {}
         self._source_axes = ()
         self._source_artists = {}
         self._listeners.clear()

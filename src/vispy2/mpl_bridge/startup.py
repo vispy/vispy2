@@ -136,3 +136,117 @@ def initial_draw(figure: Any, canvas: Any, *, fast_layout: bool = True) -> Start
         )
     canvas.draw()
     return StartupDraw("full_agg", reason, perf_counter() - start)
+
+
+def prepare_layout(
+    figure: Any,
+    canvas: Any,
+    *,
+    fast_layout: bool = True,
+    unchanged: frozenset[int] = frozenset(),
+) -> StartupDraw:
+    """Resolve stock frame geometry without traversing data artist draws.
+
+    This is a frame-only optimization; initial export keeps the established
+    layout-only draw. Public scalar, layout-engine and tight-bbox APIs resolve
+    the state needed by extraction and decoration capture. No artist visibility,
+    drawing method or renderer is replaced. Unqualified figures use initial_draw.
+    """
+    from matplotlib.cm import ScalarMappable
+    from matplotlib.collections import Collection
+    from matplotlib.colors import ListedColormap, Normalize
+
+    start = perf_counter()
+    if not fast_layout or _full_agg_reason(figure, canvas) is not None:
+        return initial_draw(figure, canvas, fast_layout=fast_layout)
+    from matplotlib.ticker import (
+        AutoLocator,
+        AutoMinorLocator,
+        FixedFormatter,
+        FixedLocator,
+        FormatStrFormatter,
+        LinearLocator,
+        MaxNLocator,
+        MultipleLocator,
+        NullFormatter,
+        NullLocator,
+        ScalarFormatter,
+        StrMethodFormatter,
+    )
+
+    formatters = (
+        FixedFormatter,
+        FormatStrFormatter,
+        NullFormatter,
+        ScalarFormatter,
+        StrMethodFormatter,
+    )
+    locators = (
+        AutoLocator,
+        AutoMinorLocator,
+        FixedLocator,
+        LinearLocator,
+        MaxNLocator,
+        MultipleLocator,
+        NullLocator,
+    )
+    if any(
+        type(axis.get_major_formatter()) not in formatters
+        or type(axis.get_minor_formatter()) not in formatters
+        or type(axis.get_major_locator()) not in locators
+        or type(axis.get_minor_locator()) not in locators
+        for ax in figure.axes
+        for axis in (ax.xaxis, ax.yaxis)
+    ):
+        return initial_draw(figure, canvas, fast_layout=fast_layout)
+    engine = figure.get_layout_engine()
+    if (
+        engine is not None
+        and getattr(engine.execute, "__module__", "") != "matplotlib.layout_engine"
+    ):
+        return initial_draw(figure, canvas, fast_layout=fast_layout)
+    artists = tuple(figure.findobj())
+    if any(
+        artist._callbacks.callbacks
+        or (
+            artist.stale_callback is not None
+            and not getattr(artist.stale_callback, "__module__", "").startswith("matplotlib.")
+        )
+        for artist in artists
+    ):
+        return initial_draw(figure, canvas, fast_layout=fast_layout)
+    mappables = [artist for artist in artists if isinstance(artist, ScalarMappable)]
+    if any(ax.get_axes_locator() is not None for ax in figure.axes) or any(
+        type(artist.norm) is not Normalize
+        or artist.norm.vmin is None
+        or artist.norm.vmax is None
+        or type(artist.get_cmap()) is not ListedColormap
+        for artist in mappables
+        if (array := artist.get_array()) is not None and array.ndim != 3
+    ):
+        return initial_draw(figure, canvas, fast_layout=fast_layout)
+    # Collections resolve mapped colors during draw; extraction consumes those
+    # colors. Resolved stock norms do not autoscale or invoke changed callbacks.
+    for ax in sorted(figure.axes, key=lambda a: a.get_zorder()):
+        for artist in sorted(ax.get_children(), key=lambda a: a.get_zorder()):
+            if (
+                isinstance(artist, Collection)
+                and artist.get_visible()
+                and id(artist) not in unchanged
+                and (artist.stale or artist.get_array() is not None)
+            ):
+                artist.update_scalarmappable()
+        ax.apply_aspect()
+    engine = figure.get_layout_engine()
+    if engine is not None:
+        try:
+            engine.execute(figure)
+        except ValueError:
+            # Figure.draw tolerates layout failure while a window is resizing.
+            pass
+    # This applies final aspect adjustments and updates titles, ticks, offset
+    # text and label positions through Matplotlib's ordinary geometry APIs.
+    figure.get_tightbbox(canvas.get_renderer())
+    return StartupDraw(
+        "layout_only", "qualified stock geometry preparation", perf_counter() - start
+    )

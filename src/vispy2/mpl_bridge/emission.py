@@ -118,7 +118,13 @@ def _routing(figure: Any, snapshot: Any) -> tuple[frozenset[str], tuple[dict[str
     return selected, report
 
 
-def _scene(snapshot: Any, selected: frozenset[str], layers: Any) -> Scene:
+def _scene(
+    snapshot: Any,
+    selected: frozenset[str],
+    layers: Any,
+    *,
+    reusable: dict[str, PointVisual | ImageVisual] | None = None,
+) -> Scene:
     panels, placements, views, visuals, attachments = [], [], [], [], []
     for axis in snapshot.axes:
         routed = [a for a in axis.artists if a.id in selected]
@@ -132,7 +138,10 @@ def _scene(snapshot: Any, selected: frozenset[str], layers: Any) -> Scene:
         for order, artist in enumerate(sorted(routed, key=lambda a: (a.zorder, a.source_index))):
             visual_id = f"mpl:{artist.id}"
             visual: PointVisual | ImageVisual
-            if artist.kind == "scatter":
+            retained = (reusable or {}).get(visual_id)
+            if retained is not None:
+                visual = retained
+            elif artist.kind == "scatter":
                 colors = np.rint(np.clip(artist.colors, 0, 1) * 255).astype(np.uint8)
                 sizes = np.sqrt(artist.sizes) * snapshot.dpi / 72.0
                 visual = PointVisual(

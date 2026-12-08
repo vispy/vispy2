@@ -155,7 +155,9 @@ def _axes_reasons(fig: Figure, ax: Axes) -> list[str]:
     return reasons
 
 
-def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+def _scatter(
+    artist: Any, ax: Axes, cached: ArtistSnapshot | None = None
+) -> tuple[list[str], dict[str, Any]]:
     from matplotlib.path import Path
     from matplotlib.transforms import IdentityTransform
 
@@ -182,6 +184,9 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("forced pixel snapping")
     if not np.all(artist.get_antialiased()):
         reasons.append("antialiasing disabled")
+
+    if cached is not None and not reasons:
+        return [], {name: getattr(cached, name) for name in ("positions", "colors", "sizes")}
 
     offsets = np.ma.asarray(artist.get_offsets(), dtype=np.float64)
     if offsets.size == 0:
@@ -237,7 +242,9 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
-def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+def _image(
+    artist: Any, ax: Axes, cached: ArtistSnapshot | None = None
+) -> tuple[list[str], dict[str, Any]]:
     from matplotlib.colors import Colormap
 
     reasons = []
@@ -270,6 +277,8 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if reasons:
         return reasons, {}
 
+    if cached is not None:
+        return [], {"image": cached.image, "extent": extent, "origin": artist.origin}
     if data.ndim == 2:
         if not isinstance(artist.get_cmap(), Colormap):
             return ["unsupported colormap type"], {}
@@ -301,7 +310,14 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     return [], {"image": _frozen(rgba, np.uint8), "extent": extent, "origin": artist.origin}
 
 
-def _snapshot_axes(fig: Figure, ax: Axes, index: int, width: int, height: int) -> AxesSnapshot:
+def _snapshot_axes(
+    fig: Figure,
+    ax: Axes,
+    index: int,
+    width: int,
+    height: int,
+    reusable: dict[str, ArtistSnapshot],
+) -> AxesSnapshot:
     from matplotlib.collections import PathCollection
     from matplotlib.image import AxesImage
     from matplotlib.text import Text
@@ -335,7 +351,7 @@ def _snapshot_axes(fig: Figure, ax: Axes, index: int, width: int, height: int) -
         else:
             own = _effect_reasons(artist) + _clip_reasons(artist, ax)
             try:
-                found, data = extractor(artist, ax)
+                found, data = extractor(artist, ax, reusable.get(f"artist:{index}:{child_index}"))
             except Exception as error:  # Fail closed: the artist stays on the CPU.
                 found, data = [f"extraction failed: {type(error).__name__}: {error}"], {}
             own += found
@@ -384,6 +400,15 @@ def extract_figure(fig: Figure) -> FigureSnapshot:
     draw or the qualified public ``Figure.draw_without_rendering()`` path, on the
     figure's owning thread. This function neither draws nor mutates ``fig``.
     """
+    return _extract_figure_reusing(fig, {})
+
+
+def _extract_figure_reusing(fig: Figure, reusable: dict[str, ArtistSnapshot]) -> FigureSnapshot:
+    """Internal frame path: reuse only producer-proven unchanged immutable payloads.
+
+    Axes geometry, effects, clipping, painter order and image extent are still
+    checked. The public extractor always supplies an empty map and copies data.
+    """
     from matplotlib.figure import Figure
 
     if not isinstance(fig, Figure):
@@ -394,6 +419,7 @@ def extract_figure(fig: Figure) -> FigureSnapshot:
         height_px=height,
         dpi=float(fig.dpi),
         axes=tuple(
-            _snapshot_axes(fig, ax, index, width, height) for index, ax in enumerate(fig.axes)
+            _snapshot_axes(fig, ax, index, width, height, reusable)
+            for index, ax in enumerate(fig.axes)
         ),
     )

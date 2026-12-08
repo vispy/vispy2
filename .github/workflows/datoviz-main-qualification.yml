@@ -30,6 +30,7 @@ on:
       - "src/**"
       - "examples/**"
       - "tests/**"
+      - "tools/check_mpl_semantic.py"
       - "docs/gallery.md"
       - "docs/installation.md"
       - "DEVELOPMENT.md"
@@ -40,6 +41,7 @@ on:
       - "src/**"
       - "examples/**"
       - "tests/**"
+      - "tools/check_mpl_semantic.py"
       - "docs/gallery.md"
       - "docs/installation.md"
       - "DEVELOPMENT.md"
@@ -129,7 +131,7 @@ jobs:
           sudo apt-get install -y \
             build-essential ccache cmake glslc libfreetype-dev libvulkan-dev \
             spirv-tools libshaderc-dev mesa-vulkan-drivers ninja-build \
-            vulkan-tools vulkan-validationlayers webp xorg-dev xvfb
+            vulkan-tools vulkan-validationlayers webp xorg-dev xvfb libxtst6 x11-utils
           # Mesa packages use both architecture-suffixed and unsuffixed manifest names.
           lavapipe_manifests=(/usr/share/vulkan/icd.d/lvp_icd*.json)
           if [ "${#lavapipe_manifests[@]}" -ne 1 ] || [ ! -f "${lavapipe_manifests[0]}" ]; then
@@ -260,6 +262,23 @@ jobs:
             xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
               "$RUNNER_TEMP/qualification-venv/bin/python" examples/matplotlib_backend.py \
               --backend "$backend" --output "$RUNNER_TEMP/datoviz-main-gallery/matplotlib-backend-$backend"
+          done
+      - name: Check source-free semantic navigation from installed wheels
+        timeout-minutes: 5
+        env:
+          GSP_DATOVIZ_SOURCE: ${{ env.DATOVIZ_WHEEL_URL == '' && format('{0}/_datoviz', github.workspace) || 'none' }}
+          MPLBACKEND: Agg
+        run: |
+          for case in controller backend; do
+            for orientation in normal inverted; do
+              flags=()
+              if [ "$orientation" = inverted ]; then flags+=(--inverted); fi
+              xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
+                "$RUNNER_TEMP/qualification-venv/bin/python" tools/check_mpl_semantic.py \
+                  --case "$case" --rate 120 --duration 1.2 "${flags[@]}" \
+                  --gpu-lock "$RUNNER_TEMP/semantic-gpu.lock" \
+                  --output "$RUNNER_TEMP/datoviz-main-gallery/semantic-$case-$orientation"
+            done
           done
       - name: Upload qualification evidence
         if: always()

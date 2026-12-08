@@ -21,9 +21,15 @@ import webbrowser
 
 try:
     from .review_cases import CASES, ROOT, get_case
+    from .review_source import user_scripts
+    from .review_syntax import script_tokens
+    from .review_windows import arrange_process_windows, desktop_area
     from .review_media import clean_environment, digest, fingerprint, prepare, probe, source_inputs
 except ImportError:
     from review_cases import CASES, ROOT, get_case
+    from review_source import user_scripts
+    from review_syntax import script_tokens
+    from review_windows import arrange_process_windows, desktop_area
     from review_media import clean_environment, digest, fingerprint, prepare, probe, source_inputs
 
 ASSETS = ROOT / "tools/review_web_assets"
@@ -220,6 +226,12 @@ class Workspace:
                     "candidate_fingerprint": candidate_hash,
                     "history": saved.get("history", []),
                 }
+                if case.kind != "reading":
+                    item["user_scripts"] = user_scripts(case)
+                    item["script_tokens"] = {
+                        backend: script_tokens(source)
+                        for backend, source in item["user_scripts"].items()
+                    }
                 cases.append(item)
             summaries = [
                 {k: v for k, v in process.items() if not k.startswith("_")}
@@ -361,6 +373,7 @@ class Workspace:
                 os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
             ):
                 raise ValueError("no desktop display is available on the server computer")
+            area = desktop_area() if len(backends) == 2 else None
             launched = []
             try:
                 for name in backends:
@@ -397,6 +410,13 @@ class Workspace:
                         "_log": log,
                     }
                     launched.append(identifier)
+                if len(launched) == 2:
+                    threading.Thread(
+                        target=arrange_process_windows,
+                        args=([self.processes[key]["_process"] for key in launched], area),
+                        name="review-window-placement",
+                        daemon=True,
+                    ).start()
             except Exception:
                 for identifier in launched:
                     self.stop(identifier)

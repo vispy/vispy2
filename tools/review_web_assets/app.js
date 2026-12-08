@@ -7,7 +7,8 @@
   const feedbackTimers = new Map();
   const verdictLabels = {pending: 'Pending', accept: 'Accepted', issue: 'Issue found', defer: 'Deferred'};
   let state, busy = false, logId = null, logText = '', pollTimer;
-  const badge = (value, label) => el('span', `badge ${value}`, label || verdictLabels[value] || value);
+  const verdictIcons = {accept:'✓', passed:'✓', issue:'!', failed:'!', defer:'↷', pending:'○'};
+  const badge = (value, label) => { const node = el('span', `badge ${value}`); if (verdictIcons[value]) { const icon = el('span','status-icon',verdictIcons[value]); icon.setAttribute('aria-hidden','true'); node.append(icon); } node.append(document.createTextNode(label || verdictLabels[value] || value)); return node; };
   const button = (label, action, cls = '') => { const node = el('button', cls, label); node.type = 'button'; node.addEventListener('click', action); return node; };
   const selectedId = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; } };
   const showError = (message) => { $('#notice').textContent = message; $('#notice').hidden = false; $('#connection').textContent = 'Connection issue'; $('#connection').classList.add('error'); };
@@ -84,7 +85,7 @@
     document.querySelectorAll('button').forEach(node => { if (!['close-image','refresh'].includes(node.id)) node.disabled = true; });
     try { const next = await request(path, payload); if (onSuccess) onSuccess(); acceptState(next); }
     catch (error) { showError(`${error.message} Your unsaved notes are kept in this tab.`); }
-    finally { busy = false; document.querySelectorAll('button').forEach(node => node.disabled = false); schedulePoll(); }
+    finally { busy = false; document.querySelectorAll('button').forEach(node => node.disabled = node.dataset.permanentlyDisabled === 'true'); schedulePoll(); }
   }
   function updateFeedbackStatus(item, draft) {
     if (selectedId() !== item.id) return;
@@ -212,19 +213,87 @@
     if (videoUrl) { const wrap = el('div','video-wrap'); const video = el('video'); video.controls = true; video.preload = 'metadata'; video.src = videoUrl; video.setAttribute('aria-label',`${item.title} ${backend} recording`); add(wrap,video,el('div','media-caption',item.video_label || 'Scripted demonstration; not physical mouse input')); card.append(wrap); }
     return card;
   }
+  function renderCaseNavigation(main, item) {
+    const index = state.cases.findIndex(c => c.id === item.id);
+    const navigation = el('nav','case-navigation'); navigation.setAttribute('aria-label','Case navigation');
+    const actions = el('div','actions');
+    for (const [offset,label,name] of [[-1,'← Previous','Previous case'],[1,'Next →','Next case']]) {
+      const target = state.cases[index + offset];
+      const step = button(label,() => { if (target) location.hash = target.id; },'quiet');
+      step.setAttribute('aria-label',name);
+      if (target) step.title = target.title;
+      else { step.disabled = true; step.dataset.permanentlyDisabled = 'true'; }
+      actions.append(step);
+    }
+    add(navigation,actions,el('span','muted',`${index + 1} of ${state.cases.length}`)); main.append(navigation);
+  }
   function renderCase(main, item) {
     intro(main,item.group || 'REVIEW CASE',item.title,item.description,badge(item.feedback?.verdict || 'pending'));
-    renderFeedback(main,item);
+    renderCaseNavigation(main,item);
     const reading = item.kind === 'reading';
     if (!reading && !state.read_only) renderRuns(main,item);
+    renderFeedback(main,item);
     const backends = ['matplotlib','datoviz'].filter(backend => !reading || ['image','video','before'].some(key => safeUrl(item.media?.[backend]?.[key])));
     if (backends.length) add(main,add(el('div','media-grid'),...backends.map(backend => media(item,backend))));
     if (reading && item.code) renderDocument(main,item.code);
+    if (!reading && item.code) renderCodeComparison(main,item);
     const expectations = panel('What to inspect'); const columns = el('div','two-columns');
     for (const [title,values,fallback] of [['Expected behavior',item.expected,'No specific expectations recorded.'],['Known limitations',item.limitations,'No limitations recorded.']]) { const column = add(el('div'),el('h3','',title)); if (values?.length) { const list = el('ul','text-list'); values.forEach(text => list.append(el('li','',text))); column.append(list); } else column.append(el('p','muted',fallback)); columns.append(column); }
     expectations.body.append(columns); main.append(expectations.node);
     const automated = panel('Automated evidence'); const description = add(el('div'),el('h3','','Machine check'),el('p','',item.automated?.summary || 'No automated result recorded.')); add(automated.body,add(el('div','automation'),badge(item.automated?.status || 'pending'),description)); main.append(automated.node);
-    if (item.code && !reading) { const source = el('details','panel source'); add(source,el('summary','','Case source')); const copy = button('Copy source',async () => { try { await navigator.clipboard.writeText(item.code.content || ''); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy unavailable'; } }); add(source,add(el('div','source-toolbar'),el('code','',item.code.path || 'Source'),copy),add(el('pre'),el('code','',item.code.content || 'No source recorded.'))); main.append(source); }
+
+  }
+  function alignCode(left, right) {
+    const a = left.split('\n'), b = right.split('\n');
+    const lengths = Array.from({length:a.length + 1},() => new Uint32Array(b.length + 1));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--)
+      lengths[i][j] = a[i] === b[j] ? 1 + lengths[i + 1][j + 1] : Math.max(lengths[i + 1][j],lengths[i][j + 1]);
+    const first = [], second = []; let i = 0, j = 0;
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) { first.push(i++); second.push(j++); }
+      else if (i < a.length && (j === b.length || lengths[i + 1][j] >= lengths[i][j + 1])) { first.push(i++); second.push(null); }
+      else { first.push(null); second.push(j++); }
+    }
+    return [first,second];
+  }
+  function codeBlock(text, peer, side, title, tokens, indices, peerIndices) {
+    const pre = el('pre','comparison-code'); pre.setAttribute('aria-label',title);
+    const lines = String(text).split('\n'), other = peer == null ? null : String(peer).split('\n');
+    (indices || lines.map((_,index) => index)).forEach((index,slot) => {
+      const line = index == null ? '' : lines[index];
+      const peerIndex = peerIndices ? peerIndices[slot] : index;
+      const changed = index != null && other && line !== other[peerIndex];
+      const row = el('span',`code-line${changed ? ` code-changed ${side}` : ''}`);
+      const number = el('span','line-number',index == null ? '' : String(index + 1)); number.setAttribute('aria-hidden','true'); row.append(number);
+      const content = el('span','line-content');
+      if (tokens?.[index]) {
+        for (const token of tokens[index]) content.append(el('span',token.kind ? `syntax-${token.kind}` : '',token.text));
+      } else content.textContent = line || ' ';
+      row.append(content); pre.append(row);
+    });
+    return pre;
+  }
+  function copyCode(text, label) {
+    const copy = button(label,async () => { try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy unavailable'; } });
+    return copy;
+  }
+  function renderCodeComparison(main,item) {
+    const section = panel('Code comparison','Simple user-style scripts. Colored lines show differences between backends.');
+    const scripts = item.user_scripts;
+    if (!scripts) { section.body.append(el('p','muted','User-style scripts will be available after the review server reloads.')); main.append(section.node); return; }
+    const grid = el('div','code-comparison'); const sharedBlocks = [];
+    const alignment = alignCode(scripts.matplotlib,scripts.datoviz);
+    for (const [backend,label,side] of [['matplotlib','Matplotlib','removed'],['datoviz','Datoviz','added']]) {
+      const card = el('section','code-card'); card.setAttribute('aria-label',`${label} code`);
+      const header = el('div','code-toolbar'); add(header,el('h3','',label),copyCode(scripts[backend],'Copy script')); card.append(header);
+      const block = codeBlock(scripts[backend],scripts[backend === 'matplotlib' ? 'datoviz' : 'matplotlib'],side,`${label} user script`,item.script_tokens?.[backend],alignment[side === 'removed' ? 0 : 1],alignment[side === 'removed' ? 1 : 0]);
+      sharedBlocks.push(block); card.append(block); grid.append(card);
+    }
+    let syncing = false;
+    sharedBlocks.forEach((block,index) => block.addEventListener('scroll',() => {
+      if (syncing) return; syncing = true; sharedBlocks[1 - index].scrollTop = block.scrollTop; syncing = false;
+    }));
+    section.body.append(grid); main.append(section.node);
   }
   function renderDocument(main, source) {
     const section = panel('Local document', source.path || 'Review document'); const documentBody = el('article','review-document');
@@ -254,18 +323,32 @@
     section.body.append(documentBody); main.append(section.node);
   }
   function renderRuns(main,item) {
-    const runs = panel('Run locally','Open a backend window to inspect rendering and interaction.');
+    const runs = panel('Run locally'); runs.node.classList.add('run-panel');
+    const actions = el('div','actions run-actions');
     if (item.runnable) {
-      const actions = el('div','actions'); const backends = item.backends || ['matplotlib','datoviz'];
-      backends.filter(b => ['matplotlib','datoviz'].includes(b)).forEach(backend => actions.append(button(`Run ${backend === 'matplotlib' ? 'Matplotlib' : 'Datoviz'}`,() => mutate('/api/launch',{case_id:item.id,backend}))));
-      if (backends.includes('matplotlib') && backends.includes('datoviz')) actions.append(button('Run both',() => mutate('/api/launch',{case_id:item.id,backend:'both'}),'primary')); runs.body.append(actions);
+      const backends = item.backends || ['matplotlib','datoviz'];
+      if (backends.includes('matplotlib') && backends.includes('datoviz')) actions.append(button('▶ Run both',() => mutate('/api/launch',{case_id:item.id,backend:'both'}),'primary'));
+      backends.filter(b => ['matplotlib','datoviz'].includes(b)).forEach(backend => actions.append(button(`Run ${backend === 'matplotlib' ? 'Matplotlib' : 'Datoviz'}`,() => mutate('/api/launch',{case_id:item.id,backend}),'quiet')));
+      actions.querySelector('.primary')?.setAttribute('aria-label','Run both');
     } else runs.body.append(el('p','run-description','This case has no runnable local example. Review the recorded evidence above.'));
+    const active = (state.processes || []).filter(p => p.status === 'running' && p.case_id === item.id);
+    if (active.length > 1) {
+      actions.append(button('Stop both',async () => {
+        for (const process of active) await mutate('/api/stop',{process_id:process.id});
+      },'stop-both'));
+    }
+    if (actions.childElementCount) runs.body.append(actions);
+    const history = el('details','process-history'); const previous = (state.processes || []).filter(p => p.case_id === item.id && p.status !== 'running');
+    history.open = previous.some(p => p.id === logId);
+    history.append(el('summary','',`Previous runs (${previous.length})`));
     for (const process of (state.processes || []).filter(p => p.case_id === item.id)) {
+      const target = process.status === 'running' ? runs.body : history;
       const row = el('div','process'); add(row,el('span','',`${process.backend} · ${process.status}${process.returncode != null ? ` · exit ${process.returncode}` : ''}`));
       row.append(button('View logs',async () => { logId = process.id; logText = ''; render(); await fetchLogs(logId); }));
-      if (process.status === 'running') row.append(button('Stop',() => mutate('/api/stop',{process_id:process.id}))); runs.body.append(row);
-      if (logId === process.id) { const logs = el('pre','logs',logText || 'Loading logs…'); logs.id = 'process-logs'; logs.setAttribute('aria-label',`${process.backend} process log`); runs.body.append(logs); }
+      if (process.status === 'running') row.append(button('Stop',() => mutate('/api/stop',{process_id:process.id}))); target.append(row);
+      if (logId === process.id) { const logs = el('pre','logs',logText || 'Loading logs…'); logs.id = 'process-logs'; logs.setAttribute('aria-label',`${process.backend} process log`); target.append(logs); }
     }
+    if (previous.length) runs.body.append(history);
     main.append(runs.node);
   }
   async function fetchLogs(id) {
@@ -274,7 +357,7 @@
   }
   function renderFeedback(main,item) {
     if (state.read_only) { const note = panel('View-only preview', 'Inspect the visuals, videos and code here. Desktop actions and saved assessments remain in the local dashboard.'); main.append(note.node); return; }
-    const feedback = item.feedback || {}; const draft = getDraft(item); const review = panel('Your assessment','Verdicts save immediately. Notes save automatically.');
+    const feedback = item.feedback || {}; const draft = getDraft(item); const review = panel('Your assessment','Saved automatically'); review.node.classList.add('assessment-panel');
     const stale = feedback.stale || feedback.candidate_fingerprint && feedback.candidate_fingerprint !== state.candidate?.fingerprint;
     if (stale) review.body.append(el('div','stale','This assessment was recorded for a different candidate. Inspect the current output before choosing a verdict.'));
     const oldDraft = earlierDraft(item);
@@ -282,15 +365,15 @@
       const warning = el('div','stale'); add(warning,el('p','','An unsaved draft exists for an earlier candidate. Inspect the current output before using its notes.'),button('Use earlier notes',() => { draft.note = oldDraft.note; draft.verdict = 'pending'; draft.dirty = true; persistDraft(item,draft); render(); }));
       review.body.append(warning);
     }
-    const layout = el('div','feedback-layout'); const form = el('div'); form.append(el('h3','','Human verdict')); const verdicts = el('div','verdicts'); verdicts.setAttribute('role','group'); verdicts.setAttribute('aria-label','Human verdict');
-    for (const [value,label] of [['accept','Approve'],['issue','Issue'],['defer','Defer'],['pending','Pending']]) { const btn = button(label,() => { draft.verdict = value; draft.dirty = true; verdicts.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed',String(node.dataset.verdict === value))); queueFeedback(item,true); }); btn.dataset.verdict = value; btn.setAttribute('aria-pressed',String(draft.verdict === value)); verdicts.append(btn); }
-    form.append(verdicts); const label = el('label','','Review notes'); label.htmlFor = 'review-note'; const textarea = el('textarea'); textarea.id = 'review-note'; textarea.value = draft.note; textarea.placeholder = 'Describe visual differences, interaction issues, or why this case is deferred.';
+    const layout = el('div','feedback-layout'); const form = el('div'); const verdicts = el('div','verdicts'); verdicts.setAttribute('role','group'); verdicts.setAttribute('aria-label','Human verdict');
+    for (const [value,label] of [['accept','Approve'],['issue','Issue'],['defer','Defer'],['pending','Pending']]) { const btn = button(label,() => { draft.verdict = value; draft.dirty = true; verdicts.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed',String(node.dataset.verdict === value))); queueFeedback(item,true); }); const icon = el('span','status-icon',verdictIcons[value]); icon.setAttribute('aria-hidden','true'); btn.prepend(icon); btn.dataset.verdict = value; btn.setAttribute('aria-pressed',String(draft.verdict === value)); verdicts.append(btn); }
+    form.append(verdicts); const label = el('label','','Review notes'); label.htmlFor = 'review-note'; const textarea = el('textarea'); textarea.id = 'review-note'; textarea.rows = 2; textarea.value = draft.note; textarea.placeholder = 'Describe visual differences, interaction issues, or why this case is deferred.';
     textarea.addEventListener('input',() => { draft.note = textarea.value; draft.dirty = true; queueFeedback(item); });
     const status = el('span','save-status',draft.dirty ? 'Unsaved draft' : 'Saved assessment'); status.id = 'save-status'; status.setAttribute('aria-live','polite');
     const retry = button('Retry saving',() => queueFeedback(item,true)); retry.id = 'retry-feedback'; retry.hidden = !draft.saveError;
     if (draft.saving || draft.dirty) status.textContent = draft.saving ? 'Saving…' : 'Unsaved draft';
     add(form,label,textarea,add(el('div','save-row'),status,retry));
-    const aside = el('aside','feedback-aside'); add(aside,el('strong','','Review guidance'),el('p','','Use Approve when the expected behavior is present. Use Issue for a problem that needs attention, or Defer when you cannot assess this case. Each verdict saves with the current notes; further note edits save automatically.')); add(layout,form,aside); review.body.append(layout);
+    layout.append(form); review.body.append(layout);
     const history = el('details','history'); const entries = feedback.history || []; history.append(el('summary','',`Assessment history (${entries.length})`)); const list = el('ol');
     entries.slice().reverse().forEach(entry => { const line = el('li'); const timestamp = entry.timestamp || entry.saved_at || entry.at || ''; const fingerprint = entry.candidate_fingerprint || entry.fingerprint; const old = fingerprint && fingerprint !== state.candidate?.fingerprint; add(line,el('strong','',`${verdictLabels[entry.verdict] || entry.verdict || 'Assessment'}${timestamp ? ` · ${timestamp}` : ''}${old ? ' · earlier candidate' : ''}`)); if (entry.note) line.append(el('p','',entry.note)); if (fingerprint) line.append(el('code','',fingerprint)); list.append(line); });
     if (!entries.length) history.append(el('p','muted','No earlier assessments recorded.')); else history.append(list); review.body.append(history); main.append(review.node);

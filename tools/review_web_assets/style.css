@@ -948,3 +948,74 @@ body:has(dialog[open]) {
   color: #c7dad4;
   overflow-wrap: normal;
 }
+
+
+.case-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 22px;
+}
+.case-navigation .actions { margin: 0; }
+.case-navigation > span { white-space: nowrap; }
+
+
+.code-comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.code-card { min-width: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.code-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px; background: var(--panel-2); }
+.code-toolbar h3 { margin: 0; }
+.code-toolbar button { font-size: .75rem; padding: 6px 9px; }
+.code-path { padding: 8px 12px; color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
+.comparison-code { margin: 0; padding: 10px 0; overflow: auto; font-size: .75rem; line-height: 1.65; background: #101619; }
+.shared-code { max-height: 440px; }
+.code-line { display: flex; min-width: max-content; padding-right: 12px; }
+.line-number { flex: 0 0 38px; text-align: right; padding-right: 10px; color: #788a94; user-select: none; }
+.line-content { white-space: pre; }
+.code-changed.removed { background: #4b262c; }
+.code-changed.added { background: #173c31; }
+.code-changed mark { color: inherit; background: transparent; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 900px) { .code-comparison { grid-template-columns: minmax(0, 1fr); } }
+
+
+.run-actions { align-items: center; }
+.run-actions .stop-both { margin-left: auto; border-color: #9c515c; color: #ffd1d6; background: #48282f; }
+.run-actions .stop-both:hover { background: #62343d; border-color: #d7818d; }
+@media (max-width: 600px) { .run-actions .stop-both { margin-left: 0; } }
+
+/* Compact review controls and persistent semantic colors. */
+.status-icon { display: inline-block; margin-right: .4em; font-weight: 800; }
+.badge.pending { color: #a9ccff; background: #233247; border-color: #476789; }
+.nav-status.pending { background: #a9ccff; border-color: #a9ccff; }
+.verdicts button[data-verdict=accept] { color: var(--teal); border-color: #497564; background: #20352f; }
+.verdicts button[data-verdict=issue] { color: var(--red); border-color: #89515a; background: #38282b; }
+.verdicts button[data-verdict=defer] { color: var(--amber); border-color: #88734e; background: #332f25; }
+.verdicts button[data-verdict=pending] { color: #a9ccff; border-color: #476789; background: #233247; }
+.verdicts button[aria-pressed=true] { box-shadow: inset 0 0 0 2px currentColor; }
+.verdicts button[data-verdict=pending][aria-pressed=true] { color: #a9ccff; border-color: #a9ccff; background: #2a4261; }
+.verdicts { margin: 0 0 10px; }
+.assessment-panel .feedback-layout { display: block; }
+.assessment-panel .panel-heading, .run-panel .panel-heading { padding: 12px 18px; }
+.assessment-panel .panel-body, .run-panel .panel-body { padding: 14px 18px; }
+.assessment-panel .panel-heading p { margin: 0; font-size: .75rem; }
+.assessment-panel textarea { min-height: 60px; padding: 8px 10px; margin: 5px 0 6px; }
+.assessment-panel textarea:focus { min-height: 100px; }
+.assessment-panel .history { margin-top: 8px; }
+.assessment-panel .history summary, .process-history summary { font-size: .75rem; color: var(--muted); cursor: pointer; }
+.run-panel .actions { margin: 0; }
+.run-panel .process { margin-top: 8px; padding: 6px 0; font-size: .8rem; }
+.run-panel .process button { padding: 3px 8px; font-size: .75rem; }
+.process-history { margin-top: 10px; }
+.run-panel .logs { max-height: 150px; margin-top: 6px; padding: 8px; font-size: .75rem; }
+.syntax-keyword { color: #d6a4ff; }
+.syntax-string { color: #a5de98; }
+.syntax-number { color: #f3c585; }
+.syntax-comment { color: #93a6af; font-style: italic; }
+.syntax-builtin { color: #80cef3; }
+.syntax-operator { color: #b7c8d1; }
+.comparison-code { max-height: 600px; }
+.code-changed .line-content { text-decoration: underline; text-decoration-color: #ffffff60; text-underline-offset: 3px; }

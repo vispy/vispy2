@@ -63,6 +63,26 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
             assert page.locator(".media-grid").count() == 0
             page.get_by_role("heading", name="First alpha scope", exact=True).wait_for()
             page.goto(url + "/#measurements", wait_until="networkidle")
+            assert (
+                page.locator(".run-actions button").first.get_attribute("aria-label") == "Run both"
+            )
+            assert (
+                page.get_by_role("heading", name="Run locally", exact=True).bounding_box()["y"]
+                < page.get_by_role("heading", name="Your assessment", exact=True).bounding_box()[
+                    "y"
+                ]
+            )
+            assert page.locator(".code-card").count() == 2
+            assert page.locator(".syntax-keyword").count() > 0
+            assert page.locator(".code-changed").count() >= 2
+            for code in page.locator(".comparison-code").all_text_contents():
+                assert "tools.review" not in code and "launch_common" not in code
+                assert "axes.scatter" in code
+            assert not page.get_by_role("button", name="Previous case").is_enabled()
+            page.get_by_role("button", name="Next case").click()
+            page.get_by_role("heading", name="Distribution and uncertainty", exact=True).wait_for()
+            page.get_by_role("button", name="Previous case").click()
+            page.get_by_role("heading", name="Measured signal", exact=True).wait_for()
             page.get_by_role("button", name="Run both", exact=True).click()
             deadline = time.monotonic() + 40
             runs = []
@@ -72,6 +92,46 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
                     break
                 page.wait_for_timeout(250)
             assert len(runs) == 2 and all(run["returncode"] == 0 for run in runs), runs
+            # Exercise the actual Stop both path on unbounded isolated children.
+            workspace.launch_frames = 0
+            page.get_by_role("button", name="Run both", exact=True).click()
+            page.get_by_role("button", name="Stop both", exact=True).wait_for()
+            try:
+                from .review_windows import desktop_area, find_windows
+            except ImportError:
+                from review_windows import desktop_area, find_windows
+            area = desktop_area()
+            if area is not None:
+                pids = [
+                    record["_process"].pid
+                    for record in workspace.processes.values()
+                    if record["_process"].poll() is None
+                ]
+                deadline = time.monotonic() + 15
+                positioned = False
+                while time.monotonic() < deadline:
+                    windows = find_windows(pids)
+                    if len(windows) == 2:
+                        left, right = sorted((window.rect for window in windows.values()))
+                        pair_center = (left[0] + right[0] + right[2]) / 2
+                        if (
+                            left[0] + left[2] <= right[0]
+                            and abs(pair_center - (area[0] + area[2] / 2)) <= 20
+                        ):
+                            positioned = True
+                            break
+                    page.wait_for_timeout(200)
+                assert positioned, {"windows": windows, "area": area}
+                result["side_by_side_windows"] = {"area": area, "rectangles": [left, right]}
+            page.get_by_role("button", name="Stop both", exact=True).click()
+            page.wait_for_function("""async () => {
+                const response = await fetch('api/review');
+                const state = await response.json();
+                return state.processes.every(process => process.status === 'exited');
+            }""")
+            stopped = page.request.get(url + "/api/review").json()["processes"]
+            assert all(run["status"] == "exited" for run in stopped), stopped
+            workspace.launch_frames = 2
             page.get_by_role("button", name="Approve", exact=True).click()
             page.get_by_text("Saved assessment", exact=True).wait_for()
             page.evaluate("""() => {
@@ -109,11 +169,16 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
             )
             page.screenshot(path=str(output / "case.png"), full_page=True)
             page.set_viewport_size({"width": 390, "height": 844})
+            page.locator(".code-comparison").scroll_into_view_if_needed()
+            page.evaluate(
+                "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+            )
             page.screenshot(path=str(output / "mobile.png"), full_page=True)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             assert not errors, errors
             browser.close()
             result = {
+                **result,
                 "status": "pass",
                 "cases": len(snapshot["cases"]),
                 "machine_cases": snapshot["summary"]["machine_passed"],
@@ -121,6 +186,9 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
                 "native_launches": runs,
                 "before_after_zoom": True,
                 "draft_save_race": "pass",
+                "stop_both": "pass",
+                "user_scripts_and_syntax": "pass",
+                "case_navigation": "pass",
                 "mobile_overflow": False,
                 "javascript_errors": errors,
                 "feedback_state": "isolated automated test state, not maintainer feedback",

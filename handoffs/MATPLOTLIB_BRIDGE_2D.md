@@ -1,3 +1,8 @@
+> Historical handoff: the hybrid bridge/controller/backend described here was
+> retired on 2026-12-08 after approval of the semantic importer and native pyplot
+> backend. See `docs/matplotlib-native.md` for the supported current integration.
+> Old measurements and issue records remain evidence, not runnable instructions.
+
 # Bounded 2D Matplotlib bridge design
 
 Status: bounded offscreen scatter/image extraction and bridge implemented,

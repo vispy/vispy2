@@ -161,9 +161,9 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
             assert (
                 page.get_by_role("textbox").input_value() == "QA edit typed while save was pending"
             )
-            page.goto(url + "/#mpl-backend", wait_until="networkidle")
+            page.goto(url + "/#mpl-native", wait_until="networkidle")
             page.get_by_role(
-                "heading", name="Matplotlib pyplot backend (legacy hybrid)", exact=True
+                "heading", name="Matplotlib one-line native backend", exact=True
             ).wait_for()
             assert (
                 page.get_by_role("button", name="Run both", exact=True).bounding_box()["y"]

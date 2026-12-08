@@ -354,28 +354,6 @@ def review_render_options(case: Case, backend: str) -> dict:
     return {}
 
 
-def capture_pyplot(backend: str, directory: Path) -> tuple[dict, tuple[int, int]]:
-    """Run the pyplot example; the "matplotlib" column is its Agg reference."""
-    import matplotlib
-
-    example = example_module("matplotlib_backend")
-    name = "agg" if backend == "matplotlib" else "vispy2"
-    matplotlib.use(example.BACKENDS[name])
-    import matplotlib.pyplot as plt
-
-    figure, scatter, image = example.make_figure(plt)
-    try:
-        width, height = (round(v) for v in figure.get_size_inches() * figure.dpi)
-        report = example.save(figure, scatter, image, name, directory)
-    finally:
-        plt.close(figure)
-    steps = ("initial", "navigation", "data-update")
-    if len({digest(directory / f"{step}.png") for step in steps}) != len(steps):
-        raise RuntimeError("pyplot navigation or data update did not change the capture")
-    shutil.copyfile(directory / "initial.png", directory / "image.png")
-    return report, (width, height)
-
-
 def capture(case: Case, backend: str, directory: Path, frames: int, fps: int) -> None:
     import vispy2 as vp
 
@@ -405,17 +383,6 @@ def capture(case: Case, backend: str, directory: Path, frames: int, fps: int) ->
         evidence.update(capture_motion(case, backend, directory, frames, fps))
     elif case.id == "retained-points":
         example_module("launch_retained_points").render(backend, directory / "image.png")
-    elif case.kind == "controller":
-        evidence["qualification"] = example_module("matplotlib_controller").qualify(
-            backend, directory
-        )
-        shutil.copyfile(directory / "initial.png", directory / "image.png")
-    elif case.kind == "pyplot":
-        evidence["qualification"], size = capture_pyplot(backend, directory)
-        if backend == "matplotlib":
-            evidence["adaptations"] = [
-                "pyplot backend case: the Matplotlib column is a CPU Agg reference."
-            ]
     else:
         figure, adaptations = build_figure(case, backend)
         layout = comparison_layout(figure)
@@ -513,31 +480,6 @@ def prepare(python: Path, output: Path, frames: int, fps: int) -> None:
     print(f"Review media ready: {output / 'manifest.json'}", flush=True)
 
 
-def live_pyplot(backend: str, frames: int) -> None:
-    """Show the pyplot example; "matplotlib" keeps the already selected QtAgg window."""
-    import matplotlib
-
-    example = example_module("matplotlib_backend")
-    if backend == "datoviz":
-        matplotlib.use(example.BACKENDS["vispy2"])
-    import matplotlib.pyplot as plt
-
-    figure, scatter, image = example.make_figure(plt)
-    try:
-        if not frames:
-            plt.show()
-            return
-        plt.show(block=False)
-        for frame in range(frames):
-            if not plt.fignum_exists(figure.number):
-                break
-            example.update_data(scatter, image, 0.15 * (frame + 1))
-            figure.canvas.draw_idle()
-            plt.pause(0.02)
-    finally:
-        plt.close(figure)
-
-
 def semantic_figure():
     """Compile the public example, retaining neither source artists nor a producer."""
     import gc
@@ -579,12 +521,6 @@ def live(case: Case, backend: str, frames: int) -> None:
                     renderer.figure.canvas.draw()
                 return
             session.run()
-        return
-    if case.kind == "controller":
-        example_module("matplotlib_controller").run(backend, frames)
-        return
-    if case.kind == "pyplot":
-        live_pyplot(backend, frames)
         return
     if frames == 0 and case.kind == "focus":
         example_module("review_live").run(case.scenario, backend)

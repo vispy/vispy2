@@ -33,11 +33,11 @@ def _example(name):
     spec = importlib.util.spec_from_file_location(f"semantic_example_{name}", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    if name == "controller":
-        return module.make_figure()
+    if name == "semantic":
+        return module.make_source()
     import matplotlib.pyplot as plt
 
-    return module.make_figure(plt)[0]
+    return module.make_figure(plt)
 
 
 def _walk(value, seen=None):
@@ -59,7 +59,7 @@ def _walk(value, seen=None):
         yield from _walk(child, seen)
 
 
-@pytest.mark.parametrize("example", ["controller", "backend"])
+@pytest.mark.parametrize("example", ["semantic", "native"])
 def test_examples_compile_to_detached_native_scene(example):
     import gsp
     from vispy2.mpl_bridge import CompiledFigure, compile_figure

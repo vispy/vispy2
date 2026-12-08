@@ -32,7 +32,7 @@ grids are rejected explicitly.
 
 The source axes bounds describe inner plots, while GSP placements allocate outer panels including guides. This slice deliberately uses deterministic native panel allocation and guide reserves. Native fonts, colors, spines, tick placement, formatting and layout are adaptations, rather than a promise of Matplotlib pixel parity. The existing native translucent-grid composition issue remains an engine review item; the importer does not conceal it by changing grid opacity.
 
-Unsupported semantics raise `SemanticImportError`. There is no implicit raster or hybrid fallback. Lines/paths, 3D, unsupported transforms/scales, custom drawing/formatting, unsupported artist composition, overlaps and linked-axis groups are outside this first slice. The existing [hybrid figure bridge](matplotlib-bridge.md) remains available as an explicit legacy path. The [pyplot backend](matplotlib-backend.md) remains the hybrid controller; this importer does not silently change its behavior.
+Unsupported semantics raise `SemanticImportError`. There is no implicit raster or hybrid fallback. Lines/paths, 3D, unsupported transforms/scales, custom drawing/formatting, unsupported artist composition, overlaps and linked-axis groups are outside this first slice. The hybrid bridge and pyplot backend have been removed; use the [native backend](matplotlib-native.md) for ordinary pyplot scripts.
 
 Native title rendering follows the selected backend's capabilities. The native acceptance
 uses an exact RC4 development runtime; published Datoviz RC3 has no retained title API.

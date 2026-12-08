@@ -265,7 +265,7 @@ def run(args):
     spec = importlib.util.spec_from_file_location("semantic_input_example", path)
     example = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(example)
-    figure = example.make_figure() if args.case == "controller" else example.make_figure(plt)[0]
+    figure = example.make_source() if args.case == "semantic" else example.make_figure(plt)
     if args.inverted:
         figure.axes[0].invert_xaxis()
         figure.axes[0].invert_yaxis()
@@ -487,7 +487,7 @@ def run(args):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--case", choices=("controller", "backend"), default="controller")
+    p.add_argument("--case", choices=("semantic", "native"), default="semantic")
     p.add_argument("--output", type=Path, required=True)
     p.add_argument(
         "--examples", type=Path, default=Path(__file__).resolve().parents[1] / "examples"

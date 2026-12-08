@@ -258,23 +258,6 @@ def _script(case: Case, backend: str) -> str:
         )
         header = selection + "import matplotlib.pyplot as plt\n"
         ending = "plt.show()"
-    elif case.kind == "pyplot":
-        dependencies = [
-            node
-            for node in source.dependencies(body)
-            if not (
-                isinstance(node, ast.Import)
-                and any(alias.name == "matplotlib" for alias in node.names)
-            )
-        ]
-        selection = (
-            "matplotlib.use('module://vispy2.mpl_backend')"
-            if backend == "datoviz"
-            else "matplotlib.use('QtAgg')"
-        )
-        # pyplot backend selection must precede importing pyplot or making figures.
-        header = "import matplotlib\n" + selection + "\nimport matplotlib.pyplot as plt\n"
-        ending = "plt.show()"
     elif case.kind == "semantic":
         dependencies = source.dependencies(body)
         header = "import gsp\nfrom vispy2.mpl_bridge import compile_figure\n"
@@ -284,15 +267,6 @@ def _script(case: Case, backend: str) -> str:
             f"with gsp.open_session({backend!r}) as session:\n"
             "    session.display(compiled.scene, block=False)\n"
             "    session.run()"
-        )
-    elif case.kind == "controller":
-        dependencies = source.dependencies(body)
-        header = "import gsp\nfrom vispy2.mpl_bridge import bridge_figure\n"
-        ending = (
-            f"with gsp.open_session(backend={backend!r}) as session:\n"
-            "    with bridge_figure(figure, ownership='live') as bridge:\n"
-            "        bridge.display(session, block=False)\n"
-            "        session.run()"
         )
     else:
         dependencies = source.dependencies(body + extras + update + native_pick)

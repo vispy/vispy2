@@ -1,9 +1,10 @@
 # Plan: one-line native Matplotlib acceleration
 
-Status: the bounded native facade is implemented following the accepted detached
-scatter/image slice. See the [native backend contract](matplotlib-native.md) and
-review the `mpl-native` entry point separately. Broader coverage and hybrid retirement
-remain planned; no legacy API is removed in this delivery.
+Status: the bounded native facade and hybrid retirement are implemented. The
+maintainer approved both `mpl-native` and `mpl-semantic` on 2026-12-08. The two
+legacy review cases, runtime/controller/raster code, examples and profilers have
+been removed. Broader artist coverage remains future work. See the
+[native backend contract](matplotlib-native.md).
 
 ## Product direction and review evidence
 
@@ -23,12 +24,9 @@ The hybrid's measured per-input layout and Agg work explains its poor responsive
 That is a known architectural limitation, not an acceptable performance target or a
 reason to pursue another optimization campaign on that path.
 
-We do not need two permanent Matplotlib implementations. Freeze hybrid feature and
-performance development. Keep its explicit entry points temporarily as comparison and
-migration references, then retire them once the native facade covers the agreed use
-cases. No native mode will silently fall back to hybrid rendering.
-
-This plan records the intended direction; it does not remove existing APIs now.
+The hybrid has now been retired after caller inventory and approval of its
+bounded native replacement. Historical performance evidence and human issue
+records remain archived; no native mode falls back to hybrid rendering.
 
 ## User API
 
@@ -55,9 +53,9 @@ matplotlib.use("module://vispy2.mpl_native")
 The helper/module names are `use_matplotlib_backend` and `vispy2.mpl_native`.
 The helper will select a Matplotlib backend; it will not patch global artist methods.
 It must reject switching an active figure/session rather than partially migrating it.
-The current `module://vispy2.mpl_backend` remains hybrid until an explicit, documented
-migration changes or removes it. No current example should suggest it selects the new
-native implementation.
+The old `module://vispy2.mpl_backend` selector has been removed. Use the helper
+or `module://vispy2.mpl_native`; there is no compatibility alias hiding a behavior
+change.
 
 ## Runtime contract
 
@@ -124,7 +122,7 @@ nonoverlapping writes, and obey each repository's identity and pre-commit rules.
 | 4. Complete lifecycle and event-loop handling | Backend owner; targeted GSP owner only if public hooks are missing. | Blocking/nonblocking, repeated show, multiple figures, close and cleanup pass through supported public APIs and real desktop windows. |
 | 5. Reconcile explicit authored updates | Backend owner: coalesced draw/draw-idle, supported scatter/image replacements and explicit limits; preserve the current native view on unrelated updates. | Retained payload updates occur only for actual changes; resize/navigation stay source-independent; failed updates preserve the last valid scene. |
 | 6. Qualify and publish the bounded facade | Qualification/docs owner: installed wheels, real continuous input, comparison media, one-line examples and explicit scope. | CI and native acceptance pass; maintainer reviews the one-line entry point itself; benchmark claims meet the rules below. |
-| 7. Retire the hybrid implementation | Integration owner, after replacement coverage and caller inventory. | Migrate owned examples/tests, remove obsolete hybrid entry points with migration notes, and preserve independent GSP protocol coverage. |
+| 7. Retire the hybrid implementation (completed) | Integration owner, after replacement coverage and caller inventory. | Migrate owned examples/tests, remove obsolete hybrid entry points with migration notes, and preserve independent GSP protocol coverage. |
 
 Commit 6 is the first useful delivery: a one-line native facade for the already validated
 scatter/image subset. It does not depend on general Matplotlib compatibility.
@@ -138,16 +136,16 @@ owner. This plan does not authorize edits to another active lane.
 
 ## Hybrid retirement boundaries
 
-Inventory `mpl_backend.py`, `mpl_bridge` controllers, examples, review cases, docs and
-qualification callers before removal. `compile_figure` currently shares extraction,
-source-transaction and compile-time startup helpers with that package, so deleting the
-whole package would break the native importer. Isolate shared compiler helpers first.
+Completed inventory: removed the old backend, bridge/controller, raster emission,
+layout/payload runtime helpers, examples, profilers and review cases. The
+`mpl_bridge` package remains the detached compiler namespace; extraction,
+source transactions and compile-time layout are still required by both current
+entry points. Controller-only cached extraction and layout preparation were removed.
 
-Preserve useful compiler/layout tests, independent Agg reference generation and GSP
-figure-layer/frame protocol tests. Their existence does not require shipping a live
-hybrid Matplotlib product. Remove obsolete controller-specific machinery only after
-its remaining callers are migrated. Archive measurements and human issue records;
-retirement must not rewrite them as fixed or approved.
+Compiler/source transaction tests and independent Agg references remain. GSP
+figure-layer/frame protocol support has independent callers and tests and is
+outside this VisPy2 retirement. Historical measurements and human issue records
+are preserved; retirement does not label their defects fixed or approved.
 
 ## Performance claims and qualification
 

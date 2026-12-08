@@ -247,23 +247,17 @@ jobs:
           cd "$native_tests"
           xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
             "$RUNNER_TEMP/qualification-venv/bin/python" -m pytest -q test_figure_layers.py test_coordinated_frames.py
-      - name: Check installed-wheel Matplotlib bridge against independent Agg references
+      - name: Render current semantic and native examples from installed wheels
         env:
           GSP_DATOVIZ_SOURCE: ${{ env.DATOVIZ_WHEEL_URL == '' && format('{0}/_datoviz', github.workspace) || 'none' }}
           MPLBACKEND: Agg
         run: |
           for backend in matplotlib datoviz; do
-            xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
-              "$RUNNER_TEMP/qualification-venv/bin/python" examples/matplotlib_bridge.py \
-              --backend "$backend" --output "$RUNNER_TEMP/datoviz-main-gallery/matplotlib-bridge-$backend"
-            xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
-              "$RUNNER_TEMP/qualification-venv/bin/python" examples/matplotlib_controller.py \
-              --backend "$backend" --output "$RUNNER_TEMP/datoviz-main-gallery/matplotlib-controller-$backend"
-          done
-          for backend in agg vispy2; do
-            xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
-              "$RUNNER_TEMP/qualification-venv/bin/python" examples/matplotlib_backend.py \
-              --backend "$backend" --output "$RUNNER_TEMP/datoviz-main-gallery/matplotlib-backend-$backend"
+            for example in semantic native; do
+              xvfb-run --auto-servernum --server-args="-screen 0 1024x768x24 -extension MIT-SHM" \
+                "$RUNNER_TEMP/qualification-venv/bin/python" "examples/matplotlib_$example.py" \
+                --backend "$backend" --output "$RUNNER_TEMP/datoviz-main-gallery/matplotlib-$example-$backend.png"
+            done
           done
       - name: Check source-free semantic navigation from installed wheels
         timeout-minutes: 5
@@ -271,7 +265,7 @@ jobs:
           GSP_DATOVIZ_SOURCE: ${{ env.DATOVIZ_WHEEL_URL == '' && format('{0}/_datoviz', github.workspace) || 'none' }}
           MPLBACKEND: Agg
         run: |
-          for case in controller backend; do
+          for case in semantic native; do
             for orientation in normal inverted; do
               flags=()
               if [ "$orientation" = inverted ]; then flags+=(--inverted); fi

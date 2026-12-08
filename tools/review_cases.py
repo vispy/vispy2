@@ -266,46 +266,6 @@ CASES = (
         limitations=(
             "Native theme, ticks and layout adapt the source; pixel parity is not promised.",
             "The Matplotlib column is GSP's reference adapter and intentionally uses Matplotlib while rendering.",
-            "This bounded scatter/image importer does not replace the two legacy hybrid cases below.",
-        ),
-    ),
-    Case(
-        "mpl-controller",
-        "Matplotlib live controller (legacy hybrid)",
-        "Motion and interaction",
-        "A fixed Matplotlib figure with a scatter and an image is hosted with live source ownership.",
-        (
-            "After pan or zoom, the data, source limits and tick labels follow together.",
-            "Resizing preserves registration between data, spines and ticks.",
-        ),
-        "examples/matplotlib_controller.py",
-        kind="controller",
-        limitations=(
-            "Source data, style and topology are fixed while the controller is open.",
-            "Acceleration is qualified for scatter and images only.",
-            "A size whose plot cannot fit its fixed panel allocation fails explicitly.",
-            "The captured image is an offscreen readback, not evidence of window presentation.",
-        ),
-    ),
-    Case(
-        "mpl-backend",
-        "Matplotlib pyplot backend (legacy hybrid)",
-        "Motion and interaction",
-        "An ordinary pyplot scatter and image, selected with module://vispy2.mpl_backend. "
-        "The Matplotlib column is the same script rendered by Agg.",
-        (
-            "Data, spines and tick labels stay registered.",
-            "In a desktop window, pan, zoom and resize keep both panels coherent.",
-        ),
-        "examples/matplotlib_backend.py",
-        kind="pyplot",
-        limitations=(
-            "Experimental: no general Matplotlib interaction compatibility; picking, canvas "
-            "timers, FuncAnimation, toolbars and 3D parity are not provided.",
-            "The Matplotlib column is a CPU Agg reference, not the GSP Matplotlib adapter.",
-            "The page shows the initial frame; navigation and data-update frames are kept in "
-            "the capture bundle.",
-            "The captured image is a completed readback, not evidence of window presentation.",
         ),
     ),
     Case(

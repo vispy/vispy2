@@ -83,23 +83,13 @@ def test_backend_specific_reference_and_display_ownership():
         assert f"with vp.open_session('{backend}') as session:" in script
         assert "figure.display(session, block=False)" in script
         assert "session.run()" in script
-    pyplot = user_scripts(get_case("mpl-backend"))
-    assert pyplot["datoviz"].index("matplotlib.use(") < pyplot["datoviz"].index(
-        "import matplotlib.pyplot"
-    )
-    assert "module://vispy2.mpl_backend" in pyplot["datoviz"]
-    assert "matplotlib.use('QtAgg')" in pyplot["matplotlib"]
-    assert "plt.show()" in pyplot["matplotlib"]
 
 
-def test_retained_and_controller_use_real_session_apis():
+def test_retained_uses_real_session_apis():
     for script in user_scripts(get_case("retained-points")).values():
         assert "figure.update_point(session, updated)" in script
         assert "PointUpdateSession" in script
         assert "output" not in script
-    for script in user_scripts(get_case("mpl-controller")).values():
-        assert "bridge_figure(figure, ownership='live')" in script
-        assert "bridge.display(session, block=False)" in script
 
 
 @pytest.mark.parametrize("case", RUNNABLE, ids=lambda case: case.id)
@@ -110,7 +100,7 @@ def test_authoring_prefix_constructs_real_geometry(case):
     # The producer code is safe without a graphics context. Drop the final
     # display/session statement; pyplot is covered by syntax/global checks as
     # selecting its Datoviz backend would create actual backend resources.
-    if case.kind in ("controller", "pyplot", "native-pyplot"):
+    if case.kind == "native-pyplot":
         pytest.skip("Matplotlib bridge/backend requires GUI-specific qualification")
     for backend, script in user_scripts(case).items():
         tree = ast.parse(script)
@@ -148,3 +138,9 @@ def test_native_pyplot_review_uses_real_one_line_selection_and_standard_referenc
     assert "gsp.open_session" not in native
     assert "matplotlib.use('QtAgg')" in scripts["matplotlib"]
     assert "import vispy2" not in scripts["matplotlib"]
+
+
+def test_retired_hybrid_cases_are_not_catalogued_or_launchable():
+    for retired in ("mpl-controller", "mpl-backend"):
+        with pytest.raises(ValueError, match="unknown review case"):
+            get_case(retired)

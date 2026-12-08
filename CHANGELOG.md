@@ -5,24 +5,12 @@ describes the current experimental candidate rather than a package-index release
 
 ## Unreleased
 
-- Added an experimental, optional pyplot backend, `module://vispy2.mpl_backend`, for bounded
-  scatter and image scripts: owned per-figure GSP sessions (Datoviz by default), nonblocking show,
-  `pause` and `draw_idle`, independent close, CPU `savefig` and completed-readback capture.
-- Added opt-in `bridge_figure(..., ownership="live", updates=True)` source updates. Same-shape
-  scatter and image changes are retained; other changes re-render explicitly. `updates` defaults
-  to `False`, which keeps the fixed-source behavior.
-- Added a pyplot backend example, profiler and review case.
-- Added `MatplotlibController` for the experimental bridge: offscreen or hosted display, resize,
-  and a choice of source-preserving `snapshot` (default) or `live` figure ownership. It requires
-  GSP `scene.frame_outcomes.v1` sessions.
-- Added a hosted Matplotlib controller example and its review case.
-
-- Resolve qualified Matplotlib bridge layouts without an initial Agg data raster, with a
-  full-draw override, diagnostic fallbacks, phase timings and fresh-process profiling.
-- Restore source scalar normalization, mapped colors and subplot defaults after bridge capture.
-
-- Added an experimental offscreen Matplotlib Figure bridge with detached scatter/image
-  extraction, explicit CPU routing, eager coordinated navigation and independent Agg checks.
+- Removed the experimental hybrid Matplotlib backend, live bridge/controller, raster
+  composition, examples, profilers and review cases after approval of the semantic
+  importer and native pyplot backend. Use `vispy2.use_matplotlib_backend()` for
+  ordinary supported pyplot scripts, or `compile_figure` for detached scenes.
+- Added detached scatter/image semantic import and a native pyplot backend with
+  retained GSP navigation and authored value transactions.
 
 - Added a Datoviz installation extra for the coordinated first alpha and six runnable scientific starting examples.
 - Repair CI checkout-layout assumptions and qualify explicit Datoviz source revisions or hash-verified candidate wheels.

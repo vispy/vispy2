@@ -1,3 +1,8 @@
+> Historical handoff: the hybrid bridge/controller/backend described here was
+> retired on 2026-12-08 after approval of the semantic importer and native pyplot
+> backend. See `docs/matplotlib-native.md` for the supported current integration.
+> Old measurements and issue records remain evidence, not runnable instructions.
+
 # Matplotlib compatibility handoff for VisPy2
 
 Status: reconciled planning, 7 December 2026. The research prototype is not production code and is not to be merged wholesale. Datoviz-specific correctness/performance changes remain in the independent RC4 lane.

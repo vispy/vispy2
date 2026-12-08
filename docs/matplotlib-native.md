@@ -19,7 +19,7 @@ The equivalent standard selection is
 The convenience helper rejects late selection rather than closing existing figures.
 Use paired development GSP/VisPy2 wheels: this backend requires GSP's
 `scene.update.retained_2d.v1` extension and an installed native adapter.
-It does not change `module://vispy2.mpl_backend`, the legacy hybrid backend.
+The legacy `module://vispy2.mpl_backend` and live hybrid bridge have been removed.
 
 ## Ownership and interaction
 

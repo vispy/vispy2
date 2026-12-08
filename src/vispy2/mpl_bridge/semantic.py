@@ -234,7 +234,7 @@ def compile_figure(source: Any) -> CompiledFigure:
     nearest image per axes, native automatic or explicit major ticks, grids and
     plain titles/labels. Unsupported semantics raise ``SemanticImportError``.
     Call on the source's owning thread. Compilation temporarily resolves layout
-    inside the bridge's source transaction; it installs no event subscriptions.
+    inside a compile-time source transaction; it installs no event subscriptions.
     """
     # Enter the transaction before getters that can resolve autoscale state.
     from matplotlib.figure import Figure

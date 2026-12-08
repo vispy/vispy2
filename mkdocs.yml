@@ -60,8 +60,8 @@ nav:
   - Detached Matplotlib semantic import: matplotlib-semantic.md
   - Native Matplotlib backend: matplotlib-native.md
   - Native Matplotlib backend plan: matplotlib-native-plan.md
-  - Experimental Matplotlib bridge: matplotlib-bridge.md
-  - Experimental pyplot backend: matplotlib-backend.md
+  - Retired bridge migration: matplotlib-bridge.md
+  - Retired pyplot backend migration: matplotlib-backend.md
   - Gallery: gallery.md
   - Capability matrix: capability-matrix.md
   - Interactive project review: review.md

@@ -70,9 +70,9 @@ Native resize does not rewrite the authored Figure size.
 The supported artists, layout, ticks and adaptations are exactly the bounded
 [semantic import contract](matplotlib-semantic.md#bounded-contract): qualified
 opaque solid lines and circular scatters (including multiple artists per axes), or
-one nearest image per axes, one or two horizontally aligned axes, linear/inverted
+one nearest image per axes, complete regular grids of up to nine axes, linear/inverted
 views, native labels and guides. Lines preserve finite runs separated by NaN/masked
-gaps, widths, solid caps and joins. Dashed lines, embedded line markers, step styles,
+gaps, widths, solid caps and joins. Step plots support pre, post and mid placement through expanded native path geometry. Dashed lines, embedded line markers,
 transparent lines and mixed image composition are rejected.
 Unsupported plots raise a diagnostic; there is no implicit raster fallback.
 
@@ -97,6 +97,8 @@ The backend selection is one call, not a universal speed guarantee. See the
 [implementation plan](matplotlib-native-plan.md#performance-claims-and-qualification)
 for required comparisons against ordinary Matplotlib, and the scoped existing
 [snapshot measurements](matplotlib-semantic.md#initial-performance-qualification).
+
+See [the gallery adaptations](matplotlib-gallery.md) for six runnable comparisons and the next compatibility increments. Shared axes, spanning/overlapping panels and incomplete grids remain unsupported.
 
 ## Initial facade performance
 

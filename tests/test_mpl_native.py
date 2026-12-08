@@ -185,6 +185,26 @@ def test_rejected_update_preserves_last_valid_scene_and_window(native):
     assert session.scene is initial and not session.closed
 
 
+def test_step_grid_retained_update_preserves_other_panels_and_rejects_new_topology(native):
+    figure, axes = native.plt.subplots(2, 2)
+    lines = [ax.step([0, 1, 2], [1, 2, 1], where="post")[0] for ax in axes.flat]
+    figure.canvas.draw()
+    session = native.sessions[0]
+    before = session.scene
+    lines[0].set_ydata([2, 1, 3])
+    figure.canvas.draw()
+    after = session.scene
+    assert session.updates == 1
+    assert after.panel_layout == before.panel_layout
+    assert [v.id for v in after.visuals] == [v.id for v in before.visuals]
+    for left, right in zip(before.visuals[1:], after.visuals[1:], strict=True):
+        np.testing.assert_array_equal(left.positions, right.positions)
+    lines[0].set_drawstyle("steps-mid")
+    with pytest.raises(ValueError):
+        figure.canvas.draw()
+    assert session.scene is after and not session.closed
+
+
 def test_multi_window_blocking_pumps_all_and_close_removes_managers(native):
     figures = [author(native.plt)[0] for _ in range(2)]
     native.plt.show(block=False)

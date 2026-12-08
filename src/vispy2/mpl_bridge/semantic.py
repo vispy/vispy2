@@ -148,8 +148,8 @@ def _preflight(source: Any) -> None:
 
     if type(source) is not Figure:
         _reject("compile_figure requires a stock top-level matplotlib Figure")
-    if source.subfigs or not 1 <= len(source.axes) <= 2:
-        _reject("only one or two horizontal rectilinear axes are supported")
+    if source.subfigs or not 1 <= len(source.axes) <= 9:
+        _reject("only regular rectilinear grids of one to nine axes are supported")
     for child in source.get_children():
         if child is not source.patch and child not in source.axes:
             _reject("figure-level artists are unsupported (including invisible artists)")
@@ -217,22 +217,57 @@ def _preflight(source: Any) -> None:
 
 
 def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
-    axes = sorted(snapshot.axes, key=lambda a: a.bounds[0])
+    axes = snapshot.axes
     for ax in axes:
         x, y, w, h = ax.bounds
         if min(x, y) < 0 or w <= 0 or h <= 0 or x + w > 1.000001 or y + h > 1.000001:
             _reject(f"{ax.id}: axes are outside the figure")
     if len(axes) == 1:
         return {axes[0].id: (0.0, 0.0, 1.0, 1.0)}
-    left, right = axes
-    x, y, w, h = left.bounds
-    u, v, s, t = right.bounds
-    if x + w > u or not np.allclose((y, h), (v, t), rtol=0, atol=1e-5):
-        _reject(
-            "axes must be nonoverlapping and horizontally aligned; overlaps/interleaving are unsupported"
+
+    def partition(offset: int) -> tuple[list[tuple[float, float]], dict[str, int]]:
+        intervals: list[tuple[float, float]] = []
+        assignments: dict[str, int] = {}
+        for axis in sorted(axes, key=lambda a: a.bounds[offset]):
+            interval = (axis.bounds[offset], axis.bounds[offset + 2])
+            match = next(
+                (
+                    i
+                    for i, value in enumerate(intervals)
+                    if np.allclose(value, interval, rtol=0, atol=1e-5)
+                ),
+                None,
+            )
+            if match is None:
+                if intervals and intervals[-1][0] + intervals[-1][1] > interval[0]:
+                    _reject(
+                        "axes must form a nonoverlapping regular grid; spans and overlaps are unsupported"
+                    )
+                match = len(intervals)
+                intervals.append(interval)
+            assignments[axis.id] = match
+        boundaries = [0.0]
+        boundaries += [
+            (start + length + following) / 2
+            for (start, length), (following, _) in zip(intervals, intervals[1:])
+        ]
+        boundaries.append(1.0)
+        return list(zip(boundaries, np.diff(boundaries))), assignments
+
+    columns, column = partition(0)
+    rows, row = partition(1)
+    cells = {(row[axis.id], column[axis.id]) for axis in axes}
+    if len(cells) != len(axes) or len(axes) != len(rows) * len(columns):
+        _reject("axes must fill a regular grid; duplicate or missing cells are unsupported")
+    return {
+        axis.id: (
+            columns[column[axis.id]][0],
+            rows[row[axis.id]][0],
+            columns[column[axis.id]][1],
+            rows[row[axis.id]][1],
         )
-    boundary = (x + w + u) / 2
-    return {left.id: (0.0, 0.0, boundary, 1.0), right.id: (boundary, 0.0, 1.0 - boundary, 1.0)}
+        for axis in axes
+    }
 
 
 def _compile_visual(
@@ -300,7 +335,7 @@ def _compile_visual(
 def compile_figure(source: Any) -> CompiledFigure:
     """Compile one stock linear line/scatter/image figure without retaining its source.
 
-    Supports one or two aligned horizontal axes, solid lines and circular scatters, or one
+    Supports regular grids of up to nine axes, solid/step lines and circular scatters, or one
     nearest image per axes, native automatic or explicit major ticks, grids and
     plain titles/labels. Unsupported semantics raise ``SemanticImportError``.
     Call on the source's owning thread. Compilation temporarily resolves layout
@@ -323,7 +358,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             SemanticDiagnostic("startup", f"{startup.strategy}: {startup.reason}"),
             SemanticDiagnostic(
                 "native-layout",
-                "Source axes boxes identify horizontal panel order; whole-height outer panels split at the source gap midpoint. Native guide reserves determine plot rectangles.",
+                "Source axes boxes identify a complete regular panel grid; outer panels split at source gap midpoints. Native guide reserves determine plot rectangles.",
             ),
             SemanticDiagnostic(
                 "native-theme",

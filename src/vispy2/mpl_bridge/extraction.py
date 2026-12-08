@@ -316,8 +316,9 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("only solid lines are supported")
     if artist.get_marker() not in (None, "None", "none", "", " "):
         reasons.append("line markers are unsupported; use a separate scatter artist")
-    if artist.get_drawstyle() != "default":
-        reasons.append("non-default line drawstyle")
+    drawstyle = artist.get_drawstyle()
+    if drawstyle not in ("default", "steps-pre", "steps-post", "steps-mid"):
+        reasons.append("unsupported line drawstyle")
     if not artist.get_antialiased():
         reasons.append("antialiasing disabled")
     if artist.get_snap():
@@ -328,7 +329,10 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     rgba = np.asarray(to_rgba(artist.get_color(), artist.get_alpha()), dtype=np.float64)
     if not np.all(np.isfinite(rgba)) or rgba[3] != 1:
         reasons.append("transparent lines are unsupported")
-    xy = np.ma.asarray(artist.get_xydata(), dtype=np.float64).filled(np.nan)
+    # Matplotlib's public path already expands step corners in data space and
+    # retains gap sentinels. Do not interpolate across missing samples ourselves.
+    geometry = artist.get_xydata() if drawstyle == "default" else artist.get_path().vertices
+    xy = np.ma.asarray(geometry, dtype=np.float64).filled(np.nan)
     if xy.ndim != 2 or xy.shape[1] != 2:
         return [*reasons, "line data is not (N, 2)"], {}
     finite = np.all(np.isfinite(xy), axis=1)

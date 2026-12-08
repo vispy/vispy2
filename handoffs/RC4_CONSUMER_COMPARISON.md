@@ -1,5 +1,19 @@
 # RC4 consumer comparison — 2026-12-08
 
+## Gallery expansion continuation
+
+The maintainer requested more Matplotlib gallery conversions before freezing RC4 and transferred combined consumer-lane ownership to the continuing agent. The first batch adds native pre/post/mid step geometry and complete regular grids of up to nine independent axes. Six independently authored gallery adaptations cover steps, removed/masked/NaN samples, stacked signals, a four-panel signal grid with inverted X, nearest images and scalar/size-mapped scatters. The [gallery notes](../docs/matplotlib-gallery.md) link the upstream themes and state each deliberate adaptation; the original upstream scripts are not claimed to work unchanged.
+
+No GSP protocol or Datoviz engine change was required: the compiler uses existing paths and explicit panel allocations. Source limits, guide identities, retained ownership and explicit refusal of unsupported semantics remain in force. Shared axes, incomplete grids, overlaps/spans, legends, bars/bands, error bars, nonlinear scales and 3D remain separate work. The native translucent-grid ordering finding remains open. RC4 is not ready to freeze merely because this batch passes.
+
+Source and isolated installed-wheel VisPy2 suites each pass 490 tests with 15 skips. The five opt-in native-layout skips were then exercised in a focused native-enabled run: all 25 review-media tests pass. The other ten skips are GUI-specific source-script qualification, not human acceptance. Strict documentation, repository lint/format and whitespace checks pass. The native review-media capture route also passes for the new four-image case at its declared 1000 by 800 dimensions.
+
+All six cases render on both backends. Scripted first-panel pan and authored value updates pass for every case; native navigation does not recompile the producer, native handles remain stable, and the other panels' view states remain unchanged. AI inspection covers all six initial pairs, representative step/grid pan/update pairs, and the offline review at desktop and narrow widths. Native styling, tick spacing and guide reserves remain visible adaptations; no pixel-parity, performance or physical-input claim is made. The page offers initial/pan/update states and full-size captures. Human review remains deferred.
+
+Evidence is in sibling `qualification/2026-12-08-gallery-expansion/`: `review.html`, captured images, `motion-results.json`, `browser-qa.json`, package hashes, installed module/compiler hashes, JUnit output and scripts. This uses the Linux feature wheel from the native AUTO qualification at `a88237393`, GSP `251bbf6` wheels and the new VisPy2 wheel. It does not substitute for an exact combined RC4 platform artifact. Pins, default rendering mode and deployed review/feedback remain unchanged; nothing was pushed or published.
+
+## Earlier source-bound comparison
+
 Status: isolated Linux consumer checks pass against the exact RC4 candidate.
 No runtime pin, production default, approved review runtime or Datoviz source
 was changed. This is consumer evidence, not release promotion or cross-platform

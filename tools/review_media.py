@@ -368,7 +368,7 @@ def capture(case: Case, backend: str, directory: Path, frames: int, fps: int) ->
                 **({"case": case.scenario} if case.kind == "native-lines" else {}),
             )
         )
-        size = (900, 450)
+        size = case.capture_size or (900, 450)
     elif case.kind == "semantic":
         import gsp
 

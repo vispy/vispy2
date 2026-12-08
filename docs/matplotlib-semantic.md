@@ -24,7 +24,7 @@ Inspect `compiled.report` before interpreting the result as a faithful visual co
 
 ## Bounded contract
 
-The bounded slice supports one axis or two horizontally aligned axes, with multiple opaque solid lines/circular scatters, or one nearest/none-sampled image per axis. It supports linear and inverted limits, native automatic linear ticks or supported explicit ticks/labels, grid visibility, axis labels and panel titles. Data coordinates, marker diameters, image extent and origin are retained. Scalar images are currently imported as resolved RGBA pixels; later color-limit changes require an explicit new import.
+The bounded slice supports complete regular grids of one to nine independent axes, with multiple opaque solid/step lines and circular scatters, or one nearest/none-sampled image per axis. It supports linear and inverted limits, native automatic linear ticks or supported explicit ticks/labels, grid visibility, axis labels and panel titles. Data coordinates, marker diameters, image extent and origin are retained. Scalar images are currently imported as resolved RGBA pixels; later color-limit changes require an explicit new import.
 
 This initial profile requires visible bottom/left axes and spines, nonempty major ticks,
 and matching X/Y grid visibility. Hidden axes/ticks and independently enabled X/Y
@@ -32,7 +32,7 @@ grids are rejected explicitly.
 
 The source axes bounds describe inner plots, while GSP placements allocate outer panels including guides. This slice deliberately uses deterministic native panel allocation and guide reserves. Native fonts, colors, spines, tick placement, formatting and layout are adaptations, rather than a promise of Matplotlib pixel parity. The existing native translucent-grid composition issue remains an engine review item; the importer does not conceal it by changing grid opacity.
 
-Unsupported semantics raise `SemanticImportError`. There is no implicit raster or hybrid fallback. Dashed/marked/step lines, transparent lines, mixed image composition, 3D, unsupported transforms/scales, custom drawing/formatting, unsupported artist composition, overlaps and linked-axis groups are outside this first slice. The hybrid bridge and pyplot backend have been removed; use the [native backend](matplotlib-native.md) for ordinary pyplot scripts.
+Unsupported semantics raise `SemanticImportError`. There is no implicit raster or hybrid fallback. Dashed/marked lines, transparent lines, mixed image composition, 3D, unsupported transforms/scales, custom drawing/formatting, unsupported artist composition, overlaps and linked-axis groups are outside this first slice. The hybrid bridge and pyplot backend have been removed; use the [native backend](matplotlib-native.md) for ordinary pyplot scripts.
 
 Native title rendering follows the selected backend's capabilities. The native acceptance
 uses an exact RC4 development runtime; published Datoviz RC3 has no retained title API.

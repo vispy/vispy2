@@ -23,6 +23,7 @@ class Case:
     limitations: tuple[str, ...] = ()
     video: bool = False
     backends: tuple[str, ...] = BACKENDS
+    capture_size: tuple[int, int] | None = None
 
     def public(self) -> dict:
         value = asdict(self)
@@ -45,6 +46,34 @@ class Case:
 
 
 CASES = (
+    *(
+        Case(
+            f"mpl-gallery-{name}",
+            title,
+            "Matplotlib gallery adaptations",
+            "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
+            (
+                "All panels and labels remain legible after resize.",
+                "Pan/zoom changes only the intended panel; step corners and gaps remain intact.",
+            ),
+            "examples/matplotlib_gallery.py",
+            kind="native-lines",
+            scenario=name,
+            capture_size=(1000, 800),
+            limitations=(
+                "Independent axes with native theme, ticks and guide reserves; no pixel-parity claim.",
+                "Gallery adaptations omit unsupported legends, shared-axis links and embedded line markers.",
+            ),
+        )
+        for name, title in (
+            ("steps", "Step placement: pre, post and mid"),
+            ("gaps", "Removed, masked and NaN samples"),
+            ("stacked", "Three stacked signal panels"),
+            ("grid", "Four-panel signal grid"),
+            ("images", "Four nearest-sampled images"),
+            ("scatter", "Size and color mapped scatter grid"),
+        )
+    ),
     Case(
         "measurements",
         "Measured signal",
@@ -264,7 +293,7 @@ CASES = (
         kind="native-lines",
         scenario="lines",
         limitations=(
-            "Solid opaque lines only; dashes, line markers and step styles are unsupported.",
+            "Opaque lines only; dashes and embedded line markers are unsupported.",
             "Matplotlib uses its toolbar Pan/Zoom tools; Datoviz uses direct drag/wheel.",
         ),
     ),

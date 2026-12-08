@@ -12,6 +12,18 @@ from tools import review_media as media
 from tools.review_cases import get_case
 
 
+@pytest.mark.parametrize("name", ("steps", "gaps", "stacked", "grid", "images", "scatter"))
+def test_gallery_reference_capture_uses_catalog_scenario_and_dimensions(name, tmp_path):
+    import json
+
+    case = get_case(f"mpl-gallery-{name}")
+    media.capture(case, "matplotlib", tmp_path, frames=0, fps=12)
+    evidence = json.loads((tmp_path / "evidence.json").read_text())
+    assert evidence["case_id"] == case.id
+    assert evidence["backend"] == "matplotlib"
+    assert evidence["artifacts"]["image.png"]["bytes"] > 1000
+
+
 def test_approximate_depth_is_explicit_and_matplotlib_only():
     for case_id in ("geometry3d", "camera-motion"):
         assert media.review_render_options(get_case(case_id), "matplotlib") == {

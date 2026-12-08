@@ -229,7 +229,6 @@ def test_mixed_lines_and_scatter_preserve_stable_painter_order():
     [
         {"linestyle": "--"},
         {"marker": "o"},
-        {"drawstyle": "steps-post"},
         {"alpha": 0.5},
         {"linewidth": 0},
         {"antialiased": False},

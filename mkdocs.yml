@@ -59,6 +59,7 @@ nav:
   - Producer and backends: producer-and-backends.md
   - Detached Matplotlib semantic import: matplotlib-semantic.md
   - Native Matplotlib backend: matplotlib-native.md
+  - Matplotlib gallery adaptations: matplotlib-gallery.md
   - Native Matplotlib backend plan: matplotlib-native-plan.md
   - Retired bridge migration: matplotlib-bridge.md
   - Retired pyplot backend migration: matplotlib-backend.md

@@ -25,6 +25,9 @@ VISPY2 = Path(__file__).resolve().parents[1]
 WORKSPACE = VISPY2.parent
 COMPLETED = {"pass", "issue", "skip", "not-applicable"}
 SEVERITIES = ("blocker", "bug", "doc", "adaptation", "preference")
+_CLOSE_INTERRUPT_GRACE = 2.0
+_CLOSE_TERMINATE_GRACE = 1.0
+_CLOSE_KILL_GRACE = 2.0
 
 
 def timestamp() -> str:
@@ -298,6 +301,7 @@ class Running:
         self.processes: dict[str, subprocess.Popen[bytes]] = {}
         self.logs: list[TextIO] = []
         self.seen_lines: dict[str, int] = {}
+        self._closed = False
 
     def poll(self) -> bool:
         for backend, process in self.processes.items():
@@ -352,34 +356,43 @@ class Running:
         return finished
 
     def close(self) -> None:
-        # Every child owns a process group. Interrupt Python first so contexts unwind.
-        for process in self.processes.values():
-            if os.name == "posix":
-                # A terminated leader can still leave a descendant in its owned group.
-                send_signal(process, signal.SIGINT)
-            elif process.poll() is None:
-                process.terminate()
-        for process in self.processes.values():
-            if process.poll() is not None:
-                continue
-            try:
-                process.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                if os.name == "posix":
-                    send_signal(process, signal.SIGTERM)
-                else:
-                    process.terminate()
-                try:
-                    process.wait(timeout=1)
-                except subprocess.TimeoutExpired:
-                    if os.name == "posix":
-                        send_signal(process, signal.SIGKILL)
-                    else:
-                        process.kill()
-                    process.wait(timeout=2)
+        if self._closed:
+            return
+        self._closed = True
         if os.name == "posix":
+            # The group, not just its leader, owns all review subprocesses.
+            # Escalate even after the leader exited: descendants can defer/ignore
+            # SIGINT and SIGTERM while cleanup is running.
+            for sig, grace in (
+                (signal.SIGINT, _CLOSE_INTERRUPT_GRACE),
+                (signal.SIGTERM, _CLOSE_TERMINATE_GRACE),
+                (signal.SIGKILL, _CLOSE_KILL_GRACE),
+            ):
+                for process in self.processes.values():
+                    send_signal(process, sig)
+                deadline = time.monotonic() + grace
+                while True:
+                    for process in self.processes.values():
+                        process.poll()  # Reap direct children before checking groups.
+                    if not any(group_exists(p.pid) for p in self.processes.values()):
+                        break
+                    if time.monotonic() >= deadline:
+                        break
+                    time.sleep(0.01)
+                if not any(group_exists(p.pid) for p in self.processes.values()):
+                    break
             for process in self.processes.values():
-                send_signal(process, signal.SIGTERM)
+                if process.poll() is None:
+                    process.wait(timeout=_CLOSE_KILL_GRACE)
+        else:
+            for process in self.processes.values():
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=_CLOSE_TERMINATE_GRACE)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=_CLOSE_KILL_GRACE)
         if self.attempt.get("outcome") == "running":
             self.attempt["outcome"] = "interrupted"
         for backend, process in self.processes.items():
@@ -387,6 +400,15 @@ class Running:
         for log in self.logs:
             log.close()
         self.review.save()
+
+
+def group_exists(pgid: int) -> bool:
+    """Probe an owned POSIX process group independently of leader liveness."""
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 def send_signal(process: subprocess.Popen[bytes], sig: int) -> None:

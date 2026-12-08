@@ -385,3 +385,50 @@ def test_explicit_completed_step_can_launch_a_fresh_attempt(runner, tmp_path, mo
     assert len(review.result(step)["attempts"]) == 1
     assert review.result(step)["attempts"][0]["mode"] == "live"
     assert any(item["status"] == "pass" for item in review.result(step)["verdict_history"])
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="uses Linux /proc")
+def test_cleanup_escalates_for_resistant_descendant_after_leader_exit(
+    runner, tmp_path, monkeypatch
+):
+    module, step = runner
+    review = open_review(module, tmp_path)
+    marker = tmp_path / "resistant.pid"
+    code = (
+        "import os,signal,time; from pathlib import Path; "
+        "signal.signal(signal.SIGINT,signal.SIG_IGN); "
+        "signal.signal(signal.SIGTERM,signal.SIG_IGN); "
+        "Path(%r).write_text(str(os.getpid())); time.sleep(60)" % str(marker)
+    )
+    child_command(
+        monkeypatch,
+        module,
+        "import subprocess,sys; subprocess.Popen([sys.executable,'-c',%r])" % code,
+    )
+    monkeypatch.setattr(module, "_CLOSE_INTERRUPT_GRACE", 0.05)
+    monkeypatch.setattr(module, "_CLOSE_TERMINATE_GRACE", 0.05)
+    monkeypatch.setattr(module, "_CLOSE_KILL_GRACE", 0.5)
+    running = launch_real(module, step, review, headless=True)
+    pid = None
+    try:
+        process = next(iter(running.processes.values()))
+        process.wait(timeout=3)
+        deadline = time.monotonic() + 3
+        while (not marker.exists() or not marker.read_text()) and time.monotonic() < deadline:
+            time.sleep(0.01)
+        pid = int(marker.read_text())
+        assert _process_active(pid)
+        running.close()
+        assert not _process_active(pid), "SIGINT/SIGTERM-resistant descendant survived cleanup"
+        # Repeated cleanup must not signal a stale/reused group ID.
+        monkeypatch.setattr(
+            module, "send_signal", lambda *a: pytest.fail("closed group signalled again")
+        )
+        running.close()
+    finally:
+        if pid:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        running.close()

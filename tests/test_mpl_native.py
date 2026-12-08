@@ -521,17 +521,30 @@ for options, error in [({"line_rendering":"bad"}, ValueError),
     subprocess.run([sys.executable, "-c", code], check=True, env=os.environ.copy())
 
 
-def test_bar_figures_refuse_retained_value_updates_explicitly(native):
-    from vispy2.mpl_bridge import SemanticImportError
+def test_bar_value_updates_retain_visual_ids_and_native_pan(native):
+    from gsp.protocol import PrimitiveVisual
 
     fig, ax = native.plt.subplots()
     bars = ax.bar([0, 1, 2], [1, 3, 2], edgecolor="none")
+    ax.plot([0, 2], [0, 2], color="black")
     native.plt.show(block=False)
     session = native.sessions[0]
     initial = session.scene
-    fig.canvas.draw()  # An unchanged redraw is a no-op, not a refusal.
-    assert session.scene is initial
+    pan = replace(initial.views2d[0], x_range=(-3, 5))
+    session.scene = replace(initial, views2d=(pan,))
+    fig.canvas.draw()  # Unchanged redraw keeps every payload.
+    assert all(a is b for a, b in zip(session.scene.visuals, initial.visuals))
     bars[1].set_height(4)
-    with pytest.raises(SemanticImportError, match="recreate the figure"):
+    bars[2].set_facecolor("red")
+    fig.canvas.draw()
+    assert session.updates == 2 and not session.closed
+    assert session.scene.views2d[0].x_range == (-3, 5)
+    updated = session.scene.visuals[0]
+    assert isinstance(updated, PrimitiveVisual) and updated.id == initial.visuals[0].id
+    np.testing.assert_allclose(updated.positions.reshape(3, 6, 2)[1, :, 1].max(), 4)
+    assert tuple(updated.colors[-1]) == (255, 0, 0, 255)
+    assert session.scene.visuals[1] is initial.visuals[1]
+    ax.bar([3], [1], edgecolor="none")
+    with pytest.raises(ValueError, match="vertex count|topology"):
         fig.canvas.draw()
-    assert session.scene is initial and not session.closed
+    assert session.scene.visuals[0] is updated and not session.closed

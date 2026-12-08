@@ -51,7 +51,7 @@ a native pan. Source edits made with `emit=False` are detected by changed values
 same-value requests with signals suppressed have no observable source change.
 
 This initial profile rejects changes to panel layout, guides/titles, topology,
-point count, path vertex count/gap partition, stroke cap/join style, image dimensions or storage kinds. Clearing/replacing source axes
+point count, path vertex count/gap partition, bar count/grouping, stroke cap/join style, image dimensions or storage kinds. Clearing/replacing source axes
 after show also requires recreating the figure. Unsupported changes are rejected
 before native mutation, leaving the last accepted scene visible. Fix the source
 and draw again, or close and recreate the figure for a different structure.
@@ -98,7 +98,7 @@ The backend selection is one call, not a universal speed guarantee. See the
 for required comparisons against ordinary Matplotlib, and the scoped existing
 [snapshot measurements](matplotlib-semantic.md#initial-performance-qualification).
 
-Figures containing bars refuse changed retained updates; recreate them for new data.
+Bar heights, positions and face colors update in place when the rectangle count and grouping stay fixed.
 
 See [the gallery adaptations](matplotlib-gallery.md) for eight runnable comparisons and the next compatibility increments. Shared axes, spanning/overlapping panels and incomplete grids remain unsupported.
 

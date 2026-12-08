@@ -30,13 +30,13 @@ Each stock, visible, unrotated, filled, opaque `Rectangle` in data coordinates (
 
 Explicit refusals: transparent faces, edge strokes (use `edgecolor="none"`; default bars have none), hatching, unfilled or rotated rectangles, forced snapping, and polygon histograms (`step`/`stepfilled`). Bar labels, error bars and legends remain unsupported artists.
 
-Retained authored updates are refused for figures containing bars: GSP's `scene.update.retained_2d.v1` covers point, image and path visuals only. An unchanged redraw is accepted as a no-op; any changed draw raises `SemanticImportError` before native mutation and the last accepted scene stays visible. Recreate the figure for new bar data. Lifting this needs a GSP request, not a Datoviz change: extend the retained 2D profile and the Datoviz adapter's frame-data update to same-topology, same-vertex-count `PrimitiveVisual` position/color replacement. Translucent-bar ordering is not qualified because translucent faces are refused.
+Bar values update in place. An explicit draw that keeps the same rectangle count and grouping replaces positions and colors of the existing native primitive, using GSP's `scene.update.retained_2d.v1` value transaction, and keeps the current native pan/zoom. This requires the paired GSP wheels with retained primitive support; older GSP rejects bar updates before mutation. Adding or removing bars, or changing which artists are painter-adjacent, changes vertex count or visual topology and is rejected before native mutation; recreate the figure. Translucent-bar ordering is not qualified because translucent faces are refused.
 
 ## Next increments before RC4 freeze
 
 | Increment | Compatibility target | Acceptance needed |
 | --- | --- | --- |
-| Bar updates and translucency | Retained `PrimitiveVisual` value updates; translucent faces and edges | GSP retained-profile extension; translucent ordering checks. |
+| Bar translucency and edges | Translucent faces, edge strokes and hatching | Translucent ordering checks and an explicit outline representation. |
 | Bands and polygons | `fill_between`, masks, crossings, alpha and layering | Correct polygon topology and holes; explicit limits rather than silent triangulation or raster substitution. |
 | Error bars and segment collections | Asymmetric errors, caps, multiple segments and scalar styles | Preserve each independent segment and endpoint; retained updates and clipping checks. |
 | Nonlinear axes | Log/symlog transforms, ticks, invalid-domain values and navigation | A documented GSP view/guide contract, not pretransformed data with misleading limits. |

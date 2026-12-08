@@ -1,5 +1,9 @@
 # Native line performance checkpoint — 2026-12-08
 
+A later exact RC4 comparison is recorded in
+[RC4_CONSUMER_COMPARISON.md](RC4_CONSUMER_COMPARISON.md). It preserves this baseline
+and distinguishes the unchanged STROKED path from an explicit ENVELOPE diagnostic.
+
 The solid-line/mixed-scatter implementation is functional and qualified. This
 checkpoint records a performance limit, not a request to change semantics or
 silently decimate data. The next performance owner should profile the exact

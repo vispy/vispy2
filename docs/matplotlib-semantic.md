@@ -1,0 +1,89 @@
+# Detached semantic Matplotlib import
+
+`compile_figure` is an experimental one-shot importer. It interprets a bounded Matplotlib figure and returns an ordinary detached GSP scene. After import, GSP owns views, guides, rendering and interaction. On the native Datoviz path, navigation and resize do not call Matplotlib, and the
+source figure can be closed and collected.
+
+```python
+import gsp
+from matplotlib.figure import Figure
+from vispy2.mpl_bridge import compile_figure
+
+source = Figure(figsize=(6, 4), dpi=100)
+axes = source.subplots()
+axes.scatter([0, 1, 2], [1, 0, 1], edgecolors="none")
+axes.set(xlim=(-1, 3), ylim=(-1, 2), title="Measurements", xlabel="Time", ylabel="Signal")
+compiled = compile_figure(source)
+del source
+
+with gsp.open_session("datoviz") as session:
+    session.display(compiled.scene)
+    session.run()
+```
+
+Inspect `compiled.report` before interpreting the result as a faithful visual conversion. Its immutable `SemanticDiagnostic` records describe native theme, layout and automatic-tick adaptations. `compiled.scene` contains owned immutable data arrays and semantic views, axes and panel titles. It contains no Matplotlib artist references, source callbacks, figure raster layers or producer frame-preparation subscription. The importer may use Matplotlib while compiling; independence begins after successful compilation.
+
+## Bounded contract
+
+The initial slice supports one axis or two horizontally aligned axes, with one visible supported data artist per axis: qualified opaque circular scatter or a nearest/none-sampled image. It supports linear and inverted limits, native automatic linear ticks or supported explicit ticks/labels, grid visibility, axis labels and panel titles. Data coordinates, marker diameters, image extent and origin are retained. Scalar images are currently imported as resolved RGBA pixels; later color-limit changes require an explicit new import.
+
+This initial profile requires visible bottom/left axes and spines, nonempty major ticks,
+and matching X/Y grid visibility. Hidden axes/ticks and independently enabled X/Y
+grids are rejected explicitly.
+
+The source axes bounds describe inner plots, while GSP placements allocate outer panels including guides. This slice deliberately uses deterministic native panel allocation and guide reserves. Native fonts, colors, spines, tick placement, formatting and layout are adaptations, rather than a promise of Matplotlib pixel parity. The existing native translucent-grid composition issue remains an engine review item; the importer does not conceal it by changing grid opacity.
+
+Unsupported semantics raise `SemanticImportError`. There is no implicit raster or hybrid fallback. Lines/paths, 3D, unsupported transforms/scales, custom drawing/formatting, unsupported artist composition, overlaps and linked-axis groups are outside this first slice. Use the existing [hybrid figure bridge](matplotlib-bridge.md) explicitly when its compatibility tradeoffs are appropriate. The [pyplot backend](matplotlib-backend.md) remains the hybrid controller; this importer does not silently change its behavior.
+
+Native title rendering follows the selected backend's capabilities. The native acceptance
+uses an exact RC4 development runtime; published Datoviz RC3 has no retained title API.
+Backend capability diagnostics still apply to the emitted scene.
+
+After import, source mutations have no effect on the detached scene. This first milestone exposes no live source-update controller. Compile a new scene explicitly for changed authored content. Ordinary GSP update
+APIs may also update the emitted visuals where the selected session advertises
+that capability; they do not reconnect the source artists. Use a separate session for each compiled figure in this slice. The caller owns the
+session and its lifetime.
+
+## Example and acceptance
+
+Run `python examples/matplotlib_semantic.py` to compile the scatter/image example, release the source, and open the ordinary Datoviz session. The example prints all adaptations. `--output figure.png` renders a static artifact; it does not measure live presentation. `--backend matplotlib` selects GSP's Matplotlib renderer for comparison and therefore intentionally uses Matplotlib during rendering.
+
+The acceptance tool `tools/check_mpl_semantic.py` checks the native path after source collection, with Matplotlib operations poisoned. Continuous input, actual window-content progress, final release, zoom, resize, close and unchanged data-upload counters are separate from static capture checks. Performance qualification must separate import, startup, resident-data navigation and actual data replacement. Passing the small slice does not establish a universal 100× or 1000× speedup.
+
+## Initial performance qualification
+
+On one Linux/NVIDIA host on 2026-12-08, a 1.2-second, 120 Hz XTest drag through
+the two existing scatter/image examples produced these results:
+
+| Measurement | Hybrid controller | Detached native scene |
+| --- | --- | --- |
+| Matplotlib draws during interaction | 270 | 0 |
+| Producer frame preparations | 135 | 0 |
+| Maximum matched motion-delivery age | 7.28–7.34 s | 18–34 ms |
+| Window-content changes during motion, sampled at 30 Hz | 2 | 32–34 |
+
+Delivery age measures injected motion reaching the Python navigation callback,
+not input-to-photon latency. Window sampling measures observed progress, not
+swapchain FPS. Source compilation took about 52–54 ms for these small figures.
+The earlier QtAgg control also avoided the hybrid backlog; native performance
+should be judged against that baseline as well as against the slow hybrid.
+
+A separate one-million-point, 1024²-image workload measured median completed
+navigation snapshots of 16.6 ms native versus 3.46 s Agg, and full point-data
+replacement plus snapshot of 35.4 ms versus 3.48 s. These three-sample timings
+include readback and PNG encoding, use retained native view updates, and compare
+adapted native styling/layout with Agg rather than pixel-identical output.
+They are approximately 208× and 98× results for this workload, not general
+compatibility promises. Native import took 201 ms, and the first completed
+native snapshot took 376 ms after import. A separate live 120 Hz drag with the
+same data had a maximum matched delivery age of 25 ms and 33 sampled content
+changes during motion.
+
+Camera motion made no Python-facing visual/image data-upload calls. Full point
+replacement deliberately uploaded the changed attributes; this is owned-copy
+rendering, not a zero-copy transfer claim. Peak process RSS was approximately
+514 MiB native versus 312 MiB Agg. Driver allocations and native copies remain
+part of the memory cost. Qualification used the exact RC4 development native
+library SHA256 `4a1b52445dc1680e479205cbe97b12034c1e0618bf12a35373f33c8b38691abc`.
+The CI gate separately exercises the published RC3 runtime and records its
+native hash in each trace; it asserts correctness and independence, not these
+host-specific timing ratios.

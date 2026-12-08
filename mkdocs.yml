@@ -57,6 +57,7 @@ nav:
   - User guide: user-guide.md
   - Public API: api-reference.md
   - Producer and backends: producer-and-backends.md
+  - Detached Matplotlib semantic import: matplotlib-semantic.md
   - Experimental Matplotlib bridge: matplotlib-bridge.md
   - Experimental pyplot backend: matplotlib-backend.md
   - Gallery: gallery.md

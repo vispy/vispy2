@@ -39,6 +39,10 @@ neither Matplotlib nor a concrete adapter. The bridge never calls Datoviz direct
 Use the source figure's owning thread for construction, rendering, navigation and
 closure. Close the bridge before its session; closing it leaves the session open.
 
+For a source-independent native runtime with a stricter supported subset, use the
+[detached semantic importer](matplotlib-semantic.md). This bridge remains the
+explicit hybrid compatibility path.
+
 ## Supported data and explicit fallback
 
 The accelerated slice is deliberately bounded:

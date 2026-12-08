@@ -1,0 +1,377 @@
+"""Bounded one-shot Matplotlib import into an ordinary detached GSP scene.
+
+This importer deliberately has no raster fallback. Native guides own their
+layout and styling after import; source artist geometry is never a live link.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Never
+
+import numpy as np
+from gsp import Scene
+from gsp.protocol import (
+    AxisDimension,
+    AxisGuide,
+    AxisSide,
+    CanvasSize,
+    CoordinateSpace,
+    ExplicitPanelLayoutV1,
+    ImageInterpolation,
+    ImageOrigin,
+    ImageVisual,
+    NormalizedRenderTargetRect,
+    Panel,
+    PanelPlacement,
+    PanelTextGuide,
+    PanelTextRole,
+    PointVisual,
+    TickSpec,
+    TickSpecKind,
+    View2D,
+    VisualAttachment,
+)
+
+from .extraction import (
+    MAX_PROJECTION_ERROR_PX,
+    _frozen,
+    extract_figure,
+    float32_projection_error_px,
+)
+from .raster import source_transaction
+from .startup import _full_agg_reason, initial_draw
+
+
+class SemanticImportError(ValueError):
+    """The figure has semantics outside this importer's bounded subset."""
+
+
+@dataclass(frozen=True, slots=True)
+class SemanticDiagnostic:
+    """Detached adaptation evidence; contains only immutable scalar values."""
+
+    code: str
+    message: str
+    source_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CompiledFigure:
+    """A detached ordinary scene and immutable import diagnostics."""
+
+    scene: Scene
+    report: tuple[SemanticDiagnostic, ...]
+
+
+def _reject(message: str) -> Never:
+    raise SemanticImportError(message)
+
+
+def _text(text: Any, context: str, *, rotation: float = 0) -> str:
+    value = str(text.get_text()) if text.get_visible() else ""
+    if value and (text.get_usetex() or "$" in value):
+        _reject(f"{context}: TeX/math text is unsupported")
+    if value and text.get_rotation() != rotation:
+        _reject(f"{context}: rotated text is unsupported")
+    return value
+
+
+def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickSpec:
+    from matplotlib.ticker import (
+        AutoLocator,
+        FixedFormatter,
+        FixedLocator,
+        NullFormatter,
+        NullLocator,
+        ScalarFormatter,
+    )
+
+    locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
+    for component in (locator, formatter, axis.get_minor_locator(), axis.get_minor_formatter()):
+        if any(
+            callable(value) and callable(getattr(type(component), key, None))
+            for key, value in vars(component).items()
+        ):
+            _reject(f"{source_id}: instance-overridden locator/formatter behavior is unsupported")
+    if type(axis.get_minor_formatter()) not in (NullFormatter, ScalarFormatter):
+        _reject(f"{source_id}: unsupported minor formatter")
+    if type(axis.get_minor_locator()) is not NullLocator:
+        _reject(f"{source_id}: minor ticks are unsupported")
+    if type(locator) is NullLocator:
+        _reject(f"{source_id}: disabled major ticks are outside the initial semantic profile")
+    if type(locator) not in (AutoLocator, FixedLocator) or type(formatter) not in (
+        ScalarFormatter,
+        FixedFormatter,
+    ):
+        _reject(f"{source_id}: unsupported locator or formatter")
+    if type(locator) is AutoLocator:
+        if type(formatter) is not ScalarFormatter:
+            _reject(f"{source_id}: automatic ticks require ScalarFormatter")
+        report.append(
+            SemanticDiagnostic(
+                "native-auto-ticks",
+                "Native linear nice ticks replace Matplotlib automatic tick placement and numeric formatting.",
+                source_id,
+            )
+        )
+        return TickSpec()
+    values = tuple(float(v) for v in locator.locs)
+    if not values:
+        _reject(f"{source_id}: empty explicit ticks are outside the initial semantic profile")
+    if not np.all(np.isfinite(values)):
+        _reject(f"{source_id}: nonfinite explicit ticks")
+    labels = tuple(str(v) for v in formatter.format_ticks(values))
+    if any("$" in label for label in labels):
+        _reject(f"{source_id}: math tick labels are unsupported")
+    # ScalarFormatter offsets would make detached explicit labels misleading.
+    if formatter.get_offset():
+        _reject(f"{source_id}: offset/scientific explicit tick formatting is unsupported")
+    return TickSpec(
+        kind=TickSpecKind.EXPLICIT,
+        explicit_values=values,
+        explicit_labels=labels,
+        target_count=None,
+    )
+
+
+def _preflight(source: Any) -> None:
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
+    from matplotlib.collections import PathCollection
+    from matplotlib.image import AxesImage
+    from matplotlib.text import Text
+
+    if type(source) is not Figure:
+        _reject("compile_figure requires a stock top-level matplotlib Figure")
+    if source.subfigs or not 1 <= len(source.axes) <= 2:
+        _reject("only one or two horizontal rectilinear axes are supported")
+    for child in source.get_children():
+        if child is not source.patch and child not in source.axes:
+            _reject("figure-level artists are unsupported (including invisible artists)")
+    for index, ax in enumerate(source.axes):
+        context = f"axes:{index}"
+        if type(ax) is not Axes or ax.name != "rectilinear":
+            _reject(f"{context}: unsupported projection or custom axes")
+        if ax.get_xscale() != "linear" or ax.get_yscale() != "linear":
+            _reject(f"{context}: nonlinear scales are unsupported")
+        if ax.get_aspect() != "auto" or ax.get_box_aspect() is not None:
+            _reject(f"{context}: fixed aspect is unsupported")
+        if any(
+            len(group.get_siblings(ax)) > 1
+            for group in (ax.get_shared_x_axes(), ax.get_shared_y_axes())
+        ):
+            _reject(f"{context}: shared/twin axes are unsupported")
+        if ax.get_axes_locator() is not None:
+            _reject(f"{context}: custom axes locator is unsupported")
+        if not ax.axison or not ax.get_visible():
+            _reject(f"{context}: hidden axes are unsupported")
+        if not all(axis.get_visible() for axis in (ax.xaxis, ax.yaxis)):
+            _reject(f"{context}: independently hidden axes are unsupported")
+        if not all(ax.spines[side].get_visible() for side in ("bottom", "left")):
+            _reject(f"{context}: hidden bottom/left spines are unsupported")
+        grids = [
+            any(t.gridline.get_visible() for t in axis.get_major_ticks())
+            for axis in (ax.xaxis, ax.yaxis)
+        ]
+        if grids[0] != grids[1]:
+            _reject(f"{context}: independent X/Y grids are outside the initial semantic profile")
+        infrastructure = {id(a) for a in (ax.patch, ax.xaxis, ax.yaxis, *ax.spines.values())}
+        infrastructure |= {
+            id(t) for t in (ax.title, getattr(ax, "_left_title"), getattr(ax, "_right_title"))
+        }
+        for child in ax.get_children():
+            if id(child) not in infrastructure and type(child) not in (PathCollection, AxesImage):
+                _reject(
+                    f"{context}: unsupported artist type {type(child).__name__} (including invisible artists)"
+                )
+        if _text(getattr(ax, "_left_title"), context) or _text(
+            getattr(ax, "_right_title"), context
+        ):
+            _reject(f"{context}: only centered titles are supported")
+        if (
+            ax.xaxis.get_label_position() != "bottom"
+            or str(ax.yaxis.get_label_position()) != "left"
+        ):
+            _reject(f"{context}: only bottom/left axis labels are supported")
+        for axis in (ax.xaxis, ax.yaxis):
+            if axis.get_converter() is not None:
+                _reject(f"{context}: unit converters are unsupported")
+            for tick in axis.get_major_ticks():
+                if tick.tick2line.get_visible() or tick.label2.get_visible():
+                    _reject(f"{context}: top/right ticks are unsupported")
+                if tick.label1.get_visible() != tick.tick1line.get_visible():
+                    _reject(f"{context}: independently hidden tick labels/marks are unsupported")
+            # Custom formatter/locator classes must fail before compile-time draw.
+            _ticks(axis, context, [])
+        if not all(type(t) is Text for t in (ax.title, ax.xaxis.label, ax.yaxis.label)):
+            _reject(f"{context}: custom guide text is unsupported")
+
+
+def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
+    axes = sorted(snapshot.axes, key=lambda a: a.bounds[0])
+    for ax in axes:
+        x, y, w, h = ax.bounds
+        if min(x, y) < 0 or w <= 0 or h <= 0 or x + w > 1.000001 or y + h > 1.000001:
+            _reject(f"{ax.id}: axes are outside the figure")
+    if len(axes) == 1:
+        return {axes[0].id: (0.0, 0.0, 1.0, 1.0)}
+    left, right = axes
+    x, y, w, h = left.bounds
+    u, v, s, t = right.bounds
+    if x + w > u or not np.allclose((y, h), (v, t), rtol=0, atol=1e-5):
+        _reject(
+            "axes must be nonoverlapping and horizontally aligned; overlaps/interleaving are unsupported"
+        )
+    boundary = (x + w + u) / 2
+    return {left.id: (0.0, 0.0, boundary, 1.0), right.id: (boundary, 0.0, 1.0 - boundary, 1.0)}
+
+
+def compile_figure(source: Any) -> CompiledFigure:
+    """Compile one stock linear scatter/image figure without retaining its source.
+
+    Supports one or two aligned horizontal axes, one visible circular scatter or
+    nearest image per axes, native automatic or explicit major ticks, grids and
+    plain titles/labels. Unsupported semantics raise ``SemanticImportError``.
+    Call on the source's owning thread. Compilation temporarily resolves layout
+    inside the bridge's source transaction; it installs no event subscriptions.
+    """
+    # Enter the transaction before getters that can resolve autoscale state.
+    from matplotlib.figure import Figure
+
+    if type(source) is not Figure:
+        _reject("compile_figure requires a stock top-level matplotlib Figure")
+    with source_transaction(source) as canvas:
+        _preflight(source)
+        reason = _full_agg_reason(source, canvas)
+        if reason is not None:
+            _reject(f"unqualified compile-time draw: {reason}")
+        startup = initial_draw(source, canvas)
+        snapshot = extract_figure(source)
+        allocations = _allocations(snapshot)
+        report = [
+            SemanticDiagnostic("startup", f"{startup.strategy}: {startup.reason}"),
+            SemanticDiagnostic(
+                "native-layout",
+                "Source axes boxes identify horizontal panel order; whole-height outer panels split at the source gap midpoint. Native guide reserves determine plot rectangles.",
+            ),
+            SemanticDiagnostic(
+                "native-theme",
+                "Native backend theme adapts figure/axes backgrounds, guide colors, fonts, spines and grid styling; Matplotlib decoration pixels are not preserved.",
+            ),
+        ]
+        panels, placements, views, visuals, attachments, guides, titles = [], [], [], [], [], [], []
+        for axis in snapshot.axes:
+            if not axis.eligible:
+                _reject(f"{axis.id}: {'; '.join(axis.reasons)}")
+            if len(axis.artists) != 1:
+                _reject(
+                    f"{axis.id}: exactly one visible data artist is required; mixed/interleaved painter order is unsupported"
+                )
+            artist = axis.artists[0]
+            if not artist.eligible:
+                _reject(f"{artist.id}: {'; '.join(artist.reasons)}")
+            # The native plot may grow beyond the source inner rectangle. Bound
+            # coordinate precision against the whole reference target instead.
+            for limits, pixels in ((axis.xlim, snapshot.width_px), (axis.ylim, snapshot.height_px)):
+                if float32_projection_error_px(limits, pixels) > MAX_PROJECTION_ERROR_PX:
+                    _reject(f"{axis.id}: limits exceed float32 precision at native allocation size")
+            ax = source.axes[axis.source_index]
+            panel_id, view_id, visual_id = (
+                f"mpl:{axis.id}",
+                f"mpl:view:{axis.source_index}",
+                f"mpl:{artist.id}",
+            )
+            panels.append(Panel(panel_id))
+            placements.append(
+                PanelPlacement(panel_id, NormalizedRenderTargetRect(*allocations[axis.id]))
+            )
+            views.append(View2D(view_id, panel_id, axis.xlim, axis.ylim))
+            visual: PointVisual | ImageVisual
+            if artist.kind == "scatter":
+                assert artist.positions is not None
+                assert artist.colors is not None
+                assert artist.sizes is not None
+                visual = PointVisual(
+                    visual_id,
+                    _frozen(artist.positions, np.float64),
+                    colors=_frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
+                    sizes=_frozen(np.sqrt(artist.sizes) * snapshot.dpi / 72.0, np.float32),
+                    coordinate_space=CoordinateSpace.DATA,
+                )
+            else:
+                assert artist.extent is not None
+                for limits, pixels, coordinates in (
+                    (axis.xlim, snapshot.width_px, artist.extent[:2]),
+                    (axis.ylim, snapshot.height_px, artist.extent[2:]),
+                ):
+                    if (
+                        float32_projection_error_px(limits, pixels, *coordinates)
+                        > MAX_PROJECTION_ERROR_PX
+                    ):
+                        _reject(
+                            f"{artist.id}: image extent exceeds float32 precision at native allocation size"
+                        )
+                visual = ImageVisual(
+                    visual_id,
+                    _frozen(artist.image, np.uint8),
+                    extent=artist.extent,
+                    origin=ImageOrigin(artist.origin),
+                    interpolation=ImageInterpolation.NEAREST,
+                    coordinate_space=CoordinateSpace.DATA,
+                )
+            visuals.append(visual)
+            attachments.append(VisualAttachment(visual_id, panel_id, view_id))
+            report.append(
+                SemanticDiagnostic(
+                    "native-data",
+                    f"Detached {artist.kind} payload; source limits, image origin and painted marker diameter preserved.",
+                    artist.id,
+                )
+            )
+            for name, mpl_axis, dimension, side in (
+                ("x", ax.xaxis, AxisDimension.X, AxisSide.BOTTOM),
+                ("y", ax.yaxis, AxisDimension.Y, AxisSide.LEFT),
+            ):
+                grid = [tick.gridline.get_visible() for tick in mpl_axis.get_major_ticks()]
+                if grid and any(grid) != all(grid):
+                    _reject(f"{axis.id}:{name}: nonuniform grid visibility is unsupported")
+                guides.append(
+                    AxisGuide(
+                        f"mpl:guide:{axis.source_index}:{name}",
+                        view_id,
+                        dimension,
+                        side,
+                        visible=mpl_axis.get_visible(),
+                        label_text=_text(
+                            mpl_axis.label,
+                            f"{axis.id}:{name}:label",
+                            rotation=0 if name == "x" else 90,
+                        )
+                        or None,
+                        spine_visible=ax.spines["bottom" if name == "x" else "left"].get_visible(),
+                        grid_visible=bool(grid and all(grid)),
+                        tick_spec=_ticks(mpl_axis, f"{axis.id}:{name}", report),
+                    )
+                )
+            title = _text(ax.title, f"{axis.id}:title")
+            if title:
+                titles.append(
+                    PanelTextGuide(
+                        f"mpl:title:{axis.source_index}", panel_id, PanelTextRole.TITLE, title
+                    )
+                )
+        scene = Scene(
+            "mpl:semantic-figure",
+            tuple(panels),
+            ExplicitPanelLayoutV1(tuple(placements)),
+            visuals=tuple(visuals),
+            views2d=tuple(views),
+            attachments=tuple(attachments),
+            axis_guides=tuple(guides),
+            panel_text_guides=tuple(titles),
+            canvas_size=CanvasSize.reference_px(
+                snapshot.width_px, snapshot.height_px, reference_dpi=snapshot.dpi
+            ),
+        )
+        return CompiledFigure(scene, tuple(report))

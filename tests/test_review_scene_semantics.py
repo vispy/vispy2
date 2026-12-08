@@ -84,6 +84,18 @@ def test_matplotlib_references_are_labelled_and_never_claim_native_parity(review
     assert review.matplotlib_reference_figure("strokes", review.make_figure("strokes"))[1] == ()
 
 
+def test_mesh_pick_has_visible_context_without_invalidating_single_mesh_query(review) -> None:
+    scene = review.make_figure("mesh-pick").to_scene()
+    # Native mesh picking rejects additional visuals, including text overlays.
+    assert len(scene.visuals) == 1
+    assert scene.visuals[0].id == "review:pick-triangle"
+    assert len(scene.panel_text_guides) == 1
+    title = scene.panel_text_guides[0]
+    assert title.panel_id == scene.panels[0].id
+    assert "Mesh-face picking" in title.text
+    assert "face 0" in title.text
+
+
 def test_mesh_pick_reference_is_analytic_and_picks_nearest_face(review) -> None:
     assert review.mesh_face_center_reference(review.make_figure("mesh-pick")) == 0
     figure, axes = vp.subplots(projection="3d")

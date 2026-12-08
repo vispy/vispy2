@@ -28,6 +28,8 @@ its hash, and repeat affected qualification before freezing the release. The por
 [integration record](https://github.com/vispy/gsp/blob/main/conformance/qualification/2026-12-07-main-integration.json)
 keeps this development-wheel evidence separate from published RC3 compatibility.
 
+The [December 8 review follow-up](review-followup.md) records the current maintainer issues, investigation outcomes, and remaining acceptance checks.
+
 ## Historical artifact checks
 
 The qualification harness runs the gallery and native input checks from copied scripts outside the repositories. It records wheel hashes, imported module paths, native library identity, source state and capture dimensions. Use an exact runtime wheel with `GSP_DATOVIZ_SOURCE=none`; clear library overrides so a checkout cannot supply the runtime by accident.

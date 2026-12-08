@@ -171,6 +171,9 @@ def make_figure(case: str) -> vp.Figure:
         )
         axes3d.set_camera(eye=[0, 0, 4], target=[0, 0, 0], up=[0, 1, 0])
         axes3d.set_perspective(near=0.1, far=10)
+        # A panel guide preserves the sole-mesh query contract: adding a text
+        # visual would make query.mesh.single.v1 reject this scene as occluded.
+        axes3d.set_title("Mesh-face picking: single triangle (face 0)")
     return figure
 
 

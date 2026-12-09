@@ -1493,15 +1493,25 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         or box.y1 > axes_box.y1 + 1
     ):
         return ["text extends outside the axes rectangle (Matplotlib does not clip it)"], {}
+    # Normalise the vertical alignment to the baseline: Matplotlib's own layout gives
+    # the baseline's display offset from the anchor, which is rotated with the text.
+    # Backends then only need an exact baseline anchor, not Matplotlib's box metrics.
+    _, info, _ = artist._get_layout(renderer)
+    theta = np.deg2rad(rotation)
+    baseline_dx, baseline_dy = (float(v) for v in info[0][2])
+    rise = -np.sin(theta) * baseline_dx + np.cos(theta) * baseline_dy
+    offset = (offset[0] - np.sin(theta) * rise, offset[1] + np.cos(theta) * rise)
+    if not np.all(np.isfinite(offset)):
+        return ["nonfinite text layout"], {}
     return [], {
         "positions": _frozen(position, np.float64),
         "text": {
             "string": string,
-            "offset_px": offset,
+            "offset_px": (float(offset[0]), float(offset[1])),
             "rgba": tuple(float(v) for v in rgba),
             "size_px": float(artist.get_fontsize()) * ax.figure.dpi / 72.0,
             "anchor_x": artist.get_horizontalalignment(),
-            "anchor_y": _TEXT_ANCHOR_Y[artist.get_verticalalignment()],
+            "anchor_y": "baseline",
             "rotation_deg": rotation,
             "font_role": role,
         },

@@ -45,8 +45,11 @@ def test_data_text_keeps_string_position_style_and_anchors():
     np.testing.assert_array_equal(text.positions, [[4.2, 5.0]])
     assert text.rgba.tolist() == [255, 127, 14, 255]
     assert text.font_size_values()[0] == pytest.approx(12 * 100 / 72)
-    assert text.anchor_x is TextAnchorX.LEFT and text.anchor_y is TextAnchorY.CENTER
-    assert text.offset_px is None and float(text.rotation_rad) == 0.0
+    # The vertical alignment is normalised to the baseline with Matplotlib's offset.
+    assert text.anchor_x is TextAnchorX.LEFT and text.anchor_y is TextAnchorY.BASELINE
+    (rise,) = text.offset_values()[:, 1]
+    assert text.offset_values()[0, 0] == 0.0 and -12 * 100 / 72 < rise < 0.0
+    assert float(text.rotation_rad) == 0.0
     # Painted after the data line, in the same panel/view.
     assert compiled.scene.attachments[-1].visual_id == text.id
     assert any(d.code == "native-text" for d in compiled.report)
@@ -61,6 +64,7 @@ def test_offset_annotation_and_bar_labels_become_pixel_offsets():
     ax.annotate("moved", (1, 1), xytext=(3, 4))
     peak, pixels, moved = _texts(compile_figure(figure).scene)
     np.testing.assert_array_equal(peak.positions, [[5.0, 5.0]])
+    # Default va="baseline": the offsets are the annotation offsets alone.
     np.testing.assert_allclose(peak.offset_values(), [[0.0, 3 * 100 / 72]])
     np.testing.assert_allclose(pixels.offset_values(), [[4.0, -2.0]])
     np.testing.assert_array_equal(moved.positions, [[3.0, 4.0]])
@@ -146,7 +150,8 @@ def test_centre_bar_labels_anchor_at_the_bar_centre():
     ax.bar_label(bars, label_type="center")
     labels = _texts(compile_figure(figure).scene)
     np.testing.assert_allclose([t.positions[0] for t in labels], [[2, 2.5], [5, 5]])
-    assert all(t.offset_px is None for t in labels)
+    # va="center": the baseline lies below the bar centre.
+    assert all(t.offset_values()[0, 0] == 0.0 and t.offset_values()[0, 1] < 0 for t in labels)
 
     figure, ax = _axes()
     ax.annotate("cb", (0.5, 0.5), xycoords=lambda renderer: ax.bbox)
@@ -169,3 +174,22 @@ def test_generic_families_become_font_roles():
         FontRole.DEFAULT,
     ]
     assert any("font role kept" in d.message for d in compiled.report)
+
+
+@pytest.mark.parametrize("rotation", [0.0, 90.0])
+def test_bottom_alignment_lifts_the_baseline_by_the_descent(rotation):
+    from gsp.protocol import TextAnchorY
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, ax = _axes(dpi=100)
+    ax.text(5, 5, "gap", va="bottom", rotation=rotation, rotation_mode="anchor", fontsize=20)
+    from matplotlib.backends.backend_agg import RendererAgg
+
+    descent = RendererAgg(640, 480, 100).get_text_width_height_descent(
+        "gap", ax.texts[0].get_fontproperties(), ismath=False
+    )[2]
+    (text,) = _texts(compile_figure(figure).scene)
+    assert text.anchor_y is TextAnchorY.BASELINE
+    # Up the glyph's own vertical axis, which a quarter turn points along -x.
+    expected = [[0.0, descent]] if rotation == 0.0 else [[-descent, 0.0]]
+    np.testing.assert_allclose(text.offset_values(), expected, atol=1.0)  # Agg rounds the query

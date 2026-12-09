@@ -79,6 +79,10 @@ class ArtistSnapshot:
     marker_positions: npt.NDArray[np.float64] | None = None
     marker_colors: npt.NDArray[np.float64] | None = None
     marker_sizes: npt.NDArray[np.float64] | None = None
+    # Distinct opaque marker edge: RGBA and width in points (GSP-VIS-008 inset stroke;
+    # ``marker_sizes`` then holds the outer painted extent squared).
+    marker_stroke_color: npt.NDArray[np.float64] | None = None
+    marker_stroke_width: float = 0.0
     # Rectangle edge stroke: a closed DATA loop (5 vertices), opaque RGBA, points.
     outline: npt.NDArray[np.float64] | None = None
     outline_color: npt.NDArray[np.float64] | None = None
@@ -450,22 +454,28 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
     if not np.isfinite(size) or size <= 0:
         reasons.append("marker size must be finite and positive")
     face = np.asarray(to_rgba(artist.get_markerfacecolor(), artist.get_alpha()), dtype=np.float64)
-    if not np.all(np.isfinite(face)) or face[3] != 1:
-        reasons.append("transparent markers are unsupported")
+    if not np.all(np.isfinite(face)) or face[3] not in (0.0, 1.0):
+        reasons.append("translucent marker faces are unsupported")
     extent = size * factor
     width = float(artist.get_markeredgewidth())
     edge = np.asarray(to_rgba(artist.get_markeredgecolor(), artist.get_alpha()), dtype=np.float64)
+    stroke = None
     if not np.isfinite(width) or width < 0:
         reasons.append("invalid marker edge width")
     elif width > 0 and edge[3] != 0:
-        if not np.allclose(edge, face, rtol=0, atol=1e-6):
-            reasons.append("marker edge colour differs from face")
+        grown = _stroke_extent(shape, extent, width, str(style.get_joinstyle()))
+        if isinstance(grown, str):
+            reasons.append(grown)
+        elif face[3] == 1 and np.allclose(edge, face, rtol=0, atol=1e-6):
+            extent = float(grown)  # an opaque same-colour stroke is a larger marker
+        elif edge[3] != 1:
+            reasons.append("translucent marker edges are unsupported")
         else:
-            grown = _stroke_extent(shape, extent, width, str(style.get_joinstyle()))
-            if isinstance(grown, str):
-                reasons.append(grown)
-            else:
-                extent = float(grown)
+            # Agg centres the edge on the outline; GSP-VIS-008 insets it within the
+            # outer extent, so the outer extent and inner edge both match.
+            extent, stroke = float(grown), edge
+    elif face[3] == 0:
+        reasons.append("markers with no face and no edge paint nothing")
     points = xy[np.all(np.isfinite(xy), axis=1)]
     if not len(points):
         reasons.append("line has no finite marker positions")
@@ -477,6 +487,8 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
         "marker_positions": _frozen(points, np.float64),
         "marker_colors": _frozen(np.tile(face, (len(points), 1)), np.float64),
         "marker_sizes": _frozen(np.full(len(points), extent**2), np.float64),
+        "marker_stroke_color": None if stroke is None else _frozen(stroke, np.float64),
+        "marker_stroke_width": 0.0 if stroke is None else width,
     }
 
 

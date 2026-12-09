@@ -113,9 +113,11 @@ def test_markers_interleave_with_other_artists_by_painter_order():
         ({"marker": "d"}, "no exact existing native"),
         ({"marker": "+"}, "unfilled"),
         ({"marker": "^"}, "stroked triangle"),
-        ({"marker": "s", "markeredgecolor": "black"}, "edge colour differs"),
-        ({"marker": "o", "markerfacecolor": "none"}, "transparent"),
-        ({"marker": "o", "alpha": 0.5}, "transparent"),
+        ({"marker": "o", "alpha": 0.5}, "translucent marker faces"),
+        ({"marker": "s", "markeredgecolor": (0, 0, 0, 0.5)}, "translucent marker edges"),
+        ({"marker": "^", "markerfacecolor": "none"}, "stroked triangle"),
+        ({"marker": "s", "markeredgecolor": "black", "markeredgewidth": 2}, None),
+        ({"marker": "o", "markerfacecolor": "none", "markeredgewidth": 0}, "paint nothing"),
         ({"marker": "o", "fillstyle": "top"}, "partially filled"),
         ({"marker": "o", "markevery": 2}, "markevery"),
     ],
@@ -123,5 +125,72 @@ def test_markers_interleave_with_other_artists_by_painter_order():
 def test_unsupported_line_markers_are_refused(options, match):
     from vispy2.mpl_bridge import SemanticImportError
 
+    if match is None:  # Supported counterpart kept beside its refusals.
+        _compile(lambda ax: ax.plot([0, 1], [0, 1], **options))
+        return
     with pytest.raises(SemanticImportError, match=match):
         _compile(lambda ax: ax.plot([0, 1], [0, 1], **options))
+
+
+@pytest.mark.parametrize(
+    ("marker", "shape", "extent", "growth"),
+    [("o", "disc", 1.0, 1.0), ("s", "square", 1.0, 1.0), ("D", "diamond", np.sqrt(2), np.sqrt(2))],
+)
+def test_hollow_and_edged_line_markers_use_an_inset_stroke(marker, shape, extent, growth):
+    """Agg centres the edge; GSP-VIS-008 insets it, so outer extent = size + growth * width."""
+    from gsp.protocol import MarkerVisual
+
+    def build(ax):
+        ax.plot(
+            [0, 1, 2],
+            [0, 1, 0],
+            marker,
+            markersize=10,
+            markerfacecolor="none",
+            markeredgecolor="tab:blue",
+            markeredgewidth=2,
+            linestyle="none",
+        )
+
+    compiled = _compile(build)
+    (visual,) = compiled.scene.visuals
+    assert isinstance(visual, MarkerVisual) and visual.shape.value == shape
+    np.testing.assert_allclose(visual.sizes, 10 * extent + 2 * growth, rtol=1e-6)
+    assert visual.stroke_width == pytest.approx(2.0)  # points at 72 dpi
+    np.testing.assert_array_equal(visual.stroke_color, [31, 119, 180, 255])
+    np.testing.assert_array_equal(visual.fill_colors[:, 3], 0)  # 'none' face stays empty
+    assert any(d.code == "native-marker-edges" for d in compiled.report)
+
+
+def test_edged_filled_markers_keep_face_and_scale_stroke_with_dpi():
+    def build(ax):
+        ax.plot(
+            [0, 1],
+            [0, 1],
+            "s",
+            markersize=8,
+            markerfacecolor="red",
+            markeredgecolor="black",
+            markeredgewidth=1.5,
+        )
+
+    (visual,) = _compile(build, dpi=144).scene.visuals
+    np.testing.assert_array_equal(visual.fill_colors, [[255, 0, 0, 255]] * 2)
+    np.testing.assert_array_equal(visual.stroke_color, [0, 0, 0, 255])
+    np.testing.assert_allclose(visual.sizes, (8 + 1.5) * 2, rtol=1e-6)  # px at 144 dpi
+    assert visual.stroke_width == pytest.approx(3.0)
+
+
+def test_stem_plot_with_hollow_diamond_markers_compiles():
+    """The upstream stem_plot second figure: markerfmt='D', facecolor 'none'."""
+    from gsp.protocol import MarkerVisual
+
+    x = np.linspace(0.1, 2 * np.pi, 41)
+
+    def build(ax):
+        markerline, _, _ = ax.stem(x, np.exp(np.sin(x)), linefmt="grey", markerfmt="D", bottom=1.1)
+        markerline.set_markerfacecolor("none")
+
+    markers = [v for v in _compile(build).scene.visuals if isinstance(v, MarkerVisual)]
+    assert len(markers) == 1 and markers[0].positions.shape[0] == 41
+    assert markers[0].stroke_width > 0 and markers[0].shape.value == "diamond"

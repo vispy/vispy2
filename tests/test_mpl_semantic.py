@@ -226,7 +226,7 @@ def test_mixed_lines_and_scatter_preserve_stable_painter_order():
         {"linestyle": "--"},
         {"marker": "*"},
         {"marker": "^"},
-        {"marker": "s", "markeredgecolor": "k"},
+        {"marker": "s", "markeredgecolor": (0, 0, 0, 0.5)},
         {"marker": "o", "fillstyle": "left"},
         {"marker": "o", "markevery": 2},
         {"marker": "o", "drawstyle": "steps-pre"},

@@ -480,10 +480,27 @@ def _compile_markers(
     positions: Any,
     colors: Any,
     sizes: Any,
+    stroke_color: Any = None,
+    stroke_width: float = 0.0,
 ) -> PointVisual | MarkerVisual:
-    """Discs stay qualified points; other shapes use the existing marker visual."""
+    """Discs stay qualified points; other shapes and stroked markers use markers.
+
+    A stroke is GSP-VIS-008 inset: ``sizes`` is the outer painted extent.
+    """
     rgba = _frozen(np.rint(np.clip(colors, 0, 1) * 255), np.uint8)
     pixels = _frozen(np.sqrt(sizes) * snapshot.dpi / 72.0, np.float32)
+    if stroke_color is not None:
+        return MarkerVisual(
+            visual_id,
+            _frozen(positions, np.float64),
+            MarkerShape(shape or "disc"),
+            fill_colors=rgba,
+            sizes=pixels,
+            angle=float(angle),
+            stroke_color=_frozen(np.rint(np.clip(stroke_color, 0, 1) * 255), np.uint8),
+            stroke_width=float(stroke_width * snapshot.dpi / 72.0),
+            coordinate_space=CoordinateSpace.DATA,
+        )
     if shape is None:
         return PointVisual(
             visual_id,
@@ -596,6 +613,8 @@ def _compile_visuals(
                     artist.marker_positions,
                     artist.marker_colors,
                     artist.marker_sizes,
+                    artist.marker_stroke_color,
+                    artist.marker_stroke_width,
                 ),
             )
         if artist.positions is None:
@@ -841,6 +860,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                                 group[0].id,
                             )
                         )
+                        if group[0].marker_stroke_color is not None:
+                            report.append(
+                                SemanticDiagnostic(
+                                    "native-marker-edges",
+                                    "Distinct marker edges became an inset GSP marker stroke (GSP-VIS-008): the outer extent includes Agg's centred edge, so outer and inner edges match; a 'none' face stays transparent.",
+                                    group[0].id,
+                                )
+                            )
             for order, visual in enumerate(compiled):
                 visuals.append(visual)
                 attachments.append(VisualAttachment(visual.id, panel_id, view_id, z_order=order))

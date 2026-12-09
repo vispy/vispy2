@@ -54,6 +54,7 @@ from .extraction import (
     extract_figure,
     float32_projection_error_px,
 )
+from .figure_title import below_band, figure_title_artist, import_figure_title
 from .legends import legend_guide
 from .source import source_transaction
 from .startup import _full_agg_reason, initial_draw
@@ -223,8 +224,9 @@ def _preflight(source: Any) -> None:
     panel_count = sum(id(ax) not in colorbars for ax in source.axes)
     if source.subfigs or not 1 <= panel_count <= 9:
         _reject("only regular rectilinear grids of one to nine axes are supported")
+    suptitle = figure_title_artist(source)
     for child in source.get_children():
-        if child is not source.patch and child not in source.axes:
+        if child is not source.patch and child not in source.axes and child is not suptitle:
             _reject("figure-level artists are unsupported (including invisible artists)")
     for index, ax in enumerate(source.axes):
         context = f"axes:{index}"
@@ -739,6 +741,10 @@ def compile_figure(source: Any) -> CompiledFigure:
         startup = initial_draw(source, canvas)
         snapshot = extract_figure(source)
         allocations = _allocations(snapshot)
+        figure_title = import_figure_title(source, snapshot.height_px, snapshot.dpi)
+        if figure_title is not None:
+            band = figure_title.band_fraction
+            allocations = {key: below_band(value, band) for key, value in allocations.items()}
         report = [
             SemanticDiagnostic("startup", f"{startup.strategy}: {startup.reason}"),
             SemanticDiagnostic(
@@ -750,6 +756,13 @@ def compile_figure(source: Any) -> CompiledFigure:
                 "Native backend theme adapts figure/axes backgrounds, guide colors, fonts, spines and grid styling; Matplotlib decoration pixels are not preserved.",
             ),
         ]
+        if figure_title is not None:
+            report.append(
+                SemanticDiagnostic(
+                    "native-figure-title",
+                    f"Figure suptitle became a GSP figure title guide centred in a top band of {figure_title.band_fraction:.4f} of the figure height (Matplotlib top margin above and below a 1.2 em line); panel allocations are scaled below the band and keep native guide reserves.",
+                )
+            )
         panels, placements, views, visuals, attachments, guides, titles = [], [], [], [], [], [], []
         color_scales, colorbar_guides, legend_guides = [], [], []
         for axis in snapshot.axes:
@@ -981,6 +994,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             attachments=tuple(attachments),
             axis_guides=tuple(guides),
             panel_text_guides=tuple(titles),
+            figure_title_guides=() if figure_title is None else (figure_title.guide,),
             color_scales=tuple(color_scales),
             colorbar_guides=tuple(colorbar_guides),
             legend_guides=tuple(legend_guides),

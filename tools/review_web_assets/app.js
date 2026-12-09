@@ -723,8 +723,10 @@
     const extraction = new Map(); (a.extraction?.axes || []).forEach(ax => (ax.artists || []).forEach(x => extraction.set(x.source_id, x)));
     const visuals = new Map((a.gsp?.visuals || []).map(v => [v.id, v]));
     const native = new Map((a.datoviz?.visuals || []).map(v => [v.gsp_visual, v]));
+    // Composed guides (legends) are mapped like visuals but are not counted as visuals.
+    const guides = new Map((a.gsp?.guides || []).map(g => [g.id, {type: g.type}]));
     const bySource = new Map(); for (const m of a.gsp?.mapping || []) for (const s of m.sources || []) { if (!bySource.has(s)) bySource.set(s, []); bySource.get(s).push(m); }
-    return {artists, extraction, visuals, native, bySource};
+    return {artists, extraction, visuals, guides, native, bySource};
   }
   function analysisTotals(a, j, doc) {
     const count = (list, fn) => list.reduce((acc, x) => { const k = fn(x); acc[k] = (acc[k] || 0) + 1; return acc; }, {});
@@ -764,7 +766,7 @@
       const g = groups.get(key); g.artists += 1; g.status[ext.status || 'not extracted'] = (g.status[ext.status || 'not extracted'] || 0) + 1;
       for (const m of maps) {
         if (g.visuals.has(m.visual)) continue; g.visuals.add(m.visual);
-        const v = j.visuals.get(m.visual) || {}; g.gsp[v.type] = (g.gsp[v.type] || 0) + 1;
+        const v = j.visuals.get(m.visual) || j.guides.get(m.visual) || {}; g.gsp[v.type] = (g.gsp[v.type] || 0) + 1;
         if (v.items != null) g.items[v.item_unit || 'items'] = (g.items[v.item_unit || 'items'] || 0) + v.items; g.vertices += v.vertices || 0;
         (j.native.get(m.visual)?.datoviz_visuals || []).forEach(t => { g.dvz[t] = (g.dvz[t] || 0) + 1; });
       }
@@ -778,11 +780,11 @@
     for (const [id, artist] of j.artists) {
       const ext = j.extraction.get(id) || {}; const maps = j.bySource.get(id) || [];
       const row = el('details','artist-row');
-      row.append(el('summary','',`axes ${artist.panel + 1} · ${id} · ${artist.type} · ${roleLabel(artist)} · ${ext.status || 'not extracted'} → ${maps.map(m => `${j.visuals.get(m.visual)?.type || '?'} ${m.visual}`).join(', ') || 'no GSP visual'}`));
+      row.append(el('summary','',`axes ${artist.panel + 1} · ${id} · ${artist.type} · ${roleLabel(artist)} · ${ext.status || 'not extracted'} → ${maps.map(m => `${(j.visuals.get(m.visual) || j.guides.get(m.visual))?.type || '?'} ${m.visual}`).join(', ') || 'no GSP visual'}`));
       add(row, el('h4','','Matplotlib artist'), kv({type: artist.type, label: artist.label, visible: artist.visible, zorder: artist.zorder, role_evidence: artist.role?.evidence, call_chain: artist.role?.call_chain, ...artist.geometry}));
       add(row, el('h4','','Extraction'), kv({status: ext.status, kind: ext.kind, note: ext.note, reasons: (ext.reasons || []).length ? ext.reasons : null, draw_index: ext.draw_index, positions: ext.positions, outline: ext.outline}));
       for (const m of maps) {
-        const v = j.visuals.get(m.visual) || {}; const n = j.native.get(m.visual);
+        const v = j.visuals.get(m.visual) || j.guides.get(m.visual) || {}; const n = j.native.get(m.visual);
         add(row, el('h4','',`GSP ${v.type || 'visual'} ${m.visual} (${m.relation}${m.verified === false ? ', unverified' : ''})`), kv({items: v.items != null ? `${v.items} ${v.item_unit}` : null, vertices: v.vertices, coordinate_space: v.coordinate_space, mapping_evidence: m.evidence, ...v.params}));
         if (n) add(row, el('h4','',`Datoviz ${(n.datoviz_visuals || []).join(', ') || 'no visual'} via ${n.adapter_method}`), kv({uploaded: n.native_items != null ? `${n.native_items} ${n.native_item_unit}` : null, uploads: n.uploads, calls: n.other_calls}));
       }

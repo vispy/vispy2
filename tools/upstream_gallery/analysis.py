@@ -574,6 +574,17 @@ def extraction_record(snapshot: Any) -> dict[str, Any]:
             if artist.marker is not None or artist.marker_positions is not None:
                 row["marker"] = artist.marker or "disc"
             artists.append(row)
+        legend = getattr(axis, "legend", None)
+        if legend is not None and legend.get("artist_id"):
+            artists.append(
+                {
+                    "source_id": legend["artist_id"],
+                    "kind": "legend",
+                    "status": "guide",
+                    "reasons": [],
+                    "note": "became a GSP guide.legend.v1 legend guide, not a visual",
+                }
+            )
         axes.append(
             {
                 "id": axis.id,
@@ -718,6 +729,25 @@ def map_visuals(scene: Any, snapshot: Any | None) -> list[dict[str, Any]]:
                 "evidence": "fill vertices equal the concatenated rectangle fills of these artists"
                 if verified
                 else "batch membership could not be verified by data identity",
+            }
+        )
+    # Legend guides: the axes legend artist realizes as one composed guide.
+    legends = {}
+    if snapshot is not None:
+        for axis in snapshot.axes:
+            record = getattr(axis, "legend", None)
+            if record is not None and record.get("artist_id"):
+                legends[f"mpl:{axis.id}"] = record["artist_id"]
+    for guide in getattr(scene, "legend_guides", ()) or ():
+        source = legends.get(guide.panel_id)
+        mapping.append(
+            {
+                "visual": guide.id,
+                "sources": [source] if source else [],
+                "relation": "guide" if source else "unmapped",
+                "evidence": "the axes legend became this legend guide on the same panel"
+                if source
+                else "no extracted legend on this guide's panel",
             }
         )
     return mapping

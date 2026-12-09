@@ -605,3 +605,24 @@ def test_composed_guides_are_attributed_to_their_guide_id(monkeypatch):
     assert visuals["mpl:figure-title"]["other_calls"] == ["dvz_panel_title"]
     assert visuals["mpl:figure-title"]["datoviz_visuals"] == []
     assert recorder.record(adapter)["unattributed_constructor_calls"] == {}
+
+
+def test_legend_artist_maps_to_its_legend_guide():
+    from vispy2.mpl_bridge.semantic import compile_figure, extract_figure
+
+    fig, ax = plt.subplots()
+    ax.bar([0, 1], [1, 2], color=["red", "blue"], label=["a", "b"])
+    ax.legend()
+    try:
+        snapshot = extract_figure(fig)
+        legend_id = snapshot.axes[0].legend["artist_id"]
+        rows = an.extraction_record(snapshot)["axes"][0]["artists"]
+        (row,) = [r for r in rows if r["source_id"] == legend_id]
+        assert (row["kind"], row["status"]) == ("legend", "guide")
+        record = an.gsp_record(compile_figure(fig), snapshot)
+        (guide_map,) = [m for m in record["mapping"] if m["relation"] == "guide"]
+        assert guide_map["sources"] == [legend_id]
+        (guide,) = [g for g in record["guides"] if g["group"] == "legend_guides"]
+        assert guide_map["visual"] == guide["id"]
+    finally:
+        plt.close(fig)

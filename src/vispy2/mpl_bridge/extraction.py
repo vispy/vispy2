@@ -1538,7 +1538,8 @@ def _with_legend(fig: Figure, ax: Axes, snapshot: AxesSnapshot) -> AxesSnapshot:
             eligible=False,
             reasons=(*snapshot.reasons, *(f"legend: {reason}" for reason in reasons)),
         )
-    return replace(snapshot, legend=record)
+    # The analysis maps the legend artist itself to its guide.
+    return replace(snapshot, legend={**record, "artist_id": ids[id(legend)]})
 
 
 def extract_figure(fig: Figure) -> FigureSnapshot:

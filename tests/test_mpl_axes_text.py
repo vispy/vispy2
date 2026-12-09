@@ -105,7 +105,7 @@ def test_empty_and_clipped_annotations_paint_nothing():
     [
         (lambda ax: ax.text(0.5, 0.5, "axes", transform=ax.transAxes), "other than data"),
         (lambda ax: ax.text(5, 5, r"$\alpha$"), "TeX/math"),
-        (lambda ax: ax.text(5, 5, "two\nlines"), "multi-line"),
+        (lambda ax: ax.text(5, 5, "two\r\nlines"), "carriage return"),
         (lambda ax: ax.text(5, 5, "box", bbox={"fc": "w"}), "background box"),
         (lambda ax: ax.text(5, 5, "bold", weight="bold"), "font weight"),
         (lambda ax: ax.text(5, 5, "it", style="italic"), "italic"),
@@ -202,3 +202,57 @@ def test_multi_line_axes_title_is_refused_before_lowering():
     ax.set_title("first line\nsecond line")
     with pytest.raises(SemanticImportError, match="multi-line axes titles are unsupported"):
         compile_figure(figure)
+
+
+@pytest.mark.parametrize("ha", ["left", "center", "right"])
+@pytest.mark.parametrize("multialignment", [None, "left", "center", "right"])
+@pytest.mark.parametrize("rotation", [0.0, 30.0])
+def test_multiline_text_becomes_one_string_per_line_on_matplotlib_baselines(
+    ha, multialignment, rotation
+):
+    from gsp.protocol import TextAnchorX, TextAnchorY
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, ax = _axes(dpi=100)
+    artist = ax.text(
+        5.0,
+        5.0,
+        "short\na longer line\n\nend",
+        ha=ha,
+        va="center",
+        multialignment=multialignment,
+        rotation=rotation,
+        rotation_mode="anchor",
+    )
+    compiled = compile_figure(figure)
+    (text,) = _texts(compiled.scene)
+    assert text.texts == ("short", "a longer line", "end")  # the blank line paints nothing
+    align = multialignment or ha
+    assert text.anchor_x is TextAnchorX(align) and text.anchor_y is TextAnchorY.BASELINE
+    np.testing.assert_array_equal(text.positions, [[5.0, 5.0]] * 3)
+    # Each offset is the line's multialignment point on Matplotlib's own baseline.
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    _, info, _ = artist._get_layout(FigureCanvasAgg(figure).get_renderer())
+    share = {"left": 0.0, "center": 0.5, "right": 1.0}[align]
+    theta = np.deg2rad(rotation)
+    expected = [
+        (dx + np.cos(theta) * share * w, dy + np.sin(theta) * share * w)
+        for line, (w, _, _), (dx, dy) in info
+        if line.strip()
+    ]
+    np.testing.assert_allclose(text.offset_values(), expected, atol=1e-4)
+    # Lines are stacked downwards along the rotated vertical.
+    across = (
+        -np.sin(theta) * text.offset_values()[:, 0] + np.cos(theta) * text.offset_values()[:, 1]
+    )
+    assert across[0] > across[1] > across[2]
+
+
+def test_single_line_text_offsets_are_unchanged_by_multiline_support():
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, ax = _axes(dpi=100)
+    ax.text(5.0, 5.0, "one line", ha="center", va="top")
+    (text,) = _texts(compile_figure(figure).scene)
+    assert text.offset_values()[0, 0] == 0.0 and text.offset_values()[0, 1] < 0.0

@@ -1589,7 +1589,11 @@ def _stock_bar_label_centre(artist: Any, ax: Axes) -> tuple[float, float] | None
 
 
 def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """One plain single-line axes Text or arrowless Annotation anchored in DATA.
+    """One plain axes Text or arrowless Annotation anchored in DATA.
+
+    Multi-line text becomes one anchored string per line: Matplotlib's own layout
+    gives each line's baseline offset and its multialignment point (left, centre or
+    right of the line), which is kept as the native horizontal anchor.
 
     Text uses ``transData``. An annotation's point uses ``xycoords="data"`` and its
     text is placed in data or at an ``"offset points"``/``"offset pixels"`` offset,
@@ -1610,8 +1614,8 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     reasons = []
     if artist.get_usetex() or artist._preprocess_math(string)[1]:
         reasons.append("TeX/math text")
-    if "\n" in string or "\r" in string:
-        reasons.append("multi-line text")
+    if "\r" in string:
+        reasons.append("carriage return in text")
     if artist.get_bbox_patch() is not None:
         reasons.append("text background box")
     if artist.get_wrap():
@@ -1678,23 +1682,41 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     ):
         return ["text extends outside the axes rectangle (Matplotlib does not clip it)"], {}
     # Normalise the vertical alignment to the baseline: Matplotlib's own layout gives
-    # the baseline's display offset from the anchor, which is rotated with the text.
-    # Backends then only need an exact baseline anchor, not Matplotlib's box metrics.
+    # each line's (left, baseline) display offset from the anchor, rotated with the
+    # text. The native anchor is the line's multialignment point on that baseline, so
+    # backends only need exact baseline anchors, not Matplotlib's box metrics.
     _, info, _ = artist._get_layout(renderer)
     theta = np.deg2rad(rotation)
-    baseline_dx, baseline_dy = (float(v) for v in info[0][2])
-    rise = -np.sin(theta) * baseline_dx + np.cos(theta) * baseline_dy
-    offset = (offset[0] - np.sin(theta) * rise, offset[1] + np.cos(theta) * rise)
-    if not np.all(np.isfinite(offset)):
+    align = artist._get_multialignment()
+    share = {"left": 0.0, "center": 0.5, "right": 1.0}.get(align)
+    if share is None:
+        return [f"multialignment {align!r}"], {}
+    strings, offsets = [], []
+    for line, (width, _, _), (line_dx, line_dy) in info:
+        if not line.strip():
+            continue  # Matplotlib paints nothing for a blank line; its spacing is kept.
+        along = share * float(width)
+        dx = float(line_dx) + np.cos(theta) * along
+        dy = float(line_dy) + np.sin(theta) * along
+        if len(info) == 1:
+            # Single line: only the component across the baseline is applied, so the
+            # native anchor keeps the source alignment of the (narrower) native glyphs.
+            rise = -np.sin(theta) * dx + np.cos(theta) * dy
+            dx, dy = -np.sin(theta) * rise, np.cos(theta) * rise
+        strings.append(line)
+        offsets.append((offset[0] + dx, offset[1] + dy))
+    if not strings:
+        return [], {"invisible": True}
+    if not np.all(np.isfinite(offsets)):
         return ["nonfinite text layout"], {}
     return [], {
-        "positions": _frozen(position, np.float64),
+        "positions": _frozen(np.repeat(position, len(strings), axis=0), np.float64),
         "text": {
-            "string": string,
-            "offset_px": (float(offset[0]), float(offset[1])),
+            "strings": tuple(strings),
+            "offsets_px": tuple((float(x), float(y)) for x, y in offsets),
             "rgba": tuple(float(v) for v in rgba),
             "size_px": float(artist.get_fontsize()) * ax.figure.dpi / 72.0,
-            "anchor_x": artist.get_horizontalalignment(),
+            "anchor_x": align,
             "anchor_y": "baseline",
             "rotation_deg": rotation,
             "font_role": role,

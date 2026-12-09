@@ -37,7 +37,7 @@ CPU and GPU artists are for the caller to decide.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -85,6 +85,9 @@ class ArtistSnapshot:
     outline_width: float = 0.0
     # Contour runs: True for closed loops (stroked with round caps and joins).
     closed: tuple[bool, ...] = ()
+    # Colorbar-linked scatter/image: scalar values and (GSP colormap id, vmin, vmax).
+    scalar_values: npt.NDArray[np.float64] | None = None
+    color_scale: tuple[str, float, float] | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -97,6 +100,8 @@ class AxesSnapshot:
     artists: tuple[ArtistSnapshot, ...]
     eligible: bool
     reasons: tuple[str, ...]
+    # Vertical right-hand colorbar: ticks, labels, label and the linked artist id.
+    colorbar: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -1129,6 +1134,11 @@ def _snapshot_axes(
                 data = {}
             else:
                 kind = success_kind
+        if not own and getattr(artist, "colorbar", None) is not None:
+            own, data = _colour_scaled(artist, kind, data)
+            if own:
+                data = {}
+                kind = type(artist).__name__
         artists.append(
             ArtistSnapshot(
                 id=f"artist:{index}:{child_index}",
@@ -1163,6 +1173,25 @@ def _snapshot_axes(
     )
 
 
+def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[str], dict]:
+    """Bind a colorbar-linked scatter (discs) or scalar image to a GSP colour scale."""
+    from .colorbars import colorbar_reasons, scalar_values, scale_reasons
+
+    reasons = colorbar_reasons(artist.colorbar)
+    if kind not in ("scatter", "image"):
+        return [*reasons, f"colorbars for {kind} artists are unsupported"], data
+    if kind == "scatter" and data.get("marker") is not None:
+        reasons.append("colour-scaled scatters must use disc markers")
+    found, scale = scale_reasons(artist)
+    reasons += found
+    count = len(data["positions"]) if kind == "scatter" else None
+    found, values = scalar_values(artist, count)
+    reasons += found
+    if reasons:
+        return reasons, data
+    return [], {**data, "scalar_values": _frozen(values, np.float64), "color_scale": scale}
+
+
 def extract_figure(fig: Figure) -> FigureSnapshot:
     """Copy a figure's 2D state into detached records.
 
@@ -1174,12 +1203,39 @@ def extract_figure(fig: Figure) -> FigureSnapshot:
 
     if not isinstance(fig, Figure):
         raise TypeError("extract_figure requires a top-level matplotlib Figure")
+    from .colorbars import colorbar_axes, colorbar_record
+
     width, height = int(fig.bbox.width), int(fig.bbox.height)
+    colorbars = colorbar_axes(fig)
+    axes = []
+    for index, ax in enumerate(fig.axes):
+        if id(ax) in colorbars:
+            continue  # Becomes a guide of its mappable's panel, not a panel.
+        snapshot = _snapshot_axes(fig, ax, index, width, height)
+        linked = [
+            (child_index, child.colorbar)
+            for child_index, child in enumerate(ax.get_children())
+            if getattr(child, "colorbar", None) is not None
+        ]
+        if len(linked) > 1:
+            snapshot = replace(
+                snapshot,
+                eligible=False,
+                reasons=(*snapshot.reasons, "more than one colorbar per axes"),
+            )
+        elif linked:
+            child_index, colorbar = linked[0]
+            snapshot = replace(
+                snapshot,
+                colorbar={
+                    **colorbar_record(colorbar),
+                    "artist_id": f"artist:{index}:{child_index}",
+                },
+            )
+        axes.append(snapshot)
     return FigureSnapshot(
         width_px=width,
         height_px=height,
         dpi=float(fig.dpi),
-        axes=tuple(
-            _snapshot_axes(fig, ax, index, width, height) for index, ax in enumerate(fig.axes)
-        ),
+        axes=tuple(axes),
     )

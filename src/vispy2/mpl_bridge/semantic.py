@@ -16,11 +16,16 @@ from gsp.protocol import (
     AxisGuide,
     AxisSide,
     CanvasSize,
+    ColorbarGuide,
+    ColorMapId,
+    ColorMapRef,
+    ColorScale,
     CoordinateSpace,
     ExplicitPanelLayoutV1,
     ImageInterpolation,
     ImageOrigin,
     ImageVisual,
+    LinearNormalize,
     MarkerShape,
     MarkerVisual,
     NormalizedRenderTargetRect,
@@ -30,6 +35,9 @@ from gsp.protocol import (
     PanelTextRole,
     PointVisual,
     PathVisual,
+    ScalarColorDomain,
+    ScalarColorEncoding,
+    ScalarColorSlot,
     PrimitiveTopology,
     PrimitiveVisual,
     StrokeCap,
@@ -159,13 +167,23 @@ def _preflight(source: Any) -> None:
 
     if type(source) is not Figure:
         _reject("compile_figure requires a stock top-level matplotlib Figure")
-    if source.subfigs or not 1 <= len(source.axes) <= 9:
+    from .colorbars import colorbar_axes, colorbar_reasons
+
+    colorbars = colorbar_axes(source)
+    panel_count = sum(id(ax) not in colorbars for ax in source.axes)
+    if source.subfigs or not 1 <= panel_count <= 9:
         _reject("only regular rectilinear grids of one to nine axes are supported")
     for child in source.get_children():
         if child is not source.patch and child not in source.axes:
             _reject("figure-level artists are unsupported (including invisible artists)")
     for index, ax in enumerate(source.axes):
         context = f"axes:{index}"
+        if id(ax) in colorbars:
+            # A colorbar axes becomes a native guide of its mappable's panel.
+            reasons = colorbar_reasons(colorbars[id(ax)])
+            if reasons:
+                _reject(f"{context}: colorbar: {'; '.join(reasons)}")
+            continue
         if type(ax) is not Axes or ax.name != "rectilinear":
             _reject(f"{context}: unsupported projection or custom axes")
         if ax.get_xscale() != "linear" or ax.get_yscale() != "linear":
@@ -394,6 +412,23 @@ def _compile_visuals(
     """Compile one artist in its own painter order: a line before its markers."""
     visual_id = f"mpl:{artist.id}"
     visual: PointVisual | MarkerVisual | ImageVisual | PathVisual
+    if artist.kind == "scatter" and artist.color_scale is not None:
+        assert artist.positions is not None and artist.sizes is not None
+        _check_precision(snapshot, axis, artist.id, artist.positions)
+        return (
+            PointVisual(
+                visual_id,
+                _frozen(artist.positions, np.float64),
+                sizes=_frozen(np.sqrt(artist.sizes) * snapshot.dpi / 72.0, np.float32),
+                coordinate_space=CoordinateSpace.DATA,
+                color_encoding=ScalarColorEncoding(
+                    ScalarColorSlot.COLOR,
+                    _frozen(artist.scalar_values, np.float64),
+                    _scale_id(axis),
+                    domain=ScalarColorDomain.ITEM,
+                ),
+            ),
+        )
     if artist.kind == "scatter":
         assert artist.positions is not None
         assert artist.colors is not None
@@ -505,6 +540,18 @@ def _compile_visuals(
                 _reject(
                     f"{artist.id}: image extent exceeds float32 precision at native allocation size"
                 )
+        if artist.color_scale is not None:
+            assert artist.scalar_values is not None
+            visual = ImageVisual(
+                visual_id,
+                _frozen(artist.scalar_values, np.float64),
+                extent=artist.extent,
+                origin=ImageOrigin(artist.origin),
+                interpolation=ImageInterpolation.NEAREST,
+                coordinate_space=CoordinateSpace.DATA,
+                color_scale_id=_scale_id(axis),
+            )
+            return (visual,)
         visual = ImageVisual(
             visual_id,
             _frozen(artist.image, np.uint8),
@@ -514,6 +561,20 @@ def _compile_visuals(
             coordinate_space=CoordinateSpace.DATA,
         )
     return (visual,)
+
+
+def _scale_id(axis: Any) -> str:
+    return f"mpl:scale:{axis.source_index}"
+
+
+def _color_scale(axis: Any, artist: Any) -> ColorScale:
+    name, vmin, vmax = artist.color_scale
+    return ColorScale(
+        _scale_id(axis),
+        ColorMapRef(ColorMapId(name)),
+        LinearNormalize(vmin, vmax),
+        description="Matplotlib linear Normalize",
+    )
 
 
 def compile_figure(source: Any) -> CompiledFigure:
@@ -551,6 +612,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             ),
         ]
         panels, placements, views, visuals, attachments, guides, titles = [], [], [], [], [], [], []
+        color_scales, colorbar_guides = [], []
         for axis in snapshot.axes:
             if not axis.eligible:
                 _reject(f"{axis.id}: {'; '.join(axis.reasons)}")
@@ -668,6 +730,29 @@ def compile_figure(source: Any) -> CompiledFigure:
                         tick_spec=_ticks(mpl_axis, f"{axis.id}:{name}", report),
                     )
                 )
+            if axis.colorbar is not None:
+                linked = [a for a in axis.artists if a.id == axis.colorbar["artist_id"]]
+                if len(linked) != 1 or linked[0].color_scale is None:
+                    _reject(f"{axis.id}: colorbar mappable is not a supported colour-scaled artist")
+                color_scales.append(_color_scale(axis, linked[0]))
+                colorbar_guides.append(
+                    ColorbarGuide(
+                        f"mpl:colorbar:{axis.source_index}",
+                        panel_id,
+                        _scale_id(axis),
+                        linked_visual_ids=(f"mpl:{linked[0].id}",),
+                        label=axis.colorbar["label"],
+                        ticks=axis.colorbar["ticks"],
+                        tick_labels=axis.colorbar["tick_labels"],
+                    )
+                )
+                report.append(
+                    SemanticDiagnostic(
+                        "native-colorbar",
+                        f"Colorbar became a native guide bound to a GSP {linked[0].color_scale[0]} colour scale with linear limits {linked[0].color_scale[1]:g}..{linked[0].color_scale[2]:g}; the {linked[0].kind} keeps scalar values (not prebaked RGBA). Matplotlib's in-range ticks, tick labels and axis label are kept; native placement and size follow the backend colorbar reserve.",
+                        linked[0].id,
+                    )
+                )
             title = _text(ax.title, f"{axis.id}:title")
             if title:
                 titles.append(
@@ -684,6 +769,8 @@ def compile_figure(source: Any) -> CompiledFigure:
             attachments=tuple(attachments),
             axis_guides=tuple(guides),
             panel_text_guides=tuple(titles),
+            color_scales=tuple(color_scales),
+            colorbar_guides=tuple(colorbar_guides),
             canvas_size=CanvasSize.reference_px(
                 snapshot.width_px, snapshot.height_px, reference_dpi=snapshot.dpi
             ),

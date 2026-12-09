@@ -412,6 +412,8 @@ def gallery_update(ax) -> None:
     else:
         points = ax.collections[0]
         points.set_offsets(np.asarray(points.get_offsets()) + [0, 0.15])
+        if points.colorbar is not None:  # Colour-scaled: new values, same fixed limits.
+            points.set_array(np.asarray(points.get_array()) * 0.7)
         if len(points.get_paths()[0].vertices) <= 5:  # Polygon markers: also grow them.
             points.set_sizes(np.asarray(points.get_sizes()) * 1.8)
 

@@ -34,6 +34,8 @@ CASES = (
     "stackplot",
     "contours",
     "contour-overlays",
+    "colorbars",
+    "colorbar-ranges",
 )
 
 
@@ -454,6 +456,81 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                 ax.contour(CX, CY, field, levels=5, cmap="viridis", zorder=1)
                 ax.plot(cx, np.sin(cx), color="#d45436", linewidth=2, zorder=3)
                 title = "Contours under a line"
+        elif case == "colorbars":
+            rng = np.random.default_rng(7 + index)
+            if index == 0:
+                px, py = rng.uniform(0, 10, (2, 120))
+                points = ax.scatter(px, py, c=py * 40, s=36, cmap="plasma", vmin=0, vmax=400)
+                figure.colorbar(points, ax=ax, label="Depth (m)")
+                title = "Scatter with fixed limits"
+            elif index == 1:
+                px = rng.uniform(0, 10, 150)
+                py = np.sin(px) + rng.normal(0, 0.2, 150)
+                points = ax.scatter(px, py, c=np.abs(py), s=20, cmap="viridis")
+                figure.colorbar(points, ax=ax, label="|value|")
+                title = "Scatter with autoscaled limits"
+            elif index == 2:
+                gx, gy = np.meshgrid(np.linspace(-3, 3, 48), np.linspace(-2, 2, 32))
+                field = np.sin(gx * 1.4) * np.cos(gy * 1.8) * 1.4  # Exceeds the limits.
+                image = ax.imshow(
+                    field,
+                    extent=(-3, 3, -2, 2),
+                    origin="lower",
+                    interpolation="nearest",
+                    aspect="auto",
+                    cmap="viridis",
+                    vmin=-1,
+                    vmax=1,
+                )
+                figure.colorbar(image, ax=ax, label="Amplitude (mV)")
+                title = "Image clipped to its limits"
+            else:
+                image = ax.imshow(
+                    rng.normal(0, 1, (24, 36)).cumsum(axis=1),
+                    interpolation="nearest",
+                    aspect="auto",
+                    cmap="gray",
+                )
+                figure.colorbar(image, ax=ax)
+                title = "Grey image, upper origin"
+        elif case == "colorbar-ranges":
+            rng = np.random.default_rng(11 + index)
+            if index == 0:
+                px, py = rng.normal(0, 1, (2, 200))
+                points = ax.scatter(px, py, c=px - py, s=24, cmap="cividis", vmin=-3, vmax=1)
+                figure.colorbar(points, ax=ax, label="Difference")
+                title = "Asymmetric negative range"
+            elif index == 1:
+                gx, gy = np.meshgrid(np.linspace(0, 1, 40), np.linspace(0, 1, 30))
+                image = ax.imshow(
+                    1000 + 4000 * gx * gy,
+                    extent=(0, 1, 0, 1),
+                    origin="lower",
+                    interpolation="nearest",
+                    aspect="auto",
+                    cmap="inferno",
+                )
+                figure.colorbar(image, ax=ax, label="Counts")
+                title = "Large values"
+            elif index == 2:
+                gx, gy = np.meshgrid(np.linspace(-1, 1, 30), np.linspace(-1, 1, 30))
+                image = ax.imshow(
+                    gx**2 + gy**2,
+                    extent=(-1, 1, -1, 1),
+                    origin="lower",
+                    interpolation="nearest",
+                    aspect="auto",
+                    cmap="magma",
+                    vmin=0,
+                    vmax=2,
+                )
+                figure.colorbar(image, ax=ax, ticks=[0, 0.25, 1, 2], label="Radius²")
+                title = "Explicit colorbar ticks"
+            else:
+                px = rng.uniform(0, 10, 80)
+                points = ax.scatter(px, np.cos(px), c=px, s=40, cmap="gray", vmin=0, vmax=10)
+                figure.colorbar(points, ax=ax, label="Position")
+                title = "Grey points"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

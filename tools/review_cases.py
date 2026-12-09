@@ -198,6 +198,30 @@ CASES = (
             ("contour-overlays", "Contours over meshes and under lines"),
         )
     ),
+    *(
+        Case(
+            f"mpl-gallery-{name}",
+            title,
+            "Matplotlib gallery adaptations",
+            "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
+            (
+                "All panels and labels remain legible after resize.",
+                "Point and image colours, colorbar ramps, limits, tick values/labels and colorbar labels match the reference.",
+            ),
+            "examples/matplotlib_gallery.py",
+            kind="native-lines",
+            scenario=name,
+            capture_size=(1000, 800),
+            limitations=(
+                "Independent axes with native theme, ticks and guide reserves; native colorbar placement and size differ; no pixel-parity claim.",
+                "Vertical right-hand colorbars for disc scatters and scalar images only: GSP named colormaps (gray, viridis, magma, plasma, inferno, cividis) without custom extremes, linear Normalize, finite unmasked values. Colour-scaled image values are static (GSP frame image updates are RGBA8 only); scatter values update in place.",
+            ),
+        )
+        for name, title in (
+            ("colorbars", "Colorbars for scatters and images"),
+            ("colorbar-ranges", "Colorbar ranges and explicit ticks"),
+        )
+    ),
     Case(
         "measurements",
         "Measured signal",

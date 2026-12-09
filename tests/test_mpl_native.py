@@ -674,3 +674,27 @@ def test_contour_value_updates_retain_ids(native):
     assert all(np.array_equal(a.positions, b.positions) for a, b in zip(initial, updated))
     assert any(not np.array_equal(a.colors, b.colors) for a, b in zip(initial, updated))
     assert not session.closed
+
+
+def test_colorbar_scatter_values_update_and_scalar_image_updates_are_refused(native):
+    fig, axes = native.plt.subplots(1, 2)
+    points = axes[0].scatter([0, 1, 2], [0, 1, 0], c=[0.0, 1.0, 2.0], vmin=0, vmax=2)
+    fig.colorbar(points, ax=axes[0])
+    image = axes[1].imshow(
+        np.arange(6.0).reshape(2, 3), aspect="auto", interpolation="nearest", vmin=0, vmax=5
+    )
+    fig.colorbar(image, ax=axes[1])
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene
+    assert len(initial.views2d) == 2 and len(initial.colorbar_guides) == 2
+    points.set_array(np.array([2.0, 1.0, 0.0]))
+    fig.canvas.draw()
+    updated = session.scene.visuals[0]
+    assert [v.id for v in session.scene.visuals] == [v.id for v in initial.visuals]
+    np.testing.assert_array_equal(updated.color_encoding.values, [2, 1, 0])
+    fig.canvas.sync_native_limits()  # Views map to panels, not colorbar axes.
+    image.set_data(np.arange(6.0)[::-1].reshape(2, 3))
+    with pytest.raises(ValueError, match="uint8 RGBA"):
+        fig.canvas.draw()
+    assert session.scene.visuals[0] is updated and not session.closed

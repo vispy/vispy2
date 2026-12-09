@@ -222,22 +222,45 @@ class FigureCanvasNative(FigureCanvasBase):
             raise SemanticImportError(
                 "native pyplot cannot replace/reorder source axes; recreate the figure"
             )
+        from .mpl_bridge.colorbars import colorbar_axes
+
+        colorbars = colorbar_axes(self.figure)
+        panel = 0
         for index, ax in enumerate(self.figure.axes):
             if self._source_axes and ax.callbacks is not self._source_registries[index]:
                 raise SemanticImportError(
                     "native pyplot cannot reset source axes; recreate the figure"
                 )
+            colorbar = colorbars.get(id(ax))
             for signal, registered in ax.callbacks.callbacks.items():
-                own = self._limit_connections.get((index, signal))
+                if colorbar is not None:
+                    # A stock colorbar connects its own bound methods to its axes.
+                    if any(
+                        getattr(ref(), "__self__", None) is not colorbar
+                        for ref in registered.values()
+                    ):
+                        raise SemanticImportError(
+                            "native pyplot does not support user axes limit callbacks"
+                        )
+                    continue
+                own = self._limit_connections.get((panel, signal))
                 if any(cid != own for cid in registered):
                     raise SemanticImportError(
                         "native pyplot does not support user axes limit callbacks"
                     )
+            panel += colorbar is None
+
+    def _panel_axes(self) -> tuple[Any, ...]:
+        """Source axes that are native panels, in view order (colorbar axes are guides)."""
+        from .mpl_bridge.colorbars import colorbar_axes
+
+        colorbars = colorbar_axes(self.figure)
+        return tuple(ax for ax in self.figure.axes if id(ax) not in colorbars)
 
     def _observe_source_limits(self) -> None:
         self._source_axes = tuple(self.figure.axes)
         self._source_registries = tuple(ax.callbacks for ax in self._source_axes)
-        for index, axes in enumerate(self._source_axes):
+        for index, axes in enumerate(self._panel_axes()):
             for signal in ("xlim_changed", "ylim_changed"):
                 # These public authoring signals also fire for explicit same-value
                 # requests. They are never emitted by native camera interaction.
@@ -328,7 +351,7 @@ class FigureCanvasNative(FigureCanvasBase):
             raise RuntimeError("draw pending authored changes before synchronizing native limits")
         views = self.native_views
         with _authoring(self.figure):
-            for ax, view in zip(self.figure.axes, views, strict=True):
+            for ax, view in zip(self._panel_axes(), views, strict=True):
                 ax.set_xlim(view.x_range, emit=False, auto=None)
                 ax.set_ylim(view.y_range, emit=False, auto=None)
             for artist in self.figure.findobj():

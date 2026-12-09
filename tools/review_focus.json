@@ -1,6 +1,6 @@
 {
   "schema": "vispy2.review-focus.v2",
-  "default": "gallery-contours",
+  "default": "gallery-colorbars",
   "batches": [
     {
       "id": "gallery-errorbars-segments",
@@ -131,6 +131,28 @@
       "cases": [
         "mpl-gallery-contours",
         "mpl-gallery-contour-overlays"
+      ]
+    },
+    {
+      "id": "gallery-colorbars",
+      "item": "G07",
+      "title": "Gallery increment: colorbars with live colour scales",
+      "changes": [
+        "A Matplotlib colorbar for a disc scatter or a scalar image becomes a native GSP colorbar guide bound to a GSP colour scale. The scatter/image keeps its scalar values; colours are no longer prebaked for these artists.",
+        "The colour scale uses the same named colormap (gray, viridis, magma, plasma, inferno, cividis) and Matplotlib's linear limits; GSP's lookup is Matplotlib's own (256 entries), with LUT bytes within one unit.",
+        "Colorbar ticks inside the range, Matplotlib's tick labels (including explicit ticks) and the colorbar label are kept.",
+        "Scatter colour values update in place. Refused explicitly: other colormaps or custom under/over/bad colours, non-linear norms, masked/NaN values, translucency, horizontal/left/extended/edged colorbars, tick offsets, colorbars for other artists."
+      ],
+      "inspect": [
+        "Point and image colours match the reference, including values clipped beyond the limits (image panel).",
+        "Each colorbar's ramp, limits, tick values and labels and its label match; explicit ticks (0, 0.25, 1, 2) appear at the right positions.",
+        "Autoscaled limits (second panel) follow Matplotlib's resolved range.",
+        "Use Initial, Pan and Update: Update moves the first panel's points up and scales their values to 70% (colours darken toward the low end) while the colorbar stays fixed; the pan is kept.",
+        "Known differences: native colorbar placement, length and width follow the backend reserve; the native grid is drawn above data; colour-scaled image values cannot be updated in place yet."
+      ],
+      "cases": [
+        "mpl-gallery-colorbars",
+        "mpl-gallery-colorbar-ranges"
       ]
     }
   ]

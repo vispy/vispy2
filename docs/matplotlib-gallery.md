@@ -25,6 +25,8 @@ The examples are independently authored adaptations of gallery themes, not copie
 | `stackplot` | [Stackplots and streamgraphs](https://matplotlib.org/stable/gallery/lines_bars_and_markers/stackplot_demo.html) | Stacked layers with zero, symmetric and wiggle baselines, plus opaque overlapping bands in z-order. No legends or transparency. |
 | `contours` | [Contour demo](https://matplotlib.org/stable/gallery/images_contours_and_fields/contour_demo.html) | Colour-mapped levels, explicit per-level colours and widths, a nonuniform grid and a monochrome inverted-Y panel. Unlabelled and solid only: the upstream `clabel` labels and dashed negative levels are deliberate differences (the monochrome panel sets `negative_linestyles="solid"`). |
 | `contour-overlays` | [Contour image](https://matplotlib.org/stable/gallery/images_contours_and_fields/contour_image.html) | Contours over a pcolormesh, colour-mapped contours over a grey mesh, wide closed loops and contours under a line. Uses `pcolormesh` instead of `imshow` (an image cannot share an axes in the current profile); no colorbar. |
+| `colorbars` | [Colorbar](https://matplotlib.org/stable/gallery/color/colorbar_basics.html) | Scatters with fixed and autoscaled limits, an image clipped to its limits and a grey upper-origin image, each with a vertical colorbar and label. Named GSP colormaps only; the upstream `RdBu`/`Blues` maps, horizontal bars and `extend` are deliberate differences. |
+| `colorbar-ranges` | [Colorbar tick labelling](https://matplotlib.org/stable/gallery/ticks/colorbar_tick_labelling_demo.html) | An asymmetric negative range, large values, explicit colorbar ticks and grey points. No tick offsets, custom tick labels or extensions. |
 | `segments` | [hlines and vlines](https://matplotlib.org/stable/gallery/lines_bars_and_markers/vline_hline_demo.html), [Line collections](https://matplotlib.org/stable/gallery/shapes_and_collections/line_collection.html) | `hlines`/`vlines` with cycled colors and widths, a zero baseline, and a direct `LineCollection`. No dashes, color mapping or offsets. |
 
 ```sh
@@ -34,7 +36,7 @@ python examples/matplotlib_gallery.py --case images --output build/gallery/image
 python examples/matplotlib_gallery.py --case images --backend matplotlib --output build/gallery/images-reference.png
 ```
 
-The twenty cases are also listed in the existing review catalog as `mpl-gallery-steps`, `mpl-gallery-gaps`, `mpl-gallery-stacked`, `mpl-gallery-grid`, `mpl-gallery-images`, `mpl-gallery-scatter`, `mpl-gallery-bars`, `mpl-gallery-histograms`, `mpl-gallery-errorbars`, `mpl-gallery-segments`, `mpl-gallery-markers`, `mpl-gallery-line-markers`, `mpl-gallery-bar-outlines`, `mpl-gallery-step-histograms`, `mpl-gallery-pcolormesh`, `mpl-gallery-pcolormesh-norms`, `mpl-gallery-fill-between`, `mpl-gallery-stackplot`, `mpl-gallery-contours` and `mpl-gallery-contour-overlays`. No attended review is launched automatically. Compiler tests cover all twenty, step corner positions and gaps, grid coverage and rejection of ambiguous layouts. Retained authored updates keep the existing topology restriction: changing expanded vertex count or gap partition requires recreating the figure.
+The twenty-two cases are also listed in the existing review catalog as `mpl-gallery-steps`, `mpl-gallery-gaps`, `mpl-gallery-stacked`, `mpl-gallery-grid`, `mpl-gallery-images`, `mpl-gallery-scatter`, `mpl-gallery-bars`, `mpl-gallery-histograms`, `mpl-gallery-errorbars`, `mpl-gallery-segments`, `mpl-gallery-markers`, `mpl-gallery-line-markers`, `mpl-gallery-bar-outlines`, `mpl-gallery-step-histograms`, `mpl-gallery-pcolormesh`, `mpl-gallery-pcolormesh-norms`, `mpl-gallery-fill-between`, `mpl-gallery-stackplot`, `mpl-gallery-contours`, `mpl-gallery-contour-overlays`, `mpl-gallery-colorbars` and `mpl-gallery-colorbar-ranges`. No attended review is launched automatically. Compiler tests cover all twenty-two, step corner positions and gaps, grid coverage and rejection of ambiguous layouts. Retained authored updates keep the existing topology restriction: changing expanded vertex count or gap partition requires recreating the figure.
 
 ### Error bars and line segments
 
@@ -84,6 +86,19 @@ Stock `QuadContourSet` artists from `ax.contour` (unfilled, unlabelled) become G
 
 Colours are prebaked from Matplotlib's current cmap/norm (no live colour scale). Changing the colormap or widths with the same contour runs updates in place. Explicit refusals: `clabel` labels (the label texts and broken paths), filled contours (`contourf`), dashed levels (monochrome contours dash negative levels unless `negative_linestyles="solid"`), translucency, hatching, offsets, curved paths and closed loops with non-round joins.
 
+### Colorbars and colour scales
+
+A stock vertical, right-hand `Colorbar` (found through the public `mappable.colorbar` link) becomes a GSP `ColorbarGuide` on its mappable's panel. It is not a panel, and the colorbar axes is not drawn. Its mappable must be a disc scatter or a scalar image. That artist keeps its scalar values (a `PointVisual` `ScalarColorEncoding`, or a scalar `ImageVisual`) and binds to a GSP `ColorScale` with the same named colormap and Matplotlib's linear limits. Colours are not prebaked for these artists. GSP's canonical sampling (256 entries, `floor(x * 256)` clamped to the ends) is Matplotlib's own lookup for an unmodified 256-entry colormap, and clamping equals Matplotlib's default under/over colours (the end colours). The canonical LUT bytes differ from Matplotlib's by at most one unit (rounding). The guide keeps Matplotlib's ticks inside the range, its formatted tick labels (including explicit `ticks=`) and the colorbar label. Native placement, length and width follow the backend's colorbar reserve, so the panel layout differs from Matplotlib's stolen-axes geometry.
+
+Explicit refusals:
+- **Colormaps:** colormaps outside `gray`, `viridis`, `magma`, `plasma`, `inferno` and `cividis`, reversed or resampled colormaps, and custom under/over/bad colours.
+- **Normalisations:** non-linear or non-default norms (`LogNorm`, `TwoSlopeNorm`, `BoundaryNorm`, …).
+- **Values:** masked or NaN values (GSP has no missing-value encoding here), and translucent mappables.
+- **Colorbar forms:** horizontal, left or top colorbars; extensions; edges, added lines and minor ticks; tick offsets/multipliers; extra colorbar texts; and more than one colorbar per axes.
+- **Mappables:** colorbars for other artists (meshes, contours).
+
+Scatter values update in place with the same limits. Colour-scaled image values are static, because GSP frame image updates accept RGBA8 only. The update is refused before any native change, so recreate the figure. Native pyplot maps views to panel axes and accepts only each colorbar's own axes callbacks.
+
 ## Next increments before RC4 freeze
 
 | Increment | Compatibility target | Acceptance needed |
@@ -92,7 +107,7 @@ Colours are prebaked from Matplotlib's current cmap/norm (no live colour scale).
 | General polygons and translucent bands | `fill`, polygons with holes, alpha bands | A proven general tessellation and qualified translucency ordering. |
 | Error-bar caps and limit markers | Pixel-sized caps and arrow markers | A screen-space marker or segment-extent contract; caps are refused rather than baked into data-space lengths. |
 | Nonlinear axes | Log/symlog transforms, ticks, invalid-domain values and navigation | A documented GSP view/guide contract, not pretransformed data with misleading limits. |
-| Filled contours, labels and colorbars | `contourf`, `clabel`, live normalization and colorbars | Filled contour tessellation, label placement/path breaking and an existing native colour-scale contract. |
+| Filled contours, labels and wider colour scales | `contourf`, `clabel`, log/two-slope/boundary norms, other colormaps, missing values, scalar image updates | Filled contour tessellation, label placement/path breaking, and GSP colour-scale/missingness/image-update contract extensions (proposal). |
 | 3D and animation | Projection/depth/lifetime and source-event contracts | Separate bounded designs; not implied by the 2D gallery results. |
 
 These are subsequent compatibility slices, not completed features or automatic new Datoviz release gates. Keep source conversions, native acceleration coverage, visual differences, automated checks and maintainer acceptance separate. The first gallery batch does not close the overall RC4 inventory.

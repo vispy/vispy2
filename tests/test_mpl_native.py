@@ -749,3 +749,20 @@ def test_axis_off_and_single_axis_grid_render_natively(native):
     guides = {g.id: g for g in session.scene.axis_guides}
     assert not guides["mpl:guide:0:x"].visible and guides["mpl:guide:1:y"].grid_visible
     assert not session.closed
+
+
+def test_tripcolor_values_update_in_place(native):
+    import matplotlib.tri as mtri
+
+    fig, ax = native.plt.subplots()
+    tri = mtri.Triangulation([0, 1, 0, 1], [0, 0, 1, 1])
+    mesh = ax.tripcolor(tri, np.array([0.0, 1.0]), cmap="viridis", vmin=0, vmax=1)
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene.visuals[0]
+    mesh.set_array(np.array([1.0, 0.0]))
+    fig.canvas.draw()
+    updated = session.scene.visuals[0]
+    assert updated.id == initial.id
+    np.testing.assert_array_equal(updated.colors[0], initial.colors[3])
+    assert not session.closed

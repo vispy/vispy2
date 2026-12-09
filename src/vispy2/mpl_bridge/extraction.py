@@ -1086,6 +1086,85 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
+MAX_TRIANGLES = 250_000
+
+
+def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Extract a flat triangle ``PolyCollection`` (``tripcolor``, shading "flat").
+
+    Every path must be one closed straight triangle; a triangle is always simple
+    and convex, so it is emitted exactly as one DATA triangle with its resolved
+    face colour (colour-mapped values are Matplotlib's RGBA; no colour scale).
+    Masked triangles are already absent from the collection; fully transparent
+    (bad) faces paint nothing and are skipped, like empty mesh cells. Edges,
+    translucent faces, offsets and any other polygon are refused.
+    """
+    from matplotlib.path import Path
+    from matplotlib.transforms import IdentityTransform
+
+    reasons = []
+    if artist.get_transform() is not ax.transData:
+        reasons.append("triangles are not in data coordinates")
+    offsets = np.asarray(artist.get_offsets(), dtype=np.float64)
+    if (offsets.size and np.any(offsets != 0)) or not isinstance(
+        artist.get_offset_transform(), IdentityTransform
+    ):
+        reasons.append("polygon offsets are unsupported")
+    if artist.get_hatch():
+        reasons.append("hatch")
+    edges = np.asarray(artist.get_edgecolor(), dtype=np.float64).reshape(-1, 4)
+    widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
+    if edges.size and np.any(edges[:, 3] != 0) and np.any(widths != 0):
+        reasons.append("triangle edge strokes are unsupported")
+    paths = artist.get_paths()
+    if not paths:
+        return [*reasons, "empty polygon collection"], {}
+    if len(paths) > MAX_TRIANGLES:
+        return [*reasons, f"more than {MAX_TRIANGLES} triangles"], {}
+    corners = []
+    for path in paths:
+        codes = None if path.codes is None else np.asarray(path.codes)
+        vertices = np.asarray(path.vertices, dtype=np.float64)
+        if (
+            len(vertices) != 4
+            or codes is None
+            or list(codes) != [Path.MOVETO, Path.LINETO, Path.LINETO, Path.CLOSEPOLY]
+        ):
+            return [
+                *reasons,
+                "polygon collections other than flat triangles (tripcolor) are unsupported",
+            ], {}
+        corners.append(vertices[:3])
+    triangles = np.asarray(corners)
+    if not np.all(np.isfinite(triangles)):
+        return [*reasons, "nonfinite triangle vertices"], {}
+    faces = np.asarray(artist.get_facecolor(), dtype=np.float64).reshape(-1, 4)
+    if not faces.size:
+        return [*reasons, "unfilled triangles are unsupported"], {}
+    faces = np.resize(faces, (len(paths), 4))
+    if not np.all(np.isfinite(faces)) or np.any((faces[:, 3] != 0) & (faces[:, 3] != 1)):
+        reasons.append("translucent triangles are unsupported")
+    visible = faces[:, 3] == 1
+    if not visible.any():
+        reasons.append("no opaque triangle")
+    positions = triangles[visible].reshape(-1, 2)
+    for i, limits, pixels in (
+        (0, ax.get_xlim(), ax.bbox.width),
+        (1, ax.get_ylim(), ax.bbox.height),
+    ):
+        if positions.size and (
+            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
+            > MAX_PROJECTION_ERROR_PX
+        ):
+            reasons.append("triangle vertices exceed float32 precision")
+    if reasons:
+        return reasons, {}
+    return [], {
+        "positions": _frozen(positions, np.float64),
+        "colors": _frozen(np.repeat(faces[visible], 3, axis=0), np.float64),
+    }
+
+
 MAX_MESH_CELLS = 250_000
 
 
@@ -1183,10 +1262,12 @@ def _snapshot_axes(
         FillBetweenPolyCollection,
         LineCollection,
         PathCollection,
+        PolyCollection,
         QuadMesh,
     )
     from matplotlib.contour import QuadContourSet
     from matplotlib.image import AxesImage
+    from matplotlib.tri import TriContourSet
     from matplotlib.lines import Line2D
     from matplotlib.patches import Polygon, Rectangle, StepPatch
     from matplotlib.text import Text
@@ -1225,8 +1306,10 @@ def _snapshot_axes(
             extractor, success_kind = _quadmesh, "mesh"
         elif type(artist) is FillBetweenPolyCollection:
             extractor, success_kind = _band, "band"
-        elif type(artist) is QuadContourSet:
+        elif type(artist) in (QuadContourSet, TriContourSet):
             extractor, success_kind = _contour_lines, "contour"
+        elif type(artist) is PolyCollection:
+            extractor, success_kind = _triangles, "triangles"
         else:
             extractor = None
         if reasons:

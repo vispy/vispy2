@@ -48,6 +48,8 @@ CASES = (
     "axis-grids-spines",
     "subplot-mosaic",
     "gridspec-spans",
+    "tripcolor",
+    "tricontour",
 )
 
 
@@ -824,6 +826,60 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                     a.grid(True, axis="y"),
                     a.spines[["left", "top", "right"]].set_visible(False),
                 )
+        elif case in ("tripcolor", "tricontour"):
+            import matplotlib.tri as mtri
+
+            rng = np.random.default_rng(101 + index)
+            if index == 2:  # Annulus with the central hole masked.
+                radii, angles = np.meshgrid(
+                    np.linspace(0.3, 1, 8), np.linspace(0, 2 * np.pi, 24, endpoint=False)
+                )
+                tx, ty = (radii * np.cos(angles)).ravel(), (radii * np.sin(angles)).ravel()
+                tri = mtri.Triangulation(tx, ty)
+                cx, cy = tx[tri.triangles].mean(1), ty[tri.triangles].mean(1)
+                tri.set_mask(np.hypot(cx, cy) < 0.3)
+            else:
+                tx, ty = rng.uniform(-2, 2, (2, 70))
+                tri = mtri.Triangulation(tx, ty)
+            field = np.exp(-(tx**2) - ty**2) * np.cos(2 * tx) + 0.3 * ty
+            if case == "tripcolor":
+                if index == 0:
+                    ax.tripcolor(tri, field[tri.triangles].mean(1), cmap="viridis")
+                    title = "Flat values per triangle"
+                elif index == 1:
+                    ax.tripcolor(tri, field, cmap="magma")
+                    title = "Point values (flat-averaged)"
+                elif index == 2:
+                    ax.tripcolor(tri, field, cmap="plasma")
+                    title = "Masked annulus"
+                else:
+                    ax.tripcolor(tri, field, cmap="cividis")
+                    ax.triplot(tri, color="#202020", linewidth=0.6)
+                    title = "tripcolor under triplot edges"
+            else:
+                if index == 0:
+                    ax.tricontour(tri, field, levels=8, cmap="viridis", linewidths=2)
+                    title = "Colour-mapped tricontour"
+                elif index == 1:
+                    ax.tricontour(
+                        tri, field, levels=6, colors="#2878c8", negative_linestyles="solid"
+                    )
+                    title = "Single-colour tricontour"
+                elif index == 2:
+                    ax.tripcolor(tri, field, cmap="gray")
+                    ax.tricontour(
+                        tri,
+                        field,
+                        levels=5,
+                        colors="#e0a030",
+                        linewidths=2,
+                        negative_linestyles="solid",
+                    )
+                    title = "tricontour over tripcolor"
+                else:
+                    ax.triplot(tri, color="#b0b0b0", linewidth=0.6)
+                    ax.tricontour(tri, field, levels=7, cmap="plasma", linewidths=1.5)
+                    title = "tricontour over triplot"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

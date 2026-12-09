@@ -367,10 +367,15 @@ def gallery_update(ax) -> None:
     segments = [c for c in ax.collections if isinstance(c, LineCollection)]
     meshes = [c for c in ax.collections if type(c).__name__ == "QuadMesh"]
     bands = [c for c in ax.collections if type(c).__name__ == "FillBetweenPolyCollection"]
-    contours = [c for c in ax.collections if type(c).__name__ == "QuadContourSet"]
+    contours = [
+        c for c in ax.collections if type(c).__name__ in ("QuadContourSet", "TriContourSet")
+    ]
+    triangles = [c for c in ax.collections if type(c).__name__ == "PolyCollection"]
     if contours:  # Same runs: every level recoloured with magma and widened.
         contours[0].set_cmap("magma")
         contours[0].set_linewidth(3)
+    elif triangles:  # Same triangles: values scaled, norm unchanged.
+        triangles[0].set_array(np.asarray(triangles[0].get_array()) * 0.7)
     elif bands:  # Same breakpoints: band vertices scaled toward y=0, first band darkened.
         for band in bands:
             band.set_verts([p.vertices[:-1] * [1, 0.7] for p in band.get_paths()])

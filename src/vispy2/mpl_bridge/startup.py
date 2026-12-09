@@ -33,6 +33,7 @@ _ARTIST_TYPES = frozenset(
         "collections.FillBetweenPolyCollection",
         "collections.LineCollection",
         "collections.PathCollection",
+        "collections.PolyCollection",
         "collections.QuadMesh",
         "colorbar._ColorbarSpine",
         "contour.QuadContourSet",
@@ -51,6 +52,7 @@ _ARTIST_TYPES = frozenset(
         "patches.StepPatch",
         "spines.Spine",
         "text.Text",
+        "tri._tricontour.TriContourSet",
     )
 )
 _LAYOUT_ENGINE_TYPES = frozenset(

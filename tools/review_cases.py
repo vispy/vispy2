@@ -366,6 +366,30 @@ CASES = (
             ("gridspec-spans", "GridSpec spans and width ratios"),
         )
     ),
+    *(
+        Case(
+            f"mpl-gallery-{name}",
+            title,
+            "Matplotlib gallery adaptations",
+            "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
+            (
+                "All panels and labels remain legible after resize.",
+                "Triangles and contour runs stay aligned with triplot edges during pan/zoom.",
+            ),
+            "examples/matplotlib_gallery.py",
+            kind="native-lines",
+            scenario=name,
+            capture_size=(1000, 800),
+            limitations=(
+                "Independent axes with native theme, ticks and guide reserves; no pixel-parity claim.",
+                "Flat triangles use Matplotlib's resolved RGBA (no colour scale); Gouraud shading, edges, translucency and tricontourf stay refused.",
+            ),
+        )
+        for name, title in (
+            ("tripcolor", "Flat tripcolor"),
+            ("tricontour", "tricontour lines"),
+        )
+    ),
     Case(
         "measurements",
         "Measured signal",

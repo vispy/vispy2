@@ -1,6 +1,6 @@
 {
   "schema": "vispy2.review-focus.v2",
-  "default": "gallery-spanning-layouts",
+  "default": "gallery-triangles",
   "batches": [
     {
       "id": "gallery-errorbars-segments",
@@ -277,6 +277,26 @@
       "cases": [
         "mpl-gallery-subplot-mosaic",
         "mpl-gallery-gridspec-spans"
+      ]
+    },
+    {
+      "id": "gallery-triangles",
+      "item": "Q11",
+      "title": "Gallery increment: flat tripcolor and tricontour",
+      "changes": [
+        "Flat tripcolor triangles compile one-to-one to DATA triangles with Matplotlib's resolved face colours; masked triangles stay absent and bad values are skipped.",
+        "tricontour uses the existing line-contour path (TriContourSet).",
+        "Refused explicitly: Gouraud tripcolor, triangle edges, translucent faces, tricontourf and other polygon collections."
+      ],
+      "inspect": [
+        "tripcolor panels: every triangle's colour matches the reference, the annulus hole stays empty and the triplot edges sit on the triangle edges.",
+        "tricontour panels: the contour runs and colours match the reference, including over tripcolor and triplot.",
+        "Use Initial, Pan and Update: Update scales the first tripcolor's values to 70% or recolours the first tricontour; the pan is kept.",
+        "Known differences: native triangles are not edge-antialiased (no hairline seams are expected); native ticks and grid."
+      ],
+      "cases": [
+        "mpl-gallery-tripcolor",
+        "mpl-gallery-tricontour"
       ]
     }
   ]

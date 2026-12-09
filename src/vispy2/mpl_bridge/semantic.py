@@ -204,9 +204,11 @@ def _preflight(source: Any) -> None:
         FillBetweenPolyCollection,
         LineCollection,
         PathCollection,
+        PolyCollection,
         QuadMesh,
     )
     from matplotlib.contour import QuadContourSet
+    from matplotlib.tri import TriContourSet
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
     from matplotlib.patches import Polygon, Rectangle, StepPatch
@@ -269,6 +271,8 @@ def _preflight(source: Any) -> None:
                 QuadMesh,
                 FillBetweenPolyCollection,
                 QuadContourSet,
+                TriContourSet,
+                PolyCollection,
             ):
                 _reject(
                     f"{context}: unsupported artist type {type(child).__name__} (including invisible artists)"
@@ -537,7 +541,7 @@ def _compile_visuals(
                 artist.sizes,
             ),
         )
-    if artist.kind in ("mesh", "band", "steps-fill"):
+    if artist.kind in ("mesh", "band", "steps-fill", "triangles"):
         assert artist.positions is not None and artist.colors is not None
         return (
             PrimitiveVisual(
@@ -780,6 +784,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                             group[0].id,
                         )
                     )
+                    if group[0].kind == "triangles":
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-triangles",
+                                "Flat tripcolor triangles became one exact DATA triangle each with Matplotlib's resolved face colour (masked triangles omitted, bad values skipped); there is no live colour scale. Native triangles are not edge-antialiased.",
+                                group[0].id,
+                            )
+                        )
                     if group[0].kind == "steps-fill":
                         report.append(
                             SemanticDiagnostic(

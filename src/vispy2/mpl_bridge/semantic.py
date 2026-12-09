@@ -1189,6 +1189,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                     )
                 )
             title = _text(ax.title, f"{axis.id}:title")
+            if "\n" in title or "\r" in title:
+                _reject(f"{axis.id}:title: multi-line axes titles are unsupported")
             if title:
                 titles.append(
                     PanelTextGuide(

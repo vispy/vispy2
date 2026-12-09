@@ -193,3 +193,12 @@ def test_bottom_alignment_lifts_the_baseline_by_the_descent(rotation):
     # Up the glyph's own vertical axis, which a quarter turn points along -x.
     expected = [[0.0, descent]] if rotation == 0.0 else [[-descent, 0.0]]
     np.testing.assert_allclose(text.offset_values(), expected, atol=1.0)  # Agg rounds the query
+
+
+def test_multi_line_axes_title_is_refused_before_lowering():
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure, ax = _axes()
+    ax.set_title("first line\nsecond line")
+    with pytest.raises(SemanticImportError, match="multi-line axes titles are unsupported"):
+        compile_figure(figure)

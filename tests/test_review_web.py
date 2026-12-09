@@ -155,7 +155,7 @@ def test_catalogue_offers_only_api_examples_and_lists_retired_ids(workspace):
 
 
 def test_full_catalogue_keeps_a_small_curated_api_selection():
-    from tools.review_catalog import API_EXAMPLES
+    from tools.review_categories import API_EXAMPLES
 
     known = {case.id: case for case in review_cases.CASES}
     assert 3 <= len(API_EXAMPLES) <= 5 and set(API_EXAMPLES) <= set(known)

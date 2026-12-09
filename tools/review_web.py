@@ -26,7 +26,7 @@ try:
     from .review_windows import arrange_process_windows, desktop_area
     from .review_media import clean_environment, digest, fingerprint, prepare, probe, source_inputs
     from . import review_upstream
-    from .review_catalog import API_EXAMPLES, CATEGORIES
+    from .review_categories import API_EXAMPLES, CATEGORIES
 except ImportError:
     from review_cases import CASES, ROOT, get_case
     from review_source import user_scripts
@@ -34,7 +34,7 @@ except ImportError:
     from review_windows import arrange_process_windows, desktop_area
     from review_media import clean_environment, digest, fingerprint, prepare, probe, source_inputs
     import review_upstream
-    from review_catalog import API_EXAMPLES, CATEGORIES
+    from review_categories import API_EXAMPLES, CATEGORIES
 
 ASSETS = ROOT / "tools/review_web_assets"
 VERDICTS = {"pending", "accept", "issue", "defer"}

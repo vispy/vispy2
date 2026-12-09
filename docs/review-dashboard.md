@@ -56,7 +56,7 @@ record the remainder of that reviewed case as fine; do not infer acceptance of u
 
 ## Two categories, retired items
 
-The catalogue of public items lives in `tools/review_catalog.py`. The
+The catalogue of public items lives in `tools/review_categories.py`. The
 `API_EXAMPLES` dict lists the GSP / VisPy2 examples, in display order. Each entry
 has a plain-language explanation of the API the example shows. Keep it to a few
 genuine direct-API examples: no Matplotlib import and no `mpl_bridge`.

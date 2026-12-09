@@ -21,6 +21,8 @@ The examples are independently authored adaptations of gallery themes, not copie
 | `step-histograms` | [Histogram types](https://matplotlib.org/stable/gallery/statistics/histogram_histtypes.html), [Stairs Demo](https://matplotlib.org/stable/gallery/lines_bars_and_markers/stairs_demo.html) | `hist(histtype="step")` single, overlaid and stacked/horizontal; `stairs` with NaN gaps, with and without a baseline, and horizontal orientation. No `stepfilled`, fills, legends or transparency. |
 | `pcolormesh` | [pcolormesh](https://matplotlib.org/stable/gallery/images_contours_and_fields/pcolormesh_levels.html), [pcolormesh grids and shading](https://matplotlib.org/stable/gallery/images_contours_and_fields/pcolormesh_grids.html) | Uniform and nonuniform flat cells, a masked region and `shading="nearest"` on an inverted Y axis. No colorbars, Gouraud shading, curvilinear grids or edges. |
 | `pcolormesh-norms` | [Colormap normalizations](https://matplotlib.org/stable/gallery/images_contours_and_fields/colormap_normalizations.html) | `LogNorm`, `TwoSlopeNorm`, `BoundaryNorm` and under/over/opaque-bad colours on linear axes; colours are Matplotlib's resolved RGBA. No colorbars. |
+| `fill-between` | [Fill the area between two lines](https://matplotlib.org/stable/gallery/lines_bars_and_markers/fill_between_demo.html), [fill_betweenx](https://matplotlib.org/stable/gallery/lines_bars_and_markers/fill_betweenx_demo.html) | Crossing curves, `where=` with `interpolate=True`, a step fill with a NaN gap, and `fill_betweenx`. Opaque fills only; the upstream translucent and edge-stroked fills are deliberate differences. |
+| `stackplot` | [Stackplots and streamgraphs](https://matplotlib.org/stable/gallery/lines_bars_and_markers/stackplot_demo.html) | Stacked layers with zero, symmetric and wiggle baselines, plus opaque overlapping bands in z-order. No legends or transparency. |
 | `segments` | [hlines and vlines](https://matplotlib.org/stable/gallery/lines_bars_and_markers/vline_hline_demo.html), [Line collections](https://matplotlib.org/stable/gallery/shapes_and_collections/line_collection.html) | `hlines`/`vlines` with cycled colors and widths, a zero baseline, and a direct `LineCollection`. No dashes, color mapping or offsets. |
 
 ```sh
@@ -30,7 +32,7 @@ python examples/matplotlib_gallery.py --case images --output build/gallery/image
 python examples/matplotlib_gallery.py --case images --backend matplotlib --output build/gallery/images-reference.png
 ```
 
-The sixteen cases are also listed in the existing review catalog as `mpl-gallery-steps`, `mpl-gallery-gaps`, `mpl-gallery-stacked`, `mpl-gallery-grid`, `mpl-gallery-images`, `mpl-gallery-scatter`, `mpl-gallery-bars`, `mpl-gallery-histograms`, `mpl-gallery-errorbars`, `mpl-gallery-segments`, `mpl-gallery-markers`, `mpl-gallery-line-markers`, `mpl-gallery-bar-outlines`, `mpl-gallery-step-histograms`, `mpl-gallery-pcolormesh` and `mpl-gallery-pcolormesh-norms`. No attended review is launched automatically. Compiler tests cover all sixteen, step corner positions and gaps, grid coverage and rejection of ambiguous layouts. Retained authored updates keep the existing topology restriction: changing expanded vertex count or gap partition requires recreating the figure.
+The eighteen cases are also listed in the existing review catalog as `mpl-gallery-steps`, `mpl-gallery-gaps`, `mpl-gallery-stacked`, `mpl-gallery-grid`, `mpl-gallery-images`, `mpl-gallery-scatter`, `mpl-gallery-bars`, `mpl-gallery-histograms`, `mpl-gallery-errorbars`, `mpl-gallery-segments`, `mpl-gallery-markers`, `mpl-gallery-line-markers`, `mpl-gallery-bar-outlines`, `mpl-gallery-step-histograms`, `mpl-gallery-pcolormesh`, `mpl-gallery-pcolormesh-norms`, `mpl-gallery-fill-between` and `mpl-gallery-stackplot`. No attended review is launched automatically. Compiler tests cover all eighteen, step corner positions and gaps, grid coverage and rejection of ambiguous layouts. Retained authored updates keep the existing topology restriction: changing expanded vertex count or gap partition requires recreating the figure.
 
 ### Error bars and line segments
 
@@ -68,12 +70,18 @@ A stock `QuadMesh` from `pcolormesh` with flat shading (including `shading="near
 
 Explicit refusals: Gouraud shading, curvilinear or non-rectilinear grids, cell edges, hatching, translucent cells, offsets and meshes over 250,000 cells. Changing values with the same mask updates cell colours in place; a mask change alters the cell count and requires recreating the figure.
 
+### Bands and stacked areas
+
+Stock `FillBetweenPolyCollection` artists (`fill_between`, `fill_betweenx`, `stackplot` layers) become one GSP `PrimitiveVisual` triangle list each, in source polygon order. The decomposition is independently authored (`vispy2.mpl_bridge.bands`) and checks every polygon before using it. A closed ring must split into two chains that are monotone along X (or Y, for `fill_betweenx`). Every perpendicular line inside the band then crosses the boundary exactly twice, so the nonzero and even-odd fill rules both paint exactly the interval between the chains, including both lobes where the curves cross. Between consecutive chain breakpoints, each strip becomes two triangles: a trapezoid, or two triangles meeting at the computed crossing point. Vertical runs (steps, region ends) are handled as left/right limits. The vertex count depends only on the breakpoints, so value updates with the same breakpoints are retained. Tests compare the triangles with Matplotlib's own `Path.contains_points` on dense grids for random crossing bands, steps, gaps, interpolated `where=` regions and `fill_betweenx`.
+
+Explicit refusals: translucent fills (`alpha < 1`, until the translucency item qualifies ordering), edge strokes (`color=` also sets the edge colour, so the gallery uses `facecolor=`), hatching, colour-mapped collections, offsets, curved or multi-ring paths, and any polygon that is not a monotone band (general polygons, holes). No unsafe fan triangulation or raster fallback is used. Separate `where=` regions and NaN gaps stay separate polygons, and nothing is filled across a gap.
+
 ## Next increments before RC4 freeze
 
 | Increment | Compatibility target | Acceptance needed |
 | --- | --- | --- |
 | Bar translucency and hatching | Translucent faces and edges, hatching | Translucent ordering checks and a hatch representation. |
-| Bands and polygons | `fill_between`, masks, crossings, alpha and layering | Correct polygon topology and holes; explicit limits rather than silent triangulation or raster substitution. |
+| General polygons and translucent bands | `fill`, polygons with holes, alpha bands | A proven general tessellation and qualified translucency ordering. |
 | Error-bar caps and limit markers | Pixel-sized caps and arrow markers | A screen-space marker or segment-extent contract; caps are refused rather than baked into data-space lengths. |
 | Nonlinear axes | Log/symlog transforms, ticks, invalid-domain values and navigation | A documented GSP view/guide contract, not pretransformed data with misleading limits. |
 | Scalar contours and colorbars | Contour geometry, live normalization and colorbars | Explicit supported topology, sampling/levels and native scientific encodings. |

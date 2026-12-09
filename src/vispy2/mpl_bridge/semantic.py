@@ -145,7 +145,12 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
 def _preflight(source: Any) -> None:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
-    from matplotlib.collections import LineCollection, PathCollection, QuadMesh
+    from matplotlib.collections import (
+        FillBetweenPolyCollection,
+        LineCollection,
+        PathCollection,
+        QuadMesh,
+    )
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
     from matplotlib.patches import Polygon, Rectangle, StepPatch
@@ -199,6 +204,7 @@ def _preflight(source: Any) -> None:
                 Polygon,
                 StepPatch,
                 QuadMesh,
+                FillBetweenPolyCollection,
             ):
                 _reject(
                     f"{context}: unsupported artist type {type(child).__name__} (including invisible artists)"
@@ -401,7 +407,7 @@ def _compile_visuals(
                 artist.sizes,
             ),
         )
-    if artist.kind == "mesh":
+    if artist.kind in ("mesh", "band"):
         assert artist.positions is not None and artist.colors is not None
         return (
             PrimitiveVisual(
@@ -568,6 +574,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                             group[0].id,
                         )
                     )
+                    if group[0].kind == "band":
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-bands",
+                                "Opaque fill_between/stackplot polygons were verified as monotone bands and split exactly into DATA triangles (crossings split at the intersection; gaps and separate regions kept). Native triangles are not edge-antialiased.",
+                                group[0].id,
+                            )
+                        )
                     if group[0].kind == "mesh":
                         report.append(
                             SemanticDiagnostic(

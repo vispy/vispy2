@@ -150,6 +150,30 @@ CASES = (
             ("pcolormesh-norms", "pcolormesh colour normalizations"),
         )
     ),
+    *(
+        Case(
+            f"mpl-gallery-{name}",
+            title,
+            "Matplotlib gallery adaptations",
+            "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
+            (
+                "All panels and labels remain legible after resize.",
+                "Filled regions, crossings, gaps and layer order match the reference; fills follow the data during pan/zoom.",
+            ),
+            "examples/matplotlib_gallery.py",
+            kind="native-lines",
+            scenario=name,
+            capture_size=(1000, 800),
+            limitations=(
+                "Independent axes with native theme, ticks and guide reserves; no pixel-parity claim.",
+                "Opaque fill_between/fill_betweenx/stackplot bands only, verified as monotone and split exactly into triangles; edges, transparency, hatching and general polygons are refused. Native fill edges are not antialiased.",
+            ),
+        )
+        for name, title in (
+            ("fill-between", "fill_between and fill_betweenx bands"),
+            ("stackplot", "Stacked area plots"),
+        )
+    ),
     Case(
         "measurements",
         "Measured signal",

@@ -30,6 +30,8 @@ CASES = (
     "step-histograms",
     "pcolormesh",
     "pcolormesh-norms",
+    "fill-between",
+    "stackplot",
 )
 
 
@@ -360,6 +362,49 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                 values = np.ma.masked_where((gx > 1.8) & (gx < 2.4), np.sin(gx * 1.5) * gy)
                 ax.pcolormesh(edges_x, edges_y, values, cmap=cmap, vmin=-1.5, vmax=1.5)
                 title = "Under, over and opaque bad colours"
+        elif case == "fill-between":
+            # facecolor= only: color= also strokes the polygon edge, which is refused.
+            fx = np.linspace(0, 4 * np.pi, 80)
+            if index == 0:
+                ax.fill_between(fx, np.sin(fx), 0.6 * np.cos(1.3 * fx), facecolor="#2878c8")
+                ax.plot(fx, np.sin(fx), color="#202020", linewidth=1)
+                title = "Crossing curves (both lobes filled)"
+            elif index == 1:
+                upper, lower = np.sin(fx), np.sin(fx - 0.8) * 0.8
+                ax.fill_between(
+                    fx, upper, lower, where=upper > lower, interpolate=True, facecolor="#3a9a5a"
+                )
+                ax.fill_between(
+                    fx, upper, lower, where=upper <= lower, interpolate=True, facecolor="#d45436"
+                )
+                title = "where= with interpolated crossings"
+            elif index == 2:
+                gy = np.sin(fx) + 1.2
+                gy[20:26] = np.nan
+                ax.fill_between(fx, gy, 0, step="mid", facecolor="#8050b0")
+                title = "Step fill with a NaN gap"
+            else:
+                fy = np.linspace(0, 6, 50)
+                ax.fill_betweenx(fy, np.sin(fy) - 1.5, np.cos(fy * 0.7) + 1, facecolor="#e0a030")
+                title = "fill_betweenx"
+        elif case == "stackplot":
+            sx_ = np.linspace(0, 10, 60)
+            layers = [np.abs(np.sin(sx_ * k * 0.3 + k)) + 0.2 for k in range(1, 5)]
+            colors = ["#2878c8", "#d45436", "#3a9a5a", "#e0a030"]
+            if index == 0:
+                ax.stackplot(sx_, layers, colors=colors)
+                title = "Stacked areas"
+            elif index == 1:
+                ax.stackplot(sx_, layers, colors=colors, baseline="sym")
+                title = "Symmetric baseline (ThemeRiver)"
+            elif index == 2:
+                ax.stackplot(sx_, layers, colors=colors, baseline="wiggle")
+                title = "Wiggle baseline"
+            else:
+                ax.fill_between(sx_, np.sin(sx_) * 2, -1, facecolor="#8050b0", zorder=1)
+                ax.fill_between(sx_, np.cos(sx_) * 1.5, -2, facecolor="#e0a030", zorder=2)
+                ax.plot(sx_, np.sin(sx_) * 2, color="#202020", zorder=3)
+                title = "Overlapping bands in z-order"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

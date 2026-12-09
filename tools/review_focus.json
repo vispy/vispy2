@@ -1,6 +1,6 @@
 {
   "schema": "vispy2.review-focus.v2",
-  "default": "gallery-pcolormesh",
+  "default": "gallery-bands",
   "batches": [
     {
       "id": "gallery-errorbars-segments",
@@ -86,6 +86,28 @@
       "cases": [
         "mpl-gallery-pcolormesh",
         "mpl-gallery-pcolormesh-norms"
+      ]
+    },
+    {
+      "id": "gallery-bands",
+      "item": "G05",
+      "title": "Gallery increment: fill_between bands and stacked areas",
+      "changes": [
+        "Opaque fill_between, fill_betweenx and stackplot regions become native DATA triangles. Each source polygon is first verified to be a monotone band (two monotone boundary chains), then split exactly between breakpoints; where the curves cross, the strip is split at the crossing point so both lobes are filled as in Matplotlib.",
+        "where= regions, interpolated crossings, step fills and NaN gaps stay separate regions; nothing is filled across a gap. Stack layers and overlapping bands keep source painter order.",
+        "Band values update in place when the breakpoints stay the same.",
+        "Translucent bands, edge strokes, hatching, colour mapping and general polygons (holes, non-monotone shapes) are refused explicitly; there is no raster fallback."
+      ],
+      "inspect": [
+        "Crossing panel: both lobes are filled up to the exact crossing point, with no slivers or gaps.",
+        "where=/interpolate panel: green and red regions meet at the interpolated crossings; the NaN gap in the step fill stays empty.",
+        "Stackplot: layer order, symmetric and wiggle baselines and the overlapping z-ordered bands match the reference.",
+        "Use Initial, Pan and Update: Update scales the first panel's fill (and line) to 70% in Y and darkens the first band; the pan is kept.",
+        "Known differences: native fill edges are not antialiased; translucent fills are refused until the translucency item is qualified."
+      ],
+      "cases": [
+        "mpl-gallery-fill-between",
+        "mpl-gallery-stackplot"
       ]
     }
   ]

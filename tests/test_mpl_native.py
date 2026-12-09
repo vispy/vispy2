@@ -641,3 +641,18 @@ def test_mesh_value_updates_retain_cells_and_reject_new_masks(native):
     with pytest.raises(ValueError, match="vertex count"):
         fig.canvas.draw()
     assert session.scene.visuals[0] is updated and not session.closed
+
+
+def test_band_value_updates_retain_ids(native):
+    fig, ax = native.plt.subplots()
+    x = np.linspace(0, 1, 5)
+    band = ax.fill_between(x, x, 0)
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene.visuals[0]
+    band.set_data(x, x * 0.5, 0)
+    fig.canvas.draw()
+    updated = session.scene.visuals[0]
+    assert updated.id == initial.id and updated.colors is initial.colors
+    assert np.max(updated.positions[:, 1]) == pytest.approx(0.5)
+    assert not session.closed

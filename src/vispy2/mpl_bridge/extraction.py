@@ -788,6 +788,90 @@ def _outline(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
+def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Extract an opaque ``fill_between``/``fill_betweenx``/``stackplot`` collection.
+
+    Each closed polygon must be a monotone band (see ``bands``); it is split
+    exactly into DATA triangles. Polygons keep source order. Edges, hatching,
+    colour mapping, transparency and non-band polygons are refused; nothing is
+    approximated and no hole or gap is filled.
+    """
+    from matplotlib.path import Path
+    from matplotlib.transforms import IdentityTransform
+
+    from .bands import triangulate_band
+
+    reasons = []
+    if artist.get_transform() is not ax.transData:
+        reasons.append("band is not in data coordinates")
+    offsets = np.asarray(artist.get_offsets(), dtype=np.float64)
+    if (offsets.size and np.any(offsets != 0)) or not isinstance(
+        artist.get_offset_transform(), IdentityTransform
+    ):
+        reasons.append("band offsets are unsupported")
+    if artist.get_array() is not None:
+        reasons.append("color-mapped bands are unsupported")
+    if artist.get_hatch():
+        reasons.append("hatch")
+    edges = np.asarray(artist.get_edgecolor(), dtype=np.float64).reshape(-1, 4)
+    widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
+    if edges.size and np.any(edges[:, 3] != 0) and np.any(widths != 0):
+        reasons.append("band edge strokes are unsupported")
+    paths = artist.get_paths()
+    faces = np.asarray(artist.get_facecolor(), dtype=np.float64).reshape(-1, 4)
+    if not paths:
+        return [*reasons, "empty band"], {}
+    if not faces.size:
+        return [*reasons, "unfilled bands are unsupported"], {}
+    faces = np.resize(faces, (len(paths), 4))
+    if not np.all(np.isfinite(faces)) or np.any(faces[:, 3] != 1):
+        reasons.append("transparent bands are unsupported")
+    triangles, colors = [], []
+    for path, face in zip(paths, faces):
+        codes = None if path.codes is None else np.asarray(path.codes)
+        vertices = np.asarray(path.vertices, dtype=np.float64)
+        if (
+            codes is None
+            or codes[0] != Path.MOVETO
+            or codes[-1] != Path.CLOSEPOLY
+            or np.any(codes[1:-1] != Path.LINETO)
+        ):
+            return [*reasons, "band polygons must be single closed straight rings"], {}
+        ring = vertices[:-1]
+        if not np.all(np.isfinite(ring)):
+            return [*reasons, "masked or nonfinite band vertices"], {}
+        keep = np.r_[True, np.any(ring[1:] != ring[:-1], axis=1)]
+        ring = ring[keep]
+        if len(ring) > 1 and np.array_equal(ring[0], ring[-1]):
+            ring = ring[:-1]
+        found = triangulate_band(ring, 0)
+        if found is None:
+            found = triangulate_band(ring, 1)
+        if found is None:
+            return [
+                *reasons,
+                "polygon is not a monotone fill_between band (general polygons and holes are unsupported)",
+            ], {}
+        triangles.append(found)
+        colors.append(np.tile(face, (len(found), 1)))
+    positions = np.concatenate(triangles)
+    for i, limits, pixels in (
+        (0, ax.get_xlim(), ax.bbox.width),
+        (1, ax.get_ylim(), ax.bbox.height),
+    ):
+        if (
+            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
+            > MAX_PROJECTION_ERROR_PX
+        ):
+            reasons.append("band vertices exceed float32 precision")
+    if reasons:
+        return reasons, {}
+    return [], {
+        "positions": _frozen(positions, np.float64),
+        "colors": _frozen(np.concatenate(colors), np.float64),
+    }
+
+
 MAX_MESH_CELLS = 250_000
 
 
@@ -880,7 +964,12 @@ def _snapshot_axes(
     width: int,
     height: int,
 ) -> AxesSnapshot:
-    from matplotlib.collections import LineCollection, PathCollection, QuadMesh
+    from matplotlib.collections import (
+        FillBetweenPolyCollection,
+        LineCollection,
+        PathCollection,
+        QuadMesh,
+    )
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
     from matplotlib.patches import Polygon, Rectangle, StepPatch
@@ -916,6 +1005,8 @@ def _snapshot_axes(
             extractor, success_kind = _outline, "outline"
         elif type(artist) is QuadMesh:
             extractor, success_kind = _quadmesh, "mesh"
+        elif type(artist) is FillBetweenPolyCollection:
+            extractor, success_kind = _band, "band"
         else:
             extractor = None
         if reasons:

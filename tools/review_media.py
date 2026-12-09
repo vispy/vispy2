@@ -366,7 +366,14 @@ def gallery_update(ax) -> None:
 
     segments = [c for c in ax.collections if type(c) is LineCollection]
     meshes = [c for c in ax.collections if type(c).__name__ == "QuadMesh"]
-    if meshes:  # Same cells and mask: values scaled, norm unchanged.
+    bands = [c for c in ax.collections if type(c).__name__ == "FillBetweenPolyCollection"]
+    if bands:  # Same breakpoints: band vertices scaled toward y=0, first band darkened.
+        for band in bands:
+            band.set_verts([p.vertices[:-1] * [1, 0.7] for p in band.get_paths()])
+        bands[0].set_facecolor("#202020")
+        for line in ax.lines:
+            line.set_ydata(np.asarray(line.get_ydata()) * 0.7)
+    elif meshes:  # Same cells and mask: values scaled, norm unchanged.
         meshes[0].set_array(meshes[0].get_array() * 0.7)
     elif segments:  # Same segment count: scale Y extents, recolor and widen the first segment.
         collection = segments[0]

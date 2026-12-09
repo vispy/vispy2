@@ -562,3 +562,13 @@ def test_a_script_seed_still_wins(tmp_path):
 
     np.random.seed(7)
     assert seeded["values"] == [f"V {np.random.rand(2).tolist()}"]
+
+
+def test_figure_show_is_non_blocking_and_captured_at_the_next_boundary(tmp_path):
+    body = (
+        "fig = plt.figure()\nfig.add_subplot().plot([1, 2])\nfig.show()\n"
+        "print('V', len(plt.get_fignums()))\nplt.show()\n"
+    )
+    outcome = _agg_values(tmp_path, "fs", body)
+    assert outcome["values"] == ["V 1"]
+    assert [f["boundary"] for f in outcome["result"]["figures"]] == ["show"]

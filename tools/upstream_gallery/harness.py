@@ -10,6 +10,8 @@ Declared harness behaviour (the only differences from ``python example.py``):
   figure is captured, then closed as if its window had been dismissed; figures
   still open when the script ends are captured at the ``end`` boundary; a figure
   the script closes itself is captured just before it is destroyed;
+- ``Figure.show`` (a non-blocking show) does nothing, as on Agg, so both
+  backends capture the figure at the next boundary instead of opening a window;
 - the script runs in a fresh ``__main__`` namespace inside a temporary working
   directory, with an audit hook that refuses process spawning, network access
   and file writes/removals outside the declared writable roots;
@@ -351,6 +353,9 @@ def run(spec: dict[str, Any]) -> dict[str, Any]:
         Gcf._set_new_active_manager = classmethod(set_new)
         Gcf.destroy = classmethod(destroy)
         plt.show = lambda *a, **k: capture.boundary("show")  # type: ignore[assignment]
+        from matplotlib.figure import Figure
+
+        Figure.show = lambda self, *a, **k: None  # type: ignore[method-assign]
 
     install_sandbox([work, out, Path(os.environ["MPLCONFIGDIR"])])
     os.chdir(work)

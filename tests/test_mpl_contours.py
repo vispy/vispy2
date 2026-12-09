@@ -123,5 +123,6 @@ def test_labelled_contours_are_refused():
     contours = ax.contour(X, Y, Z)
     ax.clabel(contours)
     assert "contour labels are unsupported" in _contour_lines(contours, ax)[0]
-    with pytest.raises(Exception, match="unsupported artist type Text"):
+    # Contour label texts stay refused through their contour set.
+    with pytest.raises(Exception, match="contour labels are unsupported"):
         compile_figure(figure)

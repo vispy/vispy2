@@ -1,0 +1,138 @@
+"""Axes Text and arrowless Annotation import as DATA GSP TextVisuals."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+matplotlib = pytest.importorskip("matplotlib")
+matplotlib.use("Agg")
+
+
+@pytest.fixture(autouse=True)
+def isolated_rcparams():
+    with matplotlib.rc_context():
+        yield
+
+
+def _axes(dpi=100):
+    from matplotlib.figure import Figure
+
+    figure = Figure(figsize=(6.4, 4.8), dpi=dpi)
+    ax = figure.subplots()
+    ax.plot([0.0, 10.0], [0.0, 10.0])
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 10)
+    return figure, ax
+
+
+def _texts(scene):
+    from gsp.protocol import TextVisual
+
+    return [v for v in scene.visuals if isinstance(v, TextVisual)]
+
+
+def test_data_text_keeps_string_position_style_and_anchors():
+    from gsp.protocol import CoordinateSpace, TextAnchorX, TextAnchorY
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, ax = _axes(dpi=100)
+    ax.text(4.2, 5.0, "'C0': 'tab:blue'", color="tab:orange", va="center", fontsize=12)
+    compiled = compile_figure(figure)
+    (text,) = _texts(compiled.scene)
+    assert text.texts == ("'C0': 'tab:blue'",)
+    assert text.coordinate_space is CoordinateSpace.DATA
+    np.testing.assert_array_equal(text.positions, [[4.2, 5.0]])
+    assert text.rgba.tolist() == [255, 127, 14, 255]
+    assert text.font_size_values()[0] == pytest.approx(12 * 100 / 72)
+    assert text.anchor_x is TextAnchorX.LEFT and text.anchor_y is TextAnchorY.CENTER
+    assert text.offset_px is None and float(text.rotation_rad) == 0.0
+    # Painted after the data line, in the same panel/view.
+    assert compiled.scene.attachments[-1].visual_id == text.id
+    assert any(d.code == "native-text" for d in compiled.report)
+
+
+def test_offset_annotation_and_bar_labels_become_pixel_offsets():
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, ax = _axes(dpi=100)
+    ax.annotate("peak", (5, 5), xytext=(0, 3), textcoords="offset points", ha="center")
+    ax.annotate("px", (2, 2), xytext=(4, -2), textcoords="offset pixels")
+    ax.annotate("moved", (1, 1), xytext=(3, 4))
+    peak, pixels, moved = _texts(compile_figure(figure).scene)
+    np.testing.assert_array_equal(peak.positions, [[5.0, 5.0]])
+    np.testing.assert_allclose(peak.offset_values(), [[0.0, 3 * 100 / 72]])
+    np.testing.assert_allclose(pixels.offset_values(), [[4.0, -2.0]])
+    np.testing.assert_array_equal(moved.positions, [[3.0, 4.0]])
+    assert moved.offset_px is None
+
+    figure, ax = _axes()
+    bars = ax.bar([2, 5], [3, 6])
+    ax.bar_label(bars, padding=4)
+    labels = _texts(compile_figure(figure).scene)
+    assert [t.texts[0] for t in labels] == ["3", "6"]
+    np.testing.assert_allclose([t.positions[0] for t in labels], [[2, 3], [5, 6]])
+
+
+def test_rotated_text_requires_anchor_rotation_mode():
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure, ax = _axes()
+    ax.text(5, 5, "up", rotation=90, rotation_mode="anchor")
+    (text,) = _texts(compile_figure(figure).scene)
+    assert float(text.rotation_rad) == pytest.approx(np.pi / 2)
+    figure, ax = _axes()
+    ax.text(5, 5, "up", rotation=90)
+    with pytest.raises(SemanticImportError, match="rotation_mode='anchor'"):
+        compile_figure(figure)
+
+
+def test_empty_and_clipped_annotations_paint_nothing():
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, ax = _axes()
+    ax.text(5, 5, "")
+    ax.annotate("outside", (20, 20), xytext=(0, 0), textcoords="offset points")
+    assert _texts(compile_figure(figure).scene) == []
+
+
+@pytest.mark.parametrize(
+    ("build", "reason"),
+    [
+        (lambda ax: ax.text(0.5, 0.5, "axes", transform=ax.transAxes), "other than data"),
+        (lambda ax: ax.text(5, 5, r"$\alpha$"), "TeX/math"),
+        (lambda ax: ax.text(5, 5, "two\nlines"), "multi-line"),
+        (lambda ax: ax.text(5, 5, "box", bbox={"fc": "w"}), "background box"),
+        (lambda ax: ax.text(5, 5, "bold", weight="bold"), "font weight"),
+        (lambda ax: ax.text(5, 5, "it", style="italic"), "italic"),
+        (lambda ax: ax.text(5, 5, "serif", family="serif"), "font family"),
+        (lambda ax: ax.text(5, 5, "faint", alpha=0.5), "translucent"),
+        (lambda ax: ax.text(9.9, 5, "overflowing text"), "outside the axes"),
+        (lambda ax: ax.text(5, 5, "cb", va="center_baseline"), "vertical alignment"),
+        (lambda ax: ax.annotate("a", (5, 5), xytext=(6, 6), arrowprops={}), "arrow"),
+        (
+            lambda ax: ax.annotate("a", (0.5, 0.5), xycoords="axes fraction"),
+            "point coordinates",
+        ),
+        (
+            lambda ax: ax.annotate("a", (5, 5), xytext=(0.1, 0.1), textcoords="axes fraction"),
+            "text coordinates",
+        ),
+    ],
+)
+def test_unsupported_text_is_refused_with_a_reason(build, reason):
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure, ax = _axes()
+    build(ax)
+    with pytest.raises(SemanticImportError, match=reason):
+        compile_figure(figure)
+
+
+def test_data_painted_above_text_is_refused():
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure, ax = _axes()
+    ax.text(5, 5, "under", zorder=0)
+    with pytest.raises(SemanticImportError, match="painted above axes text"):
+        compile_figure(figure)

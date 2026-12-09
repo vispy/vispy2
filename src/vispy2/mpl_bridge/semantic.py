@@ -42,6 +42,9 @@ from gsp.protocol import (
     PrimitiveVisual,
     StrokeCap,
     StrokeJoin,
+    TextAnchorX,
+    TextAnchorY,
+    TextVisual,
     TickSpec,
     TickSpecKind,
     View2D,
@@ -214,7 +217,7 @@ def _preflight(source: Any) -> None:
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
     from matplotlib.patches import PathPatch, Polygon, Rectangle, StepPatch
-    from matplotlib.text import Text
+    from matplotlib.text import Annotation, Text
 
     if type(source) is not Figure:
         _reject("compile_figure requires a stock top-level matplotlib Figure")
@@ -278,6 +281,8 @@ def _preflight(source: Any) -> None:
                 QuadContourSet,
                 TriContourSet,
                 PolyCollection,
+                Text,  # Axes text and arrowless annotations; checked at extraction.
+                Annotation,
             ):
                 _reject(
                     f"{context}: unsupported artist type {type(child).__name__} (including invisible artists)"
@@ -525,9 +530,29 @@ def _compile_markers(
     )
 
 
+def _compile_text(snapshot: Any, axis: Any, artist: Any) -> TextVisual:
+    item = artist.text
+    _check_precision(snapshot, axis, artist.id, artist.positions)
+    offset = item["offset_px"]
+    return TextVisual(
+        f"mpl:{artist.id}",
+        (item["string"],),
+        _frozen(artist.positions, np.float64),
+        CoordinateSpace.DATA,
+        rgba=_frozen(np.rint(np.clip(item["rgba"], 0, 1) * 255), np.uint8),
+        font_size_px=item["size_px"],
+        anchor_x=TextAnchorX(item["anchor_x"]),
+        anchor_y=TextAnchorY(item["anchor_y"]),
+        rotation_rad=float(np.deg2rad(item["rotation_deg"])),
+        offset_px=None if offset == (0.0, 0.0) else _frozen([offset], np.float64),
+    )
+
+
 def _compile_visuals(
     snapshot: Any, axis: Any, artist: Any
-) -> tuple[PointVisual | MarkerVisual | ImageVisual | PathVisual, ...]:
+) -> tuple[PointVisual | MarkerVisual | ImageVisual | PathVisual | TextVisual, ...]:
+    if artist.kind == "text":
+        return (_compile_text(snapshot, axis, artist),)
     """Compile one artist in its own painter order: a line before its markers."""
     visual_id = f"mpl:{artist.id}"
     visual: PointVisual | MarkerVisual | ImageVisual | PathVisual
@@ -787,6 +812,9 @@ def compile_figure(source: Any) -> CompiledFigure:
                     _reject(f"{artist.id}: {'; '.join(artist.reasons)}")
                 if not np.isfinite(artist.zorder):
                     _reject(f"{artist.id}: nonfinite painter order")
+            texts = [a.draw_index for a in drawn if a.kind == "text"]
+            if texts and any(a.draw_index > min(texts) for a in drawn if a.kind != "text"):
+                _reject(f"{axis.id}: data artists painted above axes text are unsupported")
             # The native plot may grow beyond the source inner rectangle. Bound
             # coordinate precision against the whole reference target instead.
             for limits, pixels in ((axis.xlim, snapshot.width_px), (axis.ylim, snapshot.height_px)):
@@ -832,13 +860,29 @@ def compile_figure(source: Any) -> CompiledFigure:
                 else:
                     produced = _compile_visuals(snapshot, axis, group[0])
                     compiled.extend(produced)
-                    report.append(
-                        SemanticDiagnostic(
-                            "native-data",
-                            f"Detached {group[0].kind} payload; source limits, line gaps/stroke style, image origin and painted marker diameter preserved.",
-                            group[0].id,
+                    if group[0].kind != "text":
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-data",
+                                f"Detached {group[0].kind} payload; source limits, line gaps/stroke style, image origin and painted marker diameter preserved.",
+                                group[0].id,
+                            )
                         )
-                    )
+                    if group[0].kind == "text":
+                        offset = group[0].text["offset_px"]
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-text",
+                                "Plain single-line axes text became a DATA TextVisual with Matplotlib's resolved string, RGBA, point size (as canvas pixels), alignment anchors and rotation"
+                                + (
+                                    f", offset {offset[0]:g},{offset[1]:g} canvas px from its data point (textvisual.pixel_offset.v1)"
+                                    if offset != (0.0, 0.0)
+                                    else ""
+                                )
+                                + "; it lies inside the axes rectangle and is painted after the data. The native font replaces DejaVu Sans.",
+                                group[0].id,
+                            )
+                        )
                     if group[0].kind == "triangles":
                         report.append(
                             SemanticDiagnostic(

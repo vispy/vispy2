@@ -51,6 +51,7 @@ _ARTIST_TYPES = frozenset(
         "patches.Rectangle",
         "patches.StepPatch",
         "spines.Spine",
+        "text.Annotation",
         "text.Text",
         "tri._tricontour.TriContourSet",
     )

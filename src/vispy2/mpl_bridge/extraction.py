@@ -96,6 +96,9 @@ class ArtistSnapshot:
     # Colorbar-linked scatter/image: scalar values and (GSP colormap id, vmin, vmax).
     scalar_values: npt.NDArray[np.float64] | None = None
     color_scale: tuple[str, float, float] | None = None
+    # Axes Text/Annotation in DATA coordinates (see ``_text_item``): string,
+    # position, offset_px (canvas px, +y up), rgba, size_px, anchor_x/y, rotation_deg.
+    text: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -1363,6 +1366,109 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
+_TEXT_ANCHOR_Y = {"baseline": "baseline", "top": "top", "center": "center", "bottom": "bottom"}
+_OFFSET_UNITS = {"offset points": "points", "offset pixels": "pixels"}
+
+
+def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """One plain single-line axes Text or arrowless Annotation anchored in DATA.
+
+    Text uses ``transData``. An annotation's point uses ``xycoords="data"`` and its
+    text is placed in data or at an ``"offset points"``/``"offset pixels"`` offset,
+    which becomes a display-plane pixel offset (GSP ``textvisual.pixel_offset.v1``).
+    The resolved text box must lie inside the axes rectangle: Matplotlib does not clip
+    axes text while GSP visuals are clipped to the plot.
+    """
+    from pathlib import Path
+
+    from matplotlib.colors import to_rgba
+    from matplotlib.font_manager import findfont
+    from matplotlib.text import Annotation, Text
+
+    renderer = ax.figure.canvas.get_renderer()
+    string = str(artist.get_text())
+    if not string:
+        return [], {"invisible": True}
+    reasons = []
+    if artist.get_usetex() or artist._preprocess_math(string)[1]:
+        reasons.append("TeX/math text")
+    if "\n" in string or "\r" in string:
+        reasons.append("multi-line text")
+    if artist.get_bbox_patch() is not None:
+        reasons.append("text background box")
+    if artist.get_wrap():
+        reasons.append("wrapped text")
+    if artist.get_transform_rotates_text():
+        reasons.append("transform-rotated text")
+    rotation = float(artist.get_rotation()) % 360.0
+    if rotation and artist.get_rotation_mode() != "anchor":
+        reasons.append("rotated text without rotation_mode='anchor'")
+    if artist.get_verticalalignment() not in _TEXT_ANCHOR_Y:
+        reasons.append(f"vertical alignment {artist.get_verticalalignment()!r}")
+    if artist.get_horizontalalignment() not in ("left", "center", "right"):
+        reasons.append(f"horizontal alignment {artist.get_horizontalalignment()!r}")
+    props = artist.get_fontproperties()
+    if Path(findfont(props)).name != "DejaVuSans.ttf":
+        reasons.append("font family other than Matplotlib's default sans-serif")
+    if props.get_style() != "normal" or props.get_variant() != "normal":
+        reasons.append("italic/oblique or small-caps text")
+    if props.get_weight() not in ("normal", "regular", 400):
+        reasons.append("non-normal font weight")
+    rgba = to_rgba(artist.get_color(), artist.get_alpha())
+    if rgba[3] != 1.0:
+        reasons.append("translucent text")
+    offset = (0.0, 0.0)
+    if type(artist) is Annotation:
+        if artist.arrow_patch is not None:
+            reasons.append("annotation arrow")
+        if artist.xycoords != "data":
+            reasons.append(f"annotation point coordinates {artist.xycoords!r}")
+        units = _OFFSET_UNITS.get(artist.anncoords) if isinstance(artist.anncoords, str) else None
+        if units is None and artist.anncoords != "data":
+            reasons.append(f"annotation text coordinates {artist.anncoords!r}")
+        if reasons:
+            return reasons, {}
+        if not artist._check_xy(renderer):
+            return [], {"invisible": True}  # annotation_clip: Matplotlib paints nothing.
+        point = (ax.convert_xunits(artist.xy[0]), ax.convert_yunits(artist.xy[1]))
+        if units is None:
+            point = (ax.convert_xunits(artist.xyann[0]), ax.convert_yunits(artist.xyann[1]))
+        else:
+            scale = ax.figure.dpi / 72.0 if units == "points" else 1.0
+            offset = (float(artist.xyann[0]) * scale, float(artist.xyann[1]) * scale)
+    elif type(artist) is Text:
+        if artist.get_transform() is not ax.transData:
+            reasons.append("text coordinates other than data (axes, figure or blended)")
+        if reasons:
+            return reasons, {}
+        point = artist.get_unitless_position()
+    else:
+        return [f"unsupported text artist type: {type(artist).__name__}"], {}
+    position = np.asarray([point], dtype=np.float64)
+    if not np.all(np.isfinite(position)) or not np.all(np.isfinite(offset)):
+        return ["nonfinite text position"], {}
+    box, axes_box = artist.get_window_extent(renderer), ax.bbox
+    if (
+        box.x0 < axes_box.x0 - 1
+        or box.x1 > axes_box.x1 + 1
+        or box.y0 < axes_box.y0 - 1
+        or box.y1 > axes_box.y1 + 1
+    ):
+        return ["text extends outside the axes rectangle (Matplotlib does not clip it)"], {}
+    return [], {
+        "positions": _frozen(position, np.float64),
+        "text": {
+            "string": string,
+            "offset_px": offset,
+            "rgba": tuple(float(v) for v in rgba),
+            "size_px": float(artist.get_fontsize()) * ax.figure.dpi / 72.0,
+            "anchor_x": artist.get_horizontalalignment(),
+            "anchor_y": _TEXT_ANCHOR_Y[artist.get_verticalalignment()],
+            "rotation_deg": rotation,
+        },
+    }
+
+
 def _snapshot_axes(
     fig: Figure,
     ax: Axes,
@@ -1425,6 +1531,8 @@ def _snapshot_axes(
             extractor, success_kind = _contour_lines, "contour"
         elif type(artist) is PolyCollection:
             extractor, success_kind = _triangles, "triangles"
+        elif id(artist) in user_texts:
+            extractor, success_kind = _text_item, "text"
         else:
             extractor = None
         if reasons:
@@ -1432,7 +1540,9 @@ def _snapshot_axes(
         elif extractor is None:
             own = [f"unsupported artist type: {kind}"]
         else:
-            own = _effect_reasons(artist) + _clip_reasons(artist, ax)
+            own = _effect_reasons(artist)
+            if extractor is not _text_item:  # Text is checked to lie inside the axes.
+                own += _clip_reasons(artist, ax)
             try:
                 found, data = extractor(artist, ax)
             except Exception as error:  # Fail closed: the compiler rejects this artist.

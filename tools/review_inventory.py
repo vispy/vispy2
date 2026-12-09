@@ -141,7 +141,13 @@ def _family(value: object) -> str | None:
     text = _text(value, 80)
     if not text:
         return None
-    return text[:1].upper() + text[1:].replace("_", " ") if "_" in text else text
+    if "_" not in text and text.lower() != "3d":
+        return text
+    words = [
+        "3D" if w.lower() == "3d" else "2D" if w.lower() == "2d" else w for w in text.split("_")
+    ]
+    label = " ".join(words)
+    return label[:1].upper() + label[1:]
 
 
 def _observed(raw: dict) -> str | None:
@@ -242,20 +248,32 @@ def _provisional_corpus(doc: dict) -> tuple[dict, list]:
 
 def _full_audit(doc: dict) -> tuple[dict, list]:
     """Full-gallery source audit (``vispy2.gallery-audit-corpus.v*``)."""
-    source = doc.get("source") or {}
+    source = doc.get("source") or doc.get("provenance") or {}
+    tiers = doc.get("tiers") if isinstance(doc.get("tiers"), dict) else {}
     meta = {
         "kind": "full gallery source audit",
         "complete_audit": True,
         "basis_note": "Static source audit of every official gallery page. Its tiers and "
         "feature tags are predictions, not evidence of native rendering.",
         "source_revision": _text(
-            _first(doc, "source_revision", "pinned_revision") or source.get("revision"), 80
+            _first(doc, "source_revision", "pinned_revision")
+            or _first(source, "source_revision", "revision"),
+            80,
         ),
         "matplotlib_version": _text(
-            _first(doc, "matplotlib_version", "version") or source.get("version"), 40
+            _first(doc, "matplotlib_version", "version")
+            or _first(source, "matplotlib_version", "version"),
+            40,
         ),
-        "index_url": _https(_first(doc, "index_url") or source.get("index_url"), GALLERY_HOSTS),
+        "index_url": _https(
+            _first(doc, "index_url") or _first(source, "index_url", "official_index_url"),
+            GALLERY_HOSTS,
+        ),
         "declared_pages": _first(doc, "page_count", "pages", "total_pages"),
+        "generated": _text(_first(doc, "generated_at_utc", "generated"), 40),
+        "tier_definitions": {
+            _text(k, 20): _text(v, 300) for k, v in list(tiers.items())[:12] if isinstance(k, str)
+        },
     }
     items = _first(doc, "rows", "examples", "pages") or []
     return meta, [(raw, {}) for raw in items]
@@ -263,6 +281,8 @@ def _full_audit(doc: dict) -> tuple[dict, list]:
 
 ADAPTERS = {
     "vispy2.upstream-gallery-corpus.v1": _provisional_corpus,
+    # Full-gallery source audit of 2026-12-09 (classification-claude-cr producer).
+    "classification-claude-cr.full-gallery-corpus.v1": _full_audit,
 }
 FULL_AUDIT_PREFIXES = ("vispy2.gallery-audit-corpus.v", "vispy2.full-gallery-audit")
 

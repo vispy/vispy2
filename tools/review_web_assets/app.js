@@ -283,8 +283,14 @@
     else if (current.page === 'example') renderApiExample(main, current.item);
     else if (current.page === API) renderApiOverview(main);
     else if (current.page === 'retired') renderRetired(main, current);
-    else if (current.page === 'inventory') { galleryTabs(main, GALLERY_ALL); if (window.GalleryViews) window.GalleryViews.renderAll(main, viewContext()); else main.append(el('p','muted','The gallery inventory view is unavailable.')); }
-    else if (current.page === 'changes') { galleryTabs(main, GALLERY_CHANGES); if (window.GalleryViews) window.GalleryViews.renderChanges(main, viewContext()); else main.append(el('p','muted','The changes report view is unavailable.')); }
+    else if (current.page === 'inventory' || current.page === 'changes') {
+      // inventory.js owns only its own container; the tabs stay in place.
+      galleryTabs(main, current.page === 'inventory' ? GALLERY_ALL : GALLERY_CHANGES);
+      const view = el('div','gallery-view'); main.append(view);
+      if (!window.GalleryViews) view.append(el('p','muted','This view is unavailable.'));
+      else if (current.page === 'inventory') window.GalleryViews.renderAll(view, viewContext());
+      else window.GalleryViews.renderChanges(view, viewContext());
+    }
     else { galleryTabs(main, GALLERY); renderGallery(main); }
     if (focused && document.getElementById(focused)) { document.getElementById(focused).focus({preventScroll:true}); if (selection) document.getElementById(focused).setSelectionRange(...selection); }
   }

@@ -399,3 +399,31 @@ def test_full_audit_rows_keep_static_tier_apart_from_observed_tier():
     # The audit's observation elsewhere is never rendering evidence here.
     view = inv.project(inv.normalize_audit(doc), {})
     assert {r["id"]: r for r in view["rows"]}["cat/simple"]["rendering"]["status"] == "NOT_RUN"
+
+
+def test_full_audit_producer_schema_has_an_explicit_adapter():
+    doc = json.loads((FIXTURES / "full-audit.fixture.json").read_text())
+    doc["schema"] = "classification-claude-cr.full-gallery-corpus.v1"
+    doc["provenance"] = {
+        "matplotlib_version": "3.11.2",
+        "official_index_url": "https://matplotlib.org/stable/gallery/index.html",
+        "source_revision": "d3ca9172e392048ec242b90e8423e88d1a3000b2",
+    }
+    doc["tiers"] = {"B": "likely straightforward; NOT native-qualified"}
+    doc["rows"][0]["eligibility"] = "ineligible"
+    normalized = inv.normalize_audit(doc)
+    meta = normalized["audit"]
+    assert meta["complete_audit"] and meta["matplotlib_version"] == "3.11.2"
+    assert meta["source_revision"] == "d3ca9172e392048ec242b90e8423e88d1a3000b2"
+    assert inv._family("3d") == "3D" and inv._family("polar_geographic") == "Polar geographic"
+    assert meta["index_url"] == "https://matplotlib.org/stable/gallery/index.html"
+    assert meta["tier_definitions"]["B"].endswith("NOT native-qualified")
+    assert normalized["rows"][0]["eligibility"] == "excluded"
+
+
+def test_changes_report_fixture_is_projected_with_markdown_text():
+    report = inv.changes_report(FIXTURES / "changes-report.fixture.json")
+    assert report["status"] == "available" and len(report["changes"]) == 3
+    assert {c["repository"] for c in report["changes"]} == {"GSP", "VisPy2", "Datoviz"}
+    # Markdown is passed as text; the page renders it with textContent only.
+    assert "<script>" in report["markdown"]

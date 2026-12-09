@@ -1,0 +1,12 @@
+{
+ "schema": "fixture.changes-report.v1",
+ "title": "Changes report (test fixture)",
+ "status": "incomplete (fixture)",
+ "updated": "2026-12-09",
+ "overview": "Representative test fixture only; not the integration owner's report. Mentions statistics/bxp#fig00 to exercise figure links.",
+ "changes": [
+  {"repository": "GSP", "layer": "protocol", "change": "fixture: figure title guide", "examples": "statistics/bxp#fig00", "status": "fixture"},
+  {"repository": "VisPy2", "layer": "import", "change": "fixture: legend import", "examples": "lines_bars_and_markers/bar_colors#fig00", "status": "fixture"},
+  {"repository": "Datoviz", "layer": "renderer", "change": "no change required (fixture)", "examples": "", "status": "fixture"}
+ ]
+}

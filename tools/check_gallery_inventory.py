@@ -120,6 +120,9 @@ def check(
                 page.goto(url + "/#gallery/all", wait_until="networkidle")
                 page.get_by_role("heading", name="Entire gallery", exact=True).wait_for()
                 page.locator(".inventory-results .result-count").wait_for()
+                assert page.locator("nav.gallery-tabs a[aria-current=page]").inner_text() == (
+                    "Entire gallery"
+                )
                 if api["status"] != "available":
                     page.get_by_text("Inventory pending", exact=True).wait_for()
                 assert overflow(page) <= 0, (name, "entire gallery", overflow(page))
@@ -139,6 +142,9 @@ def check(
                 page.goto(url + "/#gallery/changes", wait_until="networkidle")
                 page.get_by_role("heading", name="Changes report", exact=True).wait_for()
                 page.locator(".empty-state, .inventory-source").first.wait_for()
+                assert page.locator("nav.gallery-tabs a[aria-current=page]").inner_text() == (
+                    "Changes report"
+                )
                 assert overflow(page) <= 0, (name, "changes", overflow(page))
                 shot = output / f"{label}-{name}-changes.png"
                 page.screenshot(path=str(shot), full_page=False)

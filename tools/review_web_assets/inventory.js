@@ -156,7 +156,7 @@
     } else blk.body.append(ctx.el('p', 'muted', 'No native refusals are recorded in the served evidence.'));
     details.append(blk.node);
     const tiers = ctx.panel('Static assessment (prediction)', 'Audit tiers for eligible examples. A tier is an estimate from the source, not native support.');
-    tiers.node.classList.add('static-tiers'); const tlist = ctx.el('ul', 'text-list'); for (const [tier, n] of Object.entries(s.static_tiers)) tlist.append(ctx.el('li', '', `${tier}: ${n}`)); tiers.body.append(tlist); details.append(tiers.node);
+    tiers.node.classList.add('static-tiers'); const tlist = ctx.el('ul', 'text-list'); const defs = data.audit?.tier_definitions || {}; for (const [tier, n] of Object.entries(s.static_tiers)) { const li = ctx.el('li'); ctx.add(li, ctx.el('strong', '', `${tier}: ${plural(n, 'example')}`), defs[tier] && ctx.el('span', 'muted', ` — ${defs[tier]}`)); tlist.append(li); } tiers.body.append(tlist); details.append(tiers.node);
     main.append(details);
   }
 
@@ -252,7 +252,7 @@
   let activeCtx = null;
   function applyFilter(ctx, change) {
     const f = {...readFilters(), ...change}; writeFilters(f); shown = PAGE;
-    const main = document.querySelector('#main'); main.replaceChildren(); renderAll(main, ctx);
+    const main = document.querySelector('#main .gallery-view'); if (!main) return; main.replaceChildren(); renderAll(main, ctx);
     document.querySelector('.inventory-filters')?.scrollIntoView({block: 'start'});
   }
 
@@ -276,7 +276,7 @@
     ctx.intro(main, 'MATPLOTLIB GALLERY', 'Entire gallery', 'Every official gallery page with its eligibility, static estimate, actual VisPy2 rendering and your review, kept as separate columns.');
     if (!inventory && !inventoryError) {
       main.append(ctx.el('div', 'loading', 'Loading the gallery inventory…'));
-      load(ctx).then(() => { if (activeCtx === ctx && location.hash.startsWith('#gallery/all')) { main.replaceChildren(); renderAll(main, ctx); } });
+      load(ctx).then(() => { if (activeCtx === ctx && main.isConnected) { main.replaceChildren(); renderAll(main, ctx); } });
       return;
     }
     if (inventoryError && !inventory) {
@@ -364,7 +364,7 @@
     ctx.intro(main, 'MATPLOTLIB GALLERY', 'Changes report', 'What changed in GSP, VisPy2 and Datoviz to render original gallery scripts, as reported by the integration owner. Screenshot review does not qualify interaction or other platforms.');
     if (!report && !reportError) {
       main.append(ctx.el('div', 'loading', 'Loading the changes report…'));
-      loadReport(ctx).then(() => { if (activeCtx === ctx && location.hash.startsWith('#gallery/changes')) { main.replaceChildren(); renderChanges(main, ctx); } });
+      loadReport(ctx).then(() => { if (activeCtx === ctx && main.isConnected) { main.replaceChildren(); renderChanges(main, ctx); } });
       return;
     }
     if (!report) { main.append(ctx.add(ctx.el('div', 'empty-state'), ctx.el('strong', '', 'The report could not be loaded.'), ctx.el('p', 'muted', reportError))); return; }

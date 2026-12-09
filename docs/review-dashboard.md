@@ -114,6 +114,15 @@ bundle to switch candidates.
   figures stay in this list and never enter the review queue. Example and figure
   counts are reported separately. The pilot is a small sample, not the whole
   gallery.
+- **Screenshot review page.** Each figure page opens with a compact title, a *Matplotlib
+  gallery page* link (the official page, `https://matplotlib.org` only, new tab) and one
+  *Screenshot review* toolbar: Approve, Issue, Reject, Defer, Pending, the saved status,
+  *Add note* and *Next figure*. The two screenshots follow directly, sized so the toolbar
+  and both images fit a 1366×768 laptop viewport. The toolbar stays at the top while
+  scrolling on wide screens and is static on narrow ones. Issue and Reject open the note
+  field; notes autosave. A verdict judges the screenshots only; it is not interactive
+  acceptance. The optional *Run* controls, history, criteria and technical details come
+  after the screenshots. The coverage list links each example to its gallery page.
 - **Side by side.** Each figure page shows the Matplotlib Agg reference next to the
   adapter-native Datoviz capture. If there is no native output (unsupported, failed or
   missing dependency), the page shows the runner's diagnostic. Nothing replaces the

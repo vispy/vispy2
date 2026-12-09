@@ -58,7 +58,8 @@ CRITERIA = [
     "pixel identity is not required.",
 ]
 VERDICT_HELP = {
-    "approve": "Native output is functionally equivalent to the reference.",
+    "approve": "The VisPy2 screenshot is functionally equivalent to the Matplotlib screenshot. "
+    "This judges the screenshots only; it is not interactive acceptance.",
     "issue": "Native output works but has a defect to fix.",
     "reject": "Native output is wrong or misleading, or the classification is wrong.",
     "defer": "Postpone this figure.",

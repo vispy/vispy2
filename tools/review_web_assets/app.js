@@ -163,6 +163,7 @@
     renderNavigation();
     const main = $('#main'); main.replaceChildren();
     const current = route();
+    main.classList.toggle('figure-page', current.page === 'figure');
     if (current.page === 'figure') renderUpstreamFigure(main, current.figure);
     else if (current.page === 'example') renderApiExample(main, current.item);
     else if (current.page === API) renderApiOverview(main);
@@ -437,7 +438,7 @@
     for (const [exampleId, figures] of byExample) {
       const row = el('li'); row.append(el('span','example-id',exampleId)); const chips = el('span','chips');
       figures.forEach(f => { const chip = el('a','chip'); chip.href = upHash(f.key); chip.title = `${f.automated.status === 'passed' ? 'Rendered by VisPy2' : 'Not supported by VisPy2 yet'} · ${upVerdictLabels[f.feedback.verdict]}`; add(chip, el('span',`nav-status ${upVerdictBadge[f.feedback.verdict] || 'pending'}`), el('span','',figures.length > 1 ? `Figure ${f.figure_index + 1}` : 'Figure'), el('span',`chip-auto ${f.automated.status === 'passed' ? 'ok' : 'no'}`, f.automated.status === 'passed' ? 'VisPy2' : 'not supported yet')); chips.append(chip); });
-      row.append(chips); list.append(row);
+      row.append(chips); const page = galleryLink(figures[0],'gallery-link small','Gallery page ↗'); if (page) row.append(page); list.append(row);
     }
     section.body.append(list); main.append(section.node);
   }
@@ -465,7 +466,7 @@
   }
   function upRuns(main, f) {
     if (!launchVisible()) return;
-    const runs = panel('Run locally','Opens the unchanged script in windows on the review server’s desktop. With Matplotlib, with the VisPy2 backend, or both; all of the script’s figures open.'); runs.node.classList.add('run-panel');
+    const runs = panel('Run locally','Optional interactive check. Opens the unchanged script in windows on the review server’s desktop, with Matplotlib, with the VisPy2 backend, or both. The screenshot verdict above does not need this, and it does not record interactive acceptance.'); runs.node.classList.add('run-panel','secondary-panel');
     const actions = el('div','actions run-actions');
     for (const [mode,label,cls] of [['both','▶ Run both','primary'],['reference','Run original (Matplotlib)','quiet'],['native','Run with VisPy2','quiet']]) {
       const state_ = f.launch?.[mode] || {allowed:false, reason:'unavailable'};
@@ -488,27 +489,52 @@
     }
     main.append(runs.node);
   }
-  function upFeedback(main, f) {
+  // Official gallery pages only: https on matplotlib.org, opened in a new tab.
+  const galleryUrl = (value) => { if (!value) return null; try { const url = new URL(value); return url.protocol === 'https:' && url.hostname === 'matplotlib.org' && !url.username && !url.password ? url.href : null; } catch { return null; } };
+  function galleryLink(f, cls, text) {
+    const url = galleryUrl(f.example?.page_url); if (!url) return null;
+    const a = el('a', cls, text); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = `Official Matplotlib gallery page for ${f.example_id} (opens in a new tab)`; return a;
+  }
+  function upReviewBar(main, f, next) {
     if (state.read_only) return;
-    const draft = upDraft(f); const review = panel('Your assessment','Saved automatically for this figure as rendered now'); review.node.classList.add('assessment-panel');
-    if (f.feedback.stale) review.body.append(el('div','stale',`An earlier verdict is kept (${upVerdictLabels[f.feedback.recorded?.verdict] || f.feedback.recorded?.verdict} · ${f.feedback.recorded?.timestamp} · candidate ${f.feedback.recorded?.candidate_id}). It does not apply to this output; inspect it before choosing a verdict.`));
+    const draft = upDraft(f);
+    const bar = el('section','review-bar'); bar.setAttribute('aria-label','Screenshot review');
+    const row = el('div','review-bar-row');
     const verdicts = el('div','verdicts'); verdicts.setAttribute('role','group'); verdicts.setAttribute('aria-label','Human verdict');
+    const notes = el('div','review-note-row'); notes.id = 'review-note-row';
+    const toggle = button('Add note',() => { draft.noteOpen = notes.hidden; showNotes(draft.noteOpen); if (draft.noteOpen) textarea.focus(); },'quiet note-toggle'); toggle.setAttribute('aria-controls','review-note-row');
+    const showNotes = (open) => { notes.hidden = !open; toggle.textContent = open ? 'Hide note' : (draft.note ? 'Edit note' : 'Add note'); toggle.setAttribute('aria-expanded',String(open)); };
     for (const [value,label] of [['approve','Approve'],['issue','Issue'],['reject','Reject'],['defer','Defer'],['pending','Pending']]) {
-      const btn = button(label,() => { draft.verdict = value; draft.dirty = true; verdicts.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed',String(node.dataset.value === value))); upSave(f,true); });
+      const btn = button(label,() => {
+        draft.verdict = value; draft.dirty = true;
+        verdicts.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed',String(node.dataset.value === value)));
+        if ((value === 'issue' || value === 'reject') && notes.hidden) { draft.noteOpen = true; showNotes(true); }
+        upSave(f,true);
+      });
       btn.dataset.verdict = value === 'approve' ? 'accept' : value; btn.dataset.value = value; btn.setAttribute('aria-pressed',String(draft.verdict === value));
-      if (value === 'approve' && !f.approvable) { btn.disabled = true; btn.dataset.permanentlyDisabled = 'true'; btn.title = 'Approval needs a completed native render with matching captures.'; }
+      if (value === 'pending') btn.classList.add('verdict-reset');
+      if (value === 'approve' && !f.approvable) { btn.disabled = true; btn.dataset.permanentlyDisabled = 'true'; btn.title = 'Approval needs a completed VisPy2 screenshot with matching captures.'; }
       verdicts.append(btn);
     }
-    verdicts.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed',String(node.dataset.value === draft.verdict)));
-    const label = el('label','','Review notes'); label.htmlFor = 'review-note'; const textarea = el('textarea'); textarea.id = 'review-note'; textarea.rows = 2; textarea.value = draft.note; textarea.placeholder = 'Describe missing elements, wrong data or layout defects.';
-    textarea.addEventListener('input',() => { draft.note = textarea.value; draft.dirty = true; upSave(f,false); });
     const status = el('span','save-status','Saved assessment'); status.id = 'save-status'; status.setAttribute('aria-live','polite');
-    const next = f.approvable ? nextToReview(f) : null;
-    const nextLink = next ? el('a','primary-button next-figure','Next figure →') : null; if (nextLink) { nextLink.href = upHash(next.key); nextLink.title = upTitle(next); }
-    const form = el('div'); add(form, verdicts, f.approvable ? null : el('p','muted','Approve is unavailable because VisPy2 drew nothing to approve. You can still record an issue, a rejection or a deferral.'), label, textarea, add(el('div','save-row'),status,nextLink)); review.body.append(form); setTimeout(() => setStatus(draft));
-    const history = el('details','history'); const entries = f.feedback.history || []; history.append(el('summary','',`Assessment history (${entries.length})`)); const list = el('ol');
+    const nextLink = next ? el('a','primary-button next-figure','Next figure →') : el('a','quiet-link next-figure','Back to the gallery');
+    nextLink.href = next ? upHash(next.key) : `#${GALLERY}`; if (next) nextLink.title = upTitle(next);
+    add(row, add(el('div','review-bar-label'), el('strong','','Screenshot review'), el('span','muted','judges the two screenshots only')), verdicts, toggle, status, nextLink);
+    const label = el('label','','Note'); label.htmlFor = 'review-note'; const textarea = el('textarea'); textarea.id = 'review-note'; textarea.rows = 2; textarea.value = draft.note; textarea.placeholder = 'Describe missing elements, wrong data or layout defects.';
+    textarea.addEventListener('input',() => { draft.note = textarea.value; draft.dirty = true; upSave(f,false); });
+    add(notes, label, textarea);
+    bar.append(row);
+    if (f.feedback.stale) bar.append(el('p','stale',`An earlier verdict is kept (${upVerdictLabels[f.feedback.recorded?.verdict] || f.feedback.recorded?.verdict} · ${f.feedback.recorded?.timestamp} · candidate ${f.feedback.recorded?.candidate_id}). It does not apply to these screenshots.`));
+    if (!f.approvable) bar.append(el('p','muted review-bar-hint','Approve is unavailable: VisPy2 drew nothing. You can still record an issue, a rejection or a deferral.'));
+    bar.append(notes);
+    showNotes(Boolean(draft.noteOpen || draft.note || ['issue','reject'].includes(draft.verdict)));
+    main.append(bar); setTimeout(() => setStatus(draft));
+  }
+  function upHistory(main, f) {
+    if (state.read_only) return;
+    const history = el('details','technical history'); const entries = f.feedback.history || []; history.append(el('summary','',`Assessment history (${entries.length})`)); const list = el('ol');
     entries.slice().reverse().forEach(entry => { const line = el('li'); add(line, el('strong','',`${upVerdictLabels[entry.verdict] || entry.verdict} · ${entry.timestamp || ''}${entry.figure_fingerprint !== f.fingerprint ? ' · other inputs' : ''}`)); if (entry.note) line.append(el('p','',entry.note)); line.append(el('code','',`${entry.candidate_id || ''} ${String(entry.figure_fingerprint || '').slice(0,12)}`)); list.append(line); });
-    history.append(entries.length ? list : el('p','muted','No earlier assessments recorded.')); review.body.append(history); main.append(review.node);
+    history.append(entries.length ? list : el('p','muted','No earlier assessments recorded.')); main.append(history);
   }
   const queueOrder = () => upFigures().filter(f => f.approvable);
   function nextToReview(f) {
@@ -517,19 +543,24 @@
     return order.slice(index + 1).find(pending) || order.find(pending) || null;
   }
   function renderUpstreamFigure(main, f) {
-    intro(main, `MATPLOTLIB GALLERY · ${String(f.example.category).replaceAll('_',' ').toUpperCase()}`, upTitle(f), f.approvable ? 'The original script, drawn by Matplotlib and by VisPy2. Does the VisPy2 version show the same plot?' : 'VisPy2 cannot draw this figure yet. It stays in the coverage list until support lands.', add(el('span','focus-badges'), upAutoBadge(f), upVerdict(f)));
     const sequence = f.approvable ? queueOrder() : upFigures();
     const index = sequence.findIndex(x => x.key === f.key);
-    const navigation = el('nav','case-navigation'); navigation.setAttribute('aria-label','Figure navigation'); const actions = el('div','actions');
     const previous = sequence[index - 1]; const next = f.approvable ? nextToReview(f) : sequence[index + 1];
-    for (const [target,label,name] of [[previous,'← Previous','Previous figure'],[next,'Next →','Next figure']]) { const step = button(label,() => { if (target) location.hash = upHash(target.key); },'quiet'); step.setAttribute('aria-label',name); if (target) step.title = upTitle(target); else { step.disabled = true; step.dataset.permanentlyDisabled = 'true'; } actions.append(step); }
-    const back = el('a','quiet-link','Back to the gallery'); back.href = `#${GALLERY}`;
-    add(navigation, actions, el('span','muted',f.approvable ? `${upstream().counts.awaiting_verdict} awaiting a verdict` : `${index + 1} of ${sequence.length} figures in this pilot`), back); main.append(navigation);
+    // Compact header: title, official gallery page, status, previous/back.
+    const header = el('div','figure-header');
+    const title = el('div','figure-title'); add(title, el('h1','',upTitle(f)), galleryLink(f,'gallery-link','Matplotlib gallery page ↗'));
+    const meta = el('div','figure-meta'); add(meta, add(el('span','focus-badges'), upAutoBadge(f), upVerdict(f)));
+    if (previous) { const back = el('a','quiet-link','← Previous'); back.href = upHash(previous.key); back.title = upTitle(previous); meta.append(back); }
+    const gallery = el('a','quiet-link','All figures'); gallery.href = `#${GALLERY}`; meta.append(gallery);
+    add(header, title, meta); main.append(header);
     const siblings = upFigures().filter(x => x.example_id === f.example_id && x.run === f.run).sort((a,b) => a.figure_index - b.figure_index);
-    if (siblings.length > 1) { const tabs = el('div','media-toggles figure-tabs'); tabs.setAttribute('role','group'); tabs.setAttribute('aria-label','Figures of this example'); siblings.forEach(s => { const tab = button(`Figure ${s.figure_index + 1}`,() => { location.hash = upHash(s.key); }); tab.setAttribute('aria-pressed',String(s.key === f.key)); tabs.append(tab); }); main.append(add(el('div','state-bar'), el('span','muted','This script makes several figures; each has its own verdict:'), tabs)); }
+    if (siblings.length > 1) { const tabs = el('div','media-toggles figure-tabs'); tabs.setAttribute('role','group'); tabs.setAttribute('aria-label','Figures of this example'); siblings.forEach(s => { const tab = button(`Figure ${s.figure_index + 1}`,() => { location.hash = upHash(s.key); }); tab.setAttribute('aria-pressed',String(s.key === f.key)); tabs.append(tab); }); main.append(add(el('div','state-bar compact-tabs'), el('span','muted','Each figure of this script has its own verdict:'), tabs)); }
+    // Screenshot review first: one verdict toolbar, then the two screenshots.
+    upReviewBar(main, f, next);
+    add(main, add(el('div','media-grid screenshot-grid'), upMedia(f,'reference'), upMedia(f,'native')));
+    // Secondary: optional interactive check on the server desktop.
     upRuns(main, f);
-    upFeedback(main, f);
-    add(main, add(el('div','media-grid'), upMedia(f,'reference'), upMedia(f,'native')));
+    upHistory(main, f);
     const criteria = el('details','technical'); criteria.append(el('summary','','What to check')); const holder = el('div'); upCriteria(holder, f); criteria.append(holder); main.append(criteria);
     const technical = el('details','technical'); technical.append(el('summary','','Technical details: known differences, source and hashes'));
     const body = el('div');
@@ -537,7 +568,7 @@
     const fields = el('div','candidate'); const run = upstream().runs[f.run] || {};
     for (const [label,value] of [['Automated status',`${f.automated.label}: ${f.automated.summary}`],['Figure identity',f.key],['Figure fingerprint',f.fingerprint],['Candidate',run.candidate_id],['Source sha256',f.example.source_sha256],['Matplotlib image sha256',f.reference.image_sha256],['VisPy2 image sha256',f.native.image_sha256],['Native capture',f.native.capture_method]]) add(fields, add(el('div'),el('span','field-label',label),el('code','',value || 'Not recorded')));
     body.append(fields);
-    const links = el('ul','text-list'); for (const [label,url] of [['Matplotlib gallery page',f.example.page_url],['Upstream source at the pinned revision',f.example.source_url]]) { if (!url || !/^https:\/\//.test(url)) continue; const a = el('a','',label); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; links.append(add(el('li'),a)); } body.append(links);
+    const links = el('ul','text-list'); for (const [label,url] of [['Matplotlib gallery page',galleryUrl(f.example.page_url)],['Upstream source at the pinned revision',f.example.source_url]]) { if (!url || !/^https:\/\//.test(url)) continue; const a = el('a','',label); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; links.append(add(el('li'),a)); } body.append(links);
     if (f.classification_notes?.length) { const notes = el('ul','text-list'); f.classification_notes.forEach(t => notes.append(el('li','',t))); body.append(el('h3','','Classification notes'), notes); }
     const sourceUrl = safeUrl(f.source);
     if (sourceUrl) { const source = el('details','source upstream-source'); source.append(el('summary','','Unchanged upstream script')); const pre = el('pre','comparison-code','Loading…'); source.append(pre); source.addEventListener('toggle',async () => { if (!source.open || pre.dataset.loaded) return; try { const response = await fetch(sourceUrl,{cache:'no-store'}); if (!response.ok) throw new Error(`HTTP ${response.status}`); pre.textContent = await response.text(); pre.dataset.loaded = '1'; } catch (error) { pre.textContent = `Source unavailable: ${error.message}`; } }); body.append(source); }

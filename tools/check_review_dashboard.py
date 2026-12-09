@@ -154,6 +154,49 @@ def check_upstream(
                 if f["native"]["status"] == "passed" and f["section"] == "original"
             )
             unsupported = next(f for f in figures if f["native"]["status"] != "passed")
+            # Laptop first viewport: verdicts and both screenshots visible without scrolling.
+            page.set_viewport_size({"width": 1366, "height": 768})
+            for figure in (passed, unsupported):
+                page.goto(
+                    url + "/#" + quote("upstream:" + figure["key"], safe=""),
+                    wait_until="networkidle",
+                )
+                page.wait_for_function(
+                    "() => [...document.querySelectorAll('.media-grid img')].every(i => i.complete)"
+                )
+                visible = [
+                    page.get_by_role("button", name=name, exact=True)
+                    for name in ("Approve", "Issue", "Reject", "Defer")
+                ] + [page.locator(".media-grid .media-card").nth(i) for i in (0, 1)]
+                for locator in visible:
+                    box = locator.bounding_box()
+                    assert box and box["y"] >= 0 and box["y"] + 40 <= 768, (figure["key"], box)
+                for image in page.locator(".media-grid img").all():
+                    box = image.bounding_box()
+                    assert box["y"] + box["height"] <= 768, (figure["key"], box)
+                link = page.get_by_role("link", name="Matplotlib gallery page ↗")
+                assert link.get_attribute("href") == figure["example"]["page_url"]
+                assert link.get_attribute("target") == "_blank"
+                assert "noopener" in link.get_attribute("rel")
+                tops = page.evaluate(
+                    """() => ['.review-bar', '.media-grid', '.run-panel', 'details.history']
+                    .map(s => document.querySelector(s)?.getBoundingClientRect().top ?? null)"""
+                )
+                assert all(t is not None for t in tops) and tops == sorted(tops), tops
+                assert page.locator(".assessment-panel").count() == 0
+                assert page.locator("#review-note-row").is_hidden()
+                page.screenshot(
+                    path=str(output / f"laptop-{figure['native']['status']}.png"), full_page=False
+                )
+            page.get_by_role("button", name="Add note", exact=True).click()
+            assert page.locator("#review-note").is_visible()
+            page.get_by_role("button", name="Hide note", exact=True).click()
+            page.goto(url + "/", wait_until="networkidle")
+            assert page.locator(".example-list .gallery-link").count() == len(
+                {f["example_id"] for f in figures}
+            )
+            page.set_viewport_size({"width": 1500, "height": 1000})
+            result["laptop_first_viewport"] = "verdicts and both screenshots visible at 1366x768"
             # Desktop figure pages, side by side.
             for name, figure in (
                 ("upstream-passed.png", passed),

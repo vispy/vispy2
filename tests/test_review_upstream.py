@@ -79,6 +79,7 @@ def make_run(
                 "source_file": source,
                 "source_sha256": sha(data),
                 "source_url": "https://example.invalid/" + example_id,
+                "page_url": f"https://matplotlib.org/stable/gallery/{example_id}.html",
                 "audit": {"code_lines": lines},
             }
         )
@@ -492,3 +493,44 @@ def test_dashboard_assets_cover_upstream_controls():
     # Gateway rewrites depend on these exact legacy strings.
     assert "if (!reading && !state.read_only) renderRuns(main,item);" in script
     assert "'Connected locally'" in script and "Run locally" in script
+
+
+def test_figure_carries_official_gallery_page_link(pilot):
+    base, ready = pilot
+    item = figure(review(ready, base / "state").snapshot([]), "original:cat/simple#fig00")
+    assert item["example"]["page_url"] == "https://matplotlib.org/stable/gallery/cat/simple.html"
+    script = (web.ASSETS / "app.js").read_text()
+    # Only https links on matplotlib.org, opened in a new tab without an opener.
+    assert "url.protocol === 'https:' && url.hostname === 'matplotlib.org'" in script
+    assert "a.target = '_blank'; a.rel = 'noopener noreferrer';" in script
+    assert "'Matplotlib gallery page ↗'" in script and "'Gallery page ↗'" in script
+
+
+def test_figure_page_puts_screenshot_review_before_interactive_runs():
+    script = (web.ASSETS / "app.js").read_text()
+    body = script[script.index("function renderUpstreamFigure(") :]
+    order = [
+        body.index("galleryLink(f,'gallery-link'"),
+        body.index("upReviewBar(main, f, next);"),
+        body.index("upMedia(f,'reference'), upMedia(f,'native')"),
+        body.index("upRuns(main, f);"),
+        body.index("upHistory(main, f);"),
+    ]
+    assert order == sorted(order)
+    # One verdict control set: no second assessment panel that could double-save.
+    assert script.count("setAttribute('aria-label','Human verdict')") == 2  # API + gallery
+    assert "'Screenshot review'" in script
+    assert "it is not interactive acceptance" in up.VERDICT_HELP["approve"]
+
+
+def test_saved_approval_persists_with_its_fingerprint_across_restart(pilot):
+    base, ready = pilot
+    key = "original:cat/simple#fig00"
+    save(review(ready, base / "state"), key, "approve", "screenshots match")
+    before = (base / "state" / "upstream-feedback.json").read_bytes()
+    restarted = review(ready, base / "state").snapshot([])
+    item = figure(restarted, key)
+    assert item["feedback"]["verdict"] == "approve" and not item["feedback"]["stale"]
+    assert item["feedback"]["recorded"]["figure_fingerprint"] == item["fingerprint"]
+    assert key not in restarted["queue"]
+    assert (base / "state" / "upstream-feedback.json").read_bytes() == before

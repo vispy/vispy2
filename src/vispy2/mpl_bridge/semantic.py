@@ -97,6 +97,14 @@ def _text(text: Any, context: str, *, rotation: float = 0) -> str:
     return value
 
 
+def _is_math(label: str) -> bool:
+    """Matplotlib would typeset the label as math (an even count of unescaped $)."""
+    import matplotlib
+    from matplotlib import cbook
+
+    return bool(matplotlib.rcParams["text.usetex"] or cbook.is_math_text(label))
+
+
 def _is_category_axis(axis: Any) -> bool:
     """Stock string categories: converter, locator and formatter all unmodified."""
     from matplotlib.category import StrCategoryConverter, StrCategoryFormatter, StrCategoryLocator
@@ -113,9 +121,22 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
         AutoLocator,
         FixedFormatter,
         FixedLocator,
+        FormatStrFormatter,
+        FuncFormatter,
         NullFormatter,
         NullLocator,
         ScalarFormatter,
+        StrMethodFormatter,
+    )
+
+    # Fixed positions never move under navigation, so any stock formatter's labels
+    # for them are fixed too (Matplotlib 3.11 set_ticks(labels=...) uses FuncFormatter).
+    fixed_label_formatters = (
+        ScalarFormatter,
+        FixedFormatter,
+        FuncFormatter,
+        StrMethodFormatter,
+        FormatStrFormatter,
     )
 
     locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
@@ -151,7 +172,7 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
         labels = tuple(str(v) for v in formatter.format_ticks(values))
         if not values or not np.all(np.isfinite(values)):
             _reject(f"{source_id}: empty or nonfinite category ticks")
-        if any("$" in label for label in labels):
+        if any(_is_math(label) for label in labels):
             _reject(f"{source_id}: math tick labels are unsupported")
         report.append(
             SemanticDiagnostic(
@@ -166,7 +187,10 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
             explicit_labels=labels,
             target_count=None,
         )
-    if type(locator) not in (AutoLocator, FixedLocator) or type(formatter) not in (
+    if type(locator) is FixedLocator:
+        if type(formatter) not in fixed_label_formatters:
+            _reject(f"{source_id}: unsupported formatter for fixed ticks")
+    elif type(locator) is not AutoLocator or type(formatter) not in (
         ScalarFormatter,
         FixedFormatter,
     ):
@@ -188,11 +212,21 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
     if not np.all(np.isfinite(values)):
         _reject(f"{source_id}: nonfinite explicit ticks")
     labels = tuple(str(v) for v in formatter.format_ticks(values))
-    if any("$" in label for label in labels):
+    if any(_is_math(label) for label in labels):
         _reject(f"{source_id}: math tick labels are unsupported")
+    if any("\n" in label for label in labels):
+        _reject(f"{source_id}: multi-line tick labels are unsupported")
     # ScalarFormatter offsets would make detached explicit labels misleading.
     if formatter.get_offset():
         _reject(f"{source_id}: offset/scientific explicit tick formatting is unsupported")
+    if type(formatter) not in (ScalarFormatter, FixedFormatter):
+        report.append(
+            SemanticDiagnostic(
+                "native-fixed-tick-labels",
+                f"{len(values)} fixed tick positions kept the labels Matplotlib's {type(formatter).__name__} gives them, resolved once at import as explicit ticks; the positions do not move under navigation.",
+                source_id,
+            )
+        )
     return TickSpec(
         kind=TickSpecKind.EXPLICIT,
         explicit_values=values,

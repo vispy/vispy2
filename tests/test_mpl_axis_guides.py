@@ -73,3 +73,37 @@ def test_axis_guide_refusals(build, match):
 
     with pytest.raises(SemanticImportError, match=match):
         _guides(build)
+
+
+def test_fixed_ticks_keep_labels_from_any_stock_formatter():
+    from matplotlib.figure import Figure
+    from matplotlib.ticker import FixedLocator, StrMethodFormatter
+    from gsp.protocol import TickSpecKind
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure()
+    ax = figure.subplots()
+    ax.barh([0, 1, 2], [3, 1, 2])
+    ax.set_yticks([0, 1, 2], labels=["Tom", "Dick", "Harry"])  # FuncFormatter in 3.11
+    ax.xaxis.set_major_locator(FixedLocator([0, 1.5, 3]))
+    ax.xaxis.set_major_formatter(StrMethodFormatter("${x:.1f}"))
+    compiled = compile_figure(figure)
+    specs = {g.dimension.value: g.tick_spec for g in compiled.scene.axis_guides}
+    assert specs["y"].kind is TickSpecKind.EXPLICIT
+    assert specs["y"].explicit_labels == ("Tom", "Dick", "Harry")
+    assert specs["x"].explicit_values == (0.0, 1.5, 3.0)
+    assert specs["x"].explicit_labels == ("$0.0", "$1.5", "$3.0")
+    codes = [d.code for d in compiled.report]
+    assert codes.count("native-fixed-tick-labels") == 2
+
+
+def test_math_fixed_tick_labels_stay_refused():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure = Figure()
+    ax = figure.subplots()
+    ax.plot([0, 1], [0, 1])
+    ax.set_xticks([0, 1], labels=[r"$\alpha$", "b"])
+    with pytest.raises(SemanticImportError, match="math tick labels"):
+        compile_figure(figure)

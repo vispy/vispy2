@@ -373,14 +373,43 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
+def _resolved_auto_interpolation(artist: Any) -> str:
+    """Resolve Matplotlib's ``'auto'``/``'antialiased'`` image interpolation exactly.
+
+    This mirrors ``matplotlib.image._resample`` (3.11): the image is drawn with
+    ``'nearest'`` when both display sides are upsampled by more than 3x or by exactly
+    1x or 2x, and with a Hanning anti-aliasing filter otherwise. The display size is
+    taken from the drawn figure's own data transform, so the decision is Matplotlib's.
+    """
+    data = artist.get_array()
+    if data is None or data.ndim < 2 or data.size == 0:
+        return "hanning"
+    rows, columns = data.shape[:2]
+    left, right, bottom, top = (float(v) for v in artist.get_extent())
+    corners = np.array([[left, bottom], [right, top]])
+    disp = artist.get_transform().transform(corners)
+    dispx = float(np.abs(np.diff(disp[:, 0]))[0])
+    dispy = float(np.abs(np.diff(disp[:, 1]))[0])
+    if (dispx > 3 * columns or dispx == columns or dispx == 2 * columns) and (
+        dispy > 3 * rows or dispy == rows or dispy == 2 * rows
+    ):
+        return "nearest"
+    return "hanning"
+
+
 def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     from matplotlib.colors import Colormap
 
     reasons = []
     if artist.get_transform() is not ax.transData:
         reasons.append("image is not in data coordinates")
-    if artist.get_interpolation() not in ("nearest", "none"):
+    interpolation = artist.get_interpolation()
+    if interpolation in ("auto", "antialiased"):
+        interpolation = _resolved_auto_interpolation(artist)
+    if interpolation not in ("nearest", "none"):
         reasons.append(f"unsupported interpolation: {artist.get_interpolation()}")
+        if interpolation != artist.get_interpolation():
+            reasons[-1] += f" (resolves to {interpolation})"
     if artist.origin not in ("upper", "lower"):
         reasons.append("unknown origin")
     extent = tuple(float(v) for v in artist.get_extent())

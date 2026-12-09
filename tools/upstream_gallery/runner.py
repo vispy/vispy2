@@ -324,6 +324,16 @@ def run_example(
             work, out = tmp / "work", tmp / "out"
             for path in (work, out, tmp / "mplconfig", tmp / "home"):
                 path.mkdir()
+            # Sibling helper modules the gallery imports from the example directory
+            # (sphinx-gallery puts that directory on sys.path), copied unchanged and
+            # hash-checked against the corpus; the harness adds the work directory.
+            helpers = []
+            for helper in example.get("helpers") or ():
+                helper_source = contained(corpus_root, helper["file"])
+                if sha256_file(helper_source) != helper["sha256"]:
+                    raise ValueError(f"{example['id']}: helper {helper['file']} hash differs")
+                shutil.copy2(helper_source, work / Path(helper["file"]).name)
+                helpers.append(Path(helper["file"]).name)
             spec = {
                 "mode": mode,
                 "source": str(source),
@@ -331,6 +341,8 @@ def run_example(
                 "out_dir": str(out),
                 "work_dir": str(work),
             }
+            if helpers:
+                spec["helpers"] = helpers
             # With analysis, the child entry point is analysis.py, which runs the
             # unchanged harness (same bytes, same capture identity) and observes it.
             entry = HARNESS

@@ -359,6 +359,10 @@ def run(spec: dict[str, Any]) -> dict[str, Any]:
 
     install_sandbox([work, out, Path(os.environ["MPLCONFIGDIR"])])
     os.chdir(work)
+    if spec.get("helpers"):
+        # Declared, hash-checked sibling helper modules (see runner): importable as
+        # in the gallery build, which runs each example from its own directory.
+        sys.path.insert(0, str(work))
     namespace = {"__name__": "__main__", "__file__": source_path.name, "__builtins__": __builtins__}
     # Last step before the script: the same recorded state in every mode.
     result["random_state"] = seed_random_state()

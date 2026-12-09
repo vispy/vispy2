@@ -572,3 +572,40 @@ def test_figure_show_is_non_blocking_and_captured_at_the_next_boundary(tmp_path)
     outcome = _agg_values(tmp_path, "fs", body)
     assert outcome["values"] == ["V 1"]
     assert [f["boundary"] for f in outcome["result"]["figures"]] == ["show"]
+
+
+def test_declared_sibling_helper_modules_are_importable_and_hash_checked(tmp_path):
+    corpus_root, run_root = tmp_path / "corpus", tmp_path / "run"
+    script = "import helper_units\nimport matplotlib.pyplot as plt\nplt.plot(helper_units.VALUES)\n"
+    corpus = write_corpus(corpus_root, {"u/uses": script, "u/plain": script})
+    helper = corpus_root / "sources/u/helper_units.py"
+    helper.write_bytes(b"VALUES = [1, 2, 3]\n")
+    corpus["examples"][0]["helpers"] = [
+        {"file": "sources/u/helper_units.py", "sha256": sha256_bytes(helper.read_bytes())}
+    ]
+    (corpus_root / "corpus.json").write_text(json.dumps(corpus))
+    run = runner.run_corpus(
+        corpus_root,
+        run_root,
+        PY,
+        ["u/uses", "u/plain"],
+        timeout_s=60,
+        lock=None,
+        backends=("matplotlib",),
+    )
+    by_id = {f["example_id"]: f for f in run["figures"]}
+    assert by_id["u/uses"]["matplotlib"]["status"] == "passed"
+    # Undeclared helpers stay unavailable: only the corpus decides.
+    assert by_id["u/plain"]["matplotlib"]["status"] == "dependency_missing"
+    corpus["examples"][0]["helpers"][0]["sha256"] = "0" * 64
+    (corpus_root / "corpus.json").write_text(json.dumps(corpus))
+    with pytest.raises(ValueError, match="helper .* hash differs"):
+        runner.run_corpus(
+            corpus_root,
+            tmp_path / "run2",
+            PY,
+            ["u/uses"],
+            timeout_s=60,
+            lock=None,
+            backends=("matplotlib",),
+        )

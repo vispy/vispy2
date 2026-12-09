@@ -577,7 +577,13 @@ def _compile_visuals(
                 f"{visual_id}:outline",
                 _frozen(artist.outline, np.float64),
                 artist.path_lengths,
-                _frozen(np.rint(np.clip(artist.outline_color[None], 0, 1) * 255), np.uint8),
+                _frozen(
+                    np.rint(
+                        np.clip(np.tile(artist.outline_color, (len(artist.path_lengths), 1)), 0, 1)
+                        * 255
+                    ),
+                    np.uint8,
+                ),
                 artist.outline_width * snapshot.dpi / 72.0,
                 cap=StrokeCap.ROUND,
                 join=StrokeJoin.ROUND,

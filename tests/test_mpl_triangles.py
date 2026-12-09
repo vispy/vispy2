@@ -92,13 +92,13 @@ def test_broken_barh_rectangles_become_two_triangles_each():
 
     def build(ax):
         ax.broken_barh([(0, 3), (5, 1)], ("CPU 1", 0.4), align="center")
-        ax.broken_barh([(1, 1.5)], ("disk", 0.4), align="center", color="tab:orange")
+        ax.broken_barh([(1, 1.5), (4, 1)], ("disk", 0.4), align="center", color="tab:orange")
         ax.invert_yaxis()
 
     compiled, _ = _compile(build)
     visuals = compiled.scene.visuals
     fills = [v for v in visuals if isinstance(v, PrimitiveVisual)]
-    assert [len(v.positions) for v in fills] == [12, 6]
+    assert [len(v.positions) for v in fills] == [12, 12]
     first = np.asarray(fills[0].positions, dtype=np.float64)
     np.testing.assert_allclose(
         first[:6], [[0, -0.2], [0, 0.2], [3, 0.2], [0, -0.2], [3, 0.2], [3, -0.2]], atol=1e-6
@@ -112,12 +112,12 @@ def test_broken_barh_rectangles_become_two_triangles_each():
     # color= also sets the 1 pt edge: a face-coloured round-joined loop after the fill.
     (outline,) = [v for v in visuals if isinstance(v, PathVisual)]
     assert visuals.index(outline) == visuals.index(fills[1]) + 1
-    assert outline.path_lengths == (5,)
+    assert outline.path_lengths == (5, 5)
     np.testing.assert_allclose(
-        outline.positions, [[1, 0.8], [1, 1.2], [2.5, 1.2], [2.5, 0.8], [1, 0.8]], atol=1e-6
+        outline.positions[:5], [[1, 0.8], [1, 1.2], [2.5, 1.2], [2.5, 0.8], [1, 0.8]], atol=1e-6
     )
     assert outline.cap is StrokeCap.ROUND and outline.join is StrokeJoin.ROUND
-    np.testing.assert_array_equal(outline.colors, [[255, 127, 14, 255]])
+    np.testing.assert_array_equal(outline.colors, [[255, 127, 14, 255]] * 2)
     assert outline.widths == pytest.approx(100 / 72)
     assert any(d.code == "native-triangles" for d in compiled.report)
 

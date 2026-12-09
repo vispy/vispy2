@@ -25,12 +25,14 @@ try:
     from .review_syntax import script_tokens
     from .review_windows import arrange_process_windows, desktop_area
     from .review_media import clean_environment, digest, fingerprint, prepare, probe, source_inputs
+    from . import review_upstream
 except ImportError:
     from review_cases import CASES, ROOT, get_case
     from review_source import user_scripts
     from review_syntax import script_tokens
     from review_windows import arrange_process_windows, desktop_area
     from review_media import clean_environment, digest, fingerprint, prepare, probe, source_inputs
+    import review_upstream
 
 ASSETS = ROOT / "tools/review_web_assets"
 DEFAULT_FOCUS = ROOT / "tools/review_focus.json"
@@ -163,6 +165,8 @@ class Workspace:
         launch_frames: int = 0,
         runtime_probe=probe,
         focus: Path | None = DEFAULT_FOCUS,
+        upstream: Path | None = None,
+        upstream_launcher=None,
     ) -> None:
         # Preserve a virtual environment's executable symlink, rather than resolving to base Python.
         self.python = python.expanduser().absolute()
@@ -190,6 +194,16 @@ class Workspace:
                 )
         else:
             self.feedback = {"schema": "vispy2.review-feedback.v1", "cases": {}}
+        # Upstream gallery figures: frozen at startup; restart to switch candidates.
+        self.upstream = (
+            review_upstream.UpstreamReview(
+                upstream,
+                self.directory,
+                **({"launcher_factory": upstream_launcher} if upstream_launcher else {}),
+            )
+            if upstream
+            else None
+        )
 
     def current_runtime(self, *, force: bool = False) -> dict:
         if force or time.monotonic() - self.last_probe > 10:
@@ -345,6 +359,8 @@ class Workspace:
             for process, summary in zip(self.processes.values(), summaries, strict=True):
                 code = process["_process"].poll()
                 summary.update(status="running" if code is None else "exited", returncode=code)
+                if code is not None and "_handle" in process:
+                    self._release(process)
             evidence_items = [
                 {
                     "title": "Exact RC3 wheel qualification",
@@ -375,7 +391,7 @@ class Workspace:
                                 "summary": "Local automated evidence; not human acceptance.",
                             }
                         )
-            return {
+            result = {
                 "title": "GSP + VisPy2 · first-alpha review",
                 "csrf_token": self.token,
                 "candidate": {
@@ -433,8 +449,17 @@ class Workspace:
                     },
                 ],
             }
+            if self.upstream is not None:
+                result["upstream"] = self.upstream.snapshot(summaries)
+            return result
 
     def save_feedback(self, data: dict) -> None:
+        if "figure_key" in data:
+            if self.upstream is None:
+                raise ValueError("no upstream gallery is configured")
+            with self.lock:
+                self.upstream.save_feedback(data)
+            return
         with self.lock:
             identifier, verdict, note = (
                 data.get("case_id"),
@@ -476,10 +501,65 @@ class Workspace:
             }
             atomic_json(self.feedback_path, self.feedback)
 
+    def _check_launch_slots(self, count: int) -> None:
+        active = [p for p in self.processes.values() if p["_process"].poll() is None]
+        if len(active) + count > 2:
+            raise ValueError("two examples are already running; stop or close them first")
+        if sys.platform.startswith("linux") and not (
+            os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+        ):
+            raise ValueError("no desktop display is available on the server computer")
+
+    def launch_upstream(self, data: dict) -> None:
+        """Start allowlisted upstream figure windows: identifiers only, no paths or commands."""
+        if self.upstream is None:
+            raise ValueError("no upstream gallery is configured")
+        if self.upstream.launcher is None:
+            raise ValueError(f"launch unavailable: {self.upstream.launch_reason}")
+        plans = self.upstream.plan(data)
+        key = data["figure_key"]
+        names = ["reference", "native"] if data["mode"] == "both" else [data["mode"]]
+        active = [p for p in self.processes.values() if p["_process"].poll() is None]
+        if any(p.get("figure_key") == key and p["backend"] in names for p in active):
+            raise ValueError("that figure/mode is already running")
+        self._check_launch_slots(len(plans))
+        launched = []
+        try:
+            for name, plan in zip(names, plans, strict=True):
+                identifier = uuid.uuid4().hex
+                process, log, handle = self.upstream.launcher.start(plan)
+                self.processes[identifier] = {
+                    "id": identifier,
+                    "case_id": "upstream:" + key,
+                    "figure_key": key,
+                    "backend": name,
+                    "started": now(),
+                    "_process": process,
+                    "_log": log,
+                    "_handle": handle,
+                }
+                launched.append(identifier)
+        except Exception:
+            for identifier in launched:
+                self.stop(identifier)
+            raise
+
+    def _release(self, record: dict) -> None:
+        """Clean up an upstream child's temporary directory once, keeping its log."""
+        handle = record.pop("_handle", None)
+        if handle is None:
+            return
+        kept = self.directory / f"process-{record['id']}.log"
+        self.upstream.launcher.stop(handle, kept)
+        record["_log"] = kept
+
     def launch(self, data: dict) -> None:
         with self.lock:
             if self.closed:
                 raise RuntimeError("review workspace is closed")
+            if "figure_key" in data:
+                self.launch_upstream(data)
+                return
             case = get_case(data.get("case_id"))
             if case.kind == "reading":
                 raise ValueError("this is a reading case")
@@ -549,7 +629,11 @@ class Workspace:
         with self.lock:
             if identifier not in self.processes:
                 raise ValueError("unknown review process")
-            process = self.processes[identifier]["_process"]
+            record = self.processes[identifier]
+            if "_handle" in record:
+                self._release(record)  # Bounded group stop and temporary-directory cleanup.
+                return
+            process = record["_process"]
             if process.poll() is not None:
                 return
             if os.name == "nt":
@@ -568,7 +652,10 @@ class Workspace:
     def logs(self, identifier: str) -> str:
         if identifier not in self.processes:
             raise ValueError("unknown review process")
-        with self.processes[identifier]["_log"].open("rb") as stream:
+        path = self.processes[identifier]["_log"]
+        if not path.is_file():
+            return ""
+        with path.open("rb") as stream:
             stream.seek(0, 2)
             stream.seek(max(0, stream.tell() - 65536))
             return stream.read().decode("utf-8", errors="replace")
@@ -634,7 +721,16 @@ def handler_for(workspace: Workspace):
                     identifier = parse_qs(route.query).get("id", [""])[0]
                     self.send_json(200, {"text": workspace.logs(identifier)})
                 elif route.path == "/api/export":
-                    self.send_json(200, workspace.feedback)
+                    exported = dict(workspace.feedback)
+                    if workspace.upstream is not None:
+                        exported["upstream"] = workspace.upstream.feedback
+                    self.send_json(200, exported)
+                elif route.path.startswith(f"/media/{review_upstream.MEDIA_PREFIX}/") and (
+                    workspace.upstream is not None
+                ):
+                    self.send_file(
+                        workspace.upstream.media_file(unquote(route.path[len("/media/") :]))
+                    )
                 elif route.path.startswith("/media/"):
                     self.send_file(
                         contained(workspace.media, unquote(route.path[len("/media/") :]))
@@ -672,7 +768,9 @@ def handler_for(workspace: Workspace):
                 status = 206
             self.send_response(status)
             content_type = mimetypes.guess_type(str(path))[0] or "application/octet-stream"
-            if path.suffix == ".md":
+            if path.suffix in (".log", ".py"):
+                content_type = "text/plain; charset=utf-8"
+            elif path.suffix == ".md":
                 content_type = "text/plain; charset=utf-8"
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(end - start + 1))
@@ -751,6 +849,11 @@ def main() -> None:
         default=DEFAULT_FOCUS,
         help="review focus manifest selecting the default cases",
     )
+    parser.add_argument(
+        "--upstream-ready",
+        type=Path,
+        help="frozen upstream gallery pilot-ready.json to review per output figure",
+    )
     parser.add_argument("--port", type=int, default=8297)
     parser.add_argument("--prepare", action="store_true", help="generate media before serving")
     parser.add_argument("--open", action="store_true", help="open the local page in a browser")
@@ -768,6 +871,7 @@ def main() -> None:
         evidence=args.evidence_dir,
         launch_frames=args.launch_frames,
         focus=args.focus,
+        upstream=args.upstream_ready,
     )
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(workspace))
     url = f"http://127.0.0.1:{server.server_port}"

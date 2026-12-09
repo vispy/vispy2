@@ -78,6 +78,7 @@
   }
   function acceptState(next) {
     state = next;
+    upAcceptState();
     for (const item of state.cases || []) { const draft = drafts.get(draftKey(item.id)); if (draft && !draft.dirty) { draft.note = item.feedback?.note || ''; draft.verdict = item.feedback?.verdict || 'pending'; } }
     document.title = `${state.title || 'VisPy2 release review'}`;
     $('#candidate-label').textContent = state.title || 'VisPy2 release candidate';
@@ -148,6 +149,7 @@
   function renderNavigation() {
     const nav = $('#navigation'); nav.replaceChildren();
     const overview = el('a', selectedId() === 'overview' || !selectedId() || selectedId().startsWith('batch=') ? 'active' : '', 'Overview'); overview.href = '#overview'; add(overview, el('span', 'nav-count', `${state.cases.length}`)); nav.append(overview);
+    renderUpstreamNavigation(nav);
     const caseLink = (item) => { const link = el('a', selectedId() === item.id ? 'active' : ''); link.href = `#${encodeURIComponent(item.id)}`; add(link, el('span', `nav-status ${item.feedback?.verdict || 'pending'}`), el('span', '', item.title)); return link; };
     const focused = state.cases.filter(inFocus);
     if (batches().length > 1) {
@@ -172,7 +174,8 @@
     renderNavigation();
     const main = $('#main'); main.replaceChildren();
     const id = selectedId(); const item = state.cases.find(c => c.id === id);
-    if (item) renderCase(main, item); else if (id === 'requests') renderRequests(main, true); else { renderOverview(main); if (id === 'history') $('#history')?.scrollIntoView(); else if (id.startsWith('batch=')) window.scrollTo(0, 0); }
+    const figure = id.startsWith('upstream:') ? upFigure(id.slice(9)) : null;
+    if (figure) renderUpstreamFigure(main, figure); else if (id === 'upstream') renderUpstreamOverview(main); else if (item) renderCase(main, item); else if (id === 'requests') renderRequests(main, true); else { renderOverview(main); if (id === 'history') $('#history')?.scrollIntoView(); else if (id.startsWith('batch=')) window.scrollTo(0, 0); }
     if (openSource && $('.source')) $('.source').open = true;
     if (focused && document.getElementById(focused)) { document.getElementById(focused).focus({preventScroll:true}); if (selection) document.getElementById(focused).setSelectionRange(...selection); }
   }
@@ -198,6 +201,7 @@
     const focus = currentBatch();
     const latest = isDefaultBatch(focus);
     intro(main, latest ? 'CURRENT REVIEW FOCUS' : `REVIEW INCREMENT${focus.item ? ' · ' + focus.item : ''}`, focus.title, latest ? 'Only this increment needs review now. Other unreviewed increments are listed below; earlier examples, decisions and feedback are kept under History.' : 'An earlier unreviewed increment. Use the list below to switch increments; earlier examples, decisions and feedback are kept under History.');
+    renderUpstreamTeaser(main);
     renderIncrements(main);
     const changed = panel('What changed'); const changes = el('ul','text-list'); (focus.changes || []).forEach(text => changes.append(el('li','',text))); changed.body.append(changes); main.append(changed.node);
     const inspect = panel('What to inspect'); const steps = el('ol','text-list'); (focus.inspect || []).forEach(text => steps.append(el('li','',text))); inspect.body.append(steps); main.append(inspect.node);
@@ -226,6 +230,7 @@
   function renderOverview(main) {
     if (focusIds().length) { renderFocus(main); return; }
     intro(main, 'VISUAL VALIDATION', 'Release review', 'Compare both backends, inspect the source, and record a decision for each case. Automated checks provide supporting evidence.');
+    renderUpstreamTeaser(main);
     const counts = {accept:0,issue:0,defer:0,pending:0}; state.cases.forEach(c => counts[c.feedback?.verdict || 'pending']++);
     const stats = el('div', 'stats');
     for (const [value, label, cls] of [[state.cases.length,'Review cases',''],[counts.accept,'Accepted','accept'],[counts.issue,'Issues found','issue'],[counts.pending,'Awaiting review','pending']]) add(stats, add(el('div', `stat ${cls}`), el('strong','',value), el('span','',label)));
@@ -467,10 +472,211 @@
     entries.slice().reverse().forEach(entry => { const line = el('li'); const timestamp = entry.timestamp || entry.saved_at || entry.at || ''; const fingerprint = entry.candidate_fingerprint || entry.fingerprint; const old = fingerprint && fingerprint !== state.candidate?.fingerprint; add(line,el('strong','',`${verdictLabels[entry.verdict] || entry.verdict || 'Assessment'}${timestamp ? ` · ${timestamp}` : ''}${old ? ' · earlier candidate' : ''}`)); if (entry.note) line.append(el('p','',entry.note)); if (fingerprint) line.append(el('code','',fingerprint)); list.append(line); });
     if (!entries.length) history.append(el('p','muted','No earlier assessments recorded.')); else history.append(list); review.body.append(history); main.append(review.node);
   }
+  // Upstream Matplotlib gallery: one review item per output figure.
+  const upVerdictLabels = {pending:'Pending', approve:'Approved', issue:'Issue found', reject:'Rejected', defer:'Deferred'};
+  const upVerdictBadge = {pending:'pending', approve:'accept', issue:'issue', reject:'reject', defer:'defer'};
+  const upDrafts = new Map(); const upTimers = new Map();
+  const upstream = () => state?.upstream || null;
+  const upFigures = () => upstream()?.figures || [];
+  const upFigure = (key) => upFigures().find(f => f.key === key);
+  const upHash = (key) => `#${encodeURIComponent('upstream:' + key)}`;
+  const upBatch = () => (upstream()?.batch || []).map(upFigure).filter(Boolean);
+  const upTitle = (f) => `${f.example_id}${f.figure_count > 1 ? ` · figure ${f.figure_index + 1} of ${f.figure_count}` : ''}`;
+  const upAutoBadge = (f) => badge(f.automated.status === 'passed' ? 'passed' : f.automated.status === 'invalid' || f.automated.status === 'failed' ? 'failed' : 'unsupported', f.automated.label);
+  const upVerdict = (f) => badge(upVerdictBadge[f.feedback.verdict] || 'pending', f.feedback.stale ? 'Pending · earlier verdict kept' : upVerdictLabels[f.feedback.verdict]);
+  const launchVisible = () => !state.read_only && (!state.remote_review || state.remote_desktop_launch);
+  function upDraft(f) {
+    const key = `${f.fingerprint}|${f.key}`;
+    if (!upDrafts.has(key)) {
+      let stored = null; try { stored = JSON.parse(localStorage.getItem('vispy2.upstream.draft.' + key)); } catch { stored = null; }
+      upDrafts.set(key, stored && typeof stored.note === 'string' && upVerdictLabels[stored.verdict] ? {...stored, dirty: true} : {verdict: f.feedback.verdict, note: f.feedback.note, dirty: false});
+    }
+    return upDrafts.get(key);
+  }
+  function upSave(f, immediate) {
+    const key = `${f.fingerprint}|${f.key}`, draft = upDraft(f);
+    try { localStorage.setItem('vispy2.upstream.draft.' + key, JSON.stringify({verdict: draft.verdict, note: draft.note})); } catch { /* Kept in this tab. */ }
+    clearTimeout(upTimers.get(key)); setStatus(draft);
+    const save = async () => {
+      upTimers.delete(key);
+      if (!draft.dirty) return;
+      if (busy) { upTimers.set(key, setTimeout(save, 100)); return; }
+      const submitted = {figure_key: f.key, verdict: draft.verdict, note: draft.note, observed_figure: f.fingerprint};
+      draft.saving = true; setStatus(draft); let saved = false;
+      await mutate('/api/feedback', submitted, () => { saved = true; draft.dirty = draft.note !== submitted.note || draft.verdict !== submitted.verdict; if (!draft.dirty) { try { localStorage.removeItem('vispy2.upstream.draft.' + key); } catch { /* Saved on the server. */ } } });
+      draft.saving = false; draft.saveError = !saved; setStatus(draft);
+      if (saved && draft.dirty) upSave(f, false);
+    };
+    if (immediate) void save(); else upTimers.set(key, setTimeout(save, 600));
+  }
+  function setStatus(draft) { const node = $('#save-status'); if (node) node.textContent = draft.saving ? 'Saving…' : draft.saveError ? 'Not saved · draft kept in this browser' : draft.dirty ? 'Saving… · draft kept in this browser' : 'Saved assessment'; }
+  function upAcceptState() { for (const f of upFigures()) { const draft = upDrafts.get(`${f.fingerprint}|${f.key}`); if (draft && !draft.dirty) { draft.verdict = f.feedback.verdict; draft.note = f.feedback.note; } } }
+  function renderUpstreamNavigation(nav) {
+    if (!upstream()) return;
+    const group = el('div','nav-upstream'); group.append(el('div','group-label','Upstream gallery'));
+    const id = selectedId();
+    const link = el('a', id === 'upstream' ? 'active' : ''); link.href = '#upstream'; add(link, el('span','',`Original figures`), el('span','nav-count',`${upstream().unreviewed_originals}`)); group.append(link);
+    for (const f of upBatch()) { const item = el('a', id === 'upstream:' + f.key ? 'active' : ''); item.href = upHash(f.key); add(item, el('span',`nav-status ${upVerdictBadge[f.feedback.verdict] || 'pending'}`), el('span','',upTitle(f))); group.append(item); }
+    nav.append(group);
+  }
+  function renderUpstreamTeaser(main) {
+    if (!upstream()) return;
+    const u = upstream(); const originals = upFigures().filter(f => f.section === 'original');
+    const section = panel('Upstream Matplotlib gallery', `${u.unreviewed_originals} of ${originals.length} original output figures await a verdict. Simplest first, ${u.batch_size} at a time.`);
+    const open = el('a','primary-link','Review upstream figures →'); open.href = '#upstream'; section.body.append(open); main.append(section.node);
+  }
+  function upStats(main) {
+    const originals = upFigures().filter(f => f.section === 'original');
+    const count = (pred) => originals.filter(pred).length;
+    const stats = el('div','stats');
+    for (const [value,label,cls] of [[originals.length,'Original figures',''],[count(f => f.automated.status === 'passed'),'Native captured','accept'],[count(f => f.automated.status !== 'passed'),'Unsupported or failed','issue'],[count(f => f.feedback.verdict === 'pending'),'Awaiting verdict','pending']]) add(stats, add(el('div',`stat ${cls}`), el('strong','',value), el('span','',label)));
+    main.append(stats);
+  }
+  function upCard(f) {
+    const card = el('a','focus-case upstream-card'); card.href = upHash(f.key);
+    const thumbs = el('div','thumb-pair');
+    for (const [side,label] of [['reference','Reference'],['native','Native']]) {
+      const url = safeUrl(f[side].image_url); const cell = el('div','thumb');
+      if (url) { const img = el('img'); img.src = url; img.alt = `${upTitle(f)} · ${label}`; img.loading = 'lazy'; cell.append(img); } else cell.append(el('span','thumb-missing',side === 'native' ? `No native output · ${f.native.status.replace('_',' ')}` : 'No reference'));
+      cell.append(el('small','',label)); thumbs.append(cell);
+    }
+    add(card, el('strong','',upTitle(f)), el('small','muted',`Tier ${f.example.complexity_tier ?? '?'} · ${f.example.category} · ${(f.example.required_features || []).join(', ') || 'no tags'}`), thumbs, add(el('span','focus-badges'), upAutoBadge(f), upVerdict(f)));
+    return card;
+  }
+  function upTree(main) {
+    const section = panel('All figures', 'Every output figure, grouped by coverage kind, complexity tier and upstream category. Open a group or jump directly.');
+    const select = el('select','figure-select'); select.setAttribute('aria-label','Jump to an upstream figure'); select.append(el('option','', 'Jump to a figure…'));
+    const groups = new Map();
+    for (const f of upFigures()) { const name = `${f.section_label} · tier ${f.example.complexity_tier ?? '?'} · ${f.example.category}`; if (!groups.has(name)) groups.set(name, []); groups.get(name).push(f); }
+    for (const [name, items] of groups) { const optgroup = el('optgroup'); optgroup.label = name; items.forEach(f => { const option = el('option','',`${upTitle(f)} — ${f.automated.label} · ${upVerdictLabels[f.feedback.verdict]}`); option.value = f.key; optgroup.append(option); }); select.append(optgroup); }
+    select.addEventListener('change',() => { if (select.value && upFigure(select.value)) location.hash = upHash(select.value); });
+    section.body.append(select);
+    const sections = new Map();
+    for (const f of upFigures()) { if (!sections.has(f.section_label)) sections.set(f.section_label, new Map()); const examples = sections.get(f.section_label); const group = `Tier ${f.example.complexity_tier ?? '?'} · ${f.example.category}`; if (!examples.has(group)) examples.set(group, new Map()); const byExample = examples.get(group); if (!byExample.has(f.example_id)) byExample.set(f.example_id, []); byExample.get(f.example_id).push(f); }
+    for (const [label, groupsInSection] of sections) {
+      const details = el('details','figure-tree'); const total = [...groupsInSection.values()].reduce((n,m) => n + [...m.values()].flat().length, 0);
+      details.append(el('summary','',`${label} (${total})`));
+      for (const [group, examples] of groupsInSection) {
+        details.append(el('div','group-label',group)); const list = el('ul','example-list');
+        for (const [exampleId, figures] of examples) { const row = el('li'); row.append(el('span','example-id',exampleId)); const chips = el('span','chips'); figures.forEach(f => { const chip = el('a','chip'); chip.href = upHash(f.key); chip.title = `${f.automated.label} · ${upVerdictLabels[f.feedback.verdict]}`; add(chip, el('span',`nav-status ${upVerdictBadge[f.feedback.verdict] || 'pending'}`), el('span','',`Fig ${f.figure_index + 1}`), el('span',`chip-auto ${f.automated.status === 'passed' ? 'ok' : 'no'}`, f.automated.status === 'passed' ? 'native' : f.native.status.replace('_',' '))); chips.append(chip); }); row.append(chips); list.append(row); }
+        details.append(list);
+      }
+      section.body.append(details);
+    }
+    main.append(section.node);
+  }
+  function upCriteria(main, f) {
+    const criteria = panel('Functional criteria', 'Functional equivalence, not pixel identity.'); const columns = el('div','two-columns');
+    const left = add(el('div'), el('h3','','Check')); const list = el('ol','text-list'); (upstream().criteria || []).forEach(t => list.append(el('li','',t))); left.append(list);
+    const right = add(el('div'), el('h3','','Verdicts')); const help = el('ul','text-list'); for (const [k,v] of Object.entries(upstream().verdict_help || {})) help.append(add(el('li'), el('strong','',`${upVerdictLabels[k]}: `), document.createTextNode(v))); right.append(help);
+    if (f) { const known = add(el('div'), el('h3','','Known differences')); const diffs = el('ul','text-list'); [...(f.expected_differences || []), ...(f.semantic_differences || []).map(String)].forEach(t => diffs.append(el('li','',t))); known.append(diffs.childElementCount ? diffs : el('p','muted','None recorded for this figure.')); right.append(known); if (f.classification_notes?.length) { const notes = el('ul','text-list'); f.classification_notes.forEach(t => notes.append(el('li','',t))); right.append(el('h3','','Classification notes'), notes); } }
+    add(columns,left,right); criteria.body.append(columns); main.append(criteria.node);
+  }
+  function renderUpstreamOverview(main) {
+    const u = upstream();
+    if (!u) { intro(main,'UPSTREAM GALLERY','No upstream gallery configured','Start the server with --upstream-ready to review upstream Matplotlib figures.'); return; }
+    intro(main,'UPSTREAM MATPLOTLIB GALLERY','Original gallery scripts','Each card is one output figure of an unchanged upstream script, rendered by Matplotlib (Agg reference) and natively by Datoviz. Automated capture status is separate from your verdict.');
+    upStats(main);
+    const batch = panel('Current batch', u.batch.length ? `The ${u.batch.length} simplest original figures without a verdict for this candidate.` : 'Every original figure has a verdict for this candidate.');
+    const list = el('div','focus-cases upstream-cards'); upBatch().forEach(f => list.append(upCard(f))); batch.body.append(list.childElementCount ? list : el('p','muted','Nothing pending. Use All figures to revisit earlier verdicts.')); main.append(batch.node);
+    upTree(main);
+    const criteria = el('details','technical'); criteria.append(el('summary','','Functional criteria and verdict meanings')); const holder = el('div'); upCriteria(holder, null); criteria.append(holder); main.append(criteria);
+    const technical = el('details','technical'); technical.append(el('summary','','Technical evidence: frozen runs and provenance'));
+    const runs = el('div'); for (const run of u.runs || []) { const p = panel(`Run ${run.index} · ${run.kind}`, `Candidate ${run.candidate_id}`); const fields = el('div','candidate'); for (const [label,value] of [['Run manifest sha256',run.run_sha256],['Corpus digest',run.corpus_digest],['VisPy2 revision',run.provenance?.vispy2_revision],['GSP revision',run.provenance?.gsp_revision],['Matplotlib source revision',run.provenance?.matplotlib_source_revision],['Harness sha256',run.provenance?.harness_sha256],['Native library sha256',run.provenance?.native_library_sha256],['Packages',Object.entries(run.provenance?.packages || {}).map(([k,v]) => `${k} ${v}`).join(', ')],['Reference',run.provenance?.reference_backend],['Native capture',run.provenance?.native_capture]]) add(fields, add(el('div'),el('span','field-label',label),el('code','',value || 'Not recorded'))); p.body.append(fields); runs.append(p.node); }
+    runs.append(el('p','muted',`pilot-ready sha256 ${u.ready_sha256}. ${u.launch_available ? 'Interactive launches use the runner’s allowlisted registry.' : 'Interactive launches unavailable: ' + u.launch_reason}`));
+    technical.append(runs); main.append(technical);
+  }
+  function upMedia(f, side) {
+    const record = f[side]; const label = side === 'reference' ? 'Matplotlib reference' : 'Datoviz native';
+    const card = el('section','media-card'); add(card, add(el('div','media-heading'), el('h3','',label), el('span','',side === 'reference' ? 'Agg capture of the unchanged script' : record.status === 'passed' ? 'Adapter-native capture' : `Status: ${record.status.replace('_',' ')}`)));
+    const url = safeUrl(record.image_url);
+    if (url) {
+      const image = el('img'); image.src = url; image.alt = `${upTitle(f)} · ${label}`;
+      const zoom = button('',() => { $('#full-image').src = url; $('#full-image').alt = image.alt; $('#image-caption').textContent = image.alt; $('#image-dialog').showModal(); },'media-image'); zoom.setAttribute('aria-label',`Enlarge ${label} image`); zoom.append(image); card.append(zoom);
+      const full = el('a','full-size','Open full size'); full.href = url; full.target = '_blank'; full.rel = 'noopener'; card.append(full);
+    } else {
+      const box = el('div','media-diagnostic'); box.setAttribute('role','note');
+      add(box, el('strong','',side === 'native' ? (record.status === 'passed' ? 'Native capture missing or changed' : `No native output: ${record.status.replace('_',' ')}`) : 'No reference capture'), el('p','',record.diagnostic || (record.problems || []).join('; ') || 'No diagnostic recorded.'), el('small','muted','Shown as a diagnostic. Nothing is substituted for the missing image.'));
+      card.append(box);
+    }
+    const logUrl = safeUrl(record.log_url); if (logUrl) { const log = el('a','full-size','Child log'); log.href = logUrl; log.target = '_blank'; log.rel = 'noopener'; card.append(log); }
+    return card;
+  }
+  function upRuns(main, f) {
+    if (!launchVisible()) return;
+    const runs = panel('Run locally','Opens the unchanged script in windows on the review server’s desktop. All of the script’s figures open.'); runs.node.classList.add('run-panel');
+    const actions = el('div','actions run-actions');
+    for (const [mode,label,cls] of [['both','▶ Run both','primary'],['reference','Run Matplotlib reference','quiet'],['native','Run Datoviz native','quiet']]) {
+      const state_ = f.launch?.[mode] || {allowed:false, reason:'unavailable'};
+      const btn = button(label,() => mutate('/api/launch',{figure_key:f.key, mode}),cls); btn.setAttribute('aria-label',mode === 'both' ? 'Run both' : label);
+      if (!state_.allowed) { btn.disabled = true; btn.dataset.permanentlyDisabled = 'true'; btn.title = state_.reason; }
+      actions.append(btn);
+    }
+    runs.body.append(actions);
+    const reasons = [...new Set(['reference','native'].map(m => f.launch?.[m]).filter(s => s && !s.allowed).map(s => s.reason))];
+    if (reasons.length) runs.body.append(el('p','run-description',`Unavailable: ${reasons.join('; ')}.`));
+    const mine = (state.processes || []).filter(p => p.figure_key === f.key);
+    const active = mine.filter(p => p.status === 'running');
+    if (active.length > 1) actions.append(button('Stop both',async () => { for (const process of active) await mutate('/api/stop',{process_id:process.id}); },'stop-both'));
+    for (const process of mine) {
+      const row = el('div','process'); add(row, el('span','',`${process.backend} · ${process.status}${process.returncode != null ? ` · exit ${process.returncode}` : ''}`));
+      row.append(button('View logs',async () => { logId = process.id; logText = ''; render(); await fetchLogs(logId); }));
+      if (process.status === 'running') row.append(button('Stop',() => mutate('/api/stop',{process_id:process.id})));
+      runs.body.append(row);
+      if (logId === process.id) { const logs = el('pre','logs',logText || 'Loading logs…'); logs.id = 'process-logs'; runs.body.append(logs); }
+    }
+    main.append(runs.node);
+  }
+  function upFeedback(main, f) {
+    if (state.read_only) return;
+    const draft = upDraft(f); const review = panel('Your assessment','Saved automatically for this exact figure and candidate'); review.node.classList.add('assessment-panel');
+    if (f.feedback.stale) review.body.append(el('div','stale',`An earlier verdict is kept (${upVerdictLabels[f.feedback.recorded?.verdict] || f.feedback.recorded?.verdict} · ${f.feedback.recorded?.timestamp} · candidate ${f.feedback.recorded?.candidate_id}). It does not apply to this output; inspect it before choosing a verdict.`));
+    const verdicts = el('div','verdicts'); verdicts.setAttribute('role','group'); verdicts.setAttribute('aria-label','Human verdict');
+    for (const [value,label] of [['approve','Approve'],['issue','Issue'],['reject','Reject'],['defer','Defer'],['pending','Pending']]) {
+      const btn = button(label,() => { draft.verdict = value; draft.dirty = true; verdicts.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed',String(node.dataset.value === value))); upSave(f,true); });
+      btn.dataset.verdict = value === 'approve' ? 'accept' : value; btn.dataset.value = value; btn.setAttribute('aria-pressed',String(draft.verdict === value));
+      if (value === 'approve' && !f.approvable) { btn.disabled = true; btn.dataset.permanentlyDisabled = 'true'; btn.title = 'Approval needs a completed native render with matching captures.'; }
+      verdicts.append(btn);
+    }
+    verdicts.querySelectorAll('button').forEach(node => node.setAttribute('aria-pressed',String(node.dataset.value === draft.verdict)));
+    const label = el('label','','Review notes'); label.htmlFor = 'review-note'; const textarea = el('textarea'); textarea.id = 'review-note'; textarea.rows = 2; textarea.value = draft.note; textarea.placeholder = 'Describe missing elements, wrong data or layout defects.';
+    textarea.addEventListener('input',() => { draft.note = textarea.value; draft.dirty = true; upSave(f,false); });
+    const status = el('span','save-status','Saved assessment'); status.id = 'save-status'; status.setAttribute('aria-live','polite');
+    const form = el('div'); add(form, verdicts, f.approvable ? null : el('p','muted','Approve is unavailable: there is no completed native render to approve. Record Issue, Reject or Defer.'), label, textarea, add(el('div','save-row'),status)); review.body.append(form); setTimeout(() => setStatus(draft));
+    const history = el('details','history'); const entries = f.feedback.history || []; history.append(el('summary','',`Assessment history (${entries.length})`)); const list = el('ol');
+    entries.slice().reverse().forEach(entry => { const line = el('li'); add(line, el('strong','',`${upVerdictLabels[entry.verdict] || entry.verdict} · ${entry.timestamp || ''}${entry.figure_fingerprint !== f.fingerprint ? ' · other inputs' : ''}`)); if (entry.note) line.append(el('p','',entry.note)); line.append(el('code','',`${entry.candidate_id || ''} ${String(entry.figure_fingerprint || '').slice(0,12)}`)); list.append(line); });
+    history.append(entries.length ? list : el('p','muted','No earlier assessments recorded.')); review.body.append(history); main.append(review.node);
+  }
+  function renderUpstreamFigure(main, f) {
+    const batch = upstream().batch.includes(f.key);
+    intro(main, `UPSTREAM GALLERY · ${f.section_label.toUpperCase()} · TIER ${f.example.complexity_tier ?? '?'} · ${String(f.example.category).toUpperCase()}`, upTitle(f), `Features: ${(f.example.required_features || []).join(', ') || 'not tagged'}${f.example.code_lines ? ` · ${f.example.code_lines} code lines` : ''}.`, add(el('span','focus-badges'), upAutoBadge(f), upVerdict(f)));
+    const sequence = batch ? upBatch() : upFigures().filter(x => x.section === f.section);
+    const index = sequence.findIndex(x => x.key === f.key);
+    const navigation = el('nav','case-navigation'); navigation.setAttribute('aria-label','Figure navigation'); const actions = el('div','actions');
+    for (const [offset,label,name] of [[-1,'← Previous','Previous figure'],[1,'Next →','Next figure']]) { const target = sequence[index + offset]; const step = button(label,() => { if (target) location.hash = upHash(target.key); },'quiet'); step.setAttribute('aria-label',name); if (target) step.title = upTitle(target); else { step.disabled = true; step.dataset.permanentlyDisabled = 'true'; } actions.append(step); }
+    const back = el('a','quiet-link','All upstream figures'); back.href = '#upstream';
+    add(navigation, actions, el('span','muted',`${index + 1} of ${sequence.length} ${batch ? 'in the current batch' : 'in ' + f.section_label.toLowerCase()}`), back); main.append(navigation);
+    const siblings = upFigures().filter(x => x.example_id === f.example_id && x.run === f.run).sort((a,b) => a.figure_index - b.figure_index);
+    if (siblings.length > 1) { const tabs = el('div','media-toggles figure-tabs'); tabs.setAttribute('role','group'); tabs.setAttribute('aria-label','Figures of this example'); siblings.forEach(s => { const tab = button(`Figure ${s.figure_index + 1}`,() => { location.hash = upHash(s.key); }); tab.setAttribute('aria-pressed',String(s.key === f.key)); tabs.append(tab); }); main.append(add(el('div','state-bar'), el('span','muted','This script produced several figures; each has its own verdict:'), tabs)); }
+    upRuns(main, f);
+    upFeedback(main, f);
+    add(main, add(el('div','media-grid'), upMedia(f,'reference'), upMedia(f,'native')));
+    main.append(add(el('p','muted automated-line'), el('strong','',`Automated: ${f.automated.label}. `), document.createTextNode(f.automated.summary)));
+    upCriteria(main, f);
+    const technical = el('details','technical'); technical.append(el('summary','','Provenance: source, hashes and native diagnostics'));
+    const body = el('div'); const fields = el('div','candidate'); const run = upstream().runs[f.run] || {};
+    for (const [label,value] of [['Figure identity',f.key],['Figure fingerprint',f.fingerprint],['Candidate',run.candidate_id],['Run manifest sha256',run.run_sha256],['Source sha256',f.example.source_sha256],['Reference sha256',f.reference.image_sha256],['Native sha256',f.native.image_sha256],['Native capture',f.native.capture_method],['Comparison (informational)',f.comparison ? Object.entries(f.comparison).map(([k,v]) => `${k} ${v}`).join(', ') : '']]) add(fields, add(el('div'),el('span','field-label',label),el('code','',value || 'Not recorded')));
+    body.append(fields);
+    const links = el('ul','text-list'); for (const [label,url] of [['Upstream gallery page',f.example.page_url],['Upstream source at the pinned revision',f.example.source_url]]) { if (!url || !/^https:\/\//.test(url)) continue; const a = el('a','',label); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; links.append(add(el('li'),a)); } body.append(links);
+    if (f.native.native_diagnostics?.length) { const list = el('ul','text-list'); f.native.native_diagnostics.forEach(t => list.append(el('li','',t))); body.append(el('h3','','Native import diagnostics'), list); }
+    const sourceUrl = safeUrl(f.source);
+    if (sourceUrl) { const source = el('details','source upstream-source'); source.append(el('summary','','Unchanged upstream script')); const pre = el('pre','comparison-code','Loading…'); source.append(pre); source.addEventListener('toggle',async () => { if (!source.open || pre.dataset.loaded) return; try { const response = await fetch(sourceUrl,{cache:'no-store'}); if (!response.ok) throw new Error(`HTTP ${response.status}`); pre.textContent = await response.text(); pre.dataset.loaded = '1'; } catch (error) { pre.textContent = `Source unavailable: ${error.message}`; } }); body.append(source); }
+    technical.append(body); main.append(technical);
+  }
   $('#refresh').addEventListener('click',refresh);
   $('#close-image').addEventListener('click',() => $('#image-dialog').close());
   $('#image-dialog').addEventListener('click',event => { if (event.target === $('#image-dialog')) { const rect = event.target.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) event.target.close(); } });
   window.addEventListener('hashchange',() => { logId = null; logText = ''; render(); window.scrollTo({top:0}); });
-  window.addEventListener('beforeunload',event => { if ([...drafts.values()].some(d => d.dirty)) { event.preventDefault(); event.returnValue = ''; } });
+  window.addEventListener('beforeunload',event => { if ([...drafts.values(), ...upDrafts.values()].some(d => d.dirty)) { event.preventDefault(); event.returnValue = ''; } });
   refresh();
 })();

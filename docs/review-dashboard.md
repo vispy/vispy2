@@ -74,6 +74,57 @@ evidence (scripts, machine checks, candidate provenance) is collapsed by default
 the candidate panel reports whether each installed wheel's sources equal the
 local GSP/VisPy2 checkout.
 
+## Upstream Matplotlib gallery figures
+
+`--upstream-ready PATH` adds the upstream gallery review. The path names a frozen
+`pilot-ready.json` from the corpus runner (`tools/upstream_gallery`,
+`vispy2.upstream-gallery-pilot-ready.v1`). Freeze a ready pilot first, so later runner
+output cannot change what is being reviewed:
+
+```console
+python tools/review_upstream.py freeze --ready /path/to/corpus-runner/pilot-ready.json \
+    --output /path/to/bundles/upstream-pilot-ID
+```
+
+The copy is hash-checked against the ready manifest, made read-only, and gets its own
+`pilot-ready.json`. The server reads it once at startup. Restart it with a new frozen
+bundle to switch candidates.
+
+- **One review item per output figure.** Items are grouped by upstream example,
+  coverage kind, complexity tier and category. Unchanged originals, curated
+  adaptations, edited demonstrations and harness fixtures are separate sections. If the
+  run and the figure disagree, the less original classification is used, with a note.
+  A recorded source change is never shown as an unchanged original.
+- **Simplest first.** *Upstream gallery* (`#upstream`) shows a small current batch: the
+  simplest original figures without a verdict for this candidate. A grouped selector
+  and collapsed per-section lists reach every figure. Earlier gallery increments and
+  history stay where they were.
+- **Side by side.** Each figure page shows the Matplotlib Agg reference next to the
+  adapter-native Datoviz capture. If there is no native output (unsupported, failed or
+  missing dependency), the page shows the runner's diagnostic. Nothing replaces the
+  missing image. The page also lists the functional criteria and the figure's known
+  differences. Provenance (hashes, candidate, logs, unchanged source) is collapsed.
+- **Verdicts.** The verdicts are Approve, Issue, Reject, Defer and Pending.
+  - Approve is refused without a completed native render whose capture hashes match.
+  - A verdict is bound to the exact figure fingerprint: candidate, corpus, source,
+    harness, runtime and figure record.
+  - With other inputs, the earlier verdict is kept in history and shown as stale. The
+    figure returns to Pending.
+  - Upstream verdicts are stored in `upstream-feedback.json` in the state directory.
+    The legacy `feedback.json` (Accept/Issue/Defer) is never rewritten by them.
+    `/api/export` includes both.
+- **Run controls.** They send only a figure identity and a mode (reference, native or
+  both). The runner's allowlisted registry re-verifies the source bytes and the
+  harness. It refuses a mode whose backend did not pass. The windows open on the
+  server computer's desktop. Stop terminates the child's process group and removes its
+  temporary directory, keeping the log.
+- **No launch registry.** If the runner's registry is not in the serving checkout, or
+  it refuses the frozen manifests, the controls stay disabled and the page shows why.
+
+`just review-web-check ... --upstream-ready PATH` runs the browser acceptance for this
+view in an isolated state. It uses an inert stand-in child, so no windows open. It also
+records whether the real registry accepts the frozen run.
+
 ## What to review
 
 - **Starting examples:** measured signal, distribution and uncertainty, scalar image/colorbar/overlay, mixed scientific grid, 3D geometry and retained point updates.

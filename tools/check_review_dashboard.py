@@ -55,6 +55,22 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
             assert not page.locator("main details.technical").evaluate("node => node.open")
             assert not page.locator(".nav-history").evaluate("node => node.open")
             page.screenshot(path=str(output / "overview.png"), full_page=True)
+            # Short laptop viewport: every sidebar link scrolls into view uncovered.
+            page.set_viewport_size({"width": 1440, "height": 760})
+            links = page.locator("#navigation > a")
+            for index in range(links.count()):
+                link = links.nth(index)
+                link.scroll_into_view_if_needed()
+                box = link.bounding_box()
+                assert box is not None and box["y"] >= 0 and box["y"] + box["height"] <= 760
+                hit = page.evaluate(
+                    "([x, y]) => document.elementFromPoint(x, y)?.closest('#navigation > a') !== null",
+                    [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2],
+                )
+                assert hit, f"sidebar link {index} is covered"
+            result["sidebar_links_reachable"] = links.count()
+            page.screenshot(path=str(output / "short-viewport-sidebar.png"))
+            page.set_viewport_size({"width": 1500, "height": 1000})
             page.locator("#history > summary").click()
             others = len(snapshot["cases"]) - len(focus)
             assert page.locator(".history-table tbody tr").count() == others

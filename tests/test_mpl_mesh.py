@@ -81,3 +81,20 @@ def test_unsupported_meshes_are_refused(build, match):
 
     with pytest.raises(SemanticImportError, match=match):
         _compile(build)
+
+
+def test_pcolor_cells_match_pcolormesh_and_masked_cells_paint_nothing():
+    x, y = np.array([0.0, 1.0, 3.0, 7.0]), np.array([-1.0, 0.0, 2.5])
+    z = np.ma.masked_array([[1.0, 2.0, 3.0], [4.0, 5.0, 9.0]], mask=[[0, 1, 0], [0, 0, 0]])
+    (poly,) = _compile(lambda ax: ax.pcolor(x, y, z, vmin=0, vmax=8)).scene.visuals
+    (mesh,) = _compile(lambda ax: ax.pcolormesh(x, y, z, vmin=0, vmax=8)).scene.visuals
+    assert len(_cells(poly)) == 5  # the masked cell is not drawn by pcolor
+    np.testing.assert_array_equal(poly.positions, mesh.positions)
+    np.testing.assert_array_equal(poly.colors, mesh.colors)
+
+
+def test_pcolor_cell_edges_stay_refused():
+    from vispy2.mpl_bridge import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match="cell edges"):
+        _compile(lambda ax: ax.pcolor(np.ones((2, 2)), edgecolors="k", linewidths=2))

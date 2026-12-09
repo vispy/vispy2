@@ -34,6 +34,7 @@ _ARTIST_TYPES = frozenset(
         "collections.LineCollection",
         "collections.PathCollection",
         "collections.PolyCollection",
+        "collections.PolyQuadMesh",
         "collections.QuadMesh",
         "colorbar._ColorbarSpine",
         "contour.QuadContourSet",

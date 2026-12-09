@@ -1469,7 +1469,7 @@ MAX_MESH_CELLS = 250_000
 
 
 def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """Extract a flat-shaded rectilinear ``pcolormesh`` as opaque DATA cell triangles.
+    """Extract a flat-shaded rectilinear ``pcolormesh``/``pcolor`` as opaque DATA cell triangles.
 
     Cell colours are Matplotlib's own resolved RGBA after cmap and norm (including
     under/over/bad colours); fully transparent cells (masked with the default bad
@@ -1511,6 +1511,15 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if rows * columns > MAX_MESH_CELLS:
         return [*reasons, f"mesh exceeds {MAX_MESH_CELLS} cells"], {}
     faces = np.asarray(artist.get_facecolor(), dtype=np.float64)
+    if type(artist).__name__ == "PolyQuadMesh":
+        # pcolor: Matplotlib draws (and colours) only the unmasked cells, in
+        # row-major order; masked cells paint nothing and stay omitted here.
+        drawn = np.asarray(artist._get_unmasked_polys(), dtype=bool).ravel()
+        if drawn.shape != (rows * columns,) or faces.shape != (int(drawn.sum()), 4):
+            return [*reasons, "mesh colours are not resolved per cell"], {}
+        full = np.zeros((rows * columns, 4))
+        full[drawn] = faces
+        faces = full
     if faces.shape != (rows * columns, 4):
         return [*reasons, "mesh colours are not resolved per cell"], {}
     if not np.all(np.isfinite(faces)):
@@ -1737,6 +1746,7 @@ def _snapshot_axes(
         LineCollection,
         PathCollection,
         PolyCollection,
+        PolyQuadMesh,
         QuadMesh,
     )
     from matplotlib.contour import QuadContourSet
@@ -1798,7 +1808,7 @@ def _snapshot_axes(
             extractor, success_kind = _with_fallback(_outline, "outline"), "outline"
         elif type(artist) in (Wedge, Circle, Ellipse, RegularPolygon, Arrow, FancyArrow):
             extractor, success_kind = _patch, "patch"
-        elif type(artist) is QuadMesh:
+        elif type(artist) in (QuadMesh, PolyQuadMesh):
             extractor, success_kind = _quadmesh, "mesh"
         elif type(artist) is FillBetweenPolyCollection:
             extractor, success_kind = _band, "band"

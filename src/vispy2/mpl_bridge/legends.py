@@ -247,8 +247,10 @@ def _line_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> dict[
     if style not in ("-", "None", "none", " ", ""):
         reasons.append(f"{where}: dashed or dotted lines are unsupported natively")
         return None
-    if drawn.get_drawstyle() != "default":
-        reasons.append(f"{where}: step drawstyle handles are unsupported")
+    # A legend line handle has constant y (HandlerLine2D), so every step drawstyle
+    # paints exactly the default straight segment; anything else stays refused.
+    if drawn.get_drawstyle() not in ("default", "steps", "steps-pre", "steps-mid", "steps-post"):
+        reasons.append(f"{where}: drawstyle {drawn.get_drawstyle()!r} handles are unsupported")
         return None
     width = float(drawn.get_linewidth()) * px if style == "-" else 0.0
     marker = _marker(drawn, px, where, reasons)

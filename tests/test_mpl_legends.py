@@ -117,3 +117,31 @@ def test_unsupported_legends_are_refused_with_a_reason(build, reason):
 def test_figure_without_legend_has_no_legend_guide():
     compiled = _compile(_figure(lambda ax: ax.plot([0, 1], label="unused")))
     assert compiled.scene.legend_guides == ()
+
+
+@pytest.mark.parametrize("drawstyle", ["steps", "steps-pre", "steps-mid", "steps-post"])
+def test_step_drawstyle_legend_handle_paints_the_default_segment(drawstyle):
+    import matplotlib.pyplot as plt
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    from vispy2.mpl_bridge import compile_figure
+
+    def legend_pixels(style):
+        figure, ax = plt.subplots(figsize=(3, 2), dpi=100)
+        ax.plot([0, 1, 2], [0, 1, 0], drawstyle=style, label="line")
+        ax.set_ylim(0, 10)  # keep the data away from the (translucent) legend frame
+        legend = ax.legend(loc="upper right")
+        canvas = FigureCanvasAgg(figure)
+        canvas.draw()
+        box = legend.get_window_extent().transformed(figure.dpi_scale_trans.inverted())
+        pixels = np.asarray(canvas.buffer_rgba())
+        h = pixels.shape[0]
+        x0, y0, x1, y1 = (int(v * figure.dpi) for v in (box.x0, box.y0, box.x1, box.y1))
+        return figure, pixels[h - y1 : h - y0, x0:x1].copy()
+
+    _, default = legend_pixels("default")
+    figure, step = legend_pixels(drawstyle)
+    # Matplotlib itself: the handle is pixel-identical to the default line handle.
+    assert np.array_equal(default, step)
+    compiled = compile_figure(figure)
+    assert compiled.scene.legend_guides

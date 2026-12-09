@@ -624,3 +624,20 @@ def test_outline_value_updates_retain_ids_and_reject_new_groups(native):
     with pytest.raises(ValueError, match="topology|attachments"):
         fig.canvas.draw()
     assert not session.closed
+
+
+def test_mesh_value_updates_retain_cells_and_reject_new_masks(native):
+    fig, ax = native.plt.subplots()
+    mesh = ax.pcolormesh(np.arange(6.0).reshape(2, 3), vmin=0, vmax=5)
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene.visuals[0]
+    mesh.set_array(np.arange(6.0)[::-1].reshape(2, 3))
+    fig.canvas.draw()
+    updated = session.scene.visuals[0]
+    assert updated.id == initial.id and updated.positions is initial.positions
+    assert not np.array_equal(updated.colors, initial.colors)
+    mesh.set_array(np.ma.masked_invalid([[np.nan, 1, 2], [3, 4, 5]]))
+    with pytest.raises(ValueError, match="vertex count"):
+        fig.canvas.draw()
+    assert session.scene.visuals[0] is updated and not session.closed

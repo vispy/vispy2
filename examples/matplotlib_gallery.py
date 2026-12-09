@@ -28,6 +28,8 @@ CASES = (
     "line-markers",
     "bar-outlines",
     "step-histograms",
+    "pcolormesh",
+    "pcolormesh-norms",
 )
 
 
@@ -281,6 +283,83 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                     color=["#d45436", "#3a9a5a"],
                 )
                 title = "Horizontal stairs and stacked steps"
+        elif case == "pcolormesh":
+            gx, gy = np.meshgrid(np.linspace(-3, 3, 25), np.linspace(-2, 2, 17))
+            field = np.sin(gx) * np.cos(gy * 1.5) + 0.1 * gx
+            if index == 0:
+                ax.pcolormesh(
+                    np.linspace(-3, 3, 26),
+                    np.linspace(-2, 2, 18),
+                    field,
+                    cmap="viridis",
+                    vmin=-1.3,
+                    vmax=1.3,
+                )
+                title = "Uniform cells, explicit limits"
+            elif index == 1:
+                ex, ey = np.geomspace(1, 50, 26), np.r_[0, np.cumsum(np.linspace(0.2, 1, 17))]
+                ax.pcolormesh(ex, ey, field, cmap="plasma", vmin=-1.3, vmax=1.3)
+                title = "Nonuniform cell edges"
+            elif index == 2:
+                masked = np.ma.masked_where(np.hypot(gx, gy) < 1.2, field)
+                ax.pcolormesh(
+                    np.linspace(-3, 3, 26),
+                    np.linspace(-2, 2, 18),
+                    masked,
+                    cmap="cividis",
+                    vmin=-1.3,
+                    vmax=1.3,
+                )
+                title = "Masked cells stay empty"
+            else:
+                ax.pcolormesh(
+                    np.arange(12),
+                    np.arange(8),
+                    np.add.outer(np.arange(8), np.arange(12)) % 5,
+                    cmap="magma",
+                    shading="nearest",
+                    vmin=0,
+                    vmax=4,
+                )
+                ax.invert_yaxis()
+                title = "Nearest shading, inverted Y"
+        elif case == "pcolormesh-norms":
+            from matplotlib import colormaps
+            from matplotlib.colors import BoundaryNorm, LogNorm, TwoSlopeNorm
+
+            gx, gy = np.meshgrid(np.linspace(0, 4, 21), np.linspace(0, 3, 16))
+            edges_x, edges_y = np.linspace(0, 4, 22), np.linspace(0, 3, 17)
+            if index == 0:
+                ax.pcolormesh(
+                    edges_x, edges_y, np.exp(gx + gy - 3), cmap="viridis", norm=LogNorm(1e-2, 50)
+                )
+                title = "LogNorm colours (linear axes)"
+            elif index == 1:
+                ax.pcolormesh(
+                    edges_x,
+                    edges_y,
+                    gx - 1.2 * gy + 0.5,
+                    cmap="RdBu_r",
+                    norm=TwoSlopeNorm(0, -4, 2),
+                )
+                title = "TwoSlopeNorm around zero"
+            elif index == 2:
+                levels = [-1, -0.5, 0, 0.25, 0.5, 1]
+                ax.pcolormesh(
+                    edges_x,
+                    edges_y,
+                    np.sin(gx) * np.cos(gy),
+                    cmap="viridis",
+                    norm=BoundaryNorm(levels, 256),
+                )
+                title = "BoundaryNorm, discrete bins"
+            else:
+                cmap = colormaps["viridis"].with_extremes(
+                    under="#202020", over="#e0e0e0", bad="#d45436"
+                )
+                values = np.ma.masked_where((gx > 1.8) & (gx < 2.4), np.sin(gx * 1.5) * gy)
+                ax.pcolormesh(edges_x, edges_y, values, cmap=cmap, vmin=-1.5, vmax=1.5)
+                title = "Under, over and opaque bad colours"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

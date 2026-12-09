@@ -1048,6 +1048,7 @@ body:has(dialog[open]) {
 .increment-item { font-family: var(--mono, monospace); font-size: .8rem; color: var(--muted); }
 .nav-batch .nav-count { margin-left: auto; }
 @media(max-width:760px) {
-  nav .nav-batch { flex-basis: 100%; }
+  /* The in-page increments list selects batches on narrow screens. */
+  nav .nav-batch { display: none; }
   .increment-list li { padding: 10px; }
 }

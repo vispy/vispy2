@@ -19,6 +19,8 @@ The examples are independently authored adaptations of gallery themes, not copie
 | `line-markers` | [Marker reference](https://matplotlib.org/stable/gallery/lines_bars_and_markers/marker_reference.html), [Line plot styles](https://matplotlib.org/stable/gallery/lines_bars_and_markers/line_demo_dash_control.html) | `plot` format strings `o-`, `s-`, `D-` with the default face-coloured edge, marker-only triangles (`markeredgewidth=0`, deliberate difference) and NaN gaps that keep finite markers. No legends, `markevery`, partial fills or dashes. |
 | `bar-outlines` | [Bar chart with labels](https://matplotlib.org/stable/gallery/lines_bars_and_markers/bar_label_demo.html), [Histograms](https://matplotlib.org/stable/gallery/statistics/hist.html) | Signed bars with black edges, unfilled `barh` with `left` offsets, a histogram with white bin edges and stacked bars whose edges follow their own fills. No labels, legends, hatching or transparency. |
 | `step-histograms` | [Histogram types](https://matplotlib.org/stable/gallery/statistics/histogram_histtypes.html), [Stairs Demo](https://matplotlib.org/stable/gallery/lines_bars_and_markers/stairs_demo.html) | `hist(histtype="step")` single, overlaid and stacked/horizontal; `stairs` with NaN gaps, with and without a baseline, and horizontal orientation. No `stepfilled`, fills, legends or transparency. |
+| `pcolormesh` | [pcolormesh](https://matplotlib.org/stable/gallery/images_contours_and_fields/pcolormesh_levels.html), [pcolormesh grids and shading](https://matplotlib.org/stable/gallery/images_contours_and_fields/pcolormesh_grids.html) | Uniform and nonuniform flat cells, a masked region and `shading="nearest"` on an inverted Y axis. No colorbars, Gouraud shading, curvilinear grids or edges. |
+| `pcolormesh-norms` | [Colormap normalizations](https://matplotlib.org/stable/gallery/images_contours_and_fields/colormap_normalizations.html) | `LogNorm`, `TwoSlopeNorm`, `BoundaryNorm` and under/over/opaque-bad colours on linear axes; colours are Matplotlib's resolved RGBA. No colorbars. |
 | `segments` | [hlines and vlines](https://matplotlib.org/stable/gallery/lines_bars_and_markers/vline_hline_demo.html), [Line collections](https://matplotlib.org/stable/gallery/shapes_and_collections/line_collection.html) | `hlines`/`vlines` with cycled colors and widths, a zero baseline, and a direct `LineCollection`. No dashes, color mapping or offsets. |
 
 ```sh
@@ -28,7 +30,7 @@ python examples/matplotlib_gallery.py --case images --output build/gallery/image
 python examples/matplotlib_gallery.py --case images --backend matplotlib --output build/gallery/images-reference.png
 ```
 
-The fourteen cases are also listed in the existing review catalog as `mpl-gallery-steps`, `mpl-gallery-gaps`, `mpl-gallery-stacked`, `mpl-gallery-grid`, `mpl-gallery-images`, `mpl-gallery-scatter`, `mpl-gallery-bars`, `mpl-gallery-histograms`, `mpl-gallery-errorbars`, `mpl-gallery-segments`, `mpl-gallery-markers`, `mpl-gallery-line-markers`, `mpl-gallery-bar-outlines` and `mpl-gallery-step-histograms`. No attended review is launched automatically. Compiler tests cover all fourteen, step corner positions and gaps, grid coverage and rejection of ambiguous layouts. Retained authored updates keep the existing topology restriction: changing expanded vertex count or gap partition requires recreating the figure.
+The sixteen cases are also listed in the existing review catalog as `mpl-gallery-steps`, `mpl-gallery-gaps`, `mpl-gallery-stacked`, `mpl-gallery-grid`, `mpl-gallery-images`, `mpl-gallery-scatter`, `mpl-gallery-bars`, `mpl-gallery-histograms`, `mpl-gallery-errorbars`, `mpl-gallery-segments`, `mpl-gallery-markers`, `mpl-gallery-line-markers`, `mpl-gallery-bar-outlines`, `mpl-gallery-step-histograms`, `mpl-gallery-pcolormesh` and `mpl-gallery-pcolormesh-norms`. No attended review is launched automatically. Compiler tests cover all sixteen, step corner positions and gaps, grid coverage and rejection of ambiguous layouts. Retained authored updates keep the existing topology restriction: changing expanded vertex count or gap partition requires recreating the figure.
 
 ### Error bars and line segments
 
@@ -60,6 +62,12 @@ Explicit refusals: other shapes (`d`, `P`, `X`, `p`, `h`, `8`, `*`, `+`, `x`, pa
 
 Marker positions, face colours and sizes update in place through GSP's retained marker transaction (paired GSP wheels required). Changing the finite marker count, shape or orientation is rejected before native mutation.
 
+### Flat rectangular meshes
+
+A stock `QuadMesh` from `pcolormesh` with flat shading (including `shading="nearest"`, which Matplotlib resolves to centred flat cells) and a rectilinear grid (X constant per column, Y constant per row) becomes one GSP `PrimitiveVisual` triangle list in DATA coordinates: two triangles per cell with that cell's exact source boundaries, in row-major source order. Colours are Matplotlib's own resolved per-cell RGBA after its colormap and normalization, including under/over and opaque bad colours. They are prebaked: there is no live GSP colour scale or colorbar yet (see the scalar-normalization queue item). Cells resolved fully transparent (masked with the default bad colour) are omitted, never filled. The native cells are not antialiased, so Agg's faint seams between cells are absent.
+
+Explicit refusals: Gouraud shading, curvilinear or non-rectilinear grids, cell edges, hatching, translucent cells, offsets and meshes over 250,000 cells. Changing values with the same mask updates cell colours in place; a mask change alters the cell count and requires recreating the figure.
+
 ## Next increments before RC4 freeze
 
 | Increment | Compatibility target | Acceptance needed |
@@ -68,7 +76,7 @@ Marker positions, face colours and sizes update in place through GSP's retained 
 | Bands and polygons | `fill_between`, masks, crossings, alpha and layering | Correct polygon topology and holes; explicit limits rather than silent triangulation or raster substitution. |
 | Error-bar caps and limit markers | Pixel-sized caps and arrow markers | A screen-space marker or segment-extent contract; caps are refused rather than baked into data-space lengths. |
 | Nonlinear axes | Log/symlog transforms, ticks, invalid-domain values and navigation | A documented GSP view/guide contract, not pretransformed data with misleading limits. |
-| Scalar meshes and contours | `pcolormesh`, contour geometry, normalization and colorbars | Explicit supported topology, sampling/levels and native scientific encodings. |
+| Scalar contours and colorbars | Contour geometry, live normalization and colorbars | Explicit supported topology, sampling/levels and native scientific encodings. |
 | 3D and animation | Projection/depth/lifetime and source-event contracts | Separate bounded designs; not implied by the 2D gallery results. |
 
 These are subsequent compatibility slices, not completed features or automatic new Datoviz release gates. Keep source conversions, native acceleration coverage, visual differences, automated checks and maintainer acceptance separate. The first gallery batch does not close the overall RC4 inventory.

@@ -126,6 +126,30 @@ CASES = (
             ("step-histograms", "Step histograms and stairs"),
         )
     ),
+    *(
+        Case(
+            f"mpl-gallery-{name}",
+            title,
+            "Matplotlib gallery adaptations",
+            "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
+            (
+                "All panels and labels remain legible after resize.",
+                "Cell boundaries, masked (empty) cells and resolved colours match the reference; cells follow the data during pan/zoom.",
+            ),
+            "examples/matplotlib_gallery.py",
+            kind="native-lines",
+            scenario=name,
+            capture_size=(1000, 800),
+            limitations=(
+                "Independent axes with native theme, ticks and guide reserves; no pixel-parity claim.",
+                "Flat rectilinear meshes only, with Matplotlib's resolved RGBA prebaked (no live colour scale or colorbar). Gouraud shading, curvilinear cells, edges and translucency are refused; native cells are not antialiased.",
+            ),
+        )
+        for name, title in (
+            ("pcolormesh", "Flat rectilinear pcolormesh"),
+            ("pcolormesh-norms", "pcolormesh colour normalizations"),
+        )
+    ),
     Case(
         "measurements",
         "Measured signal",

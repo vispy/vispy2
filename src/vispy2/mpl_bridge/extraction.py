@@ -788,6 +788,91 @@ def _outline(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
+MAX_MESH_CELLS = 250_000
+
+
+def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Extract a flat-shaded rectilinear ``pcolormesh`` as opaque DATA cell triangles.
+
+    Cell colours are Matplotlib's own resolved RGBA after cmap and norm (including
+    under/over/bad colours); fully transparent cells (masked with the default bad
+    colour) are omitted, never filled. Cell edges come from the source X/Y
+    boundaries. Curvilinear meshes, Gouraud shading, edges, hatching and partial
+    transparency are refused.
+    """
+    from matplotlib.transforms import IdentityTransform
+
+    reasons = []
+    if artist.get_transform() is not ax.transData:
+        reasons.append("mesh is not in data coordinates")
+    offsets = np.asarray(artist.get_offsets(), dtype=np.float64)
+    if (offsets.size and np.any(offsets != 0)) or not isinstance(
+        artist.get_offset_transform(), IdentityTransform
+    ):
+        reasons.append("mesh offsets are unsupported")
+    shading = getattr(artist, "_shading", "flat")
+    if shading != "flat":
+        reasons.append(f"{shading} mesh shading is unsupported; use flat or nearest")
+    if artist.get_hatch():
+        reasons.append("hatch")
+    edges = np.asarray(artist.get_edgecolor(), dtype=np.float64).reshape(-1, 4)
+    widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
+    if edges.size and np.any(edges[:, 3] != 0) and np.any(widths != 0):
+        reasons.append("mesh cell edges are unsupported")
+    coordinates = np.asarray(artist.get_coordinates(), dtype=np.float64)
+    if coordinates.ndim != 3 or coordinates.shape[2] != 2 or min(coordinates.shape[:2]) < 2:
+        return [*reasons, "mesh coordinates are not a 2D grid"], {}
+    if not np.all(np.isfinite(coordinates)):
+        return [*reasons, "nonfinite mesh coordinates"], {}
+    xs, ys = coordinates[0, :, 0], coordinates[:, 0, 1]
+    if not (
+        np.array_equal(coordinates[..., 0], np.broadcast_to(xs, coordinates.shape[:2]))
+        and np.array_equal(coordinates[..., 1], np.broadcast_to(ys[:, None], coordinates.shape[:2]))
+    ):
+        return [*reasons, "curvilinear (non-rectilinear) meshes are unsupported"], {}
+    rows, columns = coordinates.shape[0] - 1, coordinates.shape[1] - 1
+    if rows * columns > MAX_MESH_CELLS:
+        return [*reasons, f"mesh exceeds {MAX_MESH_CELLS} cells"], {}
+    faces = np.asarray(artist.get_facecolor(), dtype=np.float64)
+    if faces.shape != (rows * columns, 4):
+        return [*reasons, "mesh colours are not resolved per cell"], {}
+    if not np.all(np.isfinite(faces)):
+        return [*reasons, "nonfinite mesh colours"], {}
+    if np.any((faces[:, 3] != 0) & (faces[:, 3] != 1)):
+        reasons.append("translucent mesh cells are unsupported")
+    visible = faces[:, 3] == 1
+    if not visible.any():
+        reasons.append("mesh has no opaque cells")
+    for i, limits, pixels, values in (
+        (0, ax.get_xlim(), ax.bbox.width, xs),
+        (1, ax.get_ylim(), ax.bbox.height, ys),
+    ):
+        if (
+            float32_projection_error_px(limits, pixels, float(np.max(np.abs(values))))
+            > MAX_PROJECTION_ERROR_PX
+        ):
+            reasons.append("mesh coordinates exceed float32 precision")
+    if reasons:
+        return reasons, {}
+    # Cells in row-major source order: (row i, column j) spans xs[j:j+2] x ys[i:i+2].
+    j, i = np.meshgrid(np.arange(columns), np.arange(rows))
+    i, j = i.ravel()[visible], j.ravel()[visible]
+    corners = np.stack(
+        [
+            np.c_[xs[j], ys[i]],
+            np.c_[xs[j + 1], ys[i]],
+            np.c_[xs[j + 1], ys[i + 1]],
+            np.c_[xs[j], ys[i + 1]],
+        ],
+        axis=1,
+    )
+    triangles = corners[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 2)
+    return [], {
+        "positions": _frozen(triangles, np.float64),
+        "colors": _frozen(np.repeat(faces[visible], 6, axis=0), np.float64),
+    }
+
+
 def _snapshot_axes(
     fig: Figure,
     ax: Axes,
@@ -795,7 +880,7 @@ def _snapshot_axes(
     width: int,
     height: int,
 ) -> AxesSnapshot:
-    from matplotlib.collections import LineCollection, PathCollection
+    from matplotlib.collections import LineCollection, PathCollection, QuadMesh
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
     from matplotlib.patches import Polygon, Rectangle, StepPatch
@@ -829,6 +914,8 @@ def _snapshot_axes(
             extractor, success_kind = _rectangle, "bar"
         elif type(artist) in (Polygon, StepPatch):
             extractor, success_kind = _outline, "outline"
+        elif type(artist) is QuadMesh:
+            extractor, success_kind = _quadmesh, "mesh"
         else:
             extractor = None
         if reasons:

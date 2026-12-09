@@ -145,7 +145,7 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
 def _preflight(source: Any) -> None:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
-    from matplotlib.collections import LineCollection, PathCollection
+    from matplotlib.collections import LineCollection, PathCollection, QuadMesh
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
     from matplotlib.patches import Polygon, Rectangle, StepPatch
@@ -198,6 +198,7 @@ def _preflight(source: Any) -> None:
                 LineCollection,
                 Polygon,
                 StepPatch,
+                QuadMesh,
             ):
                 _reject(
                     f"{context}: unsupported artist type {type(child).__name__} (including invisible artists)"
@@ -400,6 +401,17 @@ def _compile_visuals(
                 artist.sizes,
             ),
         )
+    if artist.kind == "mesh":
+        assert artist.positions is not None and artist.colors is not None
+        return (
+            PrimitiveVisual(
+                visual_id,
+                PrimitiveTopology.TRIANGLE_LIST,
+                _frozen(artist.positions, np.float64),
+                _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
+                coordinate_space=CoordinateSpace.DATA,
+            ),
+        )
     if artist.kind in ("line", "segments", "outline"):
         markers = ()
         if artist.marker_positions is not None:
@@ -556,6 +568,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                             group[0].id,
                         )
                     )
+                    if group[0].kind == "mesh":
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-mesh",
+                                "Flat rectilinear pcolormesh became DATA cell triangles with Matplotlib's resolved cmap/norm RGBA (prebaked; no live colour scale). Fully transparent (masked) cells are omitted; cell edges follow the source boundaries. Native cells are not antialiased.",
+                                group[0].id,
+                            )
+                        )
                     if group[0].marker is not None or group[0].marker_positions is not None:
                         after = " after their own line" if len(produced) > 1 else ""
                         report.append(

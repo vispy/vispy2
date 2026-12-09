@@ -365,7 +365,10 @@ def gallery_update(ax) -> None:
     from matplotlib.collections import LineCollection
 
     segments = [c for c in ax.collections if type(c) is LineCollection]
-    if segments:  # Same segment count: scale Y extents, recolor and widen the first segment.
+    meshes = [c for c in ax.collections if type(c).__name__ == "QuadMesh"]
+    if meshes:  # Same cells and mask: values scaled, norm unchanged.
+        meshes[0].set_array(meshes[0].get_array() * 0.7)
+    elif segments:  # Same segment count: scale Y extents, recolor and widen the first segment.
         collection = segments[0]
         count = len(collection.get_segments())
         collection.set_segments([np.asarray(s) * [1, 0.7] for s in collection.get_segments()])

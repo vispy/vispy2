@@ -1,6 +1,6 @@
 {
   "schema": "vispy2.review-focus.v2",
-  "default": "gallery-outlines",
+  "default": "gallery-pcolormesh",
   "batches": [
     {
       "id": "gallery-errorbars-segments",
@@ -64,6 +64,28 @@
       "cases": [
         "mpl-gallery-bar-outlines",
         "mpl-gallery-step-histograms"
+      ]
+    },
+    {
+      "id": "gallery-pcolormesh",
+      "item": "G04",
+      "title": "Gallery increment: flat rectangular pcolormesh",
+      "changes": [
+        "Flat-shaded rectilinear pcolormesh (uniform or nonuniform cell edges, shading='nearest' too) becomes native DATA cell triangles with each cell's exact source boundaries.",
+        "Cell colours are Matplotlib's own resolved RGBA after cmap and norm (LogNorm, TwoSlopeNorm, BoundaryNorm, under/over/bad colours); there is no live colour scale or colorbar yet.",
+        "Masked cells with the default transparent bad colour are left empty; an opaque bad colour is drawn as Matplotlib does.",
+        "Changing mesh values updates colours in place; Gouraud shading, curvilinear cells, cell edges and translucent cells are refused explicitly."
+      ],
+      "inspect": [
+        "Compare cell edges against Matplotlib, especially the nonuniform panel and the inverted-Y nearest panel.",
+        "Masked circle in panel 3 and the masked column in the norms case: empty versus bad-coloured cells must match the reference.",
+        "Colours per norm: log, diverging around zero, discrete bins and under/over extremes must match the reference.",
+        "Use Initial, Pan and Update: Update scales the first panel's values to 70% with the same limits (colours shift toward the middle); the pan is kept.",
+        "Known differences: native cells are not antialiased, so Agg's faint cell seams are absent."
+      ],
+      "cases": [
+        "mpl-gallery-pcolormesh",
+        "mpl-gallery-pcolormesh-norms"
       ]
     }
   ]

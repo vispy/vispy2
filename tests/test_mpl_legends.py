@@ -1,0 +1,119 @@
+"""Axes legends as GSP guide.legend.v1 guides: exact subset, mapping and refusals."""
+
+import numpy as np
+import pytest
+
+pytest.importorskip("matplotlib")
+
+
+def _figure(build):
+    from matplotlib.figure import Figure
+
+    figure = Figure(figsize=(6.4, 4.8), dpi=100)
+    ax = figure.subplots()
+    build(ax)
+    return figure
+
+
+def _proxy():
+    from matplotlib.lines import Line2D
+
+    return Line2D([], [], label="proxy")
+
+
+def _compile(figure):
+    from vispy2.mpl_bridge import compile_figure
+
+    return compile_figure(figure)
+
+
+def _bar_colors(ax):
+    ax.bar(
+        ["apple", "blueberry", "cherry", "orange"],
+        [40, 100, 30, 55],
+        label=["red", "blue", "_red", "orange"],
+        color=["tab:red", "tab:blue", "tab:red", "tab:orange"],
+    )
+    ax.legend(title="Fruit color")
+
+
+def test_bar_legend_keeps_labels_order_colours_and_links_bar_fill():
+    from gsp.protocol import LegendHandleKind, LegendLocation
+    from matplotlib.colors import to_rgba
+
+    compiled = _compile(_figure(_bar_colors))
+    (legend,) = compiled.scene.legend_guides
+    assert [e.label for e in legend.entries] == ["red", "blue", "orange"]
+    assert legend.title == "Fruit color"
+    assert all(e.handle.kind is LegendHandleKind.PATCH for e in legend.entries)
+    for entry, colour in zip(legend.entries, ("tab:red", "tab:blue", "tab:orange"), strict=True):
+        assert entry.handle.rgba == pytest.approx(to_rgba(colour))
+    # The four bars are one batched fill; every entry names it.
+    fill = [v.id for v in compiled.scene.visuals if v.id.startswith("mpl:bars:")]
+    assert all(e.linked_visual_ids == tuple(fill) for e in legend.entries)
+    # Matplotlib resolved "best" to the upper right for this data.
+    assert legend.location is LegendLocation.UPPER_RIGHT
+    layout = legend.layout
+    assert layout.font_size_px == pytest.approx(10 * 100 / 72)
+    assert layout.handle_length_px == pytest.approx(2.0 * layout.font_size_px)
+    assert legend.frame.face_rgba == pytest.approx((1, 1, 1, 0.8))
+    assert legend.frame.corner_radius_px == pytest.approx(0.2 * layout.font_size_px)
+    assert any(d.code == "native-legend" for d in compiled.report)
+
+
+def test_line_marker_and_scatter_entries_map_to_their_visuals():
+    from gsp.protocol import LegendHandleKind, MarkerShape
+
+    def build(ax):
+        x = np.linspace(0, 1, 8)
+        ax.plot(x, x, "o-", label="line+marker")
+        ax.plot(x, x**2, label="line", linewidth=3)
+        ax.scatter([0.2], [0.8], s=49, label="points")
+        ax.legend(loc="lower right")
+
+    compiled = _compile(_figure(build))
+    (legend,) = compiled.scene.legend_guides
+    first, second, third = legend.entries
+    assert legend.location.value == "lower-right"
+    assert first.handle.kind is LegendHandleKind.LINE
+    assert first.handle.marker is not None and first.handle.marker.shape is MarkerShape.DISC
+    assert second.handle.marker is None
+    assert second.handle.width_px == pytest.approx(3 * 100 / 72)
+    assert third.handle.kind is LegendHandleKind.MARKER
+    ids = {v.id for v in compiled.scene.visuals}
+    for entry in legend.entries:
+        assert entry.linked_visual_ids and set(entry.linked_visual_ids) <= ids
+    assert first.linked_visual_ids != second.linked_visual_ids
+
+
+@pytest.mark.parametrize(
+    ("build", "reason"),
+    [
+        (
+            lambda ax: (ax.plot([0, 1], label="a"), ax.plot([1, 0], label="b"), ax.legend(ncols=2)),
+            "multi-column",
+        ),
+        (
+            lambda ax: (ax.plot([0, 1], label="a"), ax.legend(bbox_to_anchor=(1, 1))),
+            "bbox_to_anchor",
+        ),
+        (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(loc=(0.1, 0.1))), "coordinates"),
+        (lambda ax: (ax.plot([0, 1], "--", label="a"), ax.legend()), "dashed or dotted"),
+        (lambda ax: (ax.plot([0, 1], label="$x^2$"), ax.legend()), "mathtext"),
+        (lambda ax: (ax.plot([0, 1], label="a\nb"), ax.legend()), "multi-line"),
+        (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(shadow=True)), "shadow"),
+        (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(markerfirst=False)), "markerfirst"),
+        (lambda ax: (ax.bar([0], [1], hatch="//", label="a"), ax.legend()), "hatch"),
+        (lambda ax: (ax.plot([0, 1]), ax.legend(handles=[_proxy()])), "trace back"),
+    ],
+)
+def test_unsupported_legends_are_refused_with_a_reason(build, reason):
+    from vispy2.mpl_bridge.semantic import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match=reason):
+        _compile(_figure(build))
+
+
+def test_figure_without_legend_has_no_legend_guide():
+    compiled = _compile(_figure(lambda ax: ax.plot([0, 1], label="unused")))
+    assert compiled.scene.legend_guides == ()

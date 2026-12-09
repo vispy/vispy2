@@ -54,6 +54,7 @@ from .extraction import (
     extract_figure,
     float32_projection_error_px,
 )
+from .legends import legend_guide
 from .source import source_transaction
 from .startup import _full_agg_reason, initial_draw
 
@@ -258,6 +259,7 @@ def _preflight(source: Any) -> None:
         infrastructure |= {
             id(t) for t in (ax.title, getattr(ax, "_left_title"), getattr(ax, "_right_title"))
         }
+        infrastructure.add(id(ax.get_legend()))  # Checked by legend_record at extraction.
         for child in ax.get_children():
             if id(child) not in infrastructure and type(child) not in (
                 PathCollection,
@@ -749,7 +751,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             ),
         ]
         panels, placements, views, visuals, attachments, guides, titles = [], [], [], [], [], [], []
-        color_scales, colorbar_guides = [], []
+        color_scales, colorbar_guides, legend_guides = [], [], []
         for axis in snapshot.axes:
             if not axis.eligible:
                 _reject(f"{axis.id}: {'; '.join(axis.reasons)}")
@@ -953,6 +955,16 @@ def compile_figure(source: Any) -> CompiledFigure:
                         linked[0].id,
                     )
                 )
+            if axis.legend is not None:
+                legend = legend_guide(axis, panel_id, [v.id for v in compiled])
+                legend_guides.append(legend)
+                report.append(
+                    SemanticDiagnostic(
+                        "native-legend",
+                        f"Axes legend became a guide.legend.v1 guide at {legend.location.value} with {len(legend.entries)} entries in source order, each linked to its plotted visuals; Matplotlib's resolved font size, paddings, handle geometry and frame colours are kept in canvas pixels. Datoviz composes it from panel-pixel primitives and its own font.",
+                        axis.id,
+                    )
+                )
             title = _text(ax.title, f"{axis.id}:title")
             if title:
                 titles.append(
@@ -971,6 +983,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             panel_text_guides=tuple(titles),
             color_scales=tuple(color_scales),
             colorbar_guides=tuple(colorbar_guides),
+            legend_guides=tuple(legend_guides),
             canvas_size=CanvasSize.reference_px(
                 snapshot.width_px, snapshot.height_px, reference_dpi=snapshot.dpi
             ),

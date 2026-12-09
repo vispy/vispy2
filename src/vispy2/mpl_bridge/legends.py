@@ -1,0 +1,475 @@
+"""Matplotlib axes legends as GSP ``guide.legend.v1`` legend guides.
+
+Only the stock single-column axes legend is accepted: one of the ten named
+locations (``"best"`` is resolved from the drawn position), no
+``bbox_to_anchor``, plain single-line labels and title, and entries whose
+handles are solid lines (with an optional exactly matched marker), filled
+patches or scatter markers. Every entry must trace back to plotted artists of
+the same axes, so the guide can name the visuals it describes. Sizes are read
+from the legend Matplotlib drew and converted to canvas pixels at the figure
+DPI. Everything else is refused with a reason; nothing is rasterized.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+
+# Matplotlib location codes, in the order its "best" search tries them.
+_LOCATIONS = {
+    1: "upper-right",
+    2: "upper-left",
+    3: "lower-left",
+    4: "lower-right",
+    5: "right",
+    6: "center-left",
+    7: "center-right",
+    8: "lower-center",
+    9: "upper-center",
+    10: "center",
+}
+_FRACTIONS = {  # (x from left, y from top) of the box inside the padded axes box
+    1: (1.0, 0.0),
+    2: (0.0, 0.0),
+    3: (0.0, 1.0),
+    4: (1.0, 1.0),
+    5: (1.0, 0.5),
+    6: (0.0, 0.5),
+    7: (1.0, 0.5),
+    8: (0.5, 1.0),
+    9: (0.5, 0.0),
+    10: (0.5, 0.5),
+}
+_MATCH_TOLERANCE_PX = 0.5
+_CAPS = {"projecting": "square", "butt": "butt", "round": "round"}
+
+
+def legend_record(
+    legend: Any, ax: Any, fig: Any, artist_ids: dict[int, str]
+) -> tuple[list[str], dict[str, Any] | None]:
+    """Return refusal reasons, or a detached legend record for ``guide.legend.v1``.
+
+    ``artist_ids`` maps ``id(child)`` of the axes children to snapshot artist ids.
+    The figure must already be drawn so the legend layout and "best" location exist.
+    """
+    from matplotlib.legend import Legend
+
+    if legend is None or not legend.get_visible():
+        return [], None
+    if type(legend) is not Legend:
+        return [f"legend subclass {type(legend).__name__} is unsupported"], None
+    reasons: list[str] = []
+    px = float(fig.dpi) / 72.0
+    if legend._ncols != 1:
+        reasons.append("multi-column legends are unsupported")
+    if legend._bbox_to_anchor is not None:
+        reasons.append("legend bbox_to_anchor is unsupported")
+    if legend._mode is not None:
+        reasons.append("legend mode='expand' is unsupported")
+    if legend.shadow:
+        reasons.append("legend shadows are unsupported")
+    if not _marker_first(legend):
+        reasons.append("legend markerfirst=False is unsupported")
+    if getattr(legend, "_outside_loc", None):
+        reasons.append("legend 'outside' locations are unsupported")
+    if legend._alignment != "center":
+        reasons.append("legend title alignment other than center is unsupported")
+    if legend.get_draggable():
+        reasons.append("draggable legends are unsupported")
+    location = _location(legend, ax, px, reasons)
+
+    texts = legend.get_texts()
+    labels = [_plain(text, "legend label", reasons) for text in texts]
+    colors = {_rgba_key(text.get_color(), text.get_alpha()) for text in texts}
+    title_text = legend.get_title()
+    title = title_text.get_text() if title_text.get_visible() else ""
+    if title:
+        _plain(title_text, "legend title", reasons)
+        colors.add(_rgba_key(title_text.get_color(), title_text.get_alpha()))
+    if len(colors) > 1:
+        reasons.append("legend text colours must all match")
+    font_px = float(legend._fontsize) * px
+    if any(abs(text.get_fontsize() * px - font_px) > 1e-6 for text in texts):
+        reasons.append("legend labels must share the legend font size")
+
+    handles, source_labels = ax.get_legend_handles_labels()
+    if source_labels != labels or len(handles) != len(legend.legend_handles):
+        reasons.append("legend entries do not trace back to this axes' labelled artists")
+        return reasons, None
+    entries = []
+    for label, source, drawn in zip(labels, handles, legend.legend_handles, strict=True):
+        linked = _linked_artist_ids(source, artist_ids)
+        if not linked:
+            reasons.append(f"legend entry {label!r} does not name a plotted artist")
+            continue
+        handle = _handle(drawn, px, label, reasons)
+        if handle is not None:
+            entries.append({"label": label, "handle": handle, "artist_ids": tuple(linked)})
+    if not entries:
+        reasons.append("legend has no entries")
+    frame = _frame(legend, font_px, px, reasons)
+    if reasons:
+        return reasons, None
+    title_px = float(title_text.get_fontsize()) * px
+    return [], {
+        "location": location,
+        "title": title or None,
+        "text_rgba": colors.pop(),
+        "entries": tuple(entries),
+        "frame": frame,
+        "layout": {
+            "font_size_px": font_px,
+            "title_font_size_px": title_px,
+            "border_pad_px": legend.borderpad * font_px,
+            "label_spacing_px": legend.labelspacing * font_px,
+            "handle_length_px": legend.handlelength * font_px,
+            "handle_height_px": legend.handleheight * font_px,
+            "handle_text_pad_px": legend.handletextpad * font_px,
+            "border_axes_pad_px": legend.borderaxespad * font_px,
+        },
+    }
+
+
+def _marker_first(legend: Any) -> bool:
+    """Return whether every drawn row puts its handle box before its label."""
+    from matplotlib.offsetbox import DrawingArea, HPacker
+
+    rows = [
+        row for column in legend._legend_handle_box.get_children() for row in column.get_children()
+    ]
+    return all(
+        isinstance(row, HPacker) and isinstance(row.get_children()[0], DrawingArea) for row in rows
+    )
+
+
+def _location(legend: Any, ax: Any, px: float, reasons: list[str]) -> str | None:
+    """Return the named location, resolving "best" from the drawn frame."""
+    loc = legend._loc
+    if not isinstance(loc, int) or loc not in (0, *_LOCATIONS):
+        reasons.append("legend loc given as coordinates is unsupported")
+        return None
+    if loc:
+        return _LOCATIONS[loc]
+    # Matplotlib already chose a location when it drew; find which named one it was.
+    box = legend.get_window_extent()
+    pad = legend.borderaxespad * float(legend._fontsize) * px
+    parent = ax.bbox
+    for code in _LOCATIONS:
+        fx, fy = _FRACTIONS[code]
+        x0 = parent.x0 + pad + fx * (parent.width - 2 * pad - box.width)
+        y1 = parent.y1 - pad - fy * (parent.height - 2 * pad - box.height)
+        if abs(x0 - box.x0) <= _MATCH_TOLERANCE_PX and abs(y1 - box.y1) <= _MATCH_TOLERANCE_PX:
+            return _LOCATIONS[code]
+    reasons.append("legend loc='best' did not resolve to a named location")
+    return None
+
+
+def _plain(text: Any, what: str, reasons: list[str]) -> str:
+    value = text.get_text()
+    if "\n" in value:
+        reasons.append(f"multi-line {what} is unsupported")
+    if text.get_usetex() or (value.count("$") >= 2 and "\\$" not in value):
+        reasons.append(f"mathtext or TeX in a {what} is unsupported")
+    if text.get_rotation() != 0:
+        reasons.append(f"rotated {what} is unsupported")
+    return value
+
+
+def _solid(style: Any) -> bool:
+    if style in ("solid", "-"):
+        return True
+    return isinstance(style, tuple) and len(style) == 2 and style[1] is None
+
+
+def _rgba_key(color: Any, alpha: Any) -> tuple[float, ...]:
+    from matplotlib.colors import to_rgba
+
+    return tuple(float(c) for c in to_rgba(color, alpha))
+
+
+def _linked_artist_ids(source: Any, artist_ids: dict[int, str]) -> list[str]:
+    from matplotlib.container import BarContainer, Container
+
+    if isinstance(source, BarContainer):
+        members = list(source.patches)
+    elif isinstance(source, Container):
+        return []  # errorbar/stem containers have no supported handle yet
+    else:
+        members = [source]
+    linked = [artist_ids.get(id(member)) for member in members]
+    if any(item is None for item in linked):
+        return []
+    return [item for item in linked if item is not None]
+
+
+def _handle(drawn: Any, px: float, label: str, reasons: list[str]) -> dict[str, Any] | None:
+    from matplotlib.collections import PathCollection
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Rectangle
+
+    where = f"legend entry {label!r}"
+    if drawn.get_path_effects():
+        reasons.append(f"{where}: path effects are unsupported")
+        return None
+    if type(drawn) is Rectangle:
+        return _patch_handle(drawn, px, where, reasons)
+    if type(drawn) is Line2D:
+        return _line_handle(drawn, px, where, reasons)
+    if type(drawn) is PathCollection:
+        return _scatter_handle(drawn, px, where, reasons)
+    reasons.append(f"{where}: {type(drawn).__name__} handles are unsupported")
+    return None
+
+
+def _patch_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> dict[str, Any] | None:
+    if drawn.get_hatch():
+        reasons.append(f"{where}: hatched patches are unsupported")
+        return None
+    face = tuple(float(c) for c in drawn.get_facecolor()) if drawn.get_fill() else (0.0,) * 4
+    edge = tuple(float(c) for c in drawn.get_edgecolor())
+    width = float(drawn.get_linewidth()) * px
+    if width > 0 and edge[3] > 0 and not _solid(drawn.get_linestyle()):
+        reasons.append(f"{where}: dashed patch edges are unsupported")
+        return None
+    return {
+        "kind": "patch",
+        "rgba": face,
+        "edge_rgba": edge if width > 0 else (0.0,) * 4,
+        "edge_width_px": width if edge[3] > 0 else 0.0,
+    }
+
+
+def _line_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> dict[str, Any] | None:
+    from matplotlib.colors import to_rgba
+
+    style = drawn.get_linestyle()
+    if style not in ("-", "None", "none", " ", ""):
+        reasons.append(f"{where}: dashed or dotted lines are unsupported natively")
+        return None
+    if drawn.get_drawstyle() != "default":
+        reasons.append(f"{where}: step drawstyle handles are unsupported")
+        return None
+    width = float(drawn.get_linewidth()) * px if style == "-" else 0.0
+    marker = _marker(drawn, px, where, reasons)
+    if marker == "refused":
+        return None
+    if width <= 0 and marker is None:
+        reasons.append(f"{where}: the handle paints nothing")
+        return None
+    return {
+        "kind": "line" if width > 0 else "marker",
+        "rgba": tuple(float(c) for c in to_rgba(drawn.get_color(), drawn.get_alpha())),
+        "width_px": width,
+        "cap": _CAPS.get(str(drawn.get_solid_capstyle()), "square"),
+        "marker": marker,
+    }
+
+
+def _marker(drawn: Any, px: float, where: str, reasons: list[str]) -> Any:
+    """Return a centred marker record, None for no marker, or "refused"."""
+    from matplotlib.colors import to_rgba
+    from matplotlib.markers import MarkerStyle
+
+    from .extraction import _marker_geometry, _stroke_extent
+
+    if drawn.get_marker() in ("None", "none", "", " ", None):
+        return None
+    style = getattr(drawn, "_marker", None)
+    if not isinstance(style, MarkerStyle) or not style.is_filled():
+        reasons.append(f"{where}: unfilled markers are unsupported")
+        return "refused"
+    if drawn.get_fillstyle() != "full":
+        reasons.append(f"{where}: partially filled markers are unsupported")
+        return "refused"
+    xdata = np.asarray(drawn.get_xdata(), dtype=np.float64)
+    every = drawn.get_markevery()
+    if not (len(xdata) == 1 or (every is not None and list(every) == [len(xdata) // 2])):
+        reasons.append(f"{where}: only one centred marker per handle is supported (numpoints=1)")
+        return "refused"
+    geometry = _marker_geometry(style.get_path().transformed(style.get_transform()))
+    if isinstance(geometry, str):
+        reasons.append(f"{where}: {geometry}")
+        return "refused"
+    shape, angle, factor = geometry
+    if angle != 0.0:
+        reasons.append(f"{where}: rotated legend markers are unsupported")
+        return "refused"
+    extent = float(drawn.get_markersize()) * factor
+    face = tuple(float(c) for c in to_rgba(drawn.get_markerfacecolor(), drawn.get_alpha()))
+    edge = tuple(float(c) for c in to_rgba(drawn.get_markeredgecolor(), drawn.get_alpha()))
+    width = float(drawn.get_markeredgewidth())
+    stroke_width = 0.0
+    if width > 0 and edge[3] > 0:
+        grown = _stroke_extent(shape, extent, width, str(style.get_joinstyle()))
+        if isinstance(grown, str):
+            reasons.append(f"{where}: {grown}")
+            return "refused"
+        extent = float(grown)
+        if not np.allclose(edge, face, rtol=0, atol=1e-6):
+            stroke_width = width
+    return {
+        "shape": shape or "disc",
+        "size_px": extent * px,
+        "face_rgba": face,
+        "edge_rgba": edge if stroke_width else (0.0,) * 4,
+        "edge_width_px": stroke_width * px,
+    }
+
+
+def _scatter_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> dict[str, Any] | None:
+    from .extraction import _marker_geometry, _stroke_extent
+
+    paths = drawn.get_paths()
+    sizes = np.asarray(drawn.get_sizes(), dtype=np.float64)
+    offsets = np.asarray(drawn.get_offsets())
+    faces = np.asarray(drawn.get_facecolors(), dtype=np.float64)
+    if len(paths) != 1 or len(sizes) != 1 or len(offsets) != 1 or len(faces) != 1:
+        reasons.append(f"{where}: only one uniform scatter marker per handle is supported")
+        return None
+    edges = np.asarray(drawn.get_edgecolors(), dtype=np.float64)
+    widths = np.asarray(drawn.get_linewidths(), dtype=np.float64)
+    geometry = _marker_geometry(paths[0])
+    if isinstance(geometry, str):
+        reasons.append(f"{where}: {geometry}")
+        return None
+    shape, angle, factor = geometry
+    if angle != 0.0:
+        reasons.append(f"{where}: rotated legend markers are unsupported")
+        return None
+    extent = float(np.sqrt(sizes[0])) * factor
+    if len(edges) and edges[0][3] > 0 and len(widths) and widths[0] > 0:
+        # Scatter's default edge is the face colour: an opaque same-colour stroke
+        # only grows the marker, exactly as the data scatter import treats it.
+        if len(edges) != 1 or len(widths) != 1 or not np.allclose(edges[0], faces[0], atol=1e-6):
+            reasons.append(f"{where}: scatter legend markers with distinct edges are unsupported")
+            return None
+        grown = _stroke_extent(
+            shape, extent, float(widths[0]), str(drawn.get_joinstyle() or "round")
+        )
+        if isinstance(grown, str):
+            reasons.append(f"{where}: {grown}")
+            return None
+        extent = float(grown)
+    return {
+        "kind": "marker",
+        "rgba": (0.0,) * 4,
+        "width_px": 0.0,
+        "cap": "butt",
+        "marker": {
+            "shape": shape or "disc",
+            "size_px": extent * px,
+            "face_rgba": tuple(float(c) for c in faces[0]),
+            "edge_rgba": (0.0,) * 4,
+            "edge_width_px": 0.0,
+        },
+    }
+
+
+def _frame(legend: Any, font_px: float, px: float, reasons: list[str]) -> dict[str, Any]:
+    from matplotlib.patches import BoxStyle
+
+    patch = legend.get_frame()
+    if not legend.get_frame_on() or not patch.get_visible():
+        return {"visible": False}
+    style = patch.get_boxstyle()
+    if isinstance(style, BoxStyle.Round):
+        if style.pad != 0:
+            reasons.append("legend frame padding other than 0 is unsupported")
+        rounding = style.rounding_size if style.rounding_size is not None else style.pad
+        radius = float(rounding) * font_px
+    elif isinstance(style, BoxStyle.Square) and style.pad == 0:
+        radius = 0.0
+    else:
+        reasons.append(f"legend frame box style {type(style).__name__} is unsupported")
+        radius = 0.0
+    if patch.get_hatch():
+        reasons.append("hatched legend frames are unsupported")
+    return {
+        "visible": True,
+        "face_rgba": tuple(float(c) for c in patch.get_facecolor()),
+        "edge_rgba": tuple(float(c) for c in patch.get_edgecolor()),
+        "edge_width_px": float(patch.get_linewidth()) * px,
+        "corner_radius_px": radius,
+    }
+
+
+def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
+    """Build the GSP legend guide for one compiled panel.
+
+    ``visual_ids`` are the panel's compiled visuals. A visual describes an
+    artist when it is named after it (``mpl:<artist>`` or ``mpl:<artist>:...``)
+    or is the batched fill of the painter group the artist starts or belongs to.
+    """
+    from gsp.protocol import (
+        LegendEntry,
+        LegendFrame,
+        LegendGuide,
+        LegendHandle,
+        LegendHandleKind,
+        LegendLayout,
+        LegendLocation,
+        LegendMarker,
+        MarkerShape,
+        StrokeCap,
+    )
+
+    record = axis.legend
+    groups = _bar_group_starts(axis)
+
+    def visuals_for(artist_id: str) -> list[str]:
+        names = {f"mpl:{artist_id}", f"mpl:bars:{groups.get(artist_id, artist_id)}"}
+        return [v for v in visual_ids if v in names or v.startswith(f"mpl:{artist_id}:")]
+
+    def marker(data: dict[str, Any] | None) -> Any:
+        if data is None:
+            return None
+        return LegendMarker(
+            MarkerShape(data["shape"]),
+            data["size_px"],
+            data["face_rgba"],
+            data["edge_rgba"],
+            data["edge_width_px"],
+        )
+
+    entries = []
+    for entry in record["entries"]:
+        handle = entry["handle"]
+        linked = tuple(dict.fromkeys(v for a in entry["artist_ids"] for v in visuals_for(a)))
+        if not linked:
+            raise ValueError(f"legend entry {entry['label']!r} names no compiled visual")
+        if handle["kind"] == "patch":
+            gsp_handle = LegendHandle(
+                LegendHandleKind.PATCH,
+                handle["rgba"],
+                edge_rgba=handle["edge_rgba"],
+                edge_width_px=handle["edge_width_px"],
+            )
+        else:
+            gsp_handle = LegendHandle(
+                LegendHandleKind(handle["kind"]),
+                handle["rgba"],
+                width_px=handle["width_px"],
+                marker=marker(handle.get("marker")),
+                cap=StrokeCap(handle["cap"]),
+            )
+        entries.append(LegendEntry(entry["label"], gsp_handle, linked))
+    frame = record["frame"]
+    return LegendGuide(
+        f"mpl:legend:{axis.source_index}",
+        panel_id,
+        tuple(entries),
+        location=LegendLocation(record["location"]),
+        title=record["title"],
+        text_rgba=record["text_rgba"],
+        frame=LegendFrame(**frame) if frame["visible"] else LegendFrame(visible=False),
+        layout=LegendLayout(**record["layout"]),
+    )
+
+
+def _bar_group_starts(axis: Any) -> dict[str, str]:
+    """Map each bar artist id to the id of the first artist of its batched group."""
+    from .semantic import _bar_groups
+
+    ordered = sorted(axis.artists, key=lambda a: a.draw_index)
+    return {member.id: group[0].id for group in _bar_groups(ordered) for member in group}

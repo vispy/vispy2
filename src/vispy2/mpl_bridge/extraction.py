@@ -113,6 +113,8 @@ class AxesSnapshot:
     # Top-level GridSpec cell span: (grid key, (r0, r1), (c0, c1), column
     # (left, right) edges, row (top, bottom) edges), all top-origin fractions.
     grid: tuple[Any, ...] | None = None
+    # Stock axes legend as a ``guide.legend.v1`` record (see legends.py).
+    legend: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -1387,6 +1389,8 @@ def _snapshot_axes(
     children = ax.get_children()
     # get_children() builds a new list; identity comparisons keep source objects.
     infrastructure = {id(a) for a in (ax.patch, ax.xaxis, ax.yaxis, *ax.spines.values())}
+    # The axes legend becomes a guide record (extract_figure), not a data artist.
+    infrastructure.add(id(ax.get_legend()))
     infrastructure.add(id(getattr(ax, "zaxis", None)))  # 3D axes only
     user_texts = {id(a) for a in ax.texts}
     infrastructure |= {id(a) for a in children if isinstance(a, Text) and id(a) not in user_texts}
@@ -1516,6 +1520,27 @@ def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[s
     return [], {**data, "scalar_values": _frozen(values, np.float64), "color_scale": scale}
 
 
+def _with_legend(fig: Figure, ax: Axes, snapshot: AxesSnapshot) -> AxesSnapshot:
+    from .legends import legend_record
+
+    legend = ax.get_legend()
+    if legend is None or not snapshot.eligible:
+        return snapshot
+    children = ax.get_children()
+    ids = {id(child): f"artist:{snapshot.source_index}:{i}" for i, child in enumerate(children)}
+    try:
+        reasons, record = legend_record(legend, ax, fig, ids)
+    except Exception as error:  # Fail closed: the compiler rejects this axes.
+        reasons, record = [f"legend extraction failed: {type(error).__name__}: {error}"], None
+    if reasons:
+        return replace(
+            snapshot,
+            eligible=False,
+            reasons=(*snapshot.reasons, *(f"legend: {reason}" for reason in reasons)),
+        )
+    return replace(snapshot, legend=record)
+
+
 def extract_figure(fig: Figure) -> FigureSnapshot:
     """Copy a figure's 2D state into detached records.
 
@@ -1556,6 +1581,7 @@ def extract_figure(fig: Figure) -> FigureSnapshot:
                     "artist_id": f"artist:{index}:{child_index}",
                 },
             )
+        snapshot = _with_legend(fig, ax, snapshot)
         axes.append(snapshot)
     return FigureSnapshot(
         width_px=width,

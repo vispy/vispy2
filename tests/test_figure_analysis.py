@@ -525,3 +525,32 @@ def test_ui_renders_analysis_and_sources_as_text_only():
     ):
         assert text in script
     assert '".diff"' in Path(web.__file__).read_text()
+
+
+def test_harness_random_state_is_shown_apart_from_the_empty_script_diff(tmp_path):
+    item = fx.make_run(tmp_path)
+    path = Path(item["run_root"]) / "run.json"
+    run = json.loads(path.read_text())
+    state = {
+        "seed": 19680801,
+        "stdlib_random": True,
+        "numpy_legacy_global": True,
+        "state_sha256": "ab",
+    }
+    for record in run["figures"]:
+        record["matplotlib"]["random_state"] = dict(state)
+        record["datoviz"]["random_state"] = (
+            dict(state, state_sha256="cd") if record["figure_index"] else dict(state)
+        )
+    path.write_text(json.dumps(run))
+    item["run_sha256"] = fx.sha(path.read_bytes())
+    snapshot = fx.review(fx.write_ready(tmp_path, [item]), tmp_path / "state").snapshot([])
+    same = fx.figure(snapshot, "original:cat/simple#fig00")["sources"]["executed"]
+    assert same["identical_to_original"] is True
+    assert (
+        same["random_state"]["seed"] == 19680801 and same["random_state"]["same_for_both_backends"]
+    )
+    differs = fx.figure(snapshot, "original:cat/multi#fig01")["sources"]["executed"]["random_state"]
+    assert differs["same_for_both_backends"] is False
+    script = (web.ASSETS / "app.js").read_text()
+    assert "randomStateNote(executed.random_state)" in script

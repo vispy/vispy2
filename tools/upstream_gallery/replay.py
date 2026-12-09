@@ -40,7 +40,10 @@ EXECUTION_POLICY = (
     "The runner executes the original script bytes unchanged. Its harness selects the "
     "backend before the script runs (vispy2.use_matplotlib_backend(), i.e. "
     f"{NATIVE_BACKEND} with default line rendering), treats pyplot.show() as a capture "
-    "boundary, and sandboxes process spawning, network access and file writes."
+    "boundary, sandboxes process spawning, network access and file writes, and (since "
+    "the seeded harness) sets the standard-library random module and NumPy's legacy "
+    "global generator to one recorded seed just before the script runs. A script's own "
+    "explicit seed still applies; unseeded numpy.random.default_rng() is not controlled."
 )
 
 

@@ -419,6 +419,8 @@ def run_example(
                 data["artifact_dir"],
                 data["log"],
             )
+            if result.get("random_state"):
+                row[backend]["random_state"] = result["random_state"]
         native = row["datoviz"]
         row["expected_differences"] = list(native.get("native_diagnostics", []))
         ref_fig = by_index["matplotlib"].get(index)

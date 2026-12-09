@@ -12,7 +12,14 @@ Declared harness behaviour (the only differences from ``python example.py``):
   the script closes itself is captured just before it is destroyed;
 - the script runs in a fresh ``__main__`` namespace inside a temporary working
   directory, with an audit hook that refuses process spawning, network access
-  and file writes/removals outside the declared writable roots.
+  and file writes/removals outside the declared writable roots;
+- the global random state is set to one recorded seed immediately before the
+  script runs (after backend selection, so setup consumes no draws): the
+  standard library ``random`` module and NumPy's legacy global generator
+  (``np.random.rand``/``seed``/...). Scripts that seed explicitly keep their own
+  seed. Not controlled: unseeded ``np.random.default_rng()``/``Generator``,
+  ``os.urandom``/``secrets`` and other libraries' generators. The state hash of
+  both generators just before the script runs is recorded in the result.
 No artist, style, geometry, legend or data is altered.
 """
 
@@ -272,6 +279,33 @@ def classify(exc: BaseException) -> str:
     return "failed"
 
 
+RANDOM_SEED = 19680801
+
+
+def seed_random_state(seed: int = RANDOM_SEED) -> dict[str, Any]:
+    """Seed the generators a gallery script implicitly uses; return what was set."""
+    import random
+
+    random.seed(seed)
+    state = hashlib.sha256(repr(random.getstate()).encode())
+    record: dict[str, Any] = {"seed": seed, "stdlib_random": True, "numpy_legacy_global": False}
+    try:
+        import numpy
+    except ImportError:
+        numpy = None
+    if numpy is not None:
+        numpy.random.seed(seed)
+        kind, keys, pos, has_gauss, cached = numpy.random.get_state()
+        state.update(f"{kind}|{pos}|{has_gauss}|{cached}".encode() + keys.tobytes())
+        record["numpy_legacy_global"] = True
+    record["state_sha256"] = state.hexdigest()
+    record["not_controlled"] = (
+        "unseeded numpy.random.default_rng()/Generator, os.urandom/secrets and other "
+        "libraries' generators"
+    )
+    return record
+
+
 def run(spec: dict[str, Any]) -> dict[str, Any]:
     mode = spec["mode"]
     if mode not in MODES:
@@ -321,6 +355,8 @@ def run(spec: dict[str, Any]) -> dict[str, Any]:
     install_sandbox([work, out, Path(os.environ["MPLCONFIGDIR"])])
     os.chdir(work)
     namespace = {"__name__": "__main__", "__file__": source_path.name, "__builtins__": __builtins__}
+    # Last step before the script: the same recorded state in every mode.
+    result["random_state"] = seed_random_state()
     try:
         exec(compile(data, source_path.name, "exec"), namespace)  # noqa: S102
         if not interactive:

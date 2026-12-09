@@ -832,6 +832,10 @@
     text.split('\n').forEach((line, i, all) => { const cls = line.startsWith('+++') || line.startsWith('---') ? 'diff-file' : line.startsWith('@@') ? 'diff-hunk' : line.startsWith('+') ? 'diff-add' : line.startsWith('-') ? 'diff-del' : ''; pre.append(el('span',cls,line + (i < all.length - 1 ? '\n' : ''))); });
     return pre;
   }
+  function randomStateNote(state) {
+    if (!state) return el('p','muted','Random state: not set by the harness for this capture (captured before the seeded harness). A script without its own seed may draw different data in the two screenshots.');
+    return el('p','',`Random state: the harness seeded ${[state.stdlib_random ? 'Python random' : null, state.numpy_legacy_global ? "NumPy's legacy global generator" : null].filter(Boolean).join(' and ')} with ${state.seed} just before the script ran (state sha256 ${shortHash(state.state_sha256)}, ${state.same_for_both_backends ? 'identical for both screenshots' : 'DIFFERENT between the screenshots'}). A seed set by the script itself still applies. Not controlled: ${state.not_controlled}.`);
+  }
   function upSources(main, f) {
     const s = f.sources || {original_url: f.source};
     const section = el('details','technical source-views'); section.append(el('summary','','Source: original script, runnable VisPy2 version and diff'));
@@ -841,7 +845,7 @@
     const executed = s.executed || {};
     const views = [
       ['original','Original (pinned)', async () => { const url = safeUrl(s.original_url); if (!url) return el('p','muted','The pinned original source is not available.'); return add(el('div'), el('p','muted',`Upstream script at the pinned Matplotlib revision · sha256 ${shortHash(f.example?.source_sha256)}`), codeView(await load(url), false)); }],
-      ['executed','Executed by the runner', async () => add(el('div'), el('p','',executed.identical_to_original ? 'The runner executed the original bytes unchanged. Diff against the original: empty (no changes).' : 'This figure was not produced from the unchanged original.'), el('h4','','Harness configuration (not part of the script)'), el('p','',executed.policy || 'Not recorded.'))],
+      ['executed','Executed by the runner', async () => add(el('div'), el('p','',executed.identical_to_original ? 'The runner executed the original bytes unchanged. Diff against the original: empty (no changes).' : 'This figure was not produced from the unchanged original.'), el('h4','','Harness configuration (not part of the script)'), el('p','',executed.policy || 'Not recorded.'), randomStateNote(executed.random_state))],
       ['standalone','Standalone VisPy2 version', async () => { const url = safeUrl(s.standalone_url); if (!url) return el('p','muted',s.standalone_unavailable || 'No standalone version was generated.'); const st = s.standalone || {}; const check = st.check; return add(el('div'), el('p','muted',`Generated for running outside the runner: selects ${st.backend || 'the VisPy2 backend'} before pyplot is imported (inserted before line ${st.inserted_before_line ?? '?'}). The runner did not execute this file.${check ? ` Check (run through the native harness): ${check.identical_native_screenshot ? 'byte-identical VisPy2 screenshot' : check.status && check.status !== 'passed' && check.status === f.native.status ? `same native outcome as the capture (${check.status})` : `not identical to the capture (${check.status || 'no status'})`}.` : ''}`), codeView(await load(url), false)); }],
       ['diff','Generated diff', async () => { const url = safeUrl(s.diff_url); if (!url) return el('p','muted',s.standalone_unavailable || 'No standalone version was generated.'); return add(el('div'), el('p','muted','Unified diff from the original to the standalone VisPy2 version. Generated for convenience; not a modification the runner applied.'), codeView(await load(url), true)); }],
     ];

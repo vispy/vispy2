@@ -464,6 +464,13 @@ class UpstreamReview:
             "selects the backend before the script runs and treats pyplot.show() as a "
             "capture boundary.",
         }
+        # Harness configuration, shown apart from the (empty) script diff.
+        states = {b: figure["backends"][b].get("random_state") for b in ("matplotlib", "datoviz")}
+        if any(states.values()):
+            executed["random_state"] = {
+                **(states["matplotlib"] or states["datoviz"]),
+                "same_for_both_backends": states["matplotlib"] == states["datoviz"],
+            }
         sources = {
             "original_url": figure["source"],
             "standalone_url": None,
@@ -482,6 +489,8 @@ class UpstreamReview:
             figure["run"], "analysis", root, f"{base}/{original['file']}", original["sha256"]
         )
         sources["executed"] = {**executed, **(item.get("executed") or {})}
+        if "random_state" in executed:
+            sources["executed"]["random_state"] = executed["random_state"]
         sources["executed"]["identical_to_original"] = executed["identical_to_original"]
         standalone = item.get("standalone")
         if standalone:
@@ -567,6 +576,7 @@ class UpstreamReview:
             if record.get("image")
             else None,
             "native_diagnostics": list(dict.fromkeys(record.get("native_diagnostics", []))),
+            "random_state": record.get("random_state"),
             "problems": problems,
         }
 

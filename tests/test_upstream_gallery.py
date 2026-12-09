@@ -512,3 +512,53 @@ def test_native_fixture_captures_every_figure_through_the_session(tmp_path):
         assert record["status"] == "passed" and record["native_render_verified"]
         assert record["image"]["valid"]
     assert [r["boundary"] for r in natives] == ["show", "show", "closed_by_script", "end"]
+
+
+def _agg_values(tmp_path: Path, name: str, body: str) -> dict:
+    """Run a script in the Agg harness child; return its printed values and result."""
+    script = tmp_path / f"{name}.py"
+    script.write_text(
+        "import random, sys\nimport numpy as np\nimport matplotlib.pyplot as plt\n" + body
+    )
+    work = tmp_path / f"{name}-run"
+    for sub in ("work", "out", "mplconfig", "home"):
+        (work / sub).mkdir(parents=True)
+    spec = {
+        "mode": "agg",
+        "source": str(script),
+        "expected_sha256": harness.sha256(script.read_bytes()),
+        "out_dir": str(work / "out"),
+        "work_dir": str(work / "work"),
+    }
+    outcome = runner.run_child(Path(sys.executable), spec, work, work / "log", 120)
+    assert outcome.result is not None, (work / "log").read_text()
+    printed = [line for line in (work / "log").read_text().splitlines() if line.startswith("V ")]
+    return {"values": printed, "result": outcome.result}
+
+
+def test_unseeded_scripts_get_the_same_recorded_random_state(tmp_path):
+    body = "print('V', np.random.rand(3).tolist(), random.random())\nplt.plot([1])\n"
+    first = _agg_values(tmp_path, "a", body)
+    second = _agg_values(tmp_path, "b", body)
+    assert first["values"] and first["values"] == second["values"]
+    state = first["result"]["random_state"]
+    assert state["seed"] == harness.RANDOM_SEED and state["numpy_legacy_global"]
+    assert state == second["result"]["random_state"]
+    # The recorded state is the actual generator state the script started from.
+    import random
+
+    import numpy as np
+
+    np.random.seed(harness.RANDOM_SEED)
+    random.seed(harness.RANDOM_SEED)
+    assert first["values"][0] == f"V {np.random.rand(3).tolist()} {random.random()}"
+
+
+def test_a_script_seed_still_wins(tmp_path):
+    seeded = _agg_values(
+        tmp_path, "s", "np.random.seed(7)\nprint('V', np.random.rand(2).tolist())\n"
+    )
+    import numpy as np
+
+    np.random.seed(7)
+    assert seeded["values"] == [f"V {np.random.rand(2).tolist()}"]

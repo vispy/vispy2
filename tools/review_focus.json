@@ -1,6 +1,6 @@
 {
   "schema": "vispy2.review-focus.v2",
-  "default": "gallery-axis-guides",
+  "default": "gallery-spanning-layouts",
   "batches": [
     {
       "id": "gallery-errorbars-segments",
@@ -257,6 +257,26 @@
       "cases": [
         "mpl-gallery-axis-visibility",
         "mpl-gallery-axis-grids-spines"
+      ]
+    },
+    {
+      "id": "gallery-spanning-layouts",
+      "item": "Q08",
+      "title": "Gallery increment: subplot_mosaic and GridSpec spans",
+      "changes": [
+        "Nonoverlapping spanning layouts compile through the existing explicit panel placements. With one shared top-level GridSpec, each panel is the union of its cells, checked against the axes boxes; otherwise common grid lines are required.",
+        "Empty mosaic cells stay blank. Width ratios and tight_layout are kept through the source cell edges.",
+        "Refused explicitly: overlapping or duplicate cells, misaligned edges (for example one axes shrunk by a colorbar), insets and shared/twin axes."
+      ],
+      "inspect": [
+        "Mosaic: the line spans two columns, the bars two rows, the empty cell stays blank and the stairs row spans the full width; no panel overlaps another.",
+        "GridSpec: the image covers both rows of the narrow left column; the wide line, the histogram and the scatter keep the 1:2:1 column widths.",
+        "Use Initial, Pan and Update: Update scales the first panel (the line or the image) to 70%; the pan is kept.",
+        "Known differences: native guide reserves set the plot rectangles inside each panel; native ticks and grid."
+      ],
+      "cases": [
+        "mpl-gallery-subplot-mosaic",
+        "mpl-gallery-gridspec-spans"
       ]
     }
   ]

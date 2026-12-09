@@ -342,6 +342,30 @@ CASES = (
             ("axis-grids-spines", "Single-axis grids and hidden spines"),
         )
     ),
+    *(
+        Case(
+            f"mpl-gallery-{name}",
+            title,
+            "Matplotlib gallery adaptations",
+            "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
+            (
+                "All panels and labels remain legible after resize.",
+                "Spanning panels keep their cell unions and empty cells stay blank after resize and pan/zoom.",
+            ),
+            "examples/matplotlib_gallery.py",
+            kind="native-lines",
+            scenario=name,
+            capture_size=(1000, 800),
+            limitations=(
+                "Independent axes with native theme, ticks and guide reserves; no pixel-parity claim.",
+                "Nonoverlapping spans only; insets, overlaps, twin/shared axes and constrained-layout positions that leave the source grid stay refused.",
+            ),
+        )
+        for name, title in (
+            ("subplot-mosaic", "subplot_mosaic spans"),
+            ("gridspec-spans", "GridSpec spans and width ratios"),
+        )
+    ),
     Case(
         "measurements",
         "Measured signal",

@@ -106,6 +106,9 @@ class AxesSnapshot:
     reasons: tuple[str, ...]
     # Vertical right-hand colorbar: ticks, labels, label and the linked artist id.
     colorbar: dict[str, Any] | None = None
+    # Top-level GridSpec cell span: (grid key, (r0, r1), (c0, c1), column
+    # (left, right) edges, row (top, bottom) edges), all top-origin fractions.
+    grid: tuple[Any, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -1277,6 +1280,26 @@ def _snapshot_axes(
         artists=tuple(artists),
         eligible=not reasons,
         reasons=tuple(reasons),
+        grid=_grid_cell(ax),
+    )
+
+
+def _grid_cell(ax: Axes) -> tuple[Any, ...] | None:
+    """The axes' cell span in a top-level ``GridSpec`` with its cell edges, if any."""
+    from matplotlib.gridspec import GridSpec
+
+    spec = ax.get_subplotspec()
+    if spec is None or type(spec.get_gridspec()) is not GridSpec:
+        return None  # add_axes, nested grids (e.g. gridspec colorbars): geometric check.
+    grid = spec.get_gridspec()
+    bottoms, tops, lefts, rights = grid.get_grid_positions(ax.get_figure(root=True))
+    rows, columns = spec.rowspan, spec.colspan
+    return (
+        id(grid),
+        (rows.start, rows.stop - 1),
+        (columns.start, columns.stop - 1),
+        tuple((float(a), float(b)) for a, b in zip(lefts, rights)),
+        tuple((1 - float(t), 1 - float(b)) for t, b in zip(tops, bottoms)),
     )
 
 

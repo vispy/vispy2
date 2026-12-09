@@ -305,49 +305,98 @@ def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
     if len(axes) == 1:
         return {axes[0].id: (0.0, 0.0, 1.0, 1.0)}
 
-    def partition(offset: int) -> tuple[list[tuple[float, float]], dict[str, int]]:
-        intervals: list[tuple[float, float]] = []
-        assignments: dict[str, int] = {}
-        for axis in sorted(axes, key=lambda a: a.bounds[offset]):
-            interval = (axis.bounds[offset], axis.bounds[offset + 2])
-            match = next(
-                (
-                    i
-                    for i, value in enumerate(intervals)
-                    if np.allclose(value, interval, rtol=0, atol=1e-5)
-                ),
-                None,
+    def partition(
+        offset: int,
+    ) -> tuple[list[tuple[float, float]], dict[str, tuple[int, int]]]:
+        """Grid lines along one dimension and each axes' first/last cell index.
+
+        Distinct start and end edges (atol 1e-5) must alternate start, end, start,
+        end: every axes then starts on a cell's start and ends on a cell's end, so
+        spanning axes (GridSpec slices, ``subplot_mosaic``) are unions of whole
+        cells. Outer panels split at the midpoints of the gaps between cells.
+        """
+
+        def cluster(values: list[float]) -> list[float]:
+            found: list[float] = []
+            for value in sorted(values):
+                if not found or value - found[-1] > 1e-5:
+                    found.append(value)
+            return found
+
+        starts = cluster([a.bounds[offset] for a in axes])
+        ends = cluster([a.bounds[offset] + a.bounds[offset + 2] for a in axes])
+        events = sorted([(v, 0) for v in starts] + [(v, 1) for v in ends])
+        if len(starts) != len(ends) or [k for _, k in events] != [0, 1] * len(starts):
+            _reject(
+                "axes must share a common grid-line partition; spans must start and end on shared cell edges and overlaps are unsupported"
             )
-            if match is None:
-                if intervals and intervals[-1][0] + intervals[-1][1] > interval[0]:
-                    _reject(
-                        "axes must form a nonoverlapping regular grid; spans and overlaps are unsupported"
-                    )
-                match = len(intervals)
-                intervals.append(interval)
-            assignments[axis.id] = match
+        assignments: dict[str, tuple[int, int]] = {}
+        for axis in axes:
+            first = int(np.argmin([abs(axis.bounds[offset] - v) for v in starts]))
+            last = int(
+                np.argmin([abs(axis.bounds[offset] + axis.bounds[offset + 2] - v) for v in ends])
+            )
+            if last < first:
+                _reject("axes must share a common grid-line partition")
+            assignments[axis.id] = (first, last)
         boundaries = [0.0]
-        boundaries += [
-            (start + length + following) / 2
-            for (start, length), (following, _) in zip(intervals, intervals[1:])
-        ]
+        boundaries += [(end + following) / 2 for end, following in zip(ends, starts[1:])]
         boundaries.append(1.0)
         return list(zip(boundaries, np.diff(boundaries))), assignments
 
-    columns, column = partition(0)
-    rows, row = partition(1)
-    cells = {(row[axis.id], column[axis.id]) for axis in axes}
-    if len(cells) != len(axes) or len(axes) != len(rows) * len(columns):
-        _reject("axes must fill a regular grid; duplicate or missing cells are unsupported")
-    return {
-        axis.id: (
-            columns[column[axis.id]][0],
-            rows[row[axis.id]][0],
-            columns[column[axis.id]][1],
-            rows[row[axis.id]][1],
+    def from_grid() -> tuple[list, dict, list, dict] | None:
+        """Cells of one shared top-level GridSpec, verified against the axes bounds."""
+        grids = [axis.grid for axis in axes]
+        if any(g is None for g in grids) or len({(g[0], g[3], g[4]) for g in grids}) != 1:
+            return None
+        edges_x, edges_y = grids[0][3], grids[0][4]
+        for axis, (_, (r0, r1), (c0, c1), _, _) in zip(axes, grids):
+            expected = (
+                edges_x[c0][0],
+                edges_y[r0][0],
+                edges_x[c1][1] - edges_x[c0][0],
+                edges_y[r1][1] - edges_y[r0][0],
+            )
+            if not np.allclose(axis.bounds, expected, rtol=0, atol=1e-5):
+                return None  # Moved by a layout engine or colorbar: geometric check.
+
+        def cells(edges: tuple[tuple[float, float], ...]) -> list[tuple[float, float]]:
+            lines = [0.0, *((a[1] + b[0]) / 2 for a, b in zip(edges, edges[1:])), 1.0]
+            return list(zip(lines, np.diff(lines)))
+
+        return (
+            cells(edges_x),
+            {axis.id: g[2] for axis, g in zip(axes, grids)},
+            cells(edges_y),
+            {axis.id: g[1] for axis, g in zip(axes, grids)},
         )
-        for axis in axes
-    }
+
+    shared = from_grid()
+    if shared is not None:
+        columns, column, rows, row = shared
+    else:
+        columns, column = partition(0)
+        rows, row = partition(1)
+    claimed: set[tuple[int, int]] = set()
+    for axis in axes:
+        cells = {
+            (r, c)
+            for r in range(row[axis.id][0], row[axis.id][1] + 1)
+            for c in range(column[axis.id][0], column[axis.id][1] + 1)
+        }
+        if cells & claimed:
+            _reject("axes must not overlap; overlapping or duplicate cells are unsupported")
+        claimed |= cells
+
+    def span(cells: list[tuple[float, float]], first: int, last: int) -> tuple[float, float]:
+        return cells[first][0], cells[last][0] + cells[last][1] - cells[first][0]
+
+    allocations = {}
+    for axis in axes:
+        x, w = span(columns, *column[axis.id])
+        y, h = span(rows, *row[axis.id])
+        allocations[axis.id] = (x, y, w, h)
+    return allocations
 
 
 def _bar_groups(artists: list[Any]) -> list[list[Any]]:
@@ -624,7 +673,7 @@ def _color_scale(axis: Any, artist: Any) -> ColorScale:
 def compile_figure(source: Any) -> CompiledFigure:
     """Compile one stock linear line/scatter/image figure without retaining its source.
 
-    Supports regular grids of up to nine axes, solid/step lines, exact disc/square/diamond/triangle
+    Supports nonoverlapping grids (regular, GridSpec spans, subplot_mosaic) of up to nine axes, solid/step lines, exact disc/square/diamond/triangle
     markers on scatters and lines, bars and segments, or one
     nearest image per axes, native automatic or explicit major ticks, grids and
     plain titles/labels. Unsupported semantics raise ``SemanticImportError``.
@@ -648,7 +697,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             SemanticDiagnostic("startup", f"{startup.strategy}: {startup.reason}"),
             SemanticDiagnostic(
                 "native-layout",
-                "Source axes boxes identify a complete regular panel grid; outer panels split at source gap midpoints. Native guide reserves determine plot rectangles.",
+                "Source axes boxes identify a nonoverlapping panel grid (one shared GridSpec verified against the axes boxes, or common grid lines); spanning panels are unions of whole cells, empty cells stay blank and outer panels split at source gap midpoints. Native guide reserves determine plot rectangles.",
             ),
             SemanticDiagnostic(
                 "native-theme",

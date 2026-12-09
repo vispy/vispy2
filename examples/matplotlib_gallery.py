@@ -46,12 +46,16 @@ CASES = (
     "stepfilled-histograms",
     "axis-visibility",
     "axis-grids-spines",
+    "subplot-mosaic",
+    "gridspec-spans",
 )
 
 
 def make_figure(plt: Any, *, case: str = "steps") -> Any:
     if case not in CASES:
         raise ValueError(f"unknown gallery case: {case}")
+    if case in ("subplot-mosaic", "gridspec-spans"):
+        return _spanning_figure(plt, case)
     shape = (3, 1) if case in ("steps", "stacked") else (2, 2)
     figure, axes = plt.subplots(*shape, figsize=(10, 8), dpi=100, squeeze=False)
     x = np.linspace(0, 10, 121)
@@ -839,6 +843,56 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
         ax.grid(True)
         if finish is not None:
             finish(ax)
+    figure.tight_layout()
+    return figure
+
+
+def _spanning_figure(plt: Any, case: str) -> Any:
+    """Nonoverlapping spanning layouts: subplot_mosaic with an empty cell, GridSpec slices."""
+    rng = np.random.default_rng(91)
+    x = np.linspace(0, 10, 121)
+    figure = plt.figure(figsize=(10, 8), dpi=100)
+    if case == "subplot-mosaic":
+        axd = figure.subplot_mosaic(
+            [["line", "line", "bars"], ["scatter", ".", "bars"], ["steps", "steps", "steps"]]
+        )
+        axd["line"].plot(x, np.sin(x), color="#2878c8", linewidth=2)
+        axd["bars"].barh(np.arange(6), rng.uniform(1, 5, 6), color="#e0a030")
+        axd["scatter"].scatter(*rng.normal(0, 1, (2, 60)), s=20, color="#d45436")
+        axd["steps"].stairs(
+            rng.uniform(1, 4, 20), np.linspace(0, 10, 21), color="#3a9a5a", linewidth=2
+        )
+        titles = {
+            "line": "Spans two columns",
+            "bars": "Spans two rows",
+            "scatter": "One cell (next to an empty cell)",
+            "steps": "Spans the full width",
+        }
+        panels = [(axd[key], title) for key, title in titles.items()]
+    else:
+        grid = figure.add_gridspec(2, 3, width_ratios=[1, 2, 1])
+        tall, wide = figure.add_subplot(grid[:, 0]), figure.add_subplot(grid[0, 1:])
+        middle, corner = figure.add_subplot(grid[1, 1]), figure.add_subplot(grid[1, 2])
+        tall.imshow(
+            np.cos(np.linspace(0, 6, 40))[:, None] * np.ones((1, 12)),
+            cmap="viridis",
+            extent=(0, 1, 0, 10),
+            origin="lower",
+            interpolation="nearest",
+            aspect="auto",
+        )
+        wide.plot(x, np.exp(-x / 4) * np.cos(2 * x), color="#8050b0", linewidth=2)
+        middle.hist(rng.normal(0, 1, 400), bins=20, color="#2878c8")
+        corner.scatter(*rng.uniform(0, 1, (2, 40)), s=25, color="#d45436")
+        panels = [
+            (tall, "Image over two rows"),
+            (wide, "Line over two columns"),
+            (middle, "Histogram, width ratio 2"),
+            (corner, "Scatter, width ratio 1"),
+        ]
+    for ax, title in panels:
+        ax.set(title=title, xlabel="Position", ylabel="Value")
+        ax.grid(True)
     figure.tight_layout()
     return figure
 

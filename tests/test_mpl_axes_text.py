@@ -105,7 +105,7 @@ def test_empty_and_clipped_annotations_paint_nothing():
         (lambda ax: ax.text(5, 5, "box", bbox={"fc": "w"}), "background box"),
         (lambda ax: ax.text(5, 5, "bold", weight="bold"), "font weight"),
         (lambda ax: ax.text(5, 5, "it", style="italic"), "italic"),
-        (lambda ax: ax.text(5, 5, "serif", family="serif"), "font family"),
+        (lambda ax: ax.text(5, 5, "named", family="cmr10"), "font family"),
         (lambda ax: ax.text(5, 5, "faint", alpha=0.5), "translucent"),
         (lambda ax: ax.text(9.9, 5, "overflowing text"), "outside the axes"),
         (lambda ax: ax.text(5, 5, "cb", va="center_baseline"), "vertical alignment"),
@@ -152,3 +152,20 @@ def test_centre_bar_labels_anchor_at_the_bar_centre():
     ax.annotate("cb", (0.5, 0.5), xycoords=lambda renderer: ax.bbox)
     with pytest.raises(SemanticImportError, match="point coordinates"):
         compile_figure(figure)
+
+
+def test_generic_families_become_font_roles():
+    from gsp.protocol import FontRole
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, ax = _axes()
+    ax.text(1, 1, "serif", family="serif")
+    ax.text(1, 3, "mono", family="monospace")
+    ax.text(1, 5, "sans")
+    compiled = compile_figure(figure)
+    assert [t.font_role for t in _texts(compiled.scene)] == [
+        FontRole.SERIF,
+        FontRole.MONOSPACE,
+        FontRole.DEFAULT,
+    ]
+    assert any("font role kept" in d.message for d in compiled.report)

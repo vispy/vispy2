@@ -22,6 +22,7 @@ from gsp.protocol import (
     ColorScale,
     CoordinateSpace,
     ExplicitPanelLayoutV1,
+    FontRole,
     ImageInterpolation,
     ImageOrigin,
     ImageVisual,
@@ -578,6 +579,7 @@ def _compile_text(snapshot: Any, axis: Any, artist: Any) -> TextVisual:
         anchor_x=TextAnchorX(item["anchor_x"]),
         anchor_y=TextAnchorY(item["anchor_y"]),
         rotation_rad=float(np.deg2rad(item["rotation_deg"])),
+        font_role=FontRole(item["font_role"]),
         offset_px=None if offset == (0.0, 0.0) else _frozen([offset], np.float64),
     )
 
@@ -913,7 +915,12 @@ def compile_figure(source: Any) -> CompiledFigure:
                                     if offset != (0.0, 0.0)
                                     else ""
                                 )
-                                + "; it lies inside the axes rectangle and is painted after the data. The native font replaces DejaVu Sans.",
+                                + "; it lies inside the axes rectangle and is painted after the data."
+                                + (
+                                    f" Generic {group[0].text['font_role']} font role kept; backends without that family adapt it."
+                                    if group[0].text["font_role"] != "default"
+                                    else " The native font replaces DejaVu Sans."
+                                ),
                                 group[0].id,
                             )
                         )

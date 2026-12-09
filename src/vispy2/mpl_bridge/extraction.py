@@ -1368,6 +1368,12 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
 
 _TEXT_ANCHOR_Y = {"baseline": "baseline", "top": "top", "center": "center", "bottom": "bottom"}
 _OFFSET_UNITS = {"offset points": "points", "offset pixels": "pixels"}
+# Matplotlib's bundled generic families; anything else names a specific font.
+_GENERIC_FONT_ROLES = {
+    "DejaVuSans.ttf": "default",
+    "DejaVuSerif.ttf": "serif",
+    "DejaVuSansMono.ttf": "monospace",
+}
 
 
 def _stock_bar_label_centre(artist: Any, ax: Axes) -> tuple[float, float] | None:
@@ -1436,8 +1442,9 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if artist.get_horizontalalignment() not in ("left", "center", "right"):
         reasons.append(f"horizontal alignment {artist.get_horizontalalignment()!r}")
     props = artist.get_fontproperties()
-    if Path(findfont(props)).name != "DejaVuSans.ttf":
-        reasons.append("font family other than Matplotlib's default sans-serif")
+    role = _GENERIC_FONT_ROLES.get(Path(findfont(props)).name)
+    if role is None:
+        reasons.append("font family other than Matplotlib's generic DejaVu families")
     if props.get_style() != "normal" or props.get_variant() != "normal":
         reasons.append("italic/oblique or small-caps text")
     if props.get_weight() not in ("normal", "regular", 400):
@@ -1496,6 +1503,7 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             "anchor_x": artist.get_horizontalalignment(),
             "anchor_y": _TEXT_ANCHOR_Y[artist.get_verticalalignment()],
             "rotation_deg": rotation,
+            "font_role": role,
         },
     }
 

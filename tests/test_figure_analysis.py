@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+from types import SimpleNamespace
 
 import matplotlib
 
@@ -571,3 +572,36 @@ def test_figure_title_guide_is_recorded_with_its_band():
         assert "native-figure-title" in {d["code"] for d in record["diagnostics"]}
     finally:
         plt.close(fig)
+
+
+def test_composed_guides_are_attributed_to_their_guide_id(monkeypatch):
+    session = pytest.importorskip("gsp_datoviz.session")
+    import gsp_datoviz.protocol_renderer as renderer_module
+    import gsp_datoviz.visual_lowering as lowering
+
+    # Keep every hook the recorder installs restorable.
+    for module in (session, renderer_module):
+        monkeypatch.setattr(module, "import_datoviz_v04", module.import_datoviz_v04)
+    for name in dir(lowering):
+        if name.startswith("add_") and name.endswith("_visual"):
+            monkeypatch.setattr(lowering, name, getattr(lowering, name))
+    recorder = an.DatovizRecorder()
+
+    def fake(native_call):
+        def realize(renderer, guide):
+            recorder.observe(native_call, (), None)
+
+        return realize
+
+    monkeypatch.setattr(session, "add_legend_guide", fake("dvz_text"))
+    monkeypatch.setattr(session, "add_figure_title", fake("dvz_panel_title"))
+    recorder.install()
+    adapter = object()
+    session.add_legend_guide(adapter, SimpleNamespace(id="mpl:legend:0"))
+    session.add_figure_title(adapter, SimpleNamespace(id="mpl:figure-title"))
+    visuals = {v["gsp_visual"]: v for v in recorder.record(adapter)["visuals"]}
+    assert visuals["mpl:legend:0"]["adapter_method"] == "add_legend_guide"
+    assert visuals["mpl:figure-title"]["adapter_method"] == "add_figure_title"
+    assert visuals["mpl:figure-title"]["other_calls"] == ["dvz_panel_title"]
+    assert visuals["mpl:figure-title"]["datoviz_visuals"] == []
+    assert recorder.record(adapter)["unattributed_constructor_calls"] == {}

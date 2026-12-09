@@ -839,9 +839,11 @@ class DatovizRecorder:
             function = getattr(lowering, name)
             if name.startswith("add_") and name.endswith("_visual") and callable(function):
                 setattr(lowering, name, self._context(name, function))
-        # Composed guides (legends) are attributed to their guide id, like a visual.
-        if callable(getattr(session, "add_legend_guide", None)):
-            session.add_legend_guide = self._context("add_legend_guide", session.add_legend_guide)
+        # Composed guides (legends, figure titles) are attributed to their guide id,
+        # like a visual; a figure title creates no visual, only native title calls.
+        for name in ("add_legend_guide", "add_figure_title"):
+            if callable(getattr(session, name, None)):
+                setattr(session, name, self._context(name, getattr(session, name)))
         self.installed = True
 
     def _context(self, method: str, function: Any) -> Any:

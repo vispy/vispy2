@@ -55,6 +55,7 @@ def write_ready(
     path: Path,
     runs: list[tuple[str, Path, Path]],
     superseded: list[tuple[str, Path, Path]] = (),
+    analysis: Path | None = None,
 ) -> dict:
     entries = _entries(runs)
     ready = {
@@ -65,6 +66,13 @@ def write_ready(
         # Earlier runs whose byte-identical screenshot verdicts may be carried; the
         # review UI never shows, serves or launches them.
         "superseded_runs": _entries(list(superseded)),
+        # Optional replay-verified rendering analysis and source views; metadata only,
+        # never part of a figure's review identity.
+        "analysis": (
+            {"root": str(analysis.resolve().parent), "sha256": sha256_file(analysis)}
+            if analysis is not None
+            else None
+        ),
         "path_policy": "source_file is relative to corpus_root; screenshot/log are relative "
         "to run_root; resolve with tools.upstream_gallery.manifest.contained.",
         "launch": {
@@ -106,6 +114,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S)
     p.add_argument("--label", default="candidate")
     p.add_argument("--provenance", type=Path, help="extra JSON provenance to embed")
+    p.add_argument(
+        "--analysis",
+        action="store_true",
+        help="also write capture-time per-figure rendering analysis sidecars",
+    )
     p = sub.add_parser("ready", help="write pilot-ready.json for the review UI")
     p.add_argument("--output", type=Path, required=True)
     p.add_argument(
@@ -114,6 +127,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--superseded", nargs=3, action="append", default=[], metavar=("KIND", "CORPUS", "RUN")
     )
+    p.add_argument("--analysis", type=Path, help="figure analysis bundle (analysis.json)")
+    p = sub.add_parser("analyze", help="replay-verified per-figure analysis of a ready bundle")
+    p.add_argument("--ready", type=Path, required=True)
+    p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--python", type=Path, help="defaults to the runs' recorded interpreter")
+    p.add_argument("--examples", nargs="*")
+    p.add_argument("--no-standalone-check", action="store_true")
     p = sub.add_parser("validate")
     p.add_argument("--corpus", type=Path, required=True)
     p.add_argument("--run-root", type=Path)
@@ -151,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
             ids,
             timeout_s=args.timeout,
             provenance_extra=extra,
+            analysis=args.analysis,
         )
         print(
             json.dumps(
@@ -167,8 +188,21 @@ def main(argv: list[str] | None = None) -> int:
             args.output,
             [(k, Path(c), Path(r)) for k, c, r in args.run],
             [(k, Path(c), Path(r)) for k, c, r in args.superseded],
+            analysis=args.analysis,
         )
         print(args.output)
+    elif args.command == "analyze":
+        from .replay import analyze_ready
+
+        print(
+            analyze_ready(
+                args.ready.resolve(),
+                args.output.absolute(),
+                python=args.python,
+                examples=args.examples or None,
+                check_standalone=not args.no_standalone_check,
+            )
+        )
     elif args.command == "validate":
         validate_corpus(json.loads((args.corpus / "corpus.json").read_text()), args.corpus)
         if args.run_root:

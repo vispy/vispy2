@@ -543,6 +543,154 @@
     const pending = (x) => x.key !== f.key && x.feedback.verdict === 'pending';
     return order.slice(index + 1).find(pending) || order.find(pending) || null;
   }
+  // Rendering analysis: machine-generated, loaded only when the section is opened.
+  const analysisStatus = {
+    measured: ['Measured', 'Replayed with the capture runtime; the replay reproduced the saved screenshots byte for byte, so these counts describe the screenshots above.'],
+    partial: ['Partial', 'Replay reproduced the saved reference screenshot and the same native outcome; VisPy2 did not draw this figure natively, so only the Matplotlib and extraction levels apply.'],
+    unavailable: ['Unavailable', 'No analysis is attached: a fresh replay could not be matched to the saved capture.'],
+    absent: ['Not recorded', 'No rendering analysis was recorded for this capture.'],
+  };
+  const fmt = (value) => {
+    if (value === null || value === undefined) return '—';
+    if (typeof value === 'number') return Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000);
+    if (Array.isArray(value)) return `[${value.map(fmt).join(', ')}]`;
+    if (typeof value === 'object') {
+      if (value.shape) return `${value.dtype || ''} ${value.shape.join('×')}${value.unique_colors != null ? ` · ${value.unique_colors} colour${value.unique_colors === 1 ? '' : 's'}${value.colors ? ` ${value.colors.slice(0,4).join(' ')}` : ''}` : value.extent ? ` · extent ${fmt(value.extent)}` : ''}`;
+      return Object.entries(value).map(([k,v]) => `${k}: ${fmt(v)}`).join('; ');
+    }
+    return String(value);
+  };
+  const table = (headers, rows, cls = '') => {
+    const wrap = el('div','table-scroll'); const t = el('table',`analysis-table ${cls}`); const head = el('tr');
+    headers.forEach(h => head.append(el('th','',h))); add(t, add(el('thead'),head));
+    const body = el('tbody'); rows.forEach(r => { const tr = el('tr'); r.forEach(c => tr.append(c instanceof Node ? add(el('td'),c) : el('td','',c === undefined ? '—' : String(c)))); body.append(tr); }); t.append(body); wrap.append(t); return wrap;
+  };
+  const kv = (record) => { const list = el('dl','kv'); for (const [k,v] of Object.entries(record || {})) { if (v === null || v === undefined) continue; add(list, el('dt','',k), el('dd','',fmt(v))); } return list; };
+  const roleLabel = (artist) => artist?.role?.label || `${artist?.type || 'artist'} (no plotting-call evidence)`;
+  function analysisJoin(a) {
+    const artists = new Map(); (a.matplotlib?.axes || []).forEach(ax => (ax.artists || []).forEach(x => artists.set(x.source_id, {...x, panel: ax.index})));
+    const extraction = new Map(); (a.extraction?.axes || []).forEach(ax => (ax.artists || []).forEach(x => extraction.set(x.source_id, x)));
+    const visuals = new Map((a.gsp?.visuals || []).map(v => [v.id, v]));
+    const native = new Map((a.datoviz?.visuals || []).map(v => [v.gsp_visual, v]));
+    const bySource = new Map(); for (const m of a.gsp?.mapping || []) for (const s of m.sources || []) { if (!bySource.has(s)) bySource.set(s, []); bySource.get(s).push(m); }
+    return {artists, extraction, visuals, native, bySource};
+  }
+  function analysisTotals(a, j) {
+    const count = (list, fn) => list.reduce((acc, x) => { const k = fn(x); acc[k] = (acc[k] || 0) + 1; return acc; }, {});
+    const describe = (counts) => Object.entries(counts).map(([k,n]) => `${n} ${k}`).join(', ') || 'none';
+    const ext = [...j.extraction.values()]; const visuals = [...j.visuals.values()];
+    const items = {}; visuals.forEach(v => { if (v.items != null) items[v.item_unit || 'items'] = (items[v.item_unit || 'items'] || 0) + v.items; });
+    const dvz = a.datoviz || {};
+    const dvzTypes = {}; (dvz.visuals || []).forEach(v => (v.datoviz_visuals || []).forEach(t => { dvzTypes[t] = (dvzTypes[t] || 0) + 1; }));
+    const guides = (a.matplotlib?.axes || []).map(ax => Object.entries(ax.guides || {}).filter(([,v]) => v).map(([k,v]) => v === true ? k : `${v} ${k}`).join(', ')).map((g,i) => `axes ${i + 1}: ${g || 'none'}`).join('; ');
+    return table(['Level','Count','Detail'], [
+      ['Matplotlib data artists', j.artists.size, describe(count([...j.artists.values()], x => x.type))],
+      ['Matplotlib guides', (a.matplotlib?.axes || []).length + ' axes', guides || 'none'],
+      ['Extraction', ext.length, describe(count(ext, x => x.status))],
+      ['GSP visuals', visuals.length, describe(count(visuals, v => v.type))],
+      ['GSP items', Object.values(items).reduce((s,n) => s + n, 0), describe(items)],
+      ['GSP vertices', visuals.reduce((s,v) => s + (v.vertices || 0), 0), 'vertex rows across all visuals'],
+      ['GSP guides', (a.gsp?.guides || []).length + (a.gsp?.panel_text_guides || []).length + (a.gsp?.colorbar_guides || []).length, 'axis, text and colour-bar guides (drawn by the adapter)'],
+      ['Datoviz visual objects', dvz.observed ? dvz.native_visual_objects : 'not observed', dvz.observed ? `${describe(dvzTypes)}${Object.keys(dvz.unattributed_constructor_calls || {}).length ? `; plus guides: ${describe(dvz.unattributed_constructor_calls)}` : ''}` : (dvz.error || 'no native lowering for this figure')],
+      ['GPU draw calls', 'not measured', 'draw calls are not instrumented; they are not the visual count'],
+    ], 'totals');
+  }
+  function analysisRoles(a, j) {
+    const groups = new Map();
+    for (const [id, artist] of j.artists) {
+      const ext = j.extraction.get(id) || {}; const maps = j.bySource.get(id) || [];
+      const key = `${artist.panel}|${roleLabel(artist)}|${artist.type}`;
+      if (!groups.has(key)) groups.set(key, {panel: artist.panel, role: roleLabel(artist), evidence: artist.role?.evidence || 'no Axes plotting call returned this artist', type: artist.type, artists: 0, status: {}, visuals: new Set(), gsp: {}, dvz: {}, items: {}, vertices: 0});
+      const g = groups.get(key); g.artists += 1; g.status[ext.status || 'not extracted'] = (g.status[ext.status || 'not extracted'] || 0) + 1;
+      for (const m of maps) {
+        if (g.visuals.has(m.visual)) continue; g.visuals.add(m.visual);
+        const v = j.visuals.get(m.visual) || {}; g.gsp[v.type] = (g.gsp[v.type] || 0) + 1;
+        if (v.items != null) g.items[v.item_unit || 'items'] = (g.items[v.item_unit || 'items'] || 0) + v.items; g.vertices += v.vertices || 0;
+        (j.native.get(m.visual)?.datoviz_visuals || []).forEach(t => { g.dvz[t] = (g.dvz[t] || 0) + 1; });
+      }
+    }
+    const d = (o) => Object.entries(o).map(([k,n]) => `${n} ${k}`).join(', ') || '—';
+    const rows = [...groups.values()].sort((x,y) => x.panel - y.panel).map(g => { const role = el('span','',g.role); role.title = g.evidence; return [`axes ${g.panel + 1}`, role, `${g.artists} ${g.type}`, d(g.status), d(g.gsp), d(g.dvz), d(g.items), g.vertices || '—']; });
+    return table(['Panel','Semantic role','Matplotlib artists','Extraction','GSP visuals','Datoviz objects','Items','Vertices'], rows, 'roles');
+  }
+  function analysisArtists(a, j) {
+    const holder = el('div','artist-list');
+    for (const [id, artist] of j.artists) {
+      const ext = j.extraction.get(id) || {}; const maps = j.bySource.get(id) || [];
+      const row = el('details','artist-row');
+      row.append(el('summary','',`axes ${artist.panel + 1} · ${id} · ${artist.type} · ${roleLabel(artist)} · ${ext.status || 'not extracted'} → ${maps.map(m => `${j.visuals.get(m.visual)?.type || '?'} ${m.visual}`).join(', ') || 'no GSP visual'}`));
+      add(row, el('h4','','Matplotlib artist'), kv({type: artist.type, label: artist.label, visible: artist.visible, zorder: artist.zorder, role_evidence: artist.role?.evidence, call_chain: artist.role?.call_chain, ...artist.geometry}));
+      add(row, el('h4','','Extraction'), kv({status: ext.status, kind: ext.kind, note: ext.note, reasons: (ext.reasons || []).length ? ext.reasons : null, draw_index: ext.draw_index, positions: ext.positions, outline: ext.outline}));
+      for (const m of maps) {
+        const v = j.visuals.get(m.visual) || {}; const n = j.native.get(m.visual);
+        add(row, el('h4','',`GSP ${v.type || 'visual'} ${m.visual} (${m.relation}${m.verified === false ? ', unverified' : ''})`), kv({items: v.items != null ? `${v.items} ${v.item_unit}` : null, vertices: v.vertices, coordinate_space: v.coordinate_space, mapping_evidence: m.evidence, ...v.params}));
+        if (n) add(row, el('h4','',`Datoviz ${(n.datoviz_visuals || []).join(', ') || 'no visual'} via ${n.adapter_method}`), kv({uploaded: n.native_items != null ? `${n.native_items} ${n.native_item_unit}` : null, uploads: n.uploads, calls: n.other_calls}));
+      }
+      holder.append(row);
+    }
+    return holder;
+  }
+  function analysisBody(doc, f) {
+    const body = el('div'); const a = doc.analysis;
+    const [label, text] = analysisStatus[doc.status] || [doc.status, ''];
+    add(body, add(el('p',`analysis-status ${doc.status}`), el('strong','',`${label}. `), document.createTextNode(doc.status_reason || text)));
+    if (!a) return body;
+    const j = analysisJoin(a);
+    add(body, el('h3','','Totals'), analysisTotals(a, j), el('h3','','By panel and semantic role'), el('p','muted','Roles come from the Axes plotting call that returned each artist (hover for the evidence). Guides (ticks, labels, titles) are counted separately.'), analysisRoles(a, j));
+    const batched = (a.gsp?.mapping || []).filter(m => (m.sources || []).length > 1);
+    const split = [...j.bySource.entries()].filter(([,ms]) => ms.length > 1);
+    add(body, el('h3','','Batching'), el('p','',`${batched.length} GSP visual${batched.length === 1 ? '' : 's'} batch several artists; ${split.length} artist${split.length === 1 ? ' is' : 's are'} drawn with several GSP visuals (for example fill and outline).`));
+    const skipped = [...j.extraction.values()].filter(x => x.status !== 'extracted');
+    if (skipped.length) add(body, el('h3','','Omitted and refused artists'), table(['Artist','Type','Status','Reason'], skipped.map(x => [x.source_id, j.artists.get(x.source_id)?.type || x.kind, x.status, x.note || (x.reasons || []).map(fmt).join('; ') || '—'])));
+    const details = el('details','technical'); details.append(el('summary','',`Per-artist parameters and statistics (${j.artists.size})`)); details.append(analysisArtists(a, j)); body.append(details);
+    const provenance = el('details','technical'); provenance.append(el('summary','','Provenance'));
+    provenance.append(kv({observation: doc.observation, correspondence: doc.correspondence, analyzer_sha256: a.analyzer_sha256, data_digest: a.data_digest, ...doc.identity, scene: a.gsp?.scene_id, diagnostics: (a.gsp?.diagnostics || []).length}));
+    body.append(provenance);
+    return body;
+  }
+  function upRendering(main, f) {
+    const info = f.analysis || {status: 'absent'};
+    const section = el('details','technical rendering-analysis'); section.append(el('summary','',`How this figure is rendered · ${(analysisStatus[info.status] || [info.status])[0]}`));
+    const body = el('div','analysis-body'); section.append(body);
+    const url = safeUrl(info.url);
+    if (!url) { add(body, add(el('p',`analysis-status ${info.status}`), el('strong','',`${(analysisStatus[info.status] || [info.status])[0]}. `), document.createTextNode(info.reason || analysisStatus.absent[1]))); main.append(section); return; }
+    body.append(el('p','muted','Loading…'));
+    section.addEventListener('toggle', async () => {
+      if (!section.open || body.dataset.loaded) return;
+      try { const response = await fetch(url,{cache:'no-store'}); if (!response.ok) throw new Error(`HTTP ${response.status}`); const doc = await response.json(); body.replaceChildren(analysisBody(doc, f)); body.dataset.loaded = '1'; }
+      catch (error) { body.replaceChildren(el('p','muted',`Analysis unavailable: ${error.message}`)); }
+    });
+    main.append(section);
+  }
+  function codeView(text, diff) {
+    const pre = el('pre','comparison-code');
+    if (!diff) { pre.textContent = text; return pre; }
+    text.split('\n').forEach((line, i, all) => { const cls = line.startsWith('+++') || line.startsWith('---') ? 'diff-file' : line.startsWith('@@') ? 'diff-hunk' : line.startsWith('+') ? 'diff-add' : line.startsWith('-') ? 'diff-del' : ''; pre.append(el('span',cls,line + (i < all.length - 1 ? '\n' : ''))); });
+    return pre;
+  }
+  function upSources(main, f) {
+    const s = f.sources || {original_url: f.source};
+    const section = el('details','technical source-views'); section.append(el('summary','','Source: original script, runnable VisPy2 version and diff'));
+    const tabs = el('div','media-toggles source-tabs'); tabs.setAttribute('role','group'); tabs.setAttribute('aria-label','Source view');
+    const panelNode = el('div','source-panel'); const cache = new Map();
+    const load = async (url) => { if (cache.has(url)) return cache.get(url); const response = await fetch(url,{cache:'no-store'}); if (!response.ok) throw new Error(`HTTP ${response.status}`); const text = await response.text(); cache.set(url, text); return text; };
+    const executed = s.executed || {};
+    const views = [
+      ['original','Original (pinned)', async () => { const url = safeUrl(s.original_url); if (!url) return el('p','muted','The pinned original source is not available.'); return add(el('div'), el('p','muted',`Upstream script at the pinned Matplotlib revision · sha256 ${shortHash(f.example?.source_sha256)}`), codeView(await load(url), false)); }],
+      ['executed','Executed by the runner', async () => add(el('div'), el('p','',executed.identical_to_original ? 'The runner executed the original bytes unchanged. Diff against the original: empty (no changes).' : 'This figure was not produced from the unchanged original.'), el('h4','','Harness configuration (not part of the script)'), el('p','',executed.policy || 'Not recorded.'))],
+      ['standalone','Standalone VisPy2 version', async () => { const url = safeUrl(s.standalone_url); if (!url) return el('p','muted',s.standalone_unavailable || 'No standalone version was generated.'); const st = s.standalone || {}; const check = st.check; return add(el('div'), el('p','muted',`Generated for running outside the runner: selects ${st.backend || 'the VisPy2 backend'} before pyplot is imported (inserted before line ${st.inserted_before_line ?? '?'}). The runner did not execute this file.${check ? ` Check (run through the native harness): ${check.identical_native_screenshot ? 'byte-identical VisPy2 screenshot' : check.status && check.status !== 'passed' && check.status === f.native.status ? `same native outcome as the capture (${check.status})` : `not identical to the capture (${check.status || 'no status'})`}.` : ''}`), codeView(await load(url), false)); }],
+      ['diff','Generated diff', async () => { const url = safeUrl(s.diff_url); if (!url) return el('p','muted',s.standalone_unavailable || 'No standalone version was generated.'); return add(el('div'), el('p','muted','Unified diff from the original to the standalone VisPy2 version. Generated for convenience; not a modification the runner applied.'), codeView(await load(url), true)); }],
+    ];
+    const show = async (name) => {
+      tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === name)));
+      panelNode.replaceChildren(el('p','muted','Loading…'));
+      try { panelNode.replaceChildren(await views.find(v => v[0] === name)[2]()); } catch (error) { panelNode.replaceChildren(el('p','muted',`Unavailable: ${error.message}`)); }
+    };
+    views.forEach(([name,label]) => { const b = button(label,() => show(name)); b.dataset.view = name; b.setAttribute('aria-pressed','false'); tabs.append(b); });
+    add(section, tabs, panelNode);
+    section.addEventListener('toggle',() => { if (section.open && !panelNode.childElementCount) show('original'); });
+    main.append(section);
+  }
   function renderUpstreamFigure(main, f) {
     const sequence = f.approvable ? queueOrder() : upFigures();
     const index = sequence.findIndex(x => x.key === f.key);
@@ -561,9 +709,12 @@
     add(main, add(el('div','media-grid screenshot-grid'), upMedia(f,'reference'), upMedia(f,'native')));
     // Secondary: optional interactive check on the server desktop.
     upRuns(main, f);
+    // Secondary: how the figure is rendered, and the exact source and diff.
+    upRendering(main, f);
+    upSources(main, f);
     upHistory(main, f);
     const criteria = el('details','technical'); criteria.append(el('summary','','What to check')); const holder = el('div'); upCriteria(holder, f); criteria.append(holder); main.append(criteria);
-    const technical = el('details','technical'); technical.append(el('summary','','Technical details: known differences, source and hashes'));
+    const technical = el('details','technical'); technical.append(el('summary','','Technical details: known differences and hashes'));
     const body = el('div');
     const known = panel('Known differences', 'Reported by the native conversion; acceptable unless they change what the plot shows.'); const diffs = el('ul','text-list'); [...(f.expected_differences || []), ...(f.semantic_differences || []).map(String)].forEach(t => diffs.append(el('li','',t))); known.body.append(diffs.childElementCount ? diffs : el('p','muted','None recorded.')); body.append(known.node);
     const fields = el('div','candidate'); const run = upstream().runs[f.run] || {};
@@ -571,8 +722,6 @@
     body.append(fields);
     const links = el('ul','text-list'); for (const [label,url] of [['Matplotlib gallery page',galleryUrl(f.example.page_url)],['Upstream source at the pinned revision',f.example.source_url]]) { if (!url || !/^https:\/\//.test(url)) continue; const a = el('a','',label); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; links.append(add(el('li'),a)); } body.append(links);
     if (f.classification_notes?.length) { const notes = el('ul','text-list'); f.classification_notes.forEach(t => notes.append(el('li','',t))); body.append(el('h3','','Classification notes'), notes); }
-    const sourceUrl = safeUrl(f.source);
-    if (sourceUrl) { const source = el('details','source upstream-source'); source.append(el('summary','','Unchanged upstream script')); const pre = el('pre','comparison-code','Loading…'); source.append(pre); source.addEventListener('toggle',async () => { if (!source.open || pre.dataset.loaded) return; try { const response = await fetch(sourceUrl,{cache:'no-store'}); if (!response.ok) throw new Error(`HTTP ${response.status}`); pre.textContent = await response.text(); pre.dataset.loaded = '1'; } catch (error) { pre.textContent = `Source unavailable: ${error.message}`; } }); body.append(source); }
     technical.append(body); main.append(technical);
   }
   $('#refresh').addEventListener('click',refresh);

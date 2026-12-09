@@ -27,6 +27,7 @@ from .manifest import (
 
 HERE = Path(__file__).resolve().parent
 HARNESS = HERE / "harness.py"
+ANALYSIS = HERE / "analysis.py"
 GPU_LOCK = Path("/tmp/datoviz-rc4-gpu.lock")
 MODES = {"matplotlib": "agg", "datoviz": "native"}
 DEFAULT_TIMEOUT_S = 120.0
@@ -235,6 +236,11 @@ def _backend_record(
         boundary_seq=figure["boundary_seq"],
         native_diagnostics=figure.get("diagnostics", []),
     )
+    if figure.get("analysis"):
+        # Capture-time rendering analysis observed in the same child process.
+        relative = f"{artifact_dir}/{figure['analysis']}"
+        record["analysis"] = relative
+        record["analysis_sha256"] = sha256_file(contained(run_root, relative))
     if figure["screenshot"]:
         relative = f"{artifact_dir}/{figure['screenshot']}"
         record["screenshot"] = relative
@@ -260,6 +266,7 @@ def run_example(
     *,
     lock: Path | None = GPU_LOCK,
     backends: tuple[str, ...] = tuple(MODES),
+    analysis: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Run one example under both backends; return figure rows and an example summary."""
     source = contained(corpus_root, example["source_file"])
@@ -324,6 +331,8 @@ def run_example(
                 "out_dir": str(out),
                 "work_dir": str(work),
             }
+            if analysis:
+                spec.update(analysis_module=str(ANALYSIS), analysis_sha256=sha256_file(ANALYSIS))
             log = contained(run_root, log_rel)
             if mode == "native" and lock is not None:
                 with gpu_lock(lock):
@@ -346,6 +355,8 @@ def run_example(
             for figure in result.get("figures", []):
                 if figure.get("screenshot"):
                     shutil.copy2(out / figure["screenshot"], target / figure["screenshot"])
+                if figure.get("analysis"):
+                    shutil.copy2(out / figure["analysis"], target / figure["analysis"])
             (target / "result.json").write_text(json.dumps(result, indent=1, sort_keys=True))
             outcomes[backend] = {"result": result, "artifact_dir": artifact_dir, "log": log_rel}
             summary["backends"][backend] = {
@@ -429,6 +440,7 @@ def run_corpus(
     provenance_extra: dict[str, Any] | None = None,
     lock: Path | None = GPU_LOCK,
     backends: tuple[str, ...] = tuple(MODES),
+    analysis: bool = False,
 ) -> dict[str, Any]:
     corpus = json.loads((corpus_root / "corpus.json").read_text())
     validate_corpus(corpus, corpus_root)
@@ -454,6 +466,7 @@ def run_corpus(
             timeout_s,
             lock=lock,
             backends=backends,
+            analysis=analysis,
         )
         rows.extend(figures)
         summaries.append(summary)
@@ -461,6 +474,7 @@ def run_corpus(
         "python": str(python),
         "runtime": runtime,
         "harness_sha256": harness_sha,
+        "analysis_sha256": sha256_file(ANALYSIS) if analysis else None,
         "tooling_sha256": tooling,
         "corpus_root": str(corpus_root),
         "corpus_file_sha256": sha256_file(corpus_root / "corpus.json"),

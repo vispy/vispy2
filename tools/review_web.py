@@ -671,7 +671,7 @@ def handler_for(workspace: Workspace):
                 status = 206
             self.send_response(status)
             content_type = mimetypes.guess_type(str(path))[0] or "application/octet-stream"
-            if path.suffix in (".log", ".py"):
+            if path.suffix in (".log", ".py", ".diff"):
                 content_type = "text/plain; charset=utf-8"
             elif path.suffix == ".md":
                 content_type = "text/plain; charset=utf-8"

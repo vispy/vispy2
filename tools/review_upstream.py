@@ -35,6 +35,7 @@ FEEDBACK_SCHEMA = "vispy2.upstream-review-feedback.v1"
 READY_SCHEMA = "vispy2.upstream-gallery-pilot-ready.v1"
 RUN_SCHEMA = "vispy2.upstream-gallery-run.v1"
 CORPUS_SCHEMA = "vispy2.upstream-gallery-corpus.v1"
+ANALYSIS_SCHEMA = "vispy2.figure-analysis-bundle.v1"
 VERDICTS = ("pending", "approve", "issue", "reject", "defer")
 LAUNCH_MODES = ("reference", "native", "both")
 BATCH_SIZE = 5
@@ -219,17 +220,28 @@ class UpstreamReview:
             self._load_superseded(index, item)
         if not self.figures:
             raise UpstreamError("the upstream pilot lists no figures")
+        # Rendering analysis and source views are metadata: they are attached after
+        # every figure fingerprint is fixed and never change a review identity.
+        self._attach_analysis(ready.get("analysis"))
         # Only unchanged originals are offered for review; fixtures and any other
         # coverage kind stay classified internally but are never shown or served.
         self.public = {key for key, f in self.figures.items() if f["section"] == "original"}
         allowed = set()
         for key in self.public:
             figure = self.figures[key]
-            urls = [figure["source"]] + [
-                figure["backends"][b][field]
-                for b in ("matplotlib", "datoviz")
-                for field in ("image_url", "log_url")
-            ]
+            urls = (
+                [figure["source"]]
+                + [
+                    figure["backends"][b][field]
+                    for b in ("matplotlib", "datoviz")
+                    for field in ("image_url", "log_url")
+                ]
+                + [figure["analysis"].get("url"), figure["backends"]["datoviz"]["analysis_url"]]
+                + [
+                    figure["sources"].get(name)
+                    for name in ("original_url", "standalone_url", "diff_url")
+                ]
+            )
             allowed.update(url[len("/media/") :] for url in urls if url)
         self.media = {k: v for k, v in self.media.items() if k in allowed}
         self.feedback_path = state_dir / "upstream-feedback.json"
@@ -388,6 +400,116 @@ class UpstreamReview:
                 ),
             }
 
+    def _attach_analysis(self, entry: dict | None) -> None:
+        """Attach replay-verified (or capture-time) analysis and source views, if any."""
+        manifest: dict = {}
+        root = None
+        if entry:
+            root = Path(str(entry.get("root", ""))).resolve()
+            path = root / "analysis.json"
+            if not path.is_file() or sha256_file(path) != entry.get("sha256"):
+                raise UpstreamError("figure analysis manifest differs from pilot-ready.json")
+            manifest = json.loads(path.read_text())
+            if manifest.get("schema") != ANALYSIS_SCHEMA:
+                raise UpstreamError("unsupported figure analysis manifest")
+        for figure in self.figures.values():
+            figure["analysis"] = self._figure_analysis(figure, manifest, root)
+            figure["sources"] = self._figure_sources(figure, manifest, root)
+
+    def _figure_analysis(self, figure: dict, manifest: dict, root: Path | None) -> dict:
+        run = self.runs[figure["run"]]
+        native = figure["backends"]["datoviz"]
+        if native.get("analysis_url"):
+            # Observed in the same child process that made the saved native capture.
+            return {
+                "status": "measured" if native["status"] == "passed" else "partial",
+                "observation": "capture",
+                "reason": "observed while the saved screenshot was captured",
+                "url": native["analysis_url"],
+            }
+        item = (manifest.get("figures") or {}).get(figure["id"])
+        if root is None or item is None:
+            return {
+                "status": "absent",
+                "observation": None,
+                "reason": "no rendering analysis was recorded for this capture",
+                "url": None,
+            }
+        relative = contained(root, item["file"])
+        record = json.loads(relative.read_text())
+        identity = record.get("identity") or {}
+        if sha256_file(relative) != item.get("sha256") or (
+            identity.get("run_sha256") != run["run_sha256"]
+            or identity.get("candidate_id") != run["candidate_id"]
+            or record.get("figure_id") != figure["id"]
+        ):
+            return {
+                "status": "absent",
+                "observation": None,
+                "reason": "the analysis record does not belong to this capture",
+                "url": None,
+            }
+        url = self._register(figure["run"], "analysis", root, item["file"], item["sha256"])
+        return {
+            "status": item["status"],
+            "observation": "replay",
+            "reason": item.get("status_reason", ""),
+            "url": url,
+        }
+
+    def _figure_sources(self, figure: dict, manifest: dict, root: Path | None) -> dict:
+        executed = {
+            "identical_to_original": figure["section"] == "original",
+            "policy": "The runner executes the original script bytes unchanged; its harness "
+            "selects the backend before the script runs and treats pyplot.show() as a "
+            "capture boundary.",
+        }
+        sources = {
+            "original_url": figure["source"],
+            "standalone_url": None,
+            "diff_url": None,
+            "executed": executed,
+            "standalone": None,
+        }
+        item = (manifest.get("sources") or {}).get(figure["example_id"])
+        if root is None or item is None:
+            return sources
+        base = f"sources/{figure['example_id'].replace('/', '__')}"
+        original = item["original"]
+        if original.get("sha256") != figure["example"].get("source_sha256"):
+            return sources
+        sources["original_url"] = self._register(
+            figure["run"], "analysis", root, f"{base}/{original['file']}", original["sha256"]
+        )
+        sources["executed"] = {**executed, **(item.get("executed") or {})}
+        sources["executed"]["identical_to_original"] = executed["identical_to_original"]
+        standalone = item.get("standalone")
+        if standalone:
+            sources["standalone_url"] = self._register(
+                figure["run"],
+                "analysis",
+                root,
+                f"{base}/{standalone['file']}",
+                standalone["sha256"],
+            )
+            sources["diff_url"] = self._register(
+                figure["run"],
+                "analysis",
+                root,
+                f"{base}/{standalone['diff_file']}",
+                standalone["diff_sha256"],
+            )
+            check = (standalone.get("check") or {}).get("figures", {}).get(figure["id"])
+            sources["standalone"] = {
+                "backend": standalone.get("backend"),
+                "inserted_before_line": standalone.get("inserted_before_line"),
+                "note": standalone.get("note"),
+                "check": check,
+            }
+        else:
+            sources["standalone_unavailable"] = item.get("standalone_unavailable")
+        return sources
+
     def _register(
         self, index: int, root_name: str, root: Path, relative: str, sha: str | None
     ) -> str:
@@ -415,6 +537,14 @@ class UpstreamReview:
                 log = self._register(index, "run", run_root, record["log"], None)
             except UpstreamError as exc:
                 problems.append(str(exc))
+        analysis = None
+        if record.get("analysis") and record.get("analysis_sha256"):
+            try:
+                analysis = self._register(
+                    index, "run", run_root, record["analysis"], record["analysis_sha256"]
+                )
+            except UpstreamError as exc:
+                problems.append(str(exc))
         if name == "datoviz" and status == "passed":
             if not record.get("native_render_verified"):
                 problems.append("native pass without a verified native render")
@@ -429,6 +559,7 @@ class UpstreamReview:
             "image_url": image,
             "image_sha256": sha,
             "log_url": log,
+            "analysis_url": analysis,
             "diagnostic": record.get("diagnostic"),
             "capture_method": record.get("capture_method"),
             "native_render_verified": bool(record.get("native_render_verified")),
@@ -724,8 +855,17 @@ def freeze(ready_path: Path, output: Path) -> Path:
                 "run_root": str(output / f"superseded-{index}/run"),
             }
         )
+    # Optional rendering analysis: copied whole after its manifest hash is checked.
+    analysis = None
+    if ready.get("analysis"):
+        root = Path(ready["analysis"]["root"])
+        if sha256_file(root / "analysis.json") != ready["analysis"]["sha256"]:
+            raise UpstreamError("analysis.json differs from pilot-ready.json")
+        shutil.copytree(root, staging / "analysis", symlinks=False)
+        analysis = {**ready["analysis"], "root": str(output / "analysis")}
     frozen = {
         **ready,
+        "analysis": analysis,
         "runs": runs,
         "superseded_runs": superseded,
         "frozen_from": {"path": str(ready_path), "sha256": sha256_file(ready_path)},

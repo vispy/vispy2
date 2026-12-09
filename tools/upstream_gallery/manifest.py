@@ -116,8 +116,8 @@ def validate_run(run: dict[str, Any], root: Path, *, check_files: bool = True) -
                 raise ManifestError(f"{where}.{backend}: bad status {record['status']!r}")
             if record["status"] == "passed" and record["screenshot"] is None:
                 raise ManifestError(f"{where}.{backend}: passed without a screenshot")
-            for key in ("screenshot", "log"):
-                if record[key] is not None:
+            for key in ("screenshot", "log", "analysis"):
+                if record.get(key) is not None:
                     path = contained(root, record[key])
                     if check_files and not path.is_file():
                         raise ManifestError(f"{where}.{backend}: missing {key} {record[key]}")

@@ -15,6 +15,12 @@ What is observed, and how:
   Datoviz adapter made while lowering each GSP visual (a recording proxy around
   the adapter's Datoviz API object).
 GPU draw calls are not instrumented and are reported as not measured.
+
+Entry point: ``python -I analysis.py spec.json``. The spec names the unchanged
+``harness.py`` with its SHA-256; this module loads it by path, installs the
+observers when the harness creates its capture (the same moment as a plain run)
+and appends each figure's analysis after the harness has captured it. The harness
+bytes, and so the capture identity, stay those of an ordinary run.
 """
 
 from __future__ import annotations
@@ -24,6 +30,7 @@ import enum
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -980,3 +987,53 @@ class Analyzer:
         name = f"figure-{index:02d}.analysis.json"
         (out / name).write_text(json.dumps(analysis, indent=1, sort_keys=True, default=str))
         record["analysis"] = name
+
+
+def _load_harness(path: str, expected_sha256: str) -> Any:
+    """Load the unchanged harness by path after verifying its bytes."""
+    import importlib.util
+
+    if sha256(Path(path).read_bytes()) != expected_sha256:
+        raise RuntimeError("harness bytes differ from the spec")
+    module_spec = importlib.util.spec_from_file_location("upstream_gallery_harness", path)
+    if module_spec is None or module_spec.loader is None:
+        raise RuntimeError("harness cannot be loaded")
+    module = importlib.util.module_from_spec(module_spec)
+    module_spec.loader.exec_module(module)
+    return module
+
+
+def run_with_analysis(spec: dict[str, Any]) -> dict[str, Any]:
+    """Run the harness unchanged, observing each captured figure."""
+    harness = _load_harness(spec["analysis_harness"], spec["analysis_harness_sha256"])
+    analyzer = Analyzer(spec["mode"])
+    capture_class = harness.Capture
+    original_init, original_capture = capture_class.__init__, capture_class.capture
+
+    def init(self: Any, *args: Any, **kwargs: Any) -> None:
+        original_init(self, *args, **kwargs)
+        analyzer.install()
+
+    def capture(self: Any, figure: Any, *args: Any, **kwargs: Any) -> None:
+        original_capture(self, figure, *args, **kwargs)
+        index = self.order.get(id(figure))
+        record = self.figures.get(index)
+        if record is None:
+            return
+        try:
+            analyzer.figure(figure, record, self.out, index)
+        except Exception as exc:  # noqa: BLE001 - analysis never changes the capture
+            record["analysis_error"] = f"{type(exc).__name__}: {exc}"
+
+    capture_class.__init__, capture_class.capture = init, capture
+    return harness.run(spec)
+
+
+def main() -> None:
+    spec = json.loads(Path(sys.argv[1]).read_text())
+    result = run_with_analysis(spec)
+    Path(spec["out_dir"], "result.json").write_text(json.dumps(result, indent=1, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

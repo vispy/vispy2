@@ -331,14 +331,20 @@ def run_example(
                 "out_dir": str(out),
                 "work_dir": str(work),
             }
+            # With analysis, the child entry point is analysis.py, which runs the
+            # unchanged harness (same bytes, same capture identity) and observes it.
+            entry = HARNESS
             if analysis:
-                spec.update(analysis_module=str(ANALYSIS), analysis_sha256=sha256_file(ANALYSIS))
+                entry = ANALYSIS
+                spec.update(
+                    analysis_harness=str(HARNESS), analysis_harness_sha256=sha256_file(HARNESS)
+                )
             log = contained(run_root, log_rel)
             if mode == "native" and lock is not None:
                 with gpu_lock(lock):
-                    outcome = run_child(python, spec, tmp, log, timeout_s)
+                    outcome = run_child(python, spec, tmp, log, timeout_s, harness=entry)
             else:
-                outcome = run_child(python, spec, tmp, log, timeout_s)
+                outcome = run_child(python, spec, tmp, log, timeout_s, harness=entry)
             result = outcome.result
             if outcome.timed_out:
                 result = {

@@ -168,9 +168,55 @@ def test_runtime_mismatch_makes_the_replay_unavailable(tmp_path):
     assert entry["status"] == "unavailable" and "numpy" in entry["status_reason"]
 
 
-def test_harness_refuses_an_analysis_module_with_other_bytes():
+def test_analysis_runs_only_the_exact_harness_bytes(tmp_path):
+    spec = {"mode": "agg", "analysis_harness": harness.__file__}
     with pytest.raises(RuntimeError, match="differ"):
-        harness.load_analyzer(str(Path(an.__file__)), "0" * 64, "agg")
+        an.run_with_analysis({**spec, "analysis_harness_sha256": "0" * 64})
+
+
+def test_analysis_leaves_the_harness_and_its_identity_unchanged():
+    # Launches and capture identities hash harness.py: analysis must not edit it.
+    source = Path(harness.__file__).read_text()
+    assert "analysis" not in source
+    assert replay.HARNESS == Path(harness.__file__) and replay.ANALYSIS == Path(an.__file__)
+
+
+def test_analysis_entry_point_observes_a_real_agg_capture(tmp_path):
+    """The analysis entry runs the unchanged harness; the screenshot is unaffected."""
+    import sys
+
+    from tools.upstream_gallery.runner import run_child
+
+    script = tmp_path / "demo.py"
+    script.write_text(
+        "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\n"
+        "ax.stem([1, 2, 3], [3, 1, 2])\nplt.show()\n"
+    )
+    results = {}
+    for name, entry in (("plain", replay.HARNESS), ("analysis", replay.ANALYSIS)):
+        work = tmp_path / name
+        for sub in ("work", "out", "mplconfig", "home"):
+            (work / sub).mkdir(parents=True)
+        spec = {
+            "mode": "agg",
+            "source": str(script),
+            "expected_sha256": fx.sha(script.read_bytes()),
+            "out_dir": str(work / "out"),
+            "work_dir": str(work / "work"),
+            "analysis_harness": str(replay.HARNESS),
+            "analysis_harness_sha256": fx.sha(replay.HARNESS.read_bytes()),
+        }
+        outcome = run_child(Path(sys.executable), spec, work, work / "log", 120, harness=entry)
+        assert outcome.result is not None, (work / "log").read_text()
+        figure = outcome.result["figures"][0]
+        shot = (work / "out" / figure["screenshot"]).read_bytes()
+        results[name] = (fx.sha(shot), figure)
+    assert results["plain"][0] == results["analysis"][0]
+    assert "analysis" not in results["plain"][1]
+    doc = json.loads((tmp_path / "analysis/out" / results["analysis"][1]["analysis"]).read_text())
+    assert doc["capture"]["screenshot_sha256"] == results["analysis"][0]
+    roles = {(a["role"] or {}).get("label") for a in doc["matplotlib"]["axes"][0]["artists"]}
+    assert {"stem: markerline", "stem: stemlines", "stem: baseline"} <= roles
 
 
 # Actual Matplotlib -> extraction -> GSP accounting (CPU only) ------------------

@@ -2,7 +2,7 @@
 
 Each example is re-executed with the bundle's own candidate interpreter (the exact
 installed product bytes, checked against the run's recorded runtime), the same
-child environment and the harness's optional analysis hook. A replay describes a
+child environment and the unchanged harness, run under analysis.py. A replay describes a
 saved capture only when it reproduces it: identical Agg and native screenshot
 bytes (or the identical native refusal) and identical plotted-data digests in both
 modes. Otherwise the figure's analysis is reported unavailable and no replayed
@@ -138,15 +138,15 @@ def _replay(
             "expected_sha256": expected,
             "out_dir": str(out),
             "work_dir": str(work),
-            "analysis_module": str(ANALYSIS),
-            "analysis_sha256": sha256_file(ANALYSIS),
+            "analysis_harness": str(HARNESS),
+            "analysis_harness_sha256": sha256_file(HARNESS),
         }
         log = tmp / "child.log"
         if mode == "native" and lock is not None:
             with gpu_lock(lock):
-                outcome = run_child(python, spec, tmp, log, timeout_s, harness=HARNESS)
+                outcome = run_child(python, spec, tmp, log, timeout_s, harness=ANALYSIS)
         else:
-            outcome = run_child(python, spec, tmp, log, timeout_s, harness=HARNESS)
+            outcome = run_child(python, spec, tmp, log, timeout_s, harness=ANALYSIS)
         result = outcome.result or {"status": "failed", "figures": [], "diagnostic": "no result"}
         if outcome.timed_out:
             result = {"status": "failed", "figures": [], "diagnostic": "replay timed out"}

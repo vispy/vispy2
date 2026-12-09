@@ -14,11 +14,6 @@ Declared harness behaviour (the only differences from ``python example.py``):
   directory, with an audit hook that refuses process spawning, network access
   and file writes/removals outside the declared writable roots.
 No artist, style, geometry, legend or data is altered.
-
-Optional analysis (only when the spec names ``analysis_module`` with its SHA-256):
-the module is loaded by path and observes, without changing, the figure's artists,
-the VisPy2 extraction/compile result and the GSP Datoviz adapter's lowering; it
-writes one ``figure-NN.analysis.json`` sidecar per captured figure.
 """
 
 from __future__ import annotations
@@ -171,24 +166,9 @@ def semantic_summary(figure: Any) -> dict[str, Any]:
     }
 
 
-def load_analyzer(path: str, expected_sha256: str, mode: str) -> Any:
-    """Load the optional analysis module by path after verifying its bytes."""
-    import importlib.util
-
-    data = Path(path).read_bytes()
-    if sha256(data) != expected_sha256:
-        raise RuntimeError("analysis module bytes differ from the spec")
-    module_spec = importlib.util.spec_from_file_location("upstream_figure_analysis", path)
-    if module_spec is None or module_spec.loader is None:
-        raise RuntimeError("analysis module cannot be loaded")
-    module = importlib.util.module_from_spec(module_spec)
-    module_spec.loader.exec_module(module)
-    return module.Analyzer(mode)
-
-
 class Capture:
-    def __init__(self, mode: str, out: Path, analyzer: Any = None) -> None:
-        self.mode, self.out, self.analyzer = mode, out, analyzer
+    def __init__(self, mode: str, out: Path) -> None:
+        self.mode, self.out = mode, out
         self.order: dict[int, int] = {}
         # Strong references keep id() unique: a freed figure's id can be reused by the
         # next one, which would merge two output figures into one index.
@@ -237,11 +217,6 @@ class Capture:
             record["traceback"] = traceback.format_exc()
         if (self.out / name).is_file():
             record["screenshot"] = name
-        if self.analyzer is not None:
-            try:
-                self.analyzer.figure(figure, record, self.out, index)
-            except Exception as exc:  # noqa: BLE001 - analysis never changes the capture
-                record["analysis_error"] = f"{type(exc).__name__}: {exc}"
         self.figures[index] = record
 
     def _capture_native(self, figure: Any, record: dict[str, Any], name: str) -> None:
@@ -323,11 +298,7 @@ def run(spec: dict[str, Any]) -> dict[str, Any]:
     import matplotlib.pyplot as plt
     from matplotlib._pylab_helpers import Gcf
 
-    analyzer = None
-    if spec.get("analysis_module"):
-        analyzer = load_analyzer(spec["analysis_module"], spec["analysis_sha256"], mode)
-        analyzer.install()
-    capture = Capture(mode, out, analyzer)
+    capture = Capture(mode, out)
     interactive = mode in (INTERACTIVE_REFERENCE, INTERACTIVE_NATIVE)
     if not interactive:
         original_new = Gcf._set_new_active_manager.__func__

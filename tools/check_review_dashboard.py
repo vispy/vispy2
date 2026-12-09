@@ -368,23 +368,13 @@ def check(*, python: Path, media: Path, output: Path, chromium: str | None) -> d
                 assert not page.locator("details.technical").evaluate("node => node.open")
             page.goto(url + "/#" + cases[0], wait_until="networkidle")
             assert not page.get_by_role("button", name="Previous example").is_enabled()
-            images = page.locator(".media-grid img")
-            for label, name in (
-                ("Pan first panel", "pan.png"),
-                ("Retained update", "update.png"),
-                ("Initial", "image.png"),
-            ):
-                page.get_by_role("button", name=label, exact=True).click()
-                sources = [image.get_attribute("src") for image in images.all()]
-                assert all(source.endswith(name) for source in sources), sources
-                links = [link.get_attribute("href") for link in page.locator("a.full-size").all()]
-                assert links == sources, links
-                assert all(page.request.get(link).ok for link in links)
-            page.get_by_role("button", name="Retained update", exact=True).click()
+            # API examples have no pan/update states; enlarge and full-size links work.
+            assert page.locator(".state-toggles").count() == 0
+            links = [link.get_attribute("href") for link in page.locator("a.full-size").all()]
+            assert len(links) == 2 and all(page.request.get(link).ok for link in links)
             page.get_by_role("button", name="Enlarge datoviz image").click()
-            assert page.locator("#full-image").get_attribute("src").endswith("update.png")
+            assert page.locator("#full-image").get_attribute("src") == links[1]
             page.get_by_role("button", name="Close image", exact=True).click()
-            page.get_by_role("button", name="Initial", exact=True).click()
             assert (
                 page.get_by_role("heading", name="Run locally", exact=True).bounding_box()["y"]
                 < page.get_by_role("heading", name="Your assessment", exact=True).bounding_box()[

@@ -10,7 +10,10 @@ and harness fixtures are separate sections, and a figure is never shown as more
 original than its least original classification. Automated status (runner
 outcome, media hashes) and the human verdict are separate. Verdicts are bound
 to an exact figure fingerprint; a verdict for other inputs is kept as history
-and shown as stale, never applied to the new identity.
+and shown as stale, never applied to the new identity. The one exception is a
+screenshot verdict whose content identity (source bytes, per-backend status and
+screenshot hashes) is byte-identical to what was reviewed under an earlier
+candidate: it is carried, explicitly marked as such, and never enters the queue.
 
 Feedback is stored in its own file next to the legacy dashboard feedback, so
 the legacy file is never rewritten by upstream assessments.
@@ -81,6 +84,24 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def content_fingerprint(key: str, kind: str, figure: dict, example_sha: str | None) -> str:
+    """What a screenshot reviewer actually saw: source bytes, statuses and image hashes."""
+    return fingerprint(
+        {
+            "key": key,
+            "kind": kind,
+            "source_sha256": figure.get("source_sha256") or example_sha,
+            "backends": {
+                name: {
+                    "status": (figure.get(name) or {}).get("status"),
+                    "screenshot_sha256": (figure.get(name) or {}).get("screenshot_sha256"),
+                }
+                for name in ("matplotlib", "datoviz")
+            },
+        }
+    )
 
 
 def fingerprint(value: object) -> str:
@@ -191,6 +212,11 @@ class UpstreamReview:
         self.hash_cache: dict[str, tuple[tuple, str]] = {}
         for index, item in enumerate(ready.get("runs", [])):
             self._load_run(index, item)
+        # Earlier runs are kept only to recognise byte-identical screenshot content
+        # reviewed under another candidate; they are never shown, served or launched.
+        self.superseded: dict[str, dict[str, str]] = {}
+        for index, item in enumerate(ready.get("superseded_runs", [])):
+            self._load_superseded(index, item)
         if not self.figures:
             raise UpstreamError("the upstream pilot lists no figures")
         # Only unchanged originals are offered for review; fixtures and any other
@@ -224,22 +250,38 @@ class UpstreamReview:
 
     # Loading -----------------------------------------------------------------
 
-    def _load_run(self, index: int, item: dict) -> None:
+    @staticmethod
+    def _manifests(label: str, item: dict) -> tuple[Path, Path, dict, dict]:
         corpus_root = Path(str(item.get("corpus_root", ""))).resolve()
         run_root = Path(str(item.get("run_root", ""))).resolve()
         corpus_path, run_path = corpus_root / "corpus.json", run_root / "run.json"
         if not corpus_path.is_file() or not run_path.is_file():
-            raise UpstreamError(f"run {index}: corpus or run manifest is missing")
+            raise UpstreamError(f"{label}: corpus or run manifest is missing")
         if sha256_file(corpus_path) != item.get("corpus_sha256"):
-            raise UpstreamError(f"run {index}: corpus manifest differs from pilot-ready.json")
+            raise UpstreamError(f"{label}: corpus manifest differs from pilot-ready.json")
         if sha256_file(run_path) != item.get("run_sha256"):
-            raise UpstreamError(f"run {index}: run manifest differs from pilot-ready.json")
+            raise UpstreamError(f"{label}: run manifest differs from pilot-ready.json")
         corpus = json.loads(corpus_path.read_text())
         run = json.loads(run_path.read_text())
         if corpus.get("schema") != CORPUS_SCHEMA or run.get("schema") != RUN_SCHEMA:
-            raise UpstreamError(f"run {index}: unsupported corpus or run schema")
+            raise UpstreamError(f"{label}: unsupported corpus or run schema")
         if run.get("corpus_digest") != corpus.get("corpus_digest"):
-            raise UpstreamError(f"run {index}: run and corpus digests differ")
+            raise UpstreamError(f"{label}: run and corpus digests differ")
+        return corpus_root, run_root, corpus, run
+
+    def _load_superseded(self, index: int, item: dict) -> None:
+        _, _, corpus, run = self._manifests(f"superseded run {index}", item)
+        examples = {example["id"]: example for example in corpus.get("examples", [])}
+        contents = {}
+        for figure in run.get("figures", []):
+            example = examples.get(figure.get("example_id")) or {}
+            kind, _ = _classify(item.get("kind"), figure)
+            key = f"{_section(kind)[0]}:{figure['id']}"
+            contents[key] = content_fingerprint(key, kind, figure, example.get("source_sha256"))
+        self.superseded[str(item.get("run_sha256"))] = contents
+
+    def _load_run(self, index: int, item: dict) -> None:
+        corpus_root, run_root, corpus, run = self._manifests(f"run {index}", item)
         examples = {example["id"]: example for example in corpus.get("examples", [])}
         provenance = run.get("provenance", {})
         runtime = provenance.get("runtime", {})
@@ -341,6 +383,9 @@ class UpstreamReview:
                 "backends": backends,
                 "source": source,
                 "fingerprint": fingerprint(identity),
+                "content_fingerprint": content_fingerprint(
+                    key, kind, figure, example.get("source_sha256")
+                ),
             }
 
     def _register(
@@ -488,7 +533,12 @@ class UpstreamReview:
             }
             automated = self._automated(figure, valid)
             saved = self.feedback["figures"].get(figure["key"], {})
-            stale = bool(saved) and saved.get("figure_fingerprint") != figure["fingerprint"]
+            exact = saved.get("figure_fingerprint") == figure["fingerprint"]
+            reviewed = saved.get("content_fingerprint") or self.superseded.get(
+                str(saved.get("run_sha256")), {}
+            ).get(figure["key"])
+            carried = bool(saved) and not exact and reviewed == figure["content_fingerprint"]
+            stale = bool(saved) and not exact and not carried
             item = {k: v for k, v in figure.items() if k != "backends"}
             item["reference"] = {
                 **figure["backends"]["matplotlib"],
@@ -508,6 +558,7 @@ class UpstreamReview:
                 "verdict": "pending" if stale else saved.get("verdict", "pending"),
                 "note": saved.get("note", "") if not stale else "",
                 "stale": stale,
+                "carried": carried,
                 "recorded": {
                     key: saved.get(key)
                     for key in (
@@ -599,6 +650,7 @@ class UpstreamReview:
             "note": note,
             "timestamp": now(),
             "figure_fingerprint": figure["fingerprint"],
+            "content_fingerprint": figure["content_fingerprint"],
             "candidate_id": self.runs[figure["run"]]["candidate_id"],
             "run_sha256": self.runs[figure["run"]]["run_sha256"],
             "history": history,
@@ -653,9 +705,29 @@ def freeze(ready_path: Path, output: Path) -> Path:
                 "run_root": str(output / f"run-{index}/run"),
             }
         )
+    # Superseded runs only identify earlier reviewed content: manifests, no media.
+    superseded = []
+    for index, item in enumerate(ready.get("superseded_runs", [])):
+        target = staging / f"superseded-{index}"
+        for root, name, key, sub in (
+            (Path(item["corpus_root"]), "corpus.json", "corpus_sha256", "corpus"),
+            (Path(item["run_root"]), "run.json", "run_sha256", "run"),
+        ):
+            if sha256_file(root / name) != item[key]:
+                raise UpstreamError(f"superseded run {index}: {name} differs")
+            (target / sub).mkdir(parents=True)
+            shutil.copyfile(root / name, target / sub / name)
+        superseded.append(
+            {
+                **item,
+                "corpus_root": str(output / f"superseded-{index}/corpus"),
+                "run_root": str(output / f"superseded-{index}/run"),
+            }
+        )
     frozen = {
         **ready,
         "runs": runs,
+        "superseded_runs": superseded,
         "frozen_from": {"path": str(ready_path), "sha256": sha256_file(ready_path)},
     }
     (staging / "pilot-ready.json").write_text(json.dumps(frozen, indent=1, sort_keys=True) + "\n")

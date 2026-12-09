@@ -1114,7 +1114,8 @@ main.figure-page { padding-top:18px; }
 .review-bar .verdict-reset { opacity:.75; }
 .review-bar .save-status { font-size:.8rem; color:var(--muted); }
 .review-bar .next-figure { margin-left:auto; padding:7px 14px; }
-.review-bar .stale, .review-bar .review-bar-hint { margin:6px 0 0; font-size:.8rem; }
+.review-bar .stale, .review-bar .carried, .review-bar .review-bar-hint { margin:6px 0 0; font-size:.8rem; }
+.review-bar .carried { color: var(--muted, #555); }
 .review-note-row { display:flex; gap:10px; align-items:flex-start; margin-top:8px; }
 .review-note-row[hidden] { display:none; }
 .review-note-row label { padding-top:6px; font-size:.85rem; }

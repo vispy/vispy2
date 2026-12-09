@@ -22,7 +22,7 @@ def _counts(run: dict) -> dict:
     }
 
 
-def write_ready(path: Path, runs: list[tuple[str, Path, Path]]) -> dict:
+def _entries(runs: list[tuple[str, Path, Path]]) -> list[dict]:
     entries = []
     for kind, corpus_root, run_root in runs:
         run = json.loads((run_root / "run.json").read_text())
@@ -48,11 +48,23 @@ def write_ready(path: Path, runs: list[tuple[str, Path, Path]]) -> dict:
                 "status_counts": _counts(run),
             }
         )
+    return entries
+
+
+def write_ready(
+    path: Path,
+    runs: list[tuple[str, Path, Path]],
+    superseded: list[tuple[str, Path, Path]] = (),
+) -> dict:
+    entries = _entries(runs)
     ready = {
         "schema": READY_SCHEMA,
         "status": "ready",
         "interface": "vispy2.upstream-gallery-interface.v1 (corpus.v1 + run.v1)",
         "runs": entries,
+        # Earlier runs whose byte-identical screenshot verdicts may be carried; the
+        # review UI never shows, serves or launches them.
+        "superseded_runs": _entries(list(superseded)),
         "path_policy": "source_file is relative to corpus_root; screenshot/log are relative "
         "to run_root; resolve with tools.upstream_gallery.manifest.contained.",
         "launch": {
@@ -98,6 +110,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--output", type=Path, required=True)
     p.add_argument(
         "--run", nargs=3, action="append", metavar=("KIND", "CORPUS", "RUN"), required=True
+    )
+    p.add_argument(
+        "--superseded", nargs=3, action="append", default=[], metavar=("KIND", "CORPUS", "RUN")
     )
     p = sub.add_parser("validate")
     p.add_argument("--corpus", type=Path, required=True)
@@ -148,7 +163,11 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
     elif args.command == "ready":
-        write_ready(args.output, [(k, Path(c), Path(r)) for k, c, r in args.run])
+        write_ready(
+            args.output,
+            [(k, Path(c), Path(r)) for k, c, r in args.run],
+            [(k, Path(c), Path(r)) for k, c, r in args.superseded],
+        )
         print(args.output)
     elif args.command == "validate":
         validate_corpus(json.loads((args.corpus / "corpus.json").read_text()), args.corpus)

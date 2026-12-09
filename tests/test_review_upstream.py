@@ -24,7 +24,9 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def backend(root: Path, example: str, name: str, index: int, status: str = "passed") -> dict:
+def backend(
+    root: Path, example: str, name: str, index: int, status: str = "passed", salt: str = ""
+) -> dict:
     record = {
         "status": status,
         "diagnostic": None if status == "passed" else "SemanticImportError: unsupported thing",
@@ -40,7 +42,7 @@ def backend(root: Path, example: str, name: str, index: int, status: str = "pass
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "child.log").write_text("log\n")
     if status == "passed":
-        data = f"png {example} {name} {index}".encode()
+        data = f"png {example} {name} {index}{salt}".encode()
         (folder / f"figure-{index:02d}.png").write_bytes(data)
         record.update(
             screenshot=f"artifacts/{example}/{name}/figure-{index:02d}.png",
@@ -51,7 +53,13 @@ def backend(root: Path, example: str, name: str, index: int, status: str = "pass
 
 
 def make_run(
-    base: Path, *, kind="original_unchanged", candidate="cand-1", figures=None, name="run"
+    base: Path,
+    *,
+    kind="original_unchanged",
+    candidate="cand-1",
+    figures=None,
+    name="run",
+    native_salt="",
 ):
     corpus_root, run_root = base / f"{name}-corpus", base / f"{name}-run"
     (corpus_root / "sources").mkdir(parents=True)
@@ -95,7 +103,7 @@ def make_run(
                     "source_sha256": sha(data),
                     "expected_differences": ["theme"],
                     "matplotlib": backend(run_root, slug, "matplotlib", index, reference),
-                    "datoviz": backend(run_root, slug, "datoviz", index, native),
+                    "datoviz": backend(run_root, slug, "datoviz", index, native, native_salt),
                 }
             )
     corpus = {"schema": up.CORPUS_SCHEMA, "corpus_digest": "digest-1", "examples": examples}
@@ -118,9 +126,12 @@ def make_run(
     }
 
 
-def write_ready(base: Path, runs: list[dict]) -> Path:
+def write_ready(base: Path, runs: list[dict], superseded: list[dict] = ()) -> Path:
     path = base / "pilot-ready.json"
-    path.write_text(json.dumps({"schema": up.READY_SCHEMA, "status": "ready", "runs": runs}))
+    ready = {"schema": up.READY_SCHEMA, "status": "ready", "runs": runs}
+    if superseded:
+        ready["superseded_runs"] = list(superseded)
+    path.write_text(json.dumps(ready))
     return path
 
 
@@ -256,13 +267,15 @@ def test_reject_issue_defer_and_approval_rules(pilot):
     assert [h["verdict"] for h in history] == ["reject"] and history[0]["note"] == "wrong markers"
 
 
-def test_new_candidate_never_inherits_a_verdict(tmp_path):
+def test_new_candidate_with_changed_screenshots_never_inherits_a_verdict(tmp_path):
     first = write_ready(tmp_path, [make_run(tmp_path, candidate="cand-1")])
     r = review(first, tmp_path / "state")
     save(r, "original:cat/simple#fig00", "approve", "looks right")
     second_base = tmp_path / "second"
     second_base.mkdir()
-    second = write_ready(second_base, [make_run(second_base, candidate="cand-2")])
+    second = write_ready(
+        second_base, [make_run(second_base, candidate="cand-2", native_salt=" changed")]
+    )
     snapshot = review(second, tmp_path / "state").snapshot([])
     item = figure(snapshot, "original:cat/simple#fig00")
     assert item["feedback"]["verdict"] == "pending" and item["feedback"]["stale"]
@@ -270,6 +283,71 @@ def test_new_candidate_never_inherits_a_verdict(tmp_path):
     assert item["feedback"]["recorded"]["verdict"] == "approve"
     assert item["feedback"]["recorded"]["candidate_id"] == "cand-1"
     assert "original:cat/simple#fig00" in snapshot["batch"]
+
+
+def test_byte_identical_screenshots_carry_the_verdict_under_a_new_candidate(tmp_path):
+    first = write_ready(tmp_path, [make_run(tmp_path, candidate="cand-1")])
+    save(review(first, tmp_path / "state"), "original:cat/simple#fig00", "approve", "ok")
+    base = tmp_path / "second"
+    base.mkdir()
+    second = write_ready(base, [make_run(base, candidate="cand-2")])
+    snapshot = review(second, tmp_path / "state").snapshot([])
+    item = figure(snapshot, "original:cat/simple#fig00")
+    assert item["feedback"]["verdict"] == "approve" and item["feedback"]["carried"]
+    assert not item["feedback"]["stale"] and item["feedback"]["note"] == "ok"
+    assert item["feedback"]["recorded"]["candidate_id"] == "cand-1"
+    assert "original:cat/simple#fig00" not in snapshot["queue"]
+
+
+def test_legacy_records_carry_only_through_a_hash_checked_superseded_run(tmp_path):
+    old = make_run(tmp_path, candidate="cand-1")
+    first = write_ready(tmp_path, [old])
+    save(review(first, tmp_path / "state"), "original:cat/simple#fig00", "approve")
+    save(review(first, tmp_path / "state"), "original:cat/multi#fig00", "approve")
+    path = tmp_path / "state" / "upstream-feedback.json"
+    saved = json.loads(path.read_text())
+    for record in saved["figures"].values():
+        del record["content_fingerprint"]  # Records written before content identities.
+    path.write_text(json.dumps(saved))
+    base = tmp_path / "second"
+    base.mkdir()
+    # The native output of cat/multi changes status; cat/simple is byte-identical.
+    specs = [
+        ("cat/simple", 1, 5, [("passed", "passed")]),
+        ("cat/multi", 1, 9, [("passed", "unsupported"), ("passed", "unsupported")]),
+        ("cat/harder", 2, 3, [("passed", "passed")]),
+    ]
+    current = make_run(base, candidate="cand-2", figures=specs)
+    without = review(write_ready(base, [current]), tmp_path / "state").snapshot([])
+    assert figure(without, "original:cat/simple#fig00")["feedback"]["stale"]
+    (base / "pilot-ready.json").unlink()
+    ready = write_ready(base, [current], superseded=[old])
+    snapshot = review(ready, tmp_path / "state").snapshot([])
+    simple = figure(snapshot, "original:cat/simple#fig00")["feedback"]
+    assert simple["carried"] and simple["verdict"] == "approve"
+    multi = figure(snapshot, "original:cat/multi#fig00")["feedback"]
+    assert multi["stale"] and not multi["carried"] and multi["verdict"] == "pending"
+    # Superseded runs never become reviewable figures or media.
+    assert len(snapshot["figures"]) == 4 and all(f["run"] == 0 for f in snapshot["figures"])
+    tampered = json.loads(Path(old["run_root"], "run.json").read_text())
+    tampered["candidate_id"] = "forged"
+    Path(old["run_root"], "run.json").write_text(json.dumps(tampered))
+    with pytest.raises(up.UpstreamError, match="superseded run 0"):
+        review(ready, tmp_path / "state")
+
+
+def test_freeze_keeps_superseded_manifests_without_media(tmp_path):
+    old = make_run(tmp_path, candidate="cand-1", name="old")
+    current = make_run(tmp_path, candidate="cand-2")
+    ready = write_ready(tmp_path, [current], superseded=[old])
+    frozen = up.freeze(ready, tmp_path / "bundle")
+    manifest = json.loads(frozen.read_text())
+    root = Path(manifest["superseded_runs"][0]["run_root"])
+    assert root.parent.name == "superseded-0"
+    assert sorted(p.name for p in root.parent.rglob("*") if p.is_file()) == [
+        "corpus.json",
+        "run.json",
+    ]
 
 
 def test_legacy_feedback_is_preserved_and_unknown_upstream_schema_refused(pilot, monkeypatch):

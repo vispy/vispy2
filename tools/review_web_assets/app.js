@@ -524,6 +524,7 @@
     textarea.addEventListener('input',() => { draft.note = textarea.value; draft.dirty = true; upSave(f,false); });
     add(notes, label, textarea);
     bar.append(row);
+    if (f.feedback.carried) bar.append(el('p','carried',`Verdict kept: same source and byte-identical screenshots as reviewed under candidate ${f.feedback.recorded?.candidate_id} (${f.feedback.recorded?.timestamp}). Screenshot review only.`));
     if (f.feedback.stale) bar.append(el('p','stale',`An earlier verdict is kept (${upVerdictLabels[f.feedback.recorded?.verdict] || f.feedback.recorded?.verdict} · ${f.feedback.recorded?.timestamp} · candidate ${f.feedback.recorded?.candidate_id}). It does not apply to these screenshots.`));
     if (!f.approvable) bar.append(el('p','muted review-bar-hint','Approve is unavailable: VisPy2 drew nothing. You can still record an issue, a rejection or a deferral.'));
     bar.append(notes);

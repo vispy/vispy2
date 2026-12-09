@@ -136,3 +136,19 @@ def test_data_painted_above_text_is_refused():
     ax.text(5, 5, "under", zorder=0)
     with pytest.raises(SemanticImportError, match="painted above axes text"):
         compile_figure(figure)
+
+
+def test_centre_bar_labels_anchor_at_the_bar_centre():
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure, ax = _axes()
+    bars = ax.bar([2, 5], [3, 6], bottom=[1, 2], width=0.8)
+    ax.bar_label(bars, label_type="center")
+    labels = _texts(compile_figure(figure).scene)
+    np.testing.assert_allclose([t.positions[0] for t in labels], [[2, 2.5], [5, 5]])
+    assert all(t.offset_px is None for t in labels)
+
+    figure, ax = _axes()
+    ax.annotate("cb", (0.5, 0.5), xycoords=lambda renderer: ax.bbox)
+    with pytest.raises(SemanticImportError, match="point coordinates"):
+        compile_figure(figure)

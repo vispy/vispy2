@@ -1370,6 +1370,34 @@ _TEXT_ANCHOR_Y = {"baseline": "baseline", "top": "top", "center": "center", "bot
 _OFFSET_UNITS = {"offset points": "points", "offset pixels": "pixels"}
 
 
+def _stock_bar_label_centre(artist: Any, ax: Axes) -> tuple[float, float] | None:
+    """DATA centre of a stock ``bar_label(label_type="center")`` bar, if unclipped.
+
+    Matplotlib anchors such labels at the centre of the bar's visible window box
+    through a callable ``xycoords``; for a bar inside the axes that is the
+    rectangle's DATA centre. Any other callable coordinates stay refused.
+    """
+    from matplotlib.patches import Rectangle
+
+    coords = artist.xycoords
+    defaults = getattr(coords, "__defaults__", None) or ()
+    if (
+        not callable(coords)
+        or getattr(coords, "__qualname__", "") != "Axes.bar_label.<locals>.<lambda>"
+        or tuple(artist.xy) != (0.5, 0.5)
+        or len(defaults) != 1
+        or type(defaults[0]) is not Rectangle
+        or defaults[0].axes is not ax
+        or defaults[0].get_data_transform() is not ax.transData
+    ):
+        return None
+    bar = defaults[0]
+    box, axes_box = bar.get_window_extent(), ax.bbox
+    if box.x0 < axes_box.x0 or box.x1 > axes_box.x1 or box.y0 < axes_box.y0 or box.y1 > axes_box.y1:
+        return None
+    return (bar.get_x() + bar.get_width() / 2, bar.get_y() + bar.get_height() / 2)
+
+
 def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     """One plain single-line axes Text or arrowless Annotation anchored in DATA.
 
@@ -1421,7 +1449,8 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if type(artist) is Annotation:
         if artist.arrow_patch is not None:
             reasons.append("annotation arrow")
-        if artist.xycoords != "data":
+        bar = _stock_bar_label_centre(artist, ax)
+        if artist.xycoords != "data" and bar is None:
             reasons.append(f"annotation point coordinates {artist.xycoords!r}")
         units = _OFFSET_UNITS.get(artist.anncoords) if isinstance(artist.anncoords, str) else None
         if units is None and artist.anncoords != "data":
@@ -1431,6 +1460,8 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         if not artist._check_xy(renderer):
             return [], {"invisible": True}  # annotation_clip: Matplotlib paints nothing.
         point = (ax.convert_xunits(artist.xy[0]), ax.convert_yunits(artist.xy[1]))
+        if bar is not None:
+            point = bar
         if units is None:
             point = (ax.convert_xunits(artist.xyann[0]), ax.convert_yunits(artist.xyann[1]))
         else:

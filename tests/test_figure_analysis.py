@@ -554,3 +554,20 @@ def test_harness_random_state_is_shown_apart_from_the_empty_script_diff(tmp_path
     assert differs["same_for_both_backends"] is False
     script = (web.ASSETS / "app.js").read_text()
     assert "randomStateNote(executed.random_state)" in script
+
+
+def test_figure_title_guide_is_recorded_with_its_band():
+    from vispy2.mpl_bridge.semantic import compile_figure, extract_figure
+
+    fig, axes = plt.subplots(2)
+    for ax in axes:
+        ax.plot([0, 1], [0, 1])
+    fig.suptitle("Stacked")
+    try:
+        record = an.gsp_record(compile_figure(fig), extract_figure(fig))
+        (title,) = [g for g in record["guides"] if g["group"] == "figure_title_guides"]
+        assert (title["id"], title["type"]) == ("mpl:figure-title", "FigureTitleGuide")
+        assert title["params"]["text"] == "Stacked"
+        assert "native-figure-title" in {d["code"] for d in record["diagnostics"]}
+    finally:
+        plt.close(fig)

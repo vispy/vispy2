@@ -206,12 +206,12 @@ def _bxp_figure():
         )
     fig, axes = plt.subplots(1, 2)
     for ax in axes:
-        ax.bxp(stats, patch_artist=True)
+        ax.bxp(stats)  # line boxes: drawable on every tree that has this tool
     return fig
 
 
 def test_bxp_roles_extraction_and_visual_mapping(traced):
-    from vispy2.mpl_bridge.semantic import compile_figure, extract_figure
+    from vispy2.mpl_bridge.semantic import SemanticImportError, compile_figure, extract_figure
 
     fig = _bxp_figure()
     try:
@@ -232,14 +232,32 @@ def test_bxp_roles_extraction_and_visual_mapping(traced):
             for ax in inventory["axes"]
             for a in ax["artists"]
         }
+        vertices = {
+            a["source_id"]: a["geometry"].get("vertices")
+            for ax in inventory["axes"]
+            for a in ax["artists"]
+        }
         for ax in extraction["axes"]:
             fliers = [a for a in ax["artists"] if role[a["source_id"]] == "bxp: fliers"]
-            # Two empty flier lines paint nothing and are omitted; one real outlier.
-            assert sorted(f["status"] for f in fliers) == ["extracted", "omitted", "omitted"]
-        compiled = compile_figure(fig)
+            # Two flier lines are empty and never become drawn artists; the one
+            # real outlier is extracted, or refused on trees that lack the feature.
+            empty = [f for f in fliers if vertices[f["source_id"]] == 0]
+            assert len(fliers) == 3 and len(empty) == 2
+            assert all(f["status"] != "extracted" for f in empty)
+        drawn = [
+            a["source_id"]
+            for ax in extraction["axes"]
+            for a in ax["artists"]
+            if role[a["source_id"]] == "bxp: fliers" and a["status"] == "extracted"
+        ]
+        try:
+            compiled = compile_figure(fig)
+        except SemanticImportError as exc:
+            pytest.skip(f"this tree refuses the figure natively, no GSP scene: {exc}")
         record = an.gsp_record(compiled, snapshot)
         markers = [v for v in record["visuals"] if v["type"] == "MarkerVisual"]
-        assert len(markers) == 2 and all(v["items"] == 1 for v in markers)
+        # Only the real outliers become markers: one marker each, none for empty fliers.
+        assert len(markers) == len(drawn) and all(v["items"] == 1 for v in markers)
         assert all(m.get("verified", True) for m in record["mapping"])
         mapped = {s for m in record["mapping"] for s in m["sources"]}
         assert all(

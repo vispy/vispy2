@@ -472,6 +472,10 @@ def test_ui_renders_analysis_and_sources_as_text_only():
         "Diff against the original: empty (no changes).",
         "Generated diff",
         "not a modification the runner applied",
+        # A native refusal is shown as not reached, never as zero counts.
+        "not reached: ${doc.native_capture?.diagnostic",
+        # Marker visuals carry a "shape" field: statistics need an array shape and dtype.
+        "Array.isArray(value.shape) && value.dtype",
     ):
         assert text in script
     assert '".diff"' in Path(web.__file__).read_text()

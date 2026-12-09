@@ -555,7 +555,7 @@
     if (typeof value === 'number') return Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000);
     if (Array.isArray(value)) return `[${value.map(fmt).join(', ')}]`;
     if (typeof value === 'object') {
-      if (value.shape) return `${value.dtype || ''} ${value.shape.join('×')}${value.unique_colors != null ? ` · ${value.unique_colors} colour${value.unique_colors === 1 ? '' : 's'}${value.colors ? ` ${value.colors.slice(0,4).join(' ')}` : ''}` : value.extent ? ` · extent ${fmt(value.extent)}` : ''}`;
+      if (Array.isArray(value.shape) && value.dtype) return `${value.dtype} ${value.shape.join('×')}${value.unique_colors != null ? ` · ${value.unique_colors} colour${value.unique_colors === 1 ? '' : 's'}${value.colors ? ` ${value.colors.slice(0,4).join(' ')}` : ''}` : value.extent ? ` · extent ${fmt(value.extent)}` : ''}`;
       return Object.entries(value).map(([k,v]) => `${k}: ${fmt(v)}`).join('; ');
     }
     return String(value);
@@ -575,7 +575,7 @@
     const bySource = new Map(); for (const m of a.gsp?.mapping || []) for (const s of m.sources || []) { if (!bySource.has(s)) bySource.set(s, []); bySource.get(s).push(m); }
     return {artists, extraction, visuals, native, bySource};
   }
-  function analysisTotals(a, j) {
+  function analysisTotals(a, j, doc) {
     const count = (list, fn) => list.reduce((acc, x) => { const k = fn(x); acc[k] = (acc[k] || 0) + 1; return acc; }, {});
     const describe = (counts) => Object.entries(counts).map(([k,n]) => `${n} ${k}`).join(', ') || 'none';
     const ext = [...j.extraction.values()]; const visuals = [...j.visuals.values()];
@@ -583,14 +583,23 @@
     const dvz = a.datoviz || {};
     const dvzTypes = {}; (dvz.visuals || []).forEach(v => (v.datoviz_visuals || []).forEach(t => { dvzTypes[t] = (dvzTypes[t] || 0) + 1; }));
     const guides = (a.matplotlib?.axes || []).map(ax => Object.entries(ax.guides || {}).filter(([,v]) => v).map(([k,v]) => v === true ? k : `${v} ${k}`).join(', ')).map((g,i) => `axes ${i + 1}: ${g || 'none'}`).join('; ');
+    // A native refusal stops before extraction: no snapshot, scene or lowering exists.
+    const refused = !a.extraction && !a.gsp;
+    const refusal = `not reached: ${doc.native_capture?.diagnostic || 'the native conversion refused this figure'}`;
+    if (refused) return table(['Level','Count','Detail'], [
+      ['Matplotlib axes artists', j.artists.size, describe(count([...j.artists.values()], x => x.type))],
+      ['Matplotlib guides', (a.matplotlib?.axes || []).length + ' axes', guides || 'none'],
+      ['VisPy2 extraction, GSP visuals, Datoviz objects', '—', refusal],
+      ['GPU draw calls', 'not measured', 'draw calls are not instrumented'],
+    ], 'totals');
     return table(['Level','Count','Detail'], [
-      ['Matplotlib data artists', j.artists.size, describe(count([...j.artists.values()], x => x.type))],
+      ['Matplotlib axes artists', j.artists.size, describe(count([...j.artists.values()], x => x.type))],
       ['Matplotlib guides', (a.matplotlib?.axes || []).length + ' axes', guides || 'none'],
       ['Extraction', ext.length, describe(count(ext, x => x.status))],
       ['GSP visuals', visuals.length, describe(count(visuals, v => v.type))],
       ['GSP items', Object.values(items).reduce((s,n) => s + n, 0), describe(items)],
       ['GSP vertices', visuals.reduce((s,v) => s + (v.vertices || 0), 0), 'vertex rows across all visuals'],
-      ['GSP guides', (a.gsp?.guides || []).length + (a.gsp?.panel_text_guides || []).length + (a.gsp?.colorbar_guides || []).length, 'axis, text and colour-bar guides (drawn by the adapter)'],
+      ['GSP panels / guide objects', `${a.gsp?.panels ?? '—'} / ${(a.gsp?.guides || []).length}`, `guide objects: scene guides, panel text, colour bars and colour scales${dvz.unattributed_constructor_calls?.dvz_panel_axis ? `; tick axes are panel settings, observed as ${dvz.unattributed_constructor_calls.dvz_panel_axis} dvz_panel_axis calls` : ''}`],
       ['Datoviz visual objects', dvz.observed ? dvz.native_visual_objects : 'not observed', dvz.observed ? `${describe(dvzTypes)}${Object.keys(dvz.unattributed_constructor_calls || {}).length ? `; plus guides: ${describe(dvz.unattributed_constructor_calls)}` : ''}` : (dvz.error || 'no native lowering for this figure')],
       ['GPU draw calls', 'not measured', 'draw calls are not instrumented; they are not the visual count'],
     ], 'totals');
@@ -636,17 +645,21 @@
     add(body, add(el('p',`analysis-status ${doc.status}`), el('strong','',`${label}. `), document.createTextNode(doc.status_reason || text)));
     if (!a) return body;
     const j = analysisJoin(a);
-    add(body, el('h3','','Totals'), analysisTotals(a, j), el('h3','','By panel and semantic role'), el('p','muted','Roles come from the Axes plotting call that returned each artist (hover for the evidence). Guides (ticks, labels, titles) are counted separately.'), analysisRoles(a, j));
+    add(body, el('h3','','Totals'), analysisTotals(a, j, doc), el('h3','','By panel and semantic role'), el('p','muted','Roles come from the Axes plotting call that returned each artist (hover for the evidence). Guides (ticks, labels, titles) are counted separately.'), analysisRoles(a, j));
+    if (!a.gsp) return add(body, provenanceDetails(doc, a));
     const batched = (a.gsp?.mapping || []).filter(m => (m.sources || []).length > 1);
     const split = [...j.bySource.entries()].filter(([,ms]) => ms.length > 1);
     add(body, el('h3','','Batching'), el('p','',`${batched.length} GSP visual${batched.length === 1 ? '' : 's'} batch several artists; ${split.length} artist${split.length === 1 ? ' is' : 's are'} drawn with several GSP visuals (for example fill and outline).`));
     const skipped = [...j.extraction.values()].filter(x => x.status !== 'extracted');
     if (skipped.length) add(body, el('h3','','Omitted and refused artists'), table(['Artist','Type','Status','Reason'], skipped.map(x => [x.source_id, j.artists.get(x.source_id)?.type || x.kind, x.status, x.note || (x.reasons || []).map(fmt).join('; ') || '—'])));
     const details = el('details','technical'); details.append(el('summary','',`Per-artist parameters and statistics (${j.artists.size})`)); details.append(analysisArtists(a, j)); body.append(details);
-    const provenance = el('details','technical'); provenance.append(el('summary','','Provenance'));
-    provenance.append(kv({observation: doc.observation, correspondence: doc.correspondence, analyzer_sha256: a.analyzer_sha256, data_digest: a.data_digest, ...doc.identity, scene: a.gsp?.scene_id, diagnostics: (a.gsp?.diagnostics || []).length}));
-    body.append(provenance);
+    body.append(provenanceDetails(doc, a));
     return body;
+  }
+  function provenanceDetails(doc, a) {
+    const provenance = el('details','technical'); provenance.append(el('summary','','Provenance'));
+    provenance.append(kv({observation: doc.observation, correspondence: doc.correspondence, native_capture: doc.native_capture, analyzer_sha256: a.analyzer_sha256, data_digest: a.data_digest, ...doc.identity, scene: a.gsp?.scene_id, diagnostics: (a.gsp?.diagnostics || []).length}));
+    return provenance;
   }
   function upRendering(main, f) {
     const info = f.analysis || {status: 'absent'};

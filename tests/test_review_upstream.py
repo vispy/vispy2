@@ -557,6 +557,96 @@ def test_http_routes_serve_upstream_media_and_export(launch_workspace):
         thread.join(timeout=3)
 
 
+def test_refusals_distinguish_expired_sessions_from_foreign_origins(launch_workspace):
+    """Both checks stay strict; only the refusal codes differ, and nothing is written."""
+    workspace, _ = launch_workspace
+    server = ThreadingHTTPServer(("127.0.0.1", 0), web.handler_for(workspace))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    origin = f"http://127.0.0.1:{server.server_port}"
+    try:
+        item = figure(
+            json.load(urlopen(origin + "/api/review"))["upstream"], "original:cat/simple#fig00"
+        )
+        body = json.dumps(
+            {"figure_key": item["key"], "verdict": "issue", "observed_figure": item["fingerprint"]}
+        ).encode()
+        feedback = workspace.upstream.feedback_path
+        cases = [
+            ({}, "session_missing"),
+            ({"X-Review-Token": "token-of-an-earlier-server"}, "session_expired"),
+            (
+                {"X-Review-Token": workspace.token, "Origin": "https://elsewhere.invalid"},
+                "origin_rejected",
+            ),
+            (
+                {"X-Review-Token": workspace.token, "Origin": origin.replace("http:", "https:")},
+                "origin_rejected",
+            ),
+            ({"X-Review-Token": "stale", "Origin": "https://elsewhere.invalid"}, "origin_rejected"),
+        ]
+        for headers, code in cases:
+            with pytest.raises(HTTPError) as denied:
+                urlopen(
+                    Request(
+                        origin + "/api/feedback",
+                        body,
+                        {"Content-Type": "application/json", **headers},
+                    )
+                )
+            assert denied.value.code == 403
+            assert json.loads(denied.value.read())["code"] == code
+            assert not feedback.exists()
+        # A restart issues a new token: the earlier one is refused as expired.
+        previous = workspace.token
+        workspace.token = "renewed-token"
+        with pytest.raises(HTTPError) as denied:
+            urlopen(
+                Request(
+                    origin + "/api/feedback",
+                    body,
+                    {
+                        "Content-Type": "application/json",
+                        "X-Review-Token": previous,
+                        "Origin": origin,
+                    },
+                )
+            )
+        assert json.loads(denied.value.read())["code"] == "session_expired"
+        urlopen(
+            Request(
+                origin + "/api/feedback",
+                body,
+                {
+                    "Content-Type": "application/json",
+                    "X-Review-Token": "renewed-token",
+                    "Origin": origin,
+                },
+            )
+        )
+        saved = json.loads(feedback.read_text())["figures"][item["key"]]
+        assert saved["verdict"] == "issue" and saved["history"] == []
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def test_client_retries_feedback_once_and_never_launches():
+    script = (web.ASSETS / "app.js").read_text()
+    channel = script[script.index("function postFeedback(") : script.index("const contentIdentity")]
+    # Exactly one retry, only for renewable codes and only for unchanged inputs.
+    assert channel.count("request('/api/feedback', payload)") == 2
+    assert "if (!renewable(error)) throw error;" in channel and "if (!stillValid(fresh))" in channel
+    mutate = script[
+        script.index("async function mutate(") : script.index("function updateFeedbackStatus(")
+    ]
+    assert "request(path, payload)" in mutate and mutate.count("request(path") == 1
+    assert "The action was not performed" in mutate
+    # Feedback never goes through the page-wide mutate path, which re-renders everything.
+    assert "mutate('/api/feedback'" not in script
+
+
 def test_dashboard_assets_cover_upstream_controls():
     script = (web.ASSETS / "app.js").read_text()
     for text in (

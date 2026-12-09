@@ -701,17 +701,29 @@ def handler_for(workspace: Workspace):
                 pass
 
         def do_POST(self) -> None:
+            # Both checks are unchanged; the refusals are told apart so a page can
+            # renew an expired session (the token belongs to one server process)
+            # without treating a cross-origin request as recoverable.
             origin = self.headers.get("Origin")
             expected_origin = f"http://{self.headers.get('Host')}"
-            if (
-                not self.valid_host()
-                or (origin is not None and origin != expected_origin)
-                or not secrets.compare_digest(
-                    self.headers.get("X-Review-Token", ""), workspace.token
-                )
-            ):
+            if not self.valid_host() or (origin is not None and origin != expected_origin):
                 self.send_json(
-                    403, {"error": "review session token and same local origin required"}
+                    403,
+                    {
+                        "error": "request refused: it must come from this review page's own origin",
+                        "code": "origin_rejected",
+                    },
+                )
+                return
+            token = self.headers.get("X-Review-Token", "")
+            if not secrets.compare_digest(token, workspace.token):
+                self.send_json(
+                    403,
+                    {
+                        "error": "review session expired (the review server restarted); "
+                        "reload the review state and save again",
+                        "code": "session_expired" if token else "session_missing",
+                    },
                 )
                 return
             try:

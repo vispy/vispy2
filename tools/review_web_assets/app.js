@@ -57,14 +57,103 @@
   }
   async function request(path, data) {
     const response = await fetch(new URL(path.replace(/^\//, ''), document.baseURI), {cache: 'no-store', ...(data ? {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Review-Token': state.csrf_token}, body: JSON.stringify(data)} : {})});
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || `Request failed (${response.status}).`);
+    let result = {};
+    try { result = await response.json(); } catch { result = {}; }
+    if (!response.ok) {
+      const error = new Error(result.error || (response.status === 403 ? 'The request was refused (HTTP 403).' : `Request failed (${response.status}).`));
+      error.code = result.code || null; error.status = response.status; throw error;
+    }
     return result;
+  }
+  // The server's session token belongs to one server process: after a restart an
+  // open page holds an expired token. Only these codes are renewable.
+  const renewable = (error) => ['session_expired','session_missing'].includes(error?.code);
+  // Feedback saves are serialized (responses apply in order) and never disable the page.
+  let feedbackChain = Promise.resolve(), feedbackEpoch = 0;
+  function postFeedback(payload, stillValid) {
+    const run = async () => {
+      try { return await request('/api/feedback', payload); }
+      catch (error) {
+        if (!renewable(error)) throw error;
+        // The server refused before writing anything, so one retry cannot duplicate
+        // history. Retry only if the figure or case is still exactly the one observed.
+        const fresh = await request('/api/review');
+        if (!stillValid(fresh)) {
+          acceptState(fresh);
+          const changed = new Error('The review server restarted and these inputs changed since this page was loaded. Your draft is kept in this browser but was not saved; check the current screenshots, then save again.');
+          changed.code = 'inputs_changed'; throw changed;
+        }
+        state.csrf_token = fresh.csrf_token;
+        return await request('/api/feedback', payload);
+      }
+    };
+    const result = feedbackChain.then(run, run);
+    feedbackChain = result.catch(() => {});
+    return result.then(next => { feedbackEpoch += 1; return next; });
+  }
+  // Everything a verdict cannot change. When it is unchanged, a feedback response is
+  // applied in place; otherwise the new content is rendered explicitly.
+  const contentIdentity = (s) => JSON.stringify({
+    candidate: s?.candidate?.fingerprint || null, ready: s?.upstream?.ready_sha256 || null, read_only: !!s?.read_only,
+    cases: (s?.cases || []).map(c => [c.id, c.fingerprint, c.media]),
+    figures: (s?.upstream?.figures || []).map(f => [f.key, f.fingerprint, f.content_fingerprint, f.approvable, f.automated?.status]),
+  });
+  function syncDrafts() {
+    upAcceptState();
+    for (const item of state.cases || []) { const draft = drafts.get(draftKey(item.id)); if (draft && !draft.dirty) { draft.note = item.feedback?.note || ''; draft.verdict = item.feedback?.verdict || 'pending'; } }
+  }
+  function applyFeedbackState(next) {
+    if (!state || contentIdentity(next) !== contentIdentity(state)) { acceptState(next); return; }
+    state = next; syncDrafts();
+    $('#connection').textContent = state.read_only ? 'View-only preview' : 'Connected locally'; $('#connection').classList.remove('error');
+    $('#notice').hidden = true;
+    renderNavigation(); patchPage(); schedulePoll();
+  }
+  // Rebuild one piece off-page and move its children into the existing node, which
+  // keeps the node (and its open/closed state) in place.
+  function transplant(target, build) {
+    if (!target) return;
+    const holder = el('div'); build(holder); const fresh = holder.firstElementChild; if (!fresh) return;
+    target.querySelectorAll(':scope > :not(summary)').forEach(node => node.remove());
+    const summary = target.querySelector(':scope > summary'), freshSummary = fresh.querySelector(':scope > summary');
+    if (summary && freshSummary) summary.textContent = freshSummary.textContent;
+    [...fresh.childNodes].filter(node => node !== freshSummary).forEach(node => target.append(node));
+  }
+  function patchPage() {
+    const current = route();
+    if (current.page === 'figure') {
+      const f = current.figure, draft = upDraft(f);
+      const badges = document.querySelector('.figure-header .focus-badges'); if (badges) badges.replaceChildren(upAutoBadge(f), upVerdict(f));
+      const nextLink = document.querySelector('.review-bar .next-figure');
+      if (nextLink) { const sequence = f.approvable ? queueOrder() : upFigures(); const index = sequence.findIndex(x => x.key === f.key); const next = f.approvable ? nextToReview(f) : sequence[index + 1]; nextLink.className = next ? 'primary-button next-figure' : 'quiet-link next-figure'; nextLink.textContent = next ? 'Next figure →' : 'Back to the gallery'; nextLink.href = next ? upHash(next.key) : `#${GALLERY}`; nextLink.title = next ? upTitle(next) : ''; }
+      if (!f.feedback.carried) document.querySelector('.review-bar .carried')?.remove();
+      if (!f.feedback.stale) document.querySelector('.review-bar .stale')?.remove();
+      document.querySelectorAll('.review-bar .verdicts button').forEach(node => node.setAttribute('aria-pressed', String(node.dataset.value === draft.verdict)));
+      const textarea = $('#review-note'); if (textarea && !draft.dirty && document.activeElement !== textarea && textarea.value !== draft.note) textarea.value = draft.note;
+      transplant(document.querySelector('details.technical.history'), holder => upHistory(holder, f));
+      setStatus(f, draft);
+    } else if (current.page === 'example') {
+      const item = current.item, draft = getDraft(item);
+      const verdict = $('#case-verdict-badge'); if (verdict) { const fresh = badge(item.feedback?.verdict || 'pending'); fresh.id = 'case-verdict-badge'; verdict.replaceWith(fresh); }
+      document.querySelectorAll('.assessment-panel .verdicts button').forEach(node => node.setAttribute('aria-pressed', String(node.dataset.verdict === draft.verdict)));
+      const textarea = $('#review-note'); if (textarea && !draft.dirty && document.activeElement !== textarea && textarea.value !== draft.note) textarea.value = draft.note;
+      const history = document.querySelector('.assessment-panel details.history'); if (history) { const fresh = caseHistory(item); history.querySelector('summary').textContent = fresh.querySelector('summary').textContent; history.querySelectorAll(':scope > :not(summary)').forEach(node => node.remove()); [...fresh.childNodes].filter(node => node.tagName !== 'SUMMARY').forEach(node => history.append(node)); }
+      updateFeedbackStatus(item, draft);
+    } else render();
+  }
+  // Process polling only rebuilds the run panel: the editor and screenshots stay.
+  function patchRunPanel() {
+    const current = route(), old = document.querySelector('#main .run-panel');
+    const holder = el('div');
+    if (current.page === 'figure') upRuns(holder, current.figure);
+    else if (current.page === 'example' && !state.read_only) renderRuns(holder, current.item);
+    else { if (current.page !== 'figure' && current.page !== 'example') render(); return; }
+    const fresh = holder.querySelector('.run-panel');
+    if (old && fresh) old.replaceWith(fresh); else if (old || fresh) render();
   }
   function acceptState(next) {
     state = next;
-    upAcceptState();
-    for (const item of state.cases || []) { const draft = drafts.get(draftKey(item.id)); if (draft && !draft.dirty) { draft.note = item.feedback?.note || ''; draft.verdict = item.feedback?.verdict || 'pending'; } }
+    syncDrafts();
     document.title = `${state.title || 'VisPy2 release review'}`;
     $('#candidate-label').textContent = state.title || 'VisPy2 release candidate';
     $('#connection').textContent = state.read_only ? 'View-only preview' : 'Connected locally'; $('#connection').classList.remove('error');
@@ -81,9 +170,12 @@
     if (state.processes?.some(p => p.status === 'running')) pollTimer = setTimeout(async () => {
       if (busy) { schedulePoll(); return; }
       try {
+        const epoch = feedbackEpoch;
         const next = await request('/api/review');
-        const changed = JSON.stringify(next.processes) !== JSON.stringify(state.processes) || JSON.stringify(next.cases.map(c => c.media)) !== JSON.stringify(state.cases.map(c => c.media));
-        if (changed) acceptState(next); else { state = next; schedulePoll(); }
+        if (epoch !== feedbackEpoch) { schedulePoll(); return; }
+        if (contentIdentity(next) !== contentIdentity(state)) acceptState(next);
+        else if (JSON.stringify(next.processes) !== JSON.stringify(state.processes)) { state = next; syncDrafts(); patchRunPanel(); schedulePoll(); }
+        else { state = next; syncDrafts(); schedulePoll(); }
         if (logId) await fetchLogs(logId);
       } catch (error) { showError(`${error.message} Process status could not be refreshed. Your notes are kept in this tab.`); }
     }, 2500);
@@ -93,15 +185,20 @@
     busy = true;
     document.querySelectorAll('button').forEach(node => { if (!['close-image','refresh'].includes(node.id)) node.disabled = true; });
     try { const next = await request(path, payload); if (onSuccess) onSuccess(); acceptState(next); }
-    catch (error) { showError(`${error.message} Your unsaved notes are kept in this tab.`); }
+    catch (error) {
+      if (renewable(error)) {
+        try { const fresh = await request('/api/review'); acceptState(fresh); showError('The review server restarted, so this page renewed its session. The action was not performed; click it again if you still want it.'); }
+        catch (late) { showError(`${late.message} Your unsaved notes are kept in this tab.`); }
+      } else showError(`${error.message} Your unsaved notes are kept in this tab.`);
+    }
     finally { busy = false; document.querySelectorAll('button').forEach(node => node.disabled = node.dataset.permanentlyDisabled === 'true'); schedulePoll(); }
   }
   function updateFeedbackStatus(item, draft) {
     if (selectedId() !== item.id) return;
     const status = $('#save-status');
-    if (status) status.textContent = draft.saving ? 'Saving…' : draft.saveError ? 'Not saved' : draft.dirty ? 'Saving… · draft kept in this browser' : 'Saved assessment';
+    if (status) status.textContent = draft.saving ? 'Saving…' : draft.saveError ? 'Not saved · draft kept in this browser' : draft.restored ? 'Unsaved draft restored from this browser' : draft.dirty ? 'Saving… · draft kept in this browser' : 'Saved assessment';
     const retry = $('#retry-feedback');
-    if (retry) retry.hidden = !draft.saveError;
+    if (retry) { retry.hidden = !(draft.saveError || draft.restored); retry.textContent = draft.restored && !draft.saveError ? 'Save this draft' : 'Retry saving'; }
   }
   function queueFeedback(item, immediate = false, observed = {observed_candidate: state.candidate.fingerprint, observed_case: item.fingerprint}) {
     const key = draftKey(item.id), draft = getDraft(item);
@@ -111,21 +208,24 @@
     updateFeedbackStatus(item, draft);
     const save = async () => {
       if (!draft.dirty) { feedbackTimers.delete(key); return; }
-      if (busy) { feedbackTimers.set(key, setTimeout(save, 100)); return; }
+      if (draft.saving) { feedbackTimers.set(key, setTimeout(save, 150)); return; }
       feedbackTimers.delete(key);
       draft.saving = true;
       updateFeedbackStatus(item, draft);
       const submitted = {case_id:item.id, verdict:draft.verdict, note:draft.note, ...observed};
-      let saved = false;
-      await mutate('/api/feedback', submitted, () => {
+      let saved = false, next = null;
+      try {
+        next = await postFeedback(submitted, fresh => fresh.candidate?.fingerprint === submitted.observed_candidate && (fresh.cases || []).some(c => c.id === submitted.case_id && c.fingerprint === submitted.observed_case));
         saved = true;
         draft.dirty = draft.note !== submitted.note || draft.verdict !== submitted.verdict;
+        draft.restored = false;
         if (!draft.dirty) {
           try { localStorage.removeItem(key); } catch { /* The server has saved the assessment. */ }
         } else persistDraft(item, draft);
-      });
+      } catch (error) { showError(`${error.message} Your unsaved notes are kept in this browser.`); }
       draft.saving = false;
       draft.saveError = !saved;
+      if (next) applyFeedbackState(next);
       updateFeedbackStatus(item, draft);
       if (saved && draft.dirty && !feedbackTimers.has(key)) queueFeedback(item, false, observed);
     };
@@ -222,7 +322,8 @@
   }
   function renderApiExample(main, item) {
     const reading = false;
-    intro(main, 'GSP / VISPY2 EXAMPLE', item.title, item.description, badge(item.feedback?.verdict || 'pending'));
+    const verdictBadge = badge(item.feedback?.verdict || 'pending'); verdictBadge.id = 'case-verdict-badge';
+    intro(main, 'GSP / VISPY2 EXAMPLE', item.title, item.description, verdictBadge);
     const index = state.cases.findIndex(c => c.id === item.id);
     const navigation = el('nav','case-navigation'); navigation.setAttribute('aria-label','Example navigation'); const actions = el('div','actions');
     for (const [offset,label,name] of [[-1,'← Previous','Previous example'],[1,'Next →','Next example']]) { const target = state.cases[index + offset]; const step = button(label,() => { if (target) location.hash = target.id; },'quiet'); step.setAttribute('aria-label',name); if (target) step.title = target.title; else { step.disabled = true; step.dataset.permanentlyDisabled = 'true'; } actions.append(step); }
@@ -353,13 +454,18 @@
     form.append(verdicts); const label = el('label','','Review notes'); label.htmlFor = 'review-note'; const textarea = el('textarea'); textarea.id = 'review-note'; textarea.rows = 2; textarea.value = draft.note; textarea.placeholder = 'Describe visual differences, interaction issues, or why this case is deferred.';
     textarea.addEventListener('input',() => { draft.note = textarea.value; draft.dirty = true; queueFeedback(item); });
     const status = el('span','save-status',draft.dirty ? 'Unsaved draft' : 'Saved assessment'); status.id = 'save-status'; status.setAttribute('aria-live','polite');
-    const retry = button('Retry saving',() => queueFeedback(item,true)); retry.id = 'retry-feedback'; retry.hidden = !draft.saveError;
+    const retry = button('Retry saving',() => queueFeedback(item,true)); retry.id = 'retry-feedback'; retry.hidden = !(draft.saveError || draft.restored);
+    if (draft.restored && !draft.saveError) retry.textContent = 'Save this draft';
     if (draft.saving || draft.dirty) status.textContent = draft.saving ? 'Saving…' : 'Unsaved draft';
     add(form,label,textarea,add(el('div','save-row'),status,retry));
     layout.append(form); review.body.append(layout);
-    const history = el('details','history'); const entries = feedback.history || []; history.append(el('summary','',`Assessment history (${entries.length})`)); const list = el('ol');
+    review.body.append(caseHistory(item)); main.append(review.node);
+  }
+  function caseHistory(item) {
+    const history = el('details','history'); const entries = item.feedback?.history || []; history.append(el('summary','',`Assessment history (${entries.length})`)); const list = el('ol');
     entries.slice().reverse().forEach(entry => { const line = el('li'); const timestamp = entry.timestamp || entry.saved_at || entry.at || ''; const fingerprint = entry.candidate_fingerprint || entry.fingerprint; const old = fingerprint && fingerprint !== state.candidate?.fingerprint; add(line,el('strong','',`${verdictLabels[entry.verdict] || entry.verdict || 'Assessment'}${timestamp ? ` · ${timestamp}` : ''}${old ? ' · earlier candidate' : ''}`)); if (entry.note) line.append(el('p','',entry.note)); if (fingerprint) line.append(el('code','',fingerprint)); list.append(line); });
-    if (!entries.length) history.append(el('p','muted','No earlier assessments recorded.')); else history.append(list); review.body.append(history); main.append(review.node);
+    if (!entries.length) history.append(el('p','muted','No earlier assessments recorded.')); else history.append(list);
+    return history;
   }
   // Upstream Matplotlib gallery: one review item per output figure.
   const upVerdictLabels = {pending:'Pending', approve:'Approved', issue:'Issue found', reject:'Rejected', defer:'Deferred'};
@@ -374,36 +480,80 @@
   const upAutoBadge = (f) => f.automated.status === 'passed' ? badge('passed','Renders with VisPy2') : ['invalid','failed'].includes(f.automated.status) || f.automated.status.startsWith('reference_') ? badge('failed','Capture problem') : badge('unsupported','Not supported yet');
   const upVerdict = (f) => badge(upVerdictBadge[f.feedback.verdict] || 'pending', f.feedback.stale ? 'Pending · earlier verdict kept' : upVerdictLabels[f.feedback.verdict]);
   const launchVisible = () => !state.read_only && (!state.remote_review || state.remote_desktop_launch);
+  const UP_DRAFT = 'vispy2.upstream.draft.';
+  function upStoredDraft(f) {
+    let stored = null; try { stored = JSON.parse(localStorage.getItem(UP_DRAFT + `${f.fingerprint}|${f.key}`)); } catch { stored = null; }
+    if (!stored || typeof stored.note !== 'string' || !upVerdictLabels[stored.verdict]) return null;
+    // Already on the server for these exact inputs: nothing left to restore.
+    if (!f.feedback.stale && stored.verdict === f.feedback.verdict && stored.note === (f.feedback.note || '')) { try { localStorage.removeItem(UP_DRAFT + `${f.fingerprint}|${f.key}`); } catch { /* harmless */ } return null; }
+    return stored;
+  }
   function upDraft(f) {
     const key = `${f.fingerprint}|${f.key}`;
     if (!upDrafts.has(key)) {
-      let stored = null; try { stored = JSON.parse(localStorage.getItem('vispy2.upstream.draft.' + key)); } catch { stored = null; }
-      upDrafts.set(key, stored && typeof stored.note === 'string' && upVerdictLabels[stored.verdict] ? {...stored, dirty: true} : {verdict: f.feedback.verdict, note: f.feedback.note, dirty: false});
+      const stored = upStoredDraft(f);
+      upDrafts.set(key, stored ? {verdict: stored.verdict, note: stored.note, dirty: true, restored: true} : {verdict: f.feedback.verdict, note: f.feedback.note, dirty: false});
     }
     return upDrafts.get(key);
   }
+  // Drafts kept in this browser that the server does not have (for example after a
+  // server restart). They are only ever saved by an explicit click.
+  function restoredDrafts() {
+    const figures = upFigures().filter(f => !state.read_only && f.section === 'original').map(f => ({f, draft: upDrafts.get(`${f.fingerprint}|${f.key}`) || (upStoredDraft(f) && upDraft(f))})).filter(x => x.draft && x.draft.dirty && (x.draft.restored || x.draft.saveError) && !x.draft.saving);
+    let other = 0;
+    try { const current = new Set(upFigures().map(f => `${f.fingerprint}|${f.key}`)); for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); if (key?.startsWith(UP_DRAFT) && !current.has(key.slice(UP_DRAFT.length))) other += 1; } } catch { other = 0; }
+    return {figures, other};
+  }
+  function restoredBanner(main) {
+    if (state.read_only) return;
+    const {figures, other} = restoredDrafts();
+    if (!figures.length && !other) return;
+    const box = el('section','restored-drafts'); box.setAttribute('aria-label','Unsaved reviews in this browser');
+    if (figures.length) {
+      add(box, el('strong','',`${figures.length} review${figures.length === 1 ? '' : 's'} from this browser ${figures.length === 1 ? 'is' : 'are'} not saved on the server yet.`), el('p','muted','They were kept in this browser, for example while the review server restarted. Nothing is saved until you choose to.'));
+      const list = el('ul','text-list'); figures.forEach(({f, draft}) => { const a = el('a','',`${upTitle(f)} · ${upVerdictLabels[draft.verdict]}${draft.note ? ' · with a note' : ''}`); a.href = upHash(f.key); list.append(add(el('li'),a)); }); box.append(list);
+      const save = button(`Save ${figures.length === 1 ? 'this review' : `these ${figures.length} reviews`}`,() => { figures.forEach(({f}) => upSave(f, true)); save.disabled = true; save.textContent = 'Saving…'; },'primary'); save.id = 'save-restored'; box.append(save);
+    }
+    if (other) box.append(el('p','muted',`${other} other draft${other === 1 ? '' : 's'} in this browser belong${other === 1 ? 's' : ''} to earlier screenshots; ${other === 1 ? 'it is' : 'they are'} kept and not applied.`));
+    main.append(box);
+  }
   function upSave(f, immediate) {
     const key = `${f.fingerprint}|${f.key}`, draft = upDraft(f);
-    try { localStorage.setItem('vispy2.upstream.draft.' + key, JSON.stringify({verdict: draft.verdict, note: draft.note})); } catch { /* Kept in this tab. */ }
-    clearTimeout(upTimers.get(key)); setStatus(draft);
+    try { localStorage.setItem(UP_DRAFT + key, JSON.stringify({verdict: draft.verdict, note: draft.note})); } catch { /* Kept in this tab. */ }
+    clearTimeout(upTimers.get(key)); draft.saveError = false; setStatus(f, draft);
     const save = async () => {
       upTimers.delete(key);
-      if (!draft.dirty) return;
-      if (busy) { upTimers.set(key, setTimeout(save, 100)); return; }
+      if (!draft.dirty) { setStatus(f, draft); return; }
+      // One request per figure at a time: a newer note never races an older one.
+      if (draft.saving) { upTimers.set(key, setTimeout(save, 150)); return; }
       const submitted = {figure_key: f.key, verdict: draft.verdict, note: draft.note, observed_figure: f.fingerprint};
-      draft.saving = true; setStatus(draft); let saved = false;
-      await mutate('/api/feedback', submitted, () => { saved = true; draft.dirty = draft.note !== submitted.note || draft.verdict !== submitted.verdict; if (!draft.dirty) { try { localStorage.removeItem('vispy2.upstream.draft.' + key); } catch { /* Saved on the server. */ } } });
-      draft.saving = false; draft.saveError = !saved; setStatus(draft);
-      if (saved && draft.dirty) upSave(f, false);
+      draft.saving = true; draft.restored = false; setStatus(f, draft);
+      let next = null;
+      try {
+        next = await postFeedback(submitted, fresh => (fresh.upstream?.figures || []).some(x => x.key === submitted.figure_key && x.fingerprint === submitted.observed_figure));
+        draft.dirty = draft.note !== submitted.note || draft.verdict !== submitted.verdict;
+        if (!draft.dirty) { try { localStorage.removeItem(UP_DRAFT + key); } catch { /* Saved on the server. */ } }
+      } catch (error) { draft.saveError = true; showError(`${error.message} Your unsaved notes are kept in this browser.`); }
+      draft.saving = false;
+      if (next) applyFeedbackState(next);
+      setStatus(f, draft);
+      if (next && draft.dirty && !upTimers.has(key)) upSave(f, false);
     };
     if (immediate) void save(); else upTimers.set(key, setTimeout(save, 600));
   }
-  function setStatus(draft) { const node = $('#save-status'); if (node) node.textContent = draft.saving ? 'Saving…' : draft.saveError ? 'Not saved · draft kept in this browser' : draft.dirty ? 'Saving… · draft kept in this browser' : 'Saved assessment'; }
+  // Status belongs to one figure: a save finishing after navigation never writes
+  // into another figure's toolbar.
+  function setStatus(f, draft) {
+    const current = route(); if (current.page !== 'figure' || current.figure.key !== f.key || current.figure.fingerprint !== f.fingerprint) return;
+    const node = $('#save-status'); if (node) node.textContent = draft.saving ? 'Saving…' : draft.saveError ? 'Not saved · draft kept in this browser' : draft.restored ? 'Unsaved draft restored from this browser' : draft.dirty ? 'Saving… · draft kept in this browser' : 'Saved assessment';
+    const retry = $('#retry-figure-feedback'); if (retry) { retry.hidden = !(draft.saveError || draft.restored) || draft.saving; retry.textContent = draft.restored && !draft.saveError ? 'Save this draft' : 'Retry saving'; }
+  }
   function upAcceptState() { for (const f of upFigures()) { const draft = upDrafts.get(`${f.fingerprint}|${f.key}`); if (draft && !draft.dirty) { draft.verdict = f.feedback.verdict; draft.note = f.feedback.note; } } }
   function renderGallery(main) {
     const u = upstream();
     intro(main,'MATPLOTLIB GALLERY','Original Matplotlib gallery scripts','Each script is taken unchanged from the official Matplotlib gallery. The VisPy2 run adds one line that selects the VisPy2 backend before the script runs. Compare it with the original Matplotlib output and record whether it works.');
     if (!u) { main.append(el('p','muted','No gallery run is loaded on this server.')); return; }
+    restoredBanner(main);
     const c = u.counts;
     const stats = el('div','stats');
     for (const [value,label,cls] of [[`${c.examples}`,`examples (${c.figures} figures)`,''],[c.native,'figures render with VisPy2','accept'],[c.not_native,'figures not supported yet','issue'],[c.awaiting_verdict,'awaiting your verdict','pending']]) add(stats, add(el('div',`stat ${cls}`), el('strong','',value), el('span','',label)));
@@ -517,9 +667,10 @@
       verdicts.append(btn);
     }
     const status = el('span','save-status','Saved assessment'); status.id = 'save-status'; status.setAttribute('aria-live','polite');
+    const retry = button('Retry saving',() => upSave(f,true),'quiet'); retry.id = 'retry-figure-feedback'; retry.hidden = true;
     const nextLink = next ? el('a','primary-button next-figure','Next figure →') : el('a','quiet-link next-figure','Back to the gallery');
     nextLink.href = next ? upHash(next.key) : `#${GALLERY}`; if (next) nextLink.title = upTitle(next);
-    add(row, add(el('div','review-bar-label'), el('strong','','Screenshot review'), el('span','muted','judges the two screenshots only')), verdicts, toggle, status, nextLink);
+    add(row, add(el('div','review-bar-label'), el('strong','','Screenshot review'), el('span','muted','judges the two screenshots only')), verdicts, toggle, status, retry, nextLink);
     const label = el('label','','Note'); label.htmlFor = 'review-note'; const textarea = el('textarea'); textarea.id = 'review-note'; textarea.rows = 2; textarea.value = draft.note; textarea.placeholder = 'Describe missing elements, wrong data or layout defects.';
     textarea.addEventListener('input',() => { draft.note = textarea.value; draft.dirty = true; upSave(f,false); });
     add(notes, label, textarea);
@@ -529,7 +680,7 @@
     if (!f.approvable) bar.append(el('p','muted review-bar-hint','Approve is unavailable: VisPy2 drew nothing. You can still record an issue, a rejection or a deferral.'));
     bar.append(notes);
     showNotes(Boolean(draft.noteOpen || draft.note || ['issue','reject'].includes(draft.verdict)));
-    main.append(bar); setTimeout(() => setStatus(draft));
+    main.append(bar); setTimeout(() => setStatus(f, draft));
   }
   function upHistory(main, f) {
     if (state.read_only) return;

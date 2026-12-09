@@ -29,6 +29,7 @@ _ARTIST_TYPES = frozenset(
         "axis.XTick",
         "axis.YAxis",
         "axis.YTick",
+        "collections.EventCollection",
         "collections.FillBetweenPolyCollection",
         "collections.LineCollection",
         "collections.PathCollection",

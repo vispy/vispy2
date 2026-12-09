@@ -698,3 +698,24 @@ def test_colorbar_scatter_values_update_and_scalar_image_updates_are_refused(nat
     with pytest.raises(ValueError, match="uint8 RGBA"):
         fig.canvas.draw()
     assert session.scene.visuals[0] is updated and not session.closed
+
+
+def test_colour_mapped_segment_values_update_in_place(native):
+    from matplotlib.collections import LineCollection
+
+    fig, ax = native.plt.subplots()
+    collection = LineCollection(
+        [[(0, 0), (1, 1)], [(1, 1), (2, 0)]], array=np.array([0.0, 1.0]), cmap="viridis"
+    )
+    collection.set_clim(0, 1)
+    ax.add_collection(collection)
+    ax.set(xlim=(0, 2), ylim=(0, 1))
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene.visuals[0]
+    collection.set_array(np.array([1.0, 0.0]))
+    fig.canvas.draw()
+    updated = session.scene.visuals[0]
+    assert updated.id == initial.id
+    np.testing.assert_array_equal(updated.colors[0], initial.colors[1])
+    assert not session.closed

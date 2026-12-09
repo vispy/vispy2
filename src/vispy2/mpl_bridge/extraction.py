@@ -87,6 +87,8 @@ class ArtistSnapshot:
     closed: tuple[bool, ...] = ()
     # Line2D with neither line style nor markers: Matplotlib paints nothing.
     invisible: bool = False
+    # Colour-mapped segments: Matplotlib's resolved RGBA, no live colour scale.
+    baked_scalar: bool = False
     # Colorbar-linked scatter/image: scalar values and (GSP colormap id, vmin, vmax).
     scalar_values: npt.NDArray[np.float64] | None = None
     color_scale: tuple[str, float, float] | None = None
@@ -576,8 +578,9 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("segment offsets are unsupported")
     if any(dashes is not None for _, dashes in artist.get_linestyles()):
         reasons.append("dashed segments are unsupported")
-    if artist.get_array() is not None:
-        reasons.append("color-mapped segments are unsupported")
+    baked = artist.get_array() is not None
+    if baked and (artist.norm.vmin is None or artist.norm.vmax is None):
+        reasons.append("colour-mapped segments need resolved norm limits")
     if artist.get_hatch():
         reasons.append("hatch")
     if artist.get_snap():
@@ -644,6 +647,7 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         "widths": _frozen(widths, np.float64),
         "cap": {"projecting": "square", "butt": "butt", "round": "round"}[str(cap)],
         "join": str(join),
+        "baked_scalar": baked,
     }
 
 
@@ -1076,6 +1080,7 @@ def _snapshot_axes(
     height: int,
 ) -> AxesSnapshot:
     from matplotlib.collections import (
+        EventCollection,
         FillBetweenPolyCollection,
         LineCollection,
         PathCollection,
@@ -1109,7 +1114,7 @@ def _snapshot_axes(
             extractor, success_kind = _image, "image"
         elif type(artist) is Line2D:
             extractor, success_kind = _line, "line"
-        elif type(artist) is LineCollection:
+        elif type(artist) in (LineCollection, EventCollection):
             extractor, success_kind = _segments, "segments"
         elif type(artist) is Rectangle:
             extractor, success_kind = _rectangle, "bar"

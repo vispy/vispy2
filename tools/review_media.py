@@ -364,7 +364,7 @@ def gallery_update(ax) -> None:
     import numpy as np
     from matplotlib.collections import LineCollection
 
-    segments = [c for c in ax.collections if type(c) is LineCollection]
+    segments = [c for c in ax.collections if isinstance(c, LineCollection)]
     meshes = [c for c in ax.collections if type(c).__name__ == "QuadMesh"]
     bands = [c for c in ax.collections if type(c).__name__ == "FillBetweenPolyCollection"]
     contours = [c for c in ax.collections if type(c).__name__ == "QuadContourSet"]
@@ -383,6 +383,9 @@ def gallery_update(ax) -> None:
         collection = segments[0]
         count = len(collection.get_segments())
         collection.set_segments([np.asarray(s) * [1, 0.7] for s in collection.get_segments()])
+        if collection.get_array() is not None:  # Colour-mapped: values reversed, same norm.
+            collection.set_array(np.asarray(collection.get_array())[::-1])
+            return
         colors = np.resize(np.asarray(collection.get_edgecolor()), (count, 4))
         colors[0] = (0.125, 0.125, 0.125, 1.0)
         collection.set_color(colors)

@@ -188,6 +188,7 @@ def _preflight(source: Any) -> None:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
     from matplotlib.collections import (
+        EventCollection,
         FillBetweenPolyCollection,
         LineCollection,
         PathCollection,
@@ -254,6 +255,7 @@ def _preflight(source: Any) -> None:
                 Line2D,
                 Rectangle,
                 LineCollection,
+                EventCollection,
                 Polygon,
                 StepPatch,
                 QuadMesh,
@@ -726,6 +728,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                             SemanticDiagnostic(
                                 "native-bands",
                                 "Opaque fill_between/stackplot polygons were verified as monotone bands and split exactly into DATA triangles (crossings split at the intersection; gaps and separate regions kept). Native triangles are not edge-antialiased.",
+                                group[0].id,
+                            )
+                        )
+                    if group[0].baked_scalar:
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-baked-colours",
+                                "Colour-mapped segments use Matplotlib's resolved per-segment RGBA (one colour per segment); there is no live colour scale or colorbar, so norm or colormap changes are re-resolved on the next draw.",
                                 group[0].id,
                             )
                         )

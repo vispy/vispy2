@@ -1,6 +1,6 @@
 {
   "schema": "vispy2.review-focus.v2",
-  "default": "gallery-image-overlays",
+  "default": "gallery-events-colour-lines",
   "batches": [
     {
       "id": "gallery-errorbars-segments",
@@ -196,6 +196,26 @@
       "cases": [
         "mpl-gallery-image-overlays",
         "mpl-gallery-image-contours"
+      ]
+    },
+    {
+      "id": "gallery-events-colour-lines",
+      "item": "Q02+Q06",
+      "title": "Gallery increment: eventplot and colour-mapped line segments",
+      "changes": [
+        "eventplot (EventCollection) compiles through the existing segment path: each event is one exact two-point segment in either orientation, with per-row offsets, lengths, widths and colours.",
+        "Colour-mapped LineCollections (multicolored lines) compile with Matplotlib's resolved RGBA per segment; set_array updates recolour in place.",
+        "Refused explicitly: colour-mapped segments without resolved norm limits, a colorbar on segments (baked colours carry no GSP colour scale), dashed or translucent segments."
+      ],
+      "inspect": [
+        "eventplot panels: every tick sits at the reference position with the same row offset, length, width and colour; the vertical panel matches too.",
+        "Multicolored panels: the colour along each curve and the varying widths match the reference; no gaps between segments.",
+        "Use Initial, Pan and Update: Update scales the first panel's segments to 70% in Y (eventplot also darkens and widens the first tick; multicolored reverses the colour values); the pan is kept.",
+        "Known differences: butt-capped adjacent segments may show tiny joint seams at sharp bends in both renderers; native ticks and grid."
+      ],
+      "cases": [
+        "mpl-gallery-eventplot",
+        "mpl-gallery-multicolored-lines"
       ]
     }
   ]

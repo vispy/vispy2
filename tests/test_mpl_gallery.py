@@ -262,7 +262,6 @@ def test_segments_keep_painter_order_with_points():
         ("caps", "caps"),
         ("dashed", "dashed"),
         ("alpha", "transparent"),
-        ("mapped", "color-mapped"),
         ("offsets", "offsets"),
         ("nan", "nonfinite"),
         ("filled", "filled"),
@@ -283,9 +282,6 @@ def test_unsupported_segment_styles_are_refused(kind, match):
         ax.vlines([0, 1], 0, 1, linestyles="dashed")
     elif kind == "alpha":
         ax.vlines([0, 1], 0, 1, alpha=0.5)
-    elif kind == "mapped":
-        collection = LineCollection(segments, array=np.array([0.0, 1.0]))
-        ax.add_collection(collection)
     elif kind == "offsets":
         ax.add_collection(LineCollection(segments, offsets=[(1, 1)], offset_transform=ax.transData))
     elif kind == "nan":

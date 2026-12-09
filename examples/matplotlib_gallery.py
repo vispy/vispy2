@@ -40,6 +40,8 @@ CASES = (
     "categorical",
     "image-overlays",
     "image-contours",
+    "eventplot",
+    "multicolored-lines",
 )
 
 
@@ -646,6 +648,64 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                 )
                 figure.colorbar(image, ax=ax)
                 title = "Selected levels over an image"
+        elif case == "eventplot":
+            rng = np.random.default_rng(31 + index)
+            if index == 0:
+                ax.eventplot(rng.uniform(0, 10, (6, 25)), colors="#2878c8", linelengths=0.7)
+                title = "eventplot rows"
+            elif index == 1:
+                ax.eventplot(
+                    [rng.uniform(0, 10, n) for n in (12, 30, 8)],
+                    colors=["#d45436", "#3a9a5a", "#8050b0"],
+                    lineoffsets=[1, 3, 5],
+                    linelengths=[1.6, 0.8, 1.2],
+                    linewidths=[1, 2, 3],
+                )
+                title = "Per-row offsets, lengths and widths"
+            elif index == 2:
+                ax.eventplot(rng.normal(0, 1, (4, 40)), orientation="vertical", colors="#e0a030")
+                title = "Vertical eventplot"
+            else:
+                spikes = np.sort(rng.uniform(0, 10, 50))
+                ax.plot(spikes, np.sin(spikes) * 0.4 + 2, color="#202020", linewidth=1)
+                ax.eventplot(spikes, colors="#2878c8", lineoffsets=0.5, linelengths=0.6)
+                title = "Events under a line"
+        elif case == "multicolored-lines":
+            from matplotlib.collections import LineCollection
+
+            mx = np.linspace(0, 3 * np.pi, 160)
+            if index < 3:
+                my = np.sin(mx + index) * (1 + 0.2 * index)
+                points = np.c_[mx, my]
+                pieces = np.stack([points[:-1], points[1:]], axis=1)
+                values = (np.cos(mx[:-1]), my[:-1], np.linspace(0, 1, len(pieces)))[index]
+                collection = LineCollection(
+                    pieces,
+                    array=values,
+                    cmap=("viridis", "coolwarm", "plasma")[index],
+                    linewidths=(2, 3, np.linspace(0.5, 5, len(pieces)))[index],
+                )
+                collection.set_clim(values.min(), values.max())
+                ax.add_collection(collection)
+                ax.set(xlim=(0, mx[-1]), ylim=(-1.8, 1.8))
+                title = (
+                    "Coloured by derivative",
+                    "Coloured by value",
+                    "Coloured by position, varying width",
+                )[index]
+            else:
+                rng = np.random.default_rng(8)
+                walks = np.cumsum(rng.normal(0, 1, (6, 50)), axis=1)
+                collection = LineCollection(
+                    [np.c_[np.arange(50), w] for w in walks],
+                    array=walks[:, -1],
+                    cmap="cividis",
+                    linewidths=2,
+                )
+                collection.set_clim(walks[:, -1].min(), walks[:, -1].max())
+                ax.add_collection(collection)
+                ax.autoscale_view()
+                title = "Paths coloured by final value"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

@@ -520,6 +520,24 @@ def matplotlib_inventory(figure: Any, tracer: RoleTracer | None) -> dict[str, An
 # VisPy2 / GSP side ---------------------------------------------------------------
 
 
+def _legend_summary(record: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Legend guide record: location, title and each entry's source artists."""
+    if record is None:
+        return None
+    return {
+        "location": record.get("location"),
+        "title": record.get("title"),
+        "entries": [
+            {
+                "label": entry["label"][:MAX_TEXT],
+                "handle": entry["handle"]["kind"],
+                "source_artists": list(entry["artist_ids"]),
+            }
+            for entry in record.get("entries", ())
+        ],
+    }
+
+
 def extraction_record(snapshot: Any) -> dict[str, Any]:
     import numpy as np
 
@@ -562,6 +580,7 @@ def extraction_record(snapshot: Any) -> dict[str, Any]:
                 "eligible": axis.eligible,
                 "reasons": list(axis.reasons),
                 "artists": artists,
+                "legend": _legend_summary(getattr(axis, "legend", None)),
             }
         )
     return {
@@ -713,7 +732,14 @@ def gsp_record(compiled: Any, snapshot: Any | None) -> dict[str, Any]:
         for a in getattr(scene, "attachments", ())
     ]
     guides = []
-    for name in ("guides", "panel_text_guides", "colorbar_guides", "color_scales"):
+    for name in (
+        "guides",
+        "panel_text_guides",
+        "colorbar_guides",
+        "legend_guides",
+        "figure_title_guides",
+        "color_scales",
+    ):
         for guide in getattr(scene, name, ()) or ():
             fields = (
                 {f.name: getattr(guide, f.name) for f in dataclasses.fields(guide)}
@@ -813,6 +839,9 @@ class DatovizRecorder:
             function = getattr(lowering, name)
             if name.startswith("add_") and name.endswith("_visual") and callable(function):
                 setattr(lowering, name, self._context(name, function))
+        # Composed guides (legends) are attributed to their guide id, like a visual.
+        if callable(getattr(session, "add_legend_guide", None)):
+            session.add_legend_guide = self._context("add_legend_guide", session.add_legend_guide)
         self.installed = True
 
     def _context(self, method: str, function: Any) -> Any:

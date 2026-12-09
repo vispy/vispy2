@@ -85,6 +85,8 @@ class ArtistSnapshot:
     outline_width: float = 0.0
     # Contour runs: True for closed loops (stroked with round caps and joins).
     closed: tuple[bool, ...] = ()
+    # Line2D with neither line style nor markers: Matplotlib paints nothing.
+    invisible: bool = False
     # Colorbar-linked scatter/image: scalar values and (GSP colormap id, vmin, vmax).
     scalar_values: npt.NDArray[np.float64] | None = None
     color_scale: tuple[str, float, float] | None = None
@@ -485,9 +487,11 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if has_line and artist.get_linestyle() != "-":
         reasons.append("only solid lines are supported")
     if not has_line and not has_markers:
-        reasons.append("line has neither a line style nor markers")
+        # Matplotlib draws nothing for such a line (e.g. triplot's marker line).
+        return [], {"invisible": True}
     drawstyle = artist.get_drawstyle()
-    if drawstyle not in ("default", "steps-pre", "steps-post", "steps-mid"):
+    # "steps" is Matplotlib's alias of "steps-pre"; get_path() expands it identically.
+    if drawstyle not in ("default", "steps", "steps-pre", "steps-post", "steps-mid"):
         reasons.append("unsupported line drawstyle")
     if not artist.get_antialiased():
         reasons.append("antialiasing disabled")

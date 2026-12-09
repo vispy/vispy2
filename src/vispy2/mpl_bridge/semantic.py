@@ -92,6 +92,17 @@ def _text(text: Any, context: str, *, rotation: float = 0) -> str:
     return value
 
 
+def _is_category_axis(axis: Any) -> bool:
+    """Stock string categories: converter, locator and formatter all unmodified."""
+    from matplotlib.category import StrCategoryConverter, StrCategoryFormatter, StrCategoryLocator
+
+    return (
+        type(axis.get_converter()) is StrCategoryConverter
+        and type(axis.get_major_locator()) is StrCategoryLocator
+        and type(axis.get_major_formatter()) is StrCategoryFormatter
+    )
+
+
 def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickSpec:
     from matplotlib.ticker import (
         AutoLocator,
@@ -115,6 +126,29 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
         _reject(f"{source_id}: minor ticks are unsupported")
     if type(locator) is NullLocator:
         _reject(f"{source_id}: disabled major ticks are outside the initial semantic profile")
+    if axis.get_converter() is not None:
+        if not _is_category_axis(axis):
+            _reject(f"{source_id}: unit converters are unsupported")
+        # Categories sit at 0..n-1 in data space; every category is a fixed tick.
+        values = tuple(float(v) for v in locator())
+        labels = tuple(str(v) for v in formatter.format_ticks(values))
+        if not values or not np.all(np.isfinite(values)):
+            _reject(f"{source_id}: empty or nonfinite category ticks")
+        if any("$" in label for label in labels):
+            _reject(f"{source_id}: math tick labels are unsupported")
+        report.append(
+            SemanticDiagnostic(
+                "native-category-ticks",
+                f"String categories became {len(values)} explicit ticks at their data positions with Matplotlib's category labels; adding categories requires recreating the figure.",
+                source_id,
+            )
+        )
+        return TickSpec(
+            kind=TickSpecKind.EXPLICIT,
+            explicit_values=values,
+            explicit_labels=labels,
+            target_count=None,
+        )
     if type(locator) not in (AutoLocator, FixedLocator) or type(formatter) not in (
         ScalarFormatter,
         FixedFormatter,
@@ -239,7 +273,7 @@ def _preflight(source: Any) -> None:
         ):
             _reject(f"{context}: only bottom/left axis labels are supported")
         for axis in (ax.xaxis, ax.yaxis):
-            if axis.get_converter() is not None:
+            if axis.get_converter() is not None and not _is_category_axis(axis):
                 _reject(f"{context}: unit converters are unsupported")
             for tick in axis.get_major_ticks():
                 if tick.tick2line.get_visible() or tick.label2.get_visible():
@@ -616,9 +650,10 @@ def compile_figure(source: Any) -> CompiledFigure:
         for axis in snapshot.axes:
             if not axis.eligible:
                 _reject(f"{axis.id}: {'; '.join(axis.reasons)}")
-            if not axis.artists:
+            drawn = [a for a in axis.artists if not a.invisible]
+            if not drawn:
                 _reject(f"{axis.id}: at least one visible data artist is required")
-            if len(axis.artists) > 1 and any(a.kind == "image" for a in axis.artists):
+            if len(drawn) > 1 and any(a.kind == "image" for a in drawn):
                 _reject(f"{axis.id}: mixed image composition is outside the line/scatter profile")
             for artist in axis.artists:
                 if not artist.eligible:
@@ -659,6 +694,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                             )
                         )
                     compiled.extend(produced_bars)
+                elif group[0].invisible:
+                    report.append(
+                        SemanticDiagnostic(
+                            "native-invisible",
+                            "Line2D with neither a line style nor markers paints nothing in Matplotlib; no native visual was emitted.",
+                            group[0].id,
+                        )
+                    )
                 else:
                     produced = _compile_visuals(snapshot, axis, group[0])
                     compiled.extend(produced)

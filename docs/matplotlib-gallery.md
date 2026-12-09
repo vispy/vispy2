@@ -27,6 +27,8 @@ The examples are independently authored adaptations of gallery themes, not copie
 | `contour-overlays` | [Contour image](https://matplotlib.org/stable/gallery/images_contours_and_fields/contour_image.html) | Contours over a pcolormesh, colour-mapped contours over a grey mesh, wide closed loops and contours under a line. Uses `pcolormesh` instead of `imshow` (an image cannot share an axes in the current profile); no colorbar. |
 | `colorbars` | [Colorbar](https://matplotlib.org/stable/gallery/color/colorbar_basics.html) | Scatters with fixed and autoscaled limits, an image clipped to its limits and a grey upper-origin image, each with a vertical colorbar and label. Named GSP colormaps only; the upstream `RdBu`/`Blues` maps, horizontal bars and `extend` are deliberate differences. |
 | `colorbar-ranges` | [Colorbar tick labelling](https://matplotlib.org/stable/gallery/ticks/colorbar_tick_labelling_demo.html) | An asymmetric negative range, large values, explicit colorbar ticks and grey points. No tick offsets, custom tick labels or extensions. |
+| `triplot-steps` | [Triplot demo](https://matplotlib.org/stable/gallery/images_contours_and_fields/triplot_demo.html), [Step demo](https://matplotlib.org/stable/gallery/lines_bars_and_markers/step_demo.html) | Delaunay edges with and without node markers, `drawstyle="steps"` and a step line beside an invisible line. Independently generated points; no masked triangles or dashed edges. |
+| `categorical` | [Plotting categorical variables](https://matplotlib.org/stable/gallery/lines_bars_and_markers/categorical_variables.html) | Bars, horizontal bars, a line over categorical X and a scatter over categorical Y. Separate panels replace the upstream shared-axes figure. |
 | `segments` | [hlines and vlines](https://matplotlib.org/stable/gallery/lines_bars_and_markers/vline_hline_demo.html), [Line collections](https://matplotlib.org/stable/gallery/shapes_and_collections/line_collection.html) | `hlines`/`vlines` with cycled colors and widths, a zero baseline, and a direct `LineCollection`. No dashes, color mapping or offsets. |
 
 ```sh
@@ -36,7 +38,7 @@ python examples/matplotlib_gallery.py --case images --output build/gallery/image
 python examples/matplotlib_gallery.py --case images --backend matplotlib --output build/gallery/images-reference.png
 ```
 
-The twenty-two cases are also listed in the existing review catalog as `mpl-gallery-steps`, `mpl-gallery-gaps`, `mpl-gallery-stacked`, `mpl-gallery-grid`, `mpl-gallery-images`, `mpl-gallery-scatter`, `mpl-gallery-bars`, `mpl-gallery-histograms`, `mpl-gallery-errorbars`, `mpl-gallery-segments`, `mpl-gallery-markers`, `mpl-gallery-line-markers`, `mpl-gallery-bar-outlines`, `mpl-gallery-step-histograms`, `mpl-gallery-pcolormesh`, `mpl-gallery-pcolormesh-norms`, `mpl-gallery-fill-between`, `mpl-gallery-stackplot`, `mpl-gallery-contours`, `mpl-gallery-contour-overlays`, `mpl-gallery-colorbars` and `mpl-gallery-colorbar-ranges`. No attended review is launched automatically. Compiler tests cover all twenty-two, step corner positions and gaps, grid coverage and rejection of ambiguous layouts. Retained authored updates keep the existing topology restriction: changing expanded vertex count or gap partition requires recreating the figure.
+The twenty-four cases are also listed in the existing review catalog as `mpl-gallery-steps`, `mpl-gallery-gaps`, `mpl-gallery-stacked`, `mpl-gallery-grid`, `mpl-gallery-images`, `mpl-gallery-scatter`, `mpl-gallery-bars`, `mpl-gallery-histograms`, `mpl-gallery-errorbars`, `mpl-gallery-segments`, `mpl-gallery-markers`, `mpl-gallery-line-markers`, `mpl-gallery-bar-outlines`, `mpl-gallery-step-histograms`, `mpl-gallery-pcolormesh`, `mpl-gallery-pcolormesh-norms`, `mpl-gallery-fill-between`, `mpl-gallery-stackplot`, `mpl-gallery-contours`, `mpl-gallery-contour-overlays`, `mpl-gallery-colorbars`, `mpl-gallery-colorbar-ranges`, `mpl-gallery-triplot-steps` and `mpl-gallery-categorical`. No attended review is launched automatically. Compiler tests cover all twenty-four, step corner positions and gaps, grid coverage and rejection of ambiguous layouts. Retained authored updates keep the existing topology restriction: changing expanded vertex count or gap partition requires recreating the figure.
 
 ### Error bars and line segments
 
@@ -98,6 +100,12 @@ Explicit refusals:
 - **Mappables:** colorbars for other artists (meshes, contours).
 
 Scatter values update in place with the same limits. Colour-scaled image values are static, because GSP frame image updates accept RGBA8 only. The update is refused before any native change, so recreate the figure. Native pyplot maps views to panel axes and accepts only each colorbar's own axes callbacks.
+
+### Line completeness and category axes
+
+`drawstyle="steps"` is Matplotlib's alias of `steps-pre`, and `Line2D.get_path()` expands both identically. A `Line2D` with neither a line style nor markers paints nothing in Matplotlib, so it is skipped and reported as `native-invisible`. This makes default `triplot` compile: its edge line keeps NaN separators, so each edge becomes one two-vertex subpath, and its empty marker line is skipped. Tests check that the emitted edge set equals `Triangulation.edges`, each edge exactly once.
+
+Stock string categories (`StrCategoryConverter` with its own locator and formatter) place categories at 0..n−1 in data space, and the category locator always returns every category. They therefore become an explicit native `TickSpec` with Matplotlib's labels, reported as `native-category-ticks`. Adding categories later changes the guides and requires recreating the figure. Custom category formatters, dates and other unit converters are refused.
 
 ## Next increments before RC4 freeze
 

@@ -1,6 +1,6 @@
 {
   "schema": "vispy2.review-focus.v2",
-  "default": "gallery-colorbars",
+  "default": "gallery-lines-categories",
   "batches": [
     {
       "id": "gallery-errorbars-segments",
@@ -153,6 +153,28 @@
       "cases": [
         "mpl-gallery-colorbars",
         "mpl-gallery-colorbar-ranges"
+      ]
+    },
+    {
+      "id": "gallery-lines-categories",
+      "item": "Q01+Q03",
+      "title": "Gallery increment: triplot, steps alias and category axes",
+      "changes": [
+        "triplot edges compile as native line runs: each Delaunay edge exactly once (tested against Triangulation.edges); node markers use the existing disc markers.",
+        "drawstyle=\"steps\" (Matplotlib's alias of steps-pre) is accepted; a Line2D with neither line style nor markers paints nothing in Matplotlib and is skipped with an explicit diagnostic.",
+        "Stock string category axes (bar, barh, plot, scatter) become explicit native ticks at the category positions with Matplotlib's labels. Data stay at those positions.",
+        "Refused explicitly: dashed triplot styles, custom category formatters, date and other unit converters (dates need a datetime tick contract)."
+      ],
+      "inspect": [
+        "triplot panels: every edge and node marker matches the reference; no missing or duplicated edges.",
+        "Steps panels: the 'steps' corners match steps-pre; the invisible line adds nothing.",
+        "Category panels: each category label sits under/next to its bar, point or line vertex.",
+        "Use Initial, Pan and Update: Update scales the first panel's edges (triplot) or bar heights (categories) to 70% in Y; the pan is kept and category labels stay attached to their positions.",
+        "Known differences: native tick density on numeric axes and minor tick marks follow the native theme."
+      ],
+      "cases": [
+        "mpl-gallery-triplot-steps",
+        "mpl-gallery-categorical"
       ]
     }
   ]

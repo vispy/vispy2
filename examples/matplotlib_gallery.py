@@ -36,6 +36,8 @@ CASES = (
     "contour-overlays",
     "colorbars",
     "colorbar-ranges",
+    "triplot-steps",
+    "categorical",
 )
 
 
@@ -531,6 +533,45 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                 points = ax.scatter(px, np.cos(px), c=px, s=40, cmap="gray", vmin=0, vmax=10)
                 figure.colorbar(points, ax=ax, label="Position")
                 title = "Grey points"
+        elif case == "triplot-steps":
+            import matplotlib.tri as mtri
+
+            rng = np.random.default_rng(21 + index)
+            if index == 0:
+                angles = np.linspace(0, 2 * np.pi, 9, endpoint=False)
+                tx = np.concatenate([np.cos(angles) * r for r in (0.4, 0.8, 1.2)])
+                ty = np.concatenate([np.sin(angles + r) * r for r in (0.4, 0.8, 1.2)])
+                ax.triplot(mtri.Triangulation(tx, ty), color="#2878c8", linewidth=1)
+                title = "triplot (Delaunay edges)"
+            elif index == 1:
+                tx, ty = rng.uniform(0, 10, (2, 30))
+                ax.triplot(mtri.Triangulation(tx, ty), "o-", color="#3a9a5a", markersize=4)
+                title = "triplot with node markers"
+            elif index == 2:
+                sx = np.arange(12)
+                ax.plot(sx, np.sin(sx * 0.5), drawstyle="steps", color="#d45436", linewidth=2)
+                title = 'drawstyle="steps" (steps-pre)'
+            else:
+                sx = np.arange(12)
+                ax.plot(sx, np.cos(sx * 0.5), drawstyle="steps", color="#8050b0", linewidth=2)
+                ax.plot(sx, np.cos(sx * 0.5), linestyle="none", color="#202020")  # Paints nothing.
+                title = "Steps beside an invisible line"
+        elif case == "categorical":
+            if index == 0:
+                ax.bar(["apple", "banana", "cherry", "date"], [3, 5, 2, 4], color="#e0a030")
+                title = "Bars over string categories"
+            elif index == 1:
+                ax.barh(["north", "east", "south", "west"], [7, 3, 5, 6], color="#2878c8")
+                title = "Horizontal bars over categories"
+            elif index == 2:
+                months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"]
+                ax.plot(months, [2.1, 2.8, 4.0, 3.2, 5.1, 4.4], color="#d45436", marker="o")
+                title = "Line over categorical X"
+            else:
+                ax.scatter(
+                    [1, 4, 2, 5, 3], ["low", "high", "mid", "high", "low"], s=60, color="#3a9a5a"
+                )
+                title = "Scatter over categorical Y"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

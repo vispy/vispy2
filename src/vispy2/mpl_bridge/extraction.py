@@ -37,6 +37,7 @@ CPU and GPU artists are for the caller to decide.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
@@ -87,6 +88,11 @@ class ArtistSnapshot:
     outline: npt.NDArray[np.float64] | None = None
     outline_color: npt.NDArray[np.float64] | None = None
     outline_width: float = 0.0
+    # General patch edge (kind "patch"): subpath lengths of ``outline`` (stroked
+    # with ``cap``/``join``), and the DATA box (x0, y0, x1, y1) the stroke may paint,
+    # widened for painter-order merging (see ``_edge_box``). Bars set the box too.
+    outline_lengths: tuple[int, ...] = ()
+    outline_extent: tuple[float, float, float, float] | None = None
     # Contour runs: True for closed loops (stroked with round caps and joins).
     closed: tuple[bool, ...] = ()
     # Line2D with neither line style nor markers: Matplotlib paints nothing.
@@ -893,7 +899,156 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         data["outline"] = _frozen(loop, np.float64)
         data["outline_color"] = _frozen(edge, np.float64)
         data["outline_width"] = width
+        data["outline_extent"] = _edge_box(ax, loop, width, math.sqrt(2.0))
     return [], data
+
+
+def _edge_box(ax: Axes, points: Any, width: float, reach: float) -> tuple[float, ...]:
+    """DATA box that a stroke of ``points`` may paint, widened for safe merging.
+
+    Every stroked pixel lies within ``reach`` half widths of a vertex or segment
+    (the sharpest miter ratio, or sqrt(2) for square caps), plus one pixel of
+    antialiasing. Pixels are converted at two thirds of the source axes size so
+    a moderately smaller native plot rectangle still lies inside the box.
+    """
+    pixels = max(reach, 1.0) * width * ax.figure.dpi / 72.0 / 2.0 + 1.0
+    span_x = abs(float(np.subtract(*ax.get_xlim()))) / max(ax.bbox.width * 2.0 / 3.0, 1.0)
+    span_y = abs(float(np.subtract(*ax.get_ylim()))) / max(ax.bbox.height * 2.0 / 3.0, 1.0)
+    low, high = np.min(points, axis=0), np.max(points, axis=0)
+    return (
+        float(low[0] - pixels * span_x),
+        float(low[1] - pixels * span_y),
+        float(high[0] + pixels * span_x),
+        float(high[1] + pixels * span_y),
+    )
+
+
+_CAPS = {"butt": "butt", "projecting": "square", "round": "round"}
+_MITER_LIMIT = 4.0
+
+
+def _patch(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Extract a general opaque patch in DATA coordinates (see ``patches``).
+
+    Stock Polygon, Wedge, Circle, Ellipse, RegularPolygon, Arrow, FancyArrow,
+    FancyBboxPatch, rotated Rectangle and PathPatch paths (all drawn by
+    ``Patch.draw`` from ``get_path()`` and ``get_transform()``) are mapped by
+    their affine patch transform, Bezier curves are flattened below
+    ``TOLERANCE_PX`` source pixels, and the face is filled with Agg's nonzero
+    rule as verified DATA triangles. A solid opaque edge becomes DATA polylines
+    (see ``patches.stroke_runs``) painted after the face.
+    """
+    from .patches import fill_triangles, flatten_path, stroke_runs
+
+    reasons = []
+    if artist.get_data_transform() is not ax.transData:
+        reasons.append("patch is not in data coordinates")
+    patch = artist.get_patch_transform()
+    if not patch.is_affine:
+        reasons.append("non-affine patch transforms are unsupported")
+    if artist.get_hatch():
+        reasons.append("hatch")
+    if artist.get_snap():
+        reasons.append("forced pixel snapping")
+    face = np.asarray(artist.get_facecolor(), dtype=np.float64)
+    filled = bool(artist.get_fill()) and face.shape == (4,) and face[3] != 0
+    if filled and (not np.all(np.isfinite(face)) or face[3] != 1):
+        reasons.append("transparent patch faces are unsupported")
+    found, edge, width = _patch_stroke(artist)
+    reasons += found
+    if not filled and edge is None and not found:
+        reasons.append("patch has neither an opaque face nor an edge")
+    if reasons:
+        return reasons, {}
+    to_px = ax.transData.get_affine().get_matrix()[:2, :2]
+    found, subpaths = flatten_path(artist.get_path(), patch.get_matrix(), to_px)
+    if found:
+        return found, {}
+    if not subpaths:
+        return ["patch path has no segment"], {}
+    data: dict[str, Any] = {}
+    if filled:
+        found, triangles = fill_triangles([run for run, _ in subpaths])
+        if found:
+            return found, {}
+        if len(triangles) == 0 and edge is None:
+            return ["zero-area filled patch without an edge"], {}
+        if len(triangles):
+            data["positions"] = _frozen(triangles, np.float64)
+            data["colors"] = _frozen(np.tile(face, (len(triangles), 1)), np.float64)
+    if edge is not None:
+        join = str(artist.get_joinstyle())
+        found, runs, cap = stroke_runs(subpaths, _CAPS[str(artist.get_capstyle())], join)
+        if found:
+            return found, {}
+        sharpest = _sharpest_miter(runs) if join == "miter" else 1.0
+        if sharpest > _MITER_LIMIT:
+            return [
+                f"mitred edge joins sharper than the miter limit {_MITER_LIMIT:g} (Agg's limit depends on the width)"
+            ], {}
+        outline = np.concatenate(runs)
+        data["outline"] = _frozen(outline, np.float64)
+        data["outline_lengths"] = tuple(len(r) for r in runs)
+        data["outline_color"] = _frozen(edge, np.float64)
+        data["outline_width"] = width
+        data["outline_extent"] = _edge_box(
+            ax, outline, width, max(sharpest, math.sqrt(2.0) if cap == "square" else 1.0)
+        )
+        data["cap"] = cap
+        data["join"] = join
+    every = np.concatenate([run for run, _ in subpaths])
+    for i, limits, pixels in (
+        (0, ax.get_xlim(), ax.bbox.width),
+        (1, ax.get_ylim(), ax.bbox.height),
+    ):
+        if (
+            float32_projection_error_px(limits, pixels, float(np.max(np.abs(every[:, i]))))
+            > MAX_PROJECTION_ERROR_PX
+        ):
+            return ["patch vertices exceed float32 precision"], {}
+    return [], data
+
+
+def _inside_view(ax: Axes, data: dict[str, Any]) -> bool:
+    """Whether a patch's faces and widened edge box lie strictly inside the view limits."""
+    boxes = []
+    if data.get("positions") is not None:
+        p = data["positions"]
+        boxes.append((*p.min(axis=0), *p.max(axis=0)))
+    if data.get("outline_extent") is not None:
+        boxes.append(data["outline_extent"])
+    if not boxes:
+        return False
+    (x0, x1), (y0, y1) = sorted(ax.get_xlim()), sorted(ax.get_ylim())
+    return all(x0 < b[0] and b[2] < x1 and y0 < b[1] and b[3] < y1 for b in boxes)
+
+
+def _sharpest_miter(runs: list[Any]) -> float:
+    """Largest miter length ratio ``1 / sin(theta / 2)`` over the interior joins."""
+    worst = 1.0
+    for run in runs:
+        if len(run) < 3:
+            continue
+        a = run[1:-1] - run[:-2]
+        b = run[2:] - run[1:-1]
+        cos = np.sum(-a * b, axis=1) / (np.hypot(*a.T) * np.hypot(*b.T))
+        half = np.arccos(np.clip(cos, -1.0, 1.0)) / 2.0
+        with np.errstate(divide="ignore"):
+            worst = max(worst, float(np.max(1.0 / np.sin(half))))
+    return worst
+
+
+def _with_fallback(first: Any, first_kind: str) -> Any:
+    """Try a specialised extractor, then the general patch one; keep the latter's reasons."""
+
+    def extract(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+        found, data = first(artist, ax)
+        if not found:
+            return [], {**data, "_kind": first_kind}
+        found, data = _patch(artist, ax)
+        return found, {**data, "_kind": "patch"}
+
+    return extract
 
 
 def _outline(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
@@ -1537,7 +1692,19 @@ def _snapshot_axes(
     from matplotlib.image import AxesImage
     from matplotlib.tri import TriContourSet
     from matplotlib.lines import Line2D
-    from matplotlib.patches import PathPatch, Polygon, Rectangle, StepPatch
+    from matplotlib.patches import (
+        Arrow,
+        Circle,
+        Ellipse,
+        FancyArrow,
+        FancyBboxPatch,
+        PathPatch,
+        Polygon,
+        Rectangle,
+        RegularPolygon,
+        StepPatch,
+        Wedge,
+    )
     from matplotlib.text import Text
 
     reasons = _axes_reasons(fig, ax)
@@ -1567,11 +1734,19 @@ def _snapshot_axes(
         elif type(artist) in (LineCollection, EventCollection):
             extractor, success_kind = _segments, "segments"
         elif type(artist) in (Rectangle, PathPatch):
-            extractor, success_kind = _rectangle, "bar"
-        elif type(artist) in (Polygon, StepPatch) and artist.get_fill():
+            extractor, success_kind = _with_fallback(_rectangle, "bar"), "bar"
+        elif type(artist) is StepPatch and artist.get_fill():
             extractor, success_kind = _filled_steps, "steps-fill"
-        elif type(artist) in (Polygon, StepPatch):
+        elif type(artist) is FancyBboxPatch:
+            extractor, success_kind = _patch, "patch"
+        elif type(artist) is Polygon and artist.get_fill():
+            extractor, success_kind = _with_fallback(_filled_steps, "steps-fill"), "steps-fill"
+        elif type(artist) is StepPatch:
             extractor, success_kind = _outline, "outline"
+        elif type(artist) is Polygon:
+            extractor, success_kind = _with_fallback(_outline, "outline"), "outline"
+        elif type(artist) in (Wedge, Circle, Ellipse, RegularPolygon, Arrow, FancyArrow):
+            extractor, success_kind = _patch, "patch"
         elif type(artist) is QuadMesh:
             extractor, success_kind = _quadmesh, "mesh"
         elif type(artist) is FillBetweenPolyCollection:
@@ -1597,6 +1772,9 @@ def _snapshot_axes(
             except Exception as error:  # Fail closed: the compiler rejects this artist.
                 found, data = [f"extraction failed: {type(error).__name__}: {error}"], {}
             own += found
+            success_kind = data.pop("_kind", success_kind)
+            if success_kind == "patch" and own == ["clipping disabled"] and _inside_view(ax, data):
+                own = []  # Unclipped but wholly inside the view: clipping changes nothing.
             if own:
                 data = {}
             else:

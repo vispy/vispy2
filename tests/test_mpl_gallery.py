@@ -179,7 +179,6 @@ def test_bar_painter_order_interleaves_with_lines():
         {"alpha": 0.5, "edgecolor": "none"},
         {"edgecolor": "black", "linestyle": "--"},
         {"edgecolor": (0, 0, 0, 0.5)},
-        {"edgecolor": "black", "joinstyle": "round"},
         {"fill": False, "edgecolor": "none"},
         {"hatch": "//", "edgecolor": "none"},
     ],
@@ -194,14 +193,18 @@ def test_unsupported_bar_styles_are_refused(kwargs):
         compile_figure(figure)
 
 
-def test_general_filled_polygons_remain_unsupported():
+def test_general_filled_polygons_and_round_joined_bars_are_patches():
     from matplotlib.figure import Figure
-    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+    from vispy2.mpl_bridge import compile_figure
 
     figure = Figure()
-    figure.subplots().fill([0, 1, 0.3], [0, 0, 1])
-    with pytest.raises(SemanticImportError, match="filled polygons"):
-        compile_figure(figure)
+    axes = figure.subplots()
+    axes.fill([0, 1, 0.3], [0, 0, 1])
+    axes.bar([2], [1], edgecolor="black", joinstyle="round")
+    compiled = compile_figure(figure)
+    assert sum(d.code == "native-patches" for d in compiled.report) == 1
+    edge = compiled.scene.visuals[-1]
+    assert edge.join.value == "round" and edge.path_lengths == (6,)
 
 
 def _segments_of(visual):

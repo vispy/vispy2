@@ -617,9 +617,10 @@ def test_outline_value_updates_retain_ids_and_reject_new_groups(native):
     step.set_data([2, 1, 2])
     fig.canvas.draw()
     assert [v.id for v in session.scene.visuals] == [v.id for v in initial.visuals]
+    # The separated bars share one fill list and one edge path (two subpaths).
     outline = session.scene.visuals[1]
     assert isinstance(outline, PathVisual) and outline.positions[2, 1] == 3
-    assert tuple(session.scene.visuals[3].colors[0]) == (255, 0, 0, 255)
+    assert tuple(outline.colors[1]) == (255, 0, 0, 255)
     bars[0].set_edgecolor("none")  # Removing an outline changes topology.
     with pytest.raises(ValueError, match="topology|attachments"):
         fig.canvas.draw()

@@ -253,7 +253,19 @@ def _preflight(source: Any) -> None:
     from matplotlib.tri import TriContourSet
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
-    from matplotlib.patches import PathPatch, Polygon, Rectangle, StepPatch
+    from matplotlib.patches import (
+        Arrow,
+        Circle,
+        Ellipse,
+        FancyArrow,
+        FancyBboxPatch,
+        PathPatch,
+        Polygon,
+        Rectangle,
+        RegularPolygon,
+        StepPatch,
+        Wedge,
+    )
     from matplotlib.text import Annotation, Text
 
     if type(source) is not Figure:
@@ -309,7 +321,14 @@ def _preflight(source: Any) -> None:
                 AxesImage,
                 Line2D,
                 Rectangle,
-                PathPatch,  # Only closed axis-aligned rectangles; others are refused.
+                PathPatch,  # Rectangles, else the qualified general patch subset.
+                Wedge,
+                Circle,
+                Ellipse,
+                RegularPolygon,
+                Arrow,
+                FancyArrow,
+                FancyBboxPatch,
                 LineCollection,
                 EventCollection,
                 Polygon,
@@ -474,19 +493,68 @@ def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
     return allocations
 
 
-def _bar_groups(artists: list[Any]) -> list[list[Any]]:
-    """Group painter-adjacent rectangles; any other artist starts a new group.
+_FILLED = ("bar", "patch")
 
-    A stroked rectangle closes its group, so each outline is painted after its own
-    fill and before any later fill, exactly as Matplotlib interleaves them.
+
+def _outline_style(artist: Any) -> tuple[str, str]:
+    """Stroke (cap, join) of a bar or patch edge."""
+    if artist.kind == "bar":
+        # A closed rectangle loop uses square caps (an exact mitred closure); a
+        # zero-height rectangle is one butt-capped band.
+        return ("square" if len(artist.outline) == 5 else "butt", "miter")
+    return (artist.cap, artist.join)
+
+
+def _paint_box(artist: Any) -> tuple[float, float, float, float] | None:
+    if artist.positions is None:
+        return None
+    low, high = np.min(artist.positions, axis=0), np.max(artist.positions, axis=0)
+    return (float(low[0]), float(low[1]), float(high[0]), float(high[1]))
+
+
+def _boxes_meet(a: tuple[float, ...], b: tuple[float, ...]) -> bool:
+    return not (a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1])
+
+
+def _mergeable(group: list[Any], artist: Any) -> bool:
+    """Whether ``artist`` can join ``group`` without changing what is painted.
+
+    A group paints all faces, then all edges, in painter order. That equals
+    Matplotlib's order (each edge right after its own face) when every edge
+    shares one cap/join style and the new face either cannot reach the stroke
+    box of an earlier edge or has exactly that edge's opaque colour (source-over
+    blending of one colour commutes, antialiased coverage included).
+    """
+    edges = [a for a in group if a.outline is not None]
+    if artist.outline is not None and edges:
+        if _outline_style(edges[0]) != _outline_style(artist):
+            return False
+    face = _paint_box(artist)
+    if face is None:
+        return True
+    colour = artist.colors[0]
+    if not np.all(artist.colors == colour):
+        return False
+    return all(
+        e.outline_extent is not None
+        and (not _boxes_meet(face, e.outline_extent) or np.array_equal(e.outline_color, colour))
+        for e in edges
+    )
+
+
+def _bar_groups(artists: list[Any]) -> list[list[Any]]:
+    """Group painter-adjacent opaque rectangles and patches; others start a new group.
+
+    Each group becomes one DATA triangle list of faces and one path of edges
+    (see ``_mergeable``), which keeps the scene's visual count bounded.
     """
     groups: list[list[Any]] = []
     for artist in artists:
         if (
-            artist.kind == "bar"
+            artist.kind in _FILLED
             and groups
-            and groups[-1][-1].kind == "bar"
-            and groups[-1][-1].outline is None  # An edge must paint before later fills.
+            and groups[-1][0].kind in _FILLED
+            and _mergeable(groups[-1], artist)
         ):
             groups[-1].append(artist)
         else:
@@ -495,10 +563,7 @@ def _bar_groups(artists: list[Any]) -> list[list[Any]]:
 
 
 def _compile_bars(snapshot: Any, artists: list[Any]) -> list[PrimitiveVisual | PathVisual]:
-    """Concatenate rectangle fills in painter order as one opaque triangle list.
-
-    Only the last rectangle of a group can have an outline; it follows the fills.
-    """
+    """Concatenate faces in painter order as one opaque triangle list, then all edges."""
     visuals: list[PrimitiveVisual | PathVisual] = []
     filled = [a for a in artists if a.positions is not None]
     if filled:
@@ -514,17 +579,27 @@ def _compile_bars(snapshot: Any, artists: list[Any]) -> list[PrimitiveVisual | P
                 coordinate_space=CoordinateSpace.DATA,
             )
         )
-    last = artists[-1]
-    if last.outline is not None:
+    edged = [a for a in artists if a.outline is not None]
+    if edged:
+        cap, join = _outline_style(edged[0])
+        lengths = [a.outline_lengths or (len(a.outline),) for a in edged]
+        colors = np.concatenate(
+            [np.tile(a.outline_color, (len(n), 1)) for a, n in zip(edged, lengths)]
+        )
+        widths = np.concatenate([np.full(len(n), a.outline_width) for a, n in zip(edged, lengths)])
         visuals.append(
             PathVisual(
-                f"mpl:{last.id}:outline",
-                _frozen(last.outline, np.float64),
-                (len(last.outline),),
-                _frozen(np.rint(np.clip(last.outline_color[None], 0, 1) * 255), np.uint8),
-                last.outline_width * snapshot.dpi / 72.0,
-                cap=StrokeCap.SQUARE if len(last.outline) == 5 else StrokeCap.BUTT,
-                join=StrokeJoin.MITER,
+                f"mpl:{edged[0].id}:outline"
+                if len(edged) == 1
+                else f"mpl:bars:{artists[0].id}:outline",
+                _frozen(np.concatenate([a.outline for a in edged]), np.float64),
+                tuple(n for run in lengths for n in run),
+                _frozen(np.rint(np.clip(colors, 0, 1) * 255), np.uint8),
+                float(widths[0]) * snapshot.dpi / 72.0
+                if np.all(widths == widths[0])
+                else _frozen(widths * snapshot.dpi / 72.0, np.float64),
+                cap=StrokeCap(cap),
+                join=StrokeJoin(join),
                 coordinate_space=CoordinateSpace.DATA,
             )
         )
@@ -906,22 +981,32 @@ def compile_figure(source: Any) -> CompiledFigure:
             ordered = sorted(axis.artists, key=lambda a: a.draw_index)
             compiled: list[Any] = []
             for group in _bar_groups(ordered):
-                if group[0].kind == "bar":
+                if group[0].kind in _FILLED:
                     produced_bars = _compile_bars(snapshot, group)
-                    if any(a.positions is not None for a in group):
+                    bars = [a for a in group if a.kind == "bar"]
+                    patches = [a for a in group if a.kind == "patch"]
+                    if any(a.positions is not None for a in bars):
                         report.append(
                             SemanticDiagnostic(
                                 "native-bars",
-                                f"{len(group)} painter-adjacent opaque rectangles became one DATA triangle list; corners, baselines, signed widths and orientation preserved. Native triangles are not pixel-snapped or edge-antialiased.",
+                                f"{len(bars)} painter-adjacent opaque rectangles became one DATA triangle list; corners, baselines, signed widths and orientation preserved. Native triangles are not pixel-snapped or edge-antialiased.",
                                 group[0].id,
                             )
                         )
-                    if group[-1].outline is not None:
+                    if any(a.outline is not None for a in bars):
                         report.append(
                             SemanticDiagnostic(
                                 "native-outlines",
-                                "Mitred rectangle edge became a closed DATA corner loop with square end caps and a point-sized width, painted after its own fill and before later fills. Agg pixel-snaps rectilinear strokes; native strokes are not snapped.",
-                                group[-1].id,
+                                "Mitred rectangle edge became a closed DATA corner loop with square end caps and a point-sized width, painted after its own fill and before later fills that can reach it. Agg pixel-snaps rectilinear strokes; native strokes are not snapped.",
+                                next(a for a in bars if a.outline is not None).id,
+                            )
+                        )
+                    if patches:
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-patches",
+                                f"{len(patches)} opaque patches (polygon, wedge, circle, ellipse, regular polygon, arrow, fancy box or path) became exact DATA geometry: the affine patch transform applied, Bezier curves flattened with Matplotlib's path segments to within 0.05 source pixels, faces filled by the nonzero rule as verified triangles, solid edges as DATA paths with the source width (points), join and cap, closed rings joined at their start. Faces of painter-adjacent patches share one triangle list and edges one path only when no later face reaches an earlier edge. Native triangles are not edge-antialiased; strokes are not pixel-snapped.",
+                                patches[0].id,
                             )
                         )
                     compiled.extend(produced_bars)

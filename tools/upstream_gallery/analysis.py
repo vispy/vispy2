@@ -701,16 +701,20 @@ def map_visuals(scene: Any, snapshot: Any | None) -> list[dict[str, Any]]:
                 }
             )
             continue
-        # A batched fill: consume painter-adjacent rectangles whose fill triangles
-        # concatenate exactly into this visual's positions.
+        # A batched fill (or edge path): consume painter-adjacent rectangles and
+        # patches whose fill triangles (or edge vertices) concatenate exactly into
+        # this visual's positions; members without that part are skipped.
+        field = "outline" if part == "outline" else "positions"
         target = np.asarray(visual.positions)
         start = next((i for i, a in enumerate(order) if a.id == first), None)
         members, used, verified = [], 0, False
         if start is not None:
             for artist in order[start:]:
-                if artist.kind != "bar" or artist.positions is None:
+                if artist.kind not in ("bar", "patch"):
                     break
-                block = np.asarray(artist.positions)
+                if getattr(artist, field) is None:
+                    continue
+                block = np.asarray(getattr(artist, field))
                 if used + len(block) > len(target) or not np.allclose(
                     target[used : used + len(block)], block, rtol=0, atol=1e-9
                 ):
@@ -726,7 +730,11 @@ def map_visuals(scene: Any, snapshot: Any | None) -> list[dict[str, Any]]:
                 "sources": members,
                 "relation": "batched rectangles" if len(members) > 1 else "one artist",
                 "verified": verified,
-                "evidence": "fill vertices equal the concatenated rectangle fills of these artists"
+                "evidence": (
+                    "edge vertices equal the concatenated rectangle and patch edges of these artists"
+                    if part
+                    else "fill vertices equal the concatenated rectangle fills of these artists"
+                )
                 if verified
                 else "batch membership could not be verified by data identity",
             }

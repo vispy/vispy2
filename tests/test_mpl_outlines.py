@@ -18,8 +18,11 @@ def _compile(build, dpi=72):
 def test_each_outline_follows_its_own_fill_before_later_fills():
     from gsp.protocol import PathVisual, PrimitiveVisual
 
+    # Touching bars: each edge reaches the next fill, so painter order interleaves.
     compiled = _compile(
-        lambda ax: ax.bar([0, 1, 2], [1, -3, 2], bottom=[0, 1, 0], edgecolor="black", linewidth=2),
+        lambda ax: ax.bar(
+            [0, 1, 2], [1, -3, 2], bottom=[0, 1, 0], width=1, edgecolor="black", linewidth=2
+        ),
         dpi=144,
     )
     visuals = compiled.scene.visuals
@@ -28,7 +31,7 @@ def test_each_outline_follows_its_own_fill_before_later_fills():
     outline = visuals[3]
     # Closed loop from the signed corners: baseline 1, height -3.
     np.testing.assert_allclose(
-        outline.positions, [[0.6, 1], [1.4, 1], [1.4, -2], [0.6, -2], [0.6, 1]]
+        outline.positions, [[0.5, 1], [1.5, 1], [1.5, -2], [0.5, -2], [0.5, 1]]
     )
     assert outline.path_lengths == (5,) and outline.widths == pytest.approx(4)
     assert outline.cap.value == "square" and outline.join.value == "miter"
@@ -36,7 +39,23 @@ def test_each_outline_follows_its_own_fill_before_later_fills():
     assert any(d.code == "native-outlines" for d in compiled.report)
 
 
-def test_unstroked_bars_still_batch_and_stroked_bar_closes_the_group():
+def test_separated_stroked_bars_share_one_fill_list_and_one_edge_path():
+    from gsp.protocol import PathVisual, PrimitiveVisual
+
+    compiled = _compile(
+        lambda ax: ax.bar([0, 1, 2], [1, -3, 2], bottom=[0, 1, 0], edgecolor="black", linewidth=2),
+        dpi=144,
+    )
+    fill, edges = compiled.scene.visuals
+    assert isinstance(fill, PrimitiveVisual) and isinstance(edges, PathVisual)
+    assert len(fill.positions) == 18 and edges.path_lengths == (5, 5, 5)
+    np.testing.assert_allclose(
+        edges.positions[5:10], [[0.6, 1], [1.4, 1], [1.4, -2], [0.6, -2], [0.6, 1]]
+    )
+    assert edges.widths == pytest.approx(4) and edges.cap.value == "square"
+
+
+def test_unstroked_bars_batch_and_a_stroked_bar_closes_the_group_only_when_reached():
     compiled = _compile(
         lambda ax: (
             ax.bar([0, 1], [1, 2], edgecolor="none"),
@@ -45,8 +64,32 @@ def test_unstroked_bars_still_batch_and_stroked_bar_closes_the_group():
         )
     )
     names = [type(v).__name__ for v in compiled.scene.visuals]
+    assert names == ["PrimitiveVisual", "PathVisual"]
+    assert len(compiled.scene.visuals[0].positions) == 30  # Five fills, then one outline.
+    touching = _compile(
+        lambda ax: (
+            ax.bar([0, 1], [1, 2], edgecolor="none", width=1),
+            ax.bar([2], [1], edgecolor="red", width=1),
+            ax.bar([3, 4], [1, 2], edgecolor="none", width=1),
+        )
+    )
+    names = [type(v).__name__ for v in touching.scene.visuals]
     assert names == ["PrimitiveVisual", "PathVisual", "PrimitiveVisual"]
-    assert len(compiled.scene.visuals[0].positions) == 18  # Three fills, then one outline.
+    assert len(touching.scene.visuals[0].positions) == 18  # Three fills, then one outline.
+
+
+def test_same_colour_faces_may_cover_earlier_edges_in_one_group():
+    # Source-over blending of one opaque colour commutes, so order does not matter.
+    compiled = _compile(
+        lambda ax: (
+            ax.bar([0], [1], width=1, color="k", edgecolor="k"),
+            ax.bar([1], [1], width=1, color="k", edgecolor="k"),
+            ax.bar([2], [1], width=1, color="r", edgecolor="k"),
+        )
+    )
+    names = [type(v).__name__ for v in compiled.scene.visuals]
+    assert names == ["PrimitiveVisual", "PathVisual", "PrimitiveVisual", "PathVisual"]
+    assert compiled.scene.visuals[1].path_lengths == (5, 5)
 
 
 def test_empty_bins_are_butt_capped_bands_like_agg():
@@ -100,12 +143,10 @@ def test_horizontal_stairs_and_stacked_step_histograms():
 @pytest.mark.parametrize(
     ("build", "match"),
     [
-        (lambda ax: ax.fill([0, 1, 0.3], [0, 0, 1]), "filled polygons"),
-        (lambda ax: ax.fill([0, 1, 1], [0, 0, 1], fill=False), "closed"),
         (lambda ax: ax.stairs([1, 2], linestyle="--"), "dashed"),
         (lambda ax: ax.stairs([1, 2], alpha=0.5), "transparent"),
         (lambda ax: ax.stairs([1, 2], hatch="//"), "hatch"),
-        (lambda ax: ax.bar([0], [0], width=0, edgecolor="black"), "zero-size"),
+        (lambda ax: ax.bar([0], [0], width=0, edgecolor="black"), "no segment"),
     ],
 )
 def test_unsupported_outlines_are_refused(build, match):
@@ -143,16 +184,9 @@ def test_boxplot_patch_artist_boxes_are_rectangles_with_mitred_edges():
     ("build", "match"),
     [
         (
+            # Notches reaching beyond the quartiles make the box ring self-intersect.
             lambda ax: ax.boxplot([[1.0, 2, 3, 4, 5]], patch_artist=True, notch=True),
-            "closed axis-aligned rectangles",
-        ),
-        (
-            lambda ax: ax.add_patch(
-                __import__("matplotlib.patches").patches.PathPatch(
-                    __import__("matplotlib.path").path.Path.unit_circle()
-                )
-            ),
-            "closed axis-aligned rectangles",
+            "self-intersecting",
         ),
     ],
 )

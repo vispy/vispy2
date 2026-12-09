@@ -418,7 +418,8 @@ def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
     groups = _bar_group_starts(axis)
 
     def visuals_for(artist_id: str) -> list[str]:
-        names = {f"mpl:{artist_id}", f"mpl:bars:{groups.get(artist_id, artist_id)}"}
+        start = groups.get(artist_id, artist_id)
+        names = {f"mpl:{artist_id}", f"mpl:bars:{start}", f"mpl:bars:{start}:outline"}
         return [v for v in visual_ids if v in names or v.startswith(f"mpl:{artist_id}:")]
 
     def marker(data: dict[str, Any] | None) -> Any:

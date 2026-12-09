@@ -119,15 +119,13 @@ def test_stepfilled_vertex_count_is_fixed_by_bins():
         (lambda ax: ax.stairs([1, 2], fill=True, alpha=0.5), "transparent"),
         (lambda ax: ax.stairs([1, 2], fill=True, edgecolor="black", linewidth=2), "edge strokes"),
         (lambda ax: ax.stairs([1, 2], fill=True, hatch="//"), "hatch"),
-        (lambda ax: ax.hist([1, 2, 2], histtype="stepfilled", edgecolor="k"), "edge strokes"),
+        # A stroked stepfilled polygon falls back to the general patch path, whose
+        # ring touches itself along the baseline. Non-staircase polygons are
+        # general patches now (tests/test_mpl_patches.py).
         (
-            lambda ax: ax.fill(
-                [0, 4, 4, 2, 2, 4, 4, 1, 1, 0.5, 0.5, 0],
-                [0, 0, 1.5, 1.5, 2.5, 2.5, 4, 4, 3, 3, 4, 4],
-            ),
-            "monotone staircase",
+            lambda ax: ax.hist([1, 2, 2], histtype="stepfilled", edgecolor="k"),
+            "self-intersecting or self-touching",
         ),
-        (lambda ax: ax.fill([0, 1, 0.3], [0, 0, 1]), "axis-aligned"),
     ],
 )
 def test_filled_step_refusals(build, match):

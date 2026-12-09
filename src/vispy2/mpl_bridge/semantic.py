@@ -12,6 +12,8 @@ from typing import Any, Never
 import numpy as np
 from gsp import Scene
 from gsp.protocol import (
+    AspectAdjustable,
+    AspectPolicy,
     AxisDimension,
     AxisGuide,
     AxisSide,
@@ -278,8 +280,9 @@ def _preflight(source: Any) -> None:
             _reject(f"{context}: unsupported projection or custom axes")
         if ax.get_xscale() != "linear" or ax.get_yscale() != "linear":
             _reject(f"{context}: nonlinear scales are unsupported")
-        if ax.get_aspect() != "auto" or ax.get_box_aspect() is not None:
-            _reject(f"{context}: fixed aspect is unsupported")
+        if ax.get_box_aspect() is not None:
+            _reject(f"{context}: fixed box aspect (set_box_aspect) is unsupported")
+        _fixed_aspect(ax, context)  # Refuses unsupported aspect forms.
         if any(
             len(group.get_siblings(ax)) > 1
             for group in (ax.get_shared_x_axes(), ax.get_shared_y_axes())
@@ -343,6 +346,29 @@ def _preflight(source: Any) -> None:
             _ticks(axis, context, [])
         if not all(type(t) is Text for t in (ax.title, ax.xaxis.label, ax.yaxis.label)):
             _reject(f"{context}: custom guide text is unsupported")
+
+
+def _fixed_aspect(ax: Any, context: str) -> dict[str, Any] | None:
+    """GSP-SCENE-019 View2D fields for a Matplotlib fixed data aspect, or None for auto."""
+    from matplotlib.transforms import Bbox
+
+    aspect = ax.get_aspect()
+    if aspect == "auto":
+        return None
+    adjustable = ax.get_adjustable()
+    if adjustable not in ("box", "datalim"):
+        _reject(f"{context}: aspect adjustable {adjustable!r} is unsupported")
+    anchor = ax.get_anchor()
+    fx, fy = Bbox.coefs[anchor] if isinstance(anchor, str) else anchor
+    if not (0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
+        _reject(f"{context}: aspect anchor outside the axes box is unsupported")
+    # Matplotlib anchors from the bottom; GSP anchor fractions run from the top.
+    return {
+        "aspect_policy": AspectPolicy.EQUAL,
+        "data_aspect": float(aspect),
+        "aspect_adjustable": AspectAdjustable(adjustable),
+        "aspect_anchor": (float(fx), 1.0 - float(fy)),
+    }
 
 
 def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
@@ -862,7 +888,21 @@ def compile_figure(source: Any) -> CompiledFigure:
             placements.append(
                 PanelPlacement(panel_id, NormalizedRenderTargetRect(*allocations[axis.id]))
             )
-            views.append(View2D(view_id, panel_id, axis.xlim, axis.ylim))
+            aspect = _fixed_aspect(ax, axis.id)
+            views.append(View2D(view_id, panel_id, axis.xlim, axis.ylim, **(aspect or {})))
+            if aspect is not None:
+                adjust = (
+                    "the plot rectangle shrinks inside the guide-reserved area at the source anchor"
+                    if aspect["aspect_adjustable"] is AspectAdjustable.BOX
+                    else "the native backend expands one axis' limits about their centre"
+                )
+                report.append(
+                    SemanticDiagnostic(
+                        "native-fixed-aspect",
+                        f"Fixed data aspect {aspect['data_aspect']:g} ({aspect['aspect_adjustable'].value}) became a GSP View2D aspect constraint: {adjust}; limits start from Matplotlib's resolved limits and zoom stays uniform.",
+                        axis.id,
+                    )
+                )
             ordered = sorted(axis.artists, key=lambda a: a.draw_index)
             compiled: list[Any] = []
             for group in _bar_groups(ordered):

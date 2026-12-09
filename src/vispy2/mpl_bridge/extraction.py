@@ -727,8 +727,8 @@ def _contour_lines(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     reasons = []
     if artist.filled:
         reasons.append("filled contours are unsupported")
-    if artist.labelTexts:
-        reasons.append("contour labels are unsupported")
+    # clabel() labels are ordinary axes Text artists, imported with the other axes
+    # text; inline labelling has already cut the gaps into these contour paths.
     if artist.get_transform() is not ax.transData:
         reasons.append("contours are not in data coordinates")
     offsets = np.asarray(artist.get_offsets(), dtype=np.float64)

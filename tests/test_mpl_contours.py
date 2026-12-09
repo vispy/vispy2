@@ -112,17 +112,25 @@ def test_unsupported_contours_are_refused(build, reason):
         compile_figure(figure)
 
 
-def test_labelled_contours_are_refused():
+def test_labelled_contours_keep_inline_gaps_and_import_labels_as_text():
+    from gsp.protocol import TextVisual
     from matplotlib.figure import Figure
     from vispy2.mpl_bridge import compile_figure
-    from vispy2.mpl_bridge.extraction import _contour_lines
 
     X, Y, Z = _field(20)
     figure = Figure()
     ax = figure.subplots()
-    contours = ax.contour(X, Y, Z)
-    ax.clabel(contours)
-    assert "contour labels are unsupported" in _contour_lines(contours, ax)[0]
-    # Contour label texts stay refused through their contour set.
-    with pytest.raises(Exception, match="contour labels are unsupported"):
-        compile_figure(figure)
+    contours = ax.contour(X, Y, Z, levels=4)
+    before = sum(len(p.vertices) for p in contours.get_paths())
+    labels = ax.clabel(contours, fontsize=9)
+    assert sum(len(p.vertices) for p in contours.get_paths()) < before  # inline gaps cut
+    compiled = compile_figure(figure)
+    texts = [v for v in compiled.scene.visuals if isinstance(v, TextVisual)]
+    assert sorted(t.texts[0] for t in texts) == sorted(t.get_text() for t in labels)
+    for text, label in zip(
+        sorted(texts, key=lambda t: t.texts[0]), sorted(labels, key=lambda t: t.get_text())
+    ):
+        np.testing.assert_allclose(text.positions[0], label.get_position())
+        assert float(text.rotation_rad) == pytest.approx(np.deg2rad(label.get_rotation() % 360))
+    # The cut contour runs are imported from the labelled (gapped) paths.
+    assert _source_runs(contours)

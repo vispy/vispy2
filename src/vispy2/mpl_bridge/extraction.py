@@ -301,12 +301,15 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return [*reasons, "empty scatter"], {}
     if offsets.ndim != 2 or offsets.shape[1] != 2:
         return [*reasons, "offsets are not (N, 2)"], {}
-    if np.ma.is_masked(offsets) or not np.all(np.isfinite(offsets.data)):
-        return [*reasons, "masked or nonfinite positions"], {}
-    positions = offsets.data
+    # Matplotlib skips points whose offset is masked or nonfinite, while every
+    # per-point property keeps cycling by the original index (_iter_collection).
+    valid = ~np.ma.getmaskarray(offsets).any(axis=1) & np.all(np.isfinite(offsets.data), axis=1)
+    if not valid.any():
+        return [*reasons, "scatter has no finite positions"], {}
+    positions = offsets.data[valid]
     if np.abs(positions).max() > np.finfo(np.float32).max:
         reasons.append("positions overflow float32")
-    count = len(positions)
+    count = len(offsets)
 
     sizes = np.ma.asarray(artist.get_sizes(), dtype=np.float64)
     faces = np.asarray(artist.get_facecolor(), dtype=np.float64)
@@ -319,16 +322,16 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not np.all(np.isfinite(faces)):
         return [*reasons, "nonfinite colors"], {}
     # Matplotlib cycles shorter (and truncates longer) property sequences.
-    areas = np.resize(np.asarray(sizes.data, dtype=np.float64).ravel(), count) * factor**2
-    faces = np.resize(faces, (count, 4))
+    areas = np.resize(np.asarray(sizes.data, dtype=np.float64).ravel(), count)[valid] * factor**2
+    faces = np.resize(faces, (count, 4))[valid]
     if np.any(faces[:, 3] != 1.0):
         reasons.append("transparent markers")
 
     edges = np.asarray(artist.get_edgecolor(), dtype=np.float64)
     widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
     if edges.size and widths.size:
-        edges = np.resize(edges, (count, 4))
-        widths = np.resize(widths, count)
+        edges = np.resize(edges, (count, 4))[valid]
+        widths = np.resize(widths, count)[valid]
         stroked = (widths != 0) & (edges[:, 3] != 0)
         if stroked.any():
             # An opaque solid stroke in the face colour is exactly a larger disk.

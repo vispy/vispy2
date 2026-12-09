@@ -194,3 +194,28 @@ def test_stem_plot_with_hollow_diamond_markers_compiles():
     markers = [v for v in _compile(build).scene.visuals if isinstance(v, MarkerVisual)]
     assert len(markers) == 1 and markers[0].positions.shape[0] == 41
     assert markers[0].stroke_width > 0 and markers[0].shape.value == "diamond"
+
+
+def test_masked_and_nonfinite_scatter_points_are_skipped_keeping_property_order():
+    from matplotlib import colormaps
+    from matplotlib.colors import Normalize
+
+    x = np.array([0.0, 1.0, 2.0, np.nan, 4.0, 5.0])
+    sizes = np.ma.masked_where(x < 1.5, np.array([10.0, 20, 30, 40, 50, 60]) ** 2)
+    compiled = _compile(
+        lambda ax: ax.scatter(x, x, s=sizes, c=np.arange(6.0), marker="^", linewidths=0)
+    )
+    (visual,) = compiled.scene.visuals
+    # Matplotlib drops masked rows (x < 1.5) and the nonfinite row, but colours
+    # and sizes stay indexed by the original point index.
+    np.testing.assert_array_equal(visual.positions[:, 0], [2, 4, 5])
+    np.testing.assert_allclose(visual.sizes, [30, 50, 60], rtol=1e-6)
+    rgba = colormaps["viridis"](Normalize(2, 5)([2.0, 4.0, 5.0]))
+    np.testing.assert_allclose(visual.fill_colors, np.round(rgba * 255), atol=1)
+
+
+def test_scatter_with_no_finite_point_is_refused():
+    from vispy2.mpl_bridge import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match="no finite positions"):
+        _compile(lambda ax: ax.scatter(np.ma.masked_all(3), [0, 1, 2]))

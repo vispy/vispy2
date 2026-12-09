@@ -54,7 +54,6 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         media=media,
         state=tmp_path / "state",
         runtime_probe=lambda _: dict(runtime),
-        focus=None,
     )
     yield state, image, sources, runtime
     state.close()
@@ -76,16 +75,16 @@ def test_stale_tab_cannot_approve_unseen_inputs(workspace):
     state, _, _, runtime = workspace
     observed = state.snapshot()
     action = {
-        "case_id": "scope",
-        "verdict": "accept",
+        "case_id": "measurements",
+        "verdict": "issue",
         "note": "old view",
         "observed_candidate": observed["candidate"]["fingerprint"],
-        "observed_case": observed["cases"][1]["fingerprint"],
+        "observed_case": observed["cases"][0]["fingerprint"],
     }
     runtime["fingerprint"] = "runtime-two"
     with pytest.raises(ValueError, match="inputs changed"):
         state.save_feedback(action)
-    assert state.snapshot()["cases"][1]["feedback"]["verdict"] == "pending"
+    assert state.snapshot()["cases"][0]["feedback"]["verdict"] == "pending"
 
 
 def test_feedback_survives_restart_and_changed_artifact_invalidates_it(workspace):
@@ -96,7 +95,6 @@ def test_feedback_survives_restart_and_changed_artifact_invalidates_it(workspace
         media=state.media,
         state=state.directory,
         runtime_probe=lambda _: dict(runtime),
-        focus=None,
     )
     assert restarted.snapshot()["cases"][0]["feedback"]["verdict"] == "accept"
     image.write_bytes(b"changed capture")
@@ -122,17 +120,54 @@ def test_runtime_change_and_source_change_invalidate_media(workspace):
     assert state.snapshot()["cases"][0]["automated"]["status"] == "pending"
 
 
-def test_feedback_validation_and_reading_cases(workspace):
+def test_feedback_validation_and_retired_cases(workspace):
     state, _, _, _ = workspace
-    submit(state, {"case_id": "scope", "verdict": "accept", "note": "scope accepted"})
-    assert state.snapshot()["cases"][1]["feedback"]["verdict"] == "accept"
+    before = state.feedback_path.read_bytes() if state.feedback_path.exists() else None
     for data in (
         {"case_id": "missing", "verdict": "accept"},
-        {"case_id": "scope", "verdict": "unknown"},
-        {"case_id": "scope", "verdict": "issue", "note": "x" * 16001},
+        {"case_id": "scope", "verdict": "accept"},
+        {"case_id": "measurements", "verdict": "unknown"},
+        {"case_id": "measurements", "verdict": "issue", "note": "x" * 16001},
     ):
         with pytest.raises(ValueError):
             submit(state, data)
+    with pytest.raises(ValueError, match="retired"):
+        state.save_feedback({"case_id": "scope", "verdict": "issue"})
+    after = state.feedback_path.read_bytes() if state.feedback_path.exists() else None
+    assert after == before
+
+
+def test_catalogue_offers_only_api_examples_and_lists_retired_ids(workspace):
+    state = workspace[0]
+    snapshot = state.snapshot()
+    assert snapshot["categories"] == {
+        "gallery": "Matplotlib gallery",
+        "api": "GSP / VisPy2 examples",
+    }
+    assert [c["id"] for c in snapshot["cases"]] == ["measurements"]
+    assert snapshot["cases"][0]["api_description"].startswith("The basic plotting calls")
+    assert snapshot["retired_case_ids"] == ["scope"]
+    for retired in ("focus", "batches", "requests", "evidence", "limitations"):
+        assert retired not in snapshot
+    assert snapshot["summary"]["machine_passed"] == 1
+    with pytest.raises(ValueError, match="retired"):
+        state.launch({"case_id": "scope", "backend": "matplotlib"})
+
+
+def test_full_catalogue_keeps_a_small_curated_api_selection():
+    from tools.review_catalog import API_EXAMPLES
+
+    known = {case.id: case for case in review_cases.CASES}
+    assert 3 <= len(API_EXAMPLES) <= 5 and set(API_EXAMPLES) <= set(known)
+    for name in API_EXAMPLES:
+        case = known[name]
+        assert case.kind != "reading" and not case.id.startswith("mpl-")
+        source = (review_cases.ROOT / case.script).read_text()
+        assert "import vispy2 as vp" in source
+        assert "import matplotlib" not in source and "pyplot" not in source
+    retired = [case.id for case in review_cases.CASES if case.id not in API_EXAMPLES]
+    assert any(name.startswith("mpl-gallery-") for name in retired)
+    assert {"camera-motion", "scope"} <= set(retired)
 
 
 def test_launch_accepts_only_catalogued_actions(workspace):
@@ -180,11 +215,11 @@ def test_http_origin_token_range_export_and_path_controls(workspace):
             value = json.load(response)
         assert value["csrf_token"] == state.token
         action = {
-            "case_id": "scope",
+            "case_id": "measurements",
             "verdict": "issue",
             "note": "review note",
             "observed_candidate": value["candidate"]["fingerprint"],
-            "observed_case": value["cases"][1]["fingerprint"],
+            "observed_case": value["cases"][0]["fingerprint"],
         }
         for headers in (
             {"Content-Type": "application/json"},
@@ -203,9 +238,9 @@ def test_http_origin_token_range_export_and_path_controls(workspace):
             "Origin": origin,
         }
         with request("/api/feedback", action, headers) as response:
-            assert json.load(response)["cases"][1]["feedback"]["note"] == "review note"
+            assert json.load(response)["cases"][0]["feedback"]["note"] == "review note"
         with request("/api/export") as response:
-            assert json.load(response)["cases"]["scope"]["verdict"] == "issue"
+            assert json.load(response)["cases"]["measurements"]["verdict"] == "issue"
         with request(
             "/media/bundles/test/measurements/matplotlib/image.png", headers={"Range": "bytes=0-5"}
         ) as response:
@@ -221,92 +256,6 @@ def test_http_origin_token_range_export_and_path_controls(workspace):
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
-
-
-def _focus_file(path: Path, cases: list[str]) -> Path:
-    path.write_text(
-        json.dumps(
-            {
-                "schema": "vispy2.review-focus.v1",
-                "id": "test-focus",
-                "title": "Test focus",
-                "changes": ["Changed"],
-                "inspect": ["Inspect"],
-                "cases": cases,
-            }
-        )
-    )
-    return path
-
-
-def test_default_focus_is_the_latest_increment_and_keeps_earlier_ones():
-    focus = web.load_focus(web.DEFAULT_FOCUS)
-    assert focus["cases"] == focus["batches"][-1]["cases"]
-    assert focus["changes"] and focus["inspect"]
-    batches = focus["batches"]
-    assert [b["id"] for b in batches][-1] == focus["default"] == focus["id"]
-    assert ["mpl-gallery-errorbars", "mpl-gallery-segments"] in [b["cases"] for b in batches]
-    assert all(1 <= len(b["cases"]) <= 3 for b in batches)
-
-
-def test_focus_v2_batches_count_unreviewed_and_validate(workspace, tmp_path):
-    state = workspace[0]
-    path = tmp_path / "focus.json"
-    path.write_text(
-        json.dumps(
-            {
-                "schema": "vispy2.review-focus.v2",
-                "default": "first",
-                "batches": [
-                    {"id": "first", "title": "First", "cases": ["scope"]},
-                    {"id": "second", "title": "Second", "cases": ["measurements"]},
-                ],
-            }
-        )
-    )
-    state.focus_path = path
-    snapshot = state.snapshot()
-    assert snapshot["focus"]["id"] == "first" and snapshot["focus"]["cases"] == ["scope"]
-    assert [(b["id"], b["unreviewed"]) for b in snapshot["batches"]] == [
-        ("first", 1),
-        ("second", 1),
-    ]
-    for bad in (
-        {"default": "missing"},
-        {"batches": [{"id": "x", "cases": ["scope"]}, {"id": "x", "cases": ["scope"]}]},
-        {"batches": []},
-    ):
-        path.write_text(
-            json.dumps(
-                {
-                    "schema": "vispy2.review-focus.v2",
-                    "batches": [{"id": "first", "cases": ["scope"]}],
-                    **bad,
-                }
-            )
-        )
-        with pytest.raises(ValueError):
-            web.load_focus(path)
-
-
-def test_focus_manifest_selects_default_cases_without_code_changes(workspace, tmp_path):
-    state = workspace[0]
-    state.focus_path = _focus_file(tmp_path / "focus.json", ["scope"])
-    snapshot = state.snapshot()
-    assert snapshot["focus"]["cases"] == ["scope"]
-    assert [c["id"] for c in snapshot["cases"]] == ["scope", "measurements"]
-    assert [c["in_focus"] for c in snapshot["cases"]] == [True, False]
-    _focus_file(state.focus_path, ["measurements"])
-    assert state.snapshot()["cases"][0]["id"] == "measurements"
-    state.focus_path = None
-    assert state.snapshot()["focus"] == {} and not any(
-        c["in_focus"] for c in state.snapshot()["cases"]
-    )
-
-
-def test_unknown_focus_cases_are_rejected(tmp_path):
-    with pytest.raises(ValueError, match="catalogued"):
-        web.load_focus(_focus_file(tmp_path / "focus.json", ["not-a-case"]))
 
 
 def test_older_judgment_keeps_identity_and_unreviewed_is_explicit(workspace):
@@ -373,17 +322,26 @@ def test_installed_wheel_provenance_is_compared_with_checkouts(tmp_path, monkeyp
     assert web.installed_matches_checkout({"packages": {}}) == {"vispy2": None}
 
 
-def test_dashboard_assets_keep_history_collapsed_and_states_selectable():
+def test_dashboard_assets_route_two_categories_and_retired_links():
     source = (web.ASSETS / "app.js").read_text()
+    html = (web.ASSETS / "index.html").read_text()
     for text in (
+        "if (!id || id === GALLERY || id === 'overview' || id === 'upstream') return {page: GALLERY};",
+        "This review item was retired",
+        "renderApiExample",
+        "Ready to review",
+        "All examples in this pilot",
+        "Next figure →",
+        "state-${name}",
+        "details','technical'",
+        "Open full size",
+    ):
+        assert text in source, text
+    for retired in (
         "History and all examples",
         "CURRENT REVIEW FOCUS",
-        "Unreviewed",
-        "No saved judgment",
-        "state-${name}",
-        "earlier candidate",
-        "Open full size",
-        "Retained update",
-        "details','technical'",
+        "RC4 requests",
+        "Review increments",
     ):
-        assert text in source
+        assert retired not in source, retired
+    assert "Overview" not in html and "Release review" not in html

@@ -45,7 +45,7 @@ def export(workspace: Workspace, output: Path) -> dict:
                 if relative not in copied:
                     shutil.copy2(source, target)
                     copied.add(relative)
-    for item in snapshot["evidence"]:
+    for item in snapshot.get("evidence", []):
         name = item["url"].removeprefix("/evidence/")
         source = workspace.evidence_file(name)
         target = output / "evidence" / name

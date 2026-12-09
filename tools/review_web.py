@@ -26,6 +26,7 @@ try:
     from .review_windows import arrange_process_windows, desktop_area
     from .review_media import clean_environment, digest, fingerprint, prepare, probe, source_inputs
     from . import review_upstream
+    from .review_catalog import API_EXAMPLES, CATEGORIES
 except ImportError:
     from review_cases import CASES, ROOT, get_case
     from review_source import user_scripts
@@ -33,9 +34,9 @@ except ImportError:
     from review_windows import arrange_process_windows, desktop_area
     from review_media import clean_environment, digest, fingerprint, prepare, probe, source_inputs
     import review_upstream
+    from review_catalog import API_EXAMPLES, CATEGORIES
 
 ASSETS = ROOT / "tools/review_web_assets"
-DEFAULT_FOCUS = ROOT / "tools/review_focus.json"
 VERDICTS = {"pending", "accept", "issue", "defer"}
 # Installed wheel payload roots, compared with the local checkouts for provenance.
 SOURCE_ROOTS = {
@@ -44,53 +45,6 @@ SOURCE_ROOTS = {
     "gsp-matplotlib": ROOT.parent / "gsp/packages/gsp-matplotlib/src",
     "gsp-datoviz": ROOT.parent / "gsp/packages/gsp-datoviz/src",
 }
-
-
-def _focus_batch(value: dict, known: set[str]) -> dict:
-    cases = value.get("cases")
-    if not isinstance(cases, list) or not cases or any(c not in known for c in cases):
-        raise ValueError("review focus must name catalogued cases")
-    batch_id = str(value.get("id", ""))
-    if not batch_id:
-        raise ValueError("review focus batches need an id")
-    return {
-        "id": batch_id,
-        "title": str(value.get("title", "Current review focus")),
-        "item": str(value.get("item", "")),
-        "changes": [str(x) for x in value.get("changes", [])],
-        "inspect": [str(x) for x in value.get("inspect", [])],
-        "cases": list(dict.fromkeys(cases)),
-    }
-
-
-def load_focus(path: Path | None) -> dict:
-    """Read the review increments; an absent file means no focus.
-
-    ``vispy2.review-focus.v2`` lists small increments (``batches``) in completion
-    order and names the ``default`` one. Earlier increments stay listed until
-    the manifest is edited, so advancing the default never hides them. The v1
-    single-increment form is still accepted. The result is the default batch
-    plus a ``batches`` list.
-    """
-    if path is None or not path.is_file():
-        return {}
-    value = json.loads(path.read_text())
-    known = {case.id for case in CASES}
-    if value.get("schema") == "vispy2.review-focus.v1":
-        batches = [_focus_batch({"id": "focus", **value}, known)]
-        default = batches[0]["id"]
-    elif value.get("schema") == "vispy2.review-focus.v2":
-        raw = value.get("batches")
-        if not isinstance(raw, list) or not raw:
-            raise ValueError("review focus v2 needs at least one batch")
-        batches = [_focus_batch(batch, known) for batch in raw]
-        default = str(value.get("default") or batches[-1]["id"])
-    else:
-        raise ValueError("unsupported review focus manifest")
-    ids = [batch["id"] for batch in batches]
-    if len(set(ids)) != len(ids) or default not in ids:
-        raise ValueError("review focus batch ids must be unique and include the default")
-    return {**batches[ids.index(default)], "default": default, "batches": batches}
 
 
 def installed_matches_checkout(runtime: dict) -> dict:
@@ -117,6 +71,20 @@ def installed_matches_checkout(runtime: dict) -> dict:
         )
         result[project] = bool(files) and files == checkout
     return result
+
+
+def public_cases() -> list:
+    """The GSP / VisPy2 API examples offered for review, in review order."""
+    known = {case.id: case for case in CASES}
+    return [known[name] for name in API_EXAMPLES if name in known]
+
+
+def public_case(identifier: object):
+    """A reviewable case; retired catalogue entries are refused."""
+    case = get_case(identifier)
+    if case.id not in API_EXAMPLES:
+        raise ValueError("this review item was retired; it can no longer be reviewed or run")
+    return case
 
 
 def now() -> str:
@@ -164,7 +132,6 @@ class Workspace:
         evidence: Path | None = None,
         launch_frames: int = 0,
         runtime_probe=probe,
-        focus: Path | None = DEFAULT_FOCUS,
         upstream: Path | None = None,
         upstream_launcher=None,
     ) -> None:
@@ -176,8 +143,6 @@ class Workspace:
         self.evidence = evidence.resolve() if evidence else None
         self.launch_frames = launch_frames
         self.runtime_probe = runtime_probe
-        self.focus_path = focus
-        load_focus(focus)  # Fail at startup rather than on the first page load.
         self.runtime = runtime_probe(self.python)
         self.last_probe = time.monotonic()
         self.lock = threading.RLock()
@@ -248,10 +213,10 @@ class Workspace:
                     "criteria": [case.public() for case in CASES],
                 }
             )
-            focus = load_focus(self.focus_path)
             cases = []
-            for case in CASES:
+            for case in public_cases():
                 item = case.public()
+                item["api_description"] = API_EXAMPLES[case.id]
                 media = {}
                 evidence = manifest.get("cases", {}).get(case.id, {})
                 valid = media_current and bool(evidence)
@@ -344,7 +309,6 @@ class Workspace:
                     if saved
                     else None,
                 }
-                item["in_focus"] = case.id in focus.get("cases", [])
                 if case.kind != "reading":
                     item["user_scripts"] = user_scripts(case)
                     item["script_tokens"] = {
@@ -361,38 +325,9 @@ class Workspace:
                 summary.update(status="running" if code is None else "exited", returncode=code)
                 if code is not None and "_handle" in process:
                     self._release(process)
-            evidence_items = [
-                {
-                    "title": "Exact RC3 wheel qualification",
-                    "url": "/evidence/rc3-qualification",
-                    "summary": "902 GSP / 299 VisPy2 tests and 16 gallery captures at the recorded implementation commits.",
-                },
-                {
-                    "title": "Datoviz RC4 requests",
-                    "url": "/evidence/rc4-requests",
-                    "summary": "Scope and acceptance checks for the native RC4 integration work.",
-                },
-            ]
-            if self.evidence:
-                sdist_report = (
-                    "sdist-check/current/results.json"
-                    if (self.evidence / "sdist-check/current/results.json").is_file()
-                    else "sdist-check/final/results.json"
-                )
-                for name, title in (
-                    (sdist_report, "Source-distribution installation results"),
-                    ("review-validation.json", "Dashboard and media validation"),
-                ):
-                    if (self.evidence / name).is_file():
-                        evidence_items.append(
-                            {
-                                "title": title,
-                                "url": "/evidence/" + name,
-                                "summary": "Local automated evidence; not human acceptance.",
-                            }
-                        )
             result = {
-                "title": "GSP + VisPy2 · first-alpha review",
+                "title": "VisPy2 review",
+                "categories": CATEGORIES,
                 "csrf_token": self.token,
                 "candidate": {
                     "fingerprint": candidate_hash,
@@ -408,46 +343,14 @@ class Workspace:
                     },
                     "checkout_matches_installed": installed_matches_checkout(runtime),
                 },
-                "focus": focus,
-                "batches": [
-                    {
-                        **batch,
-                        "unreviewed": sum(
-                            c["feedback"]["verdict"] == "pending"
-                            for c in cases
-                            if c["id"] in batch["cases"]
-                        ),
-                    }
-                    for batch in focus.get("batches", [])
-                ],
-                "cases": sorted(cases, key=lambda c: c["id"] not in focus.get("cases", [])),
+                "cases": cases,
+                # Retired cases are not reviewable; old links show a retirement notice.
+                "retired_case_ids": [case.id for case in CASES if case.id not in API_EXAMPLES],
                 "processes": summaries,
-                "evidence": evidence_items,
                 "summary": {
                     "machine_passed": sum(c["automated"]["status"] == "passed" for c in cases),
                     "human_accepted": sum(c["feedback"]["verdict"] == "accept" for c in cases),
                 },
-                "limitations": [
-                    "Generated videos are programmatic demonstrations, not physical mouse recordings.",
-                    "Native launches run on the computer running this server. The browser does not move them to another computer.",
-                    "3D mouse navigation is experimental and opted into only in review child processes.",
-                    "Physical GPU, HiDPI, OS window-close and supported-platform human review remain open.",
-                    "Candidate artifacts and source-distribution checks do not establish final package-index availability.",
-                ],
-                "requests": [
-                    {
-                        "title": "Panel titles",
-                        "description": "RC4 adds retained titles and adapted GSP rendering; published RC3 has no title API. Review exact-wheel layout and lifetime evidence before promotion.",
-                    },
-                    {
-                        "title": "Final scientific 3D profile",
-                        "description": "The existing mandatory Datoviz profile must close before final v0.4; this dashboard does not replace that engine acceptance.",
-                    },
-                    {
-                        "title": "Later query and event-loop work",
-                        "description": "General frontmost mesh picking, exact texel identity and an efficient hosted event-loop step remain separate bounded requests.",
-                    },
-                ],
             }
             if self.upstream is not None:
                 result["upstream"] = self.upstream.snapshot(summaries)
@@ -466,7 +369,7 @@ class Workspace:
                 data.get("verdict"),
                 data.get("note", ""),
             )
-            case = get_case(identifier)
+            case = public_case(identifier)
             if verdict not in VERDICTS or not isinstance(note, str) or len(note) > 16000:
                 raise ValueError("invalid verdict or note")
             self.current_runtime(force=True)
@@ -560,7 +463,7 @@ class Workspace:
             if "figure_key" in data:
                 self.launch_upstream(data)
                 return
-            case = get_case(data.get("case_id"))
+            case = public_case(data.get("case_id"))
             if case.kind == "reading":
                 raise ValueError("this is a reading case")
             backend = data.get("backend")
@@ -844,12 +747,6 @@ def main() -> None:
     parser.add_argument("--media-dir", type=Path)
     parser.add_argument("--evidence-dir", type=Path)
     parser.add_argument(
-        "--focus",
-        type=Path,
-        default=DEFAULT_FOCUS,
-        help="review focus manifest selecting the default cases",
-    )
-    parser.add_argument(
         "--upstream-ready",
         type=Path,
         help="frozen upstream gallery pilot-ready.json to review per output figure",
@@ -870,7 +767,6 @@ def main() -> None:
         state=args.state_dir,
         evidence=args.evidence_dir,
         launch_frames=args.launch_frames,
-        focus=args.focus,
         upstream=args.upstream_ready,
     )
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(workspace))

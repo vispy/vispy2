@@ -34,7 +34,7 @@ RUN_SCHEMA = "vispy2.upstream-gallery-run.v1"
 CORPUS_SCHEMA = "vispy2.upstream-gallery-corpus.v1"
 VERDICTS = ("pending", "approve", "issue", "reject", "defer")
 LAUNCH_MODES = ("reference", "native", "both")
-BATCH_SIZE = 4
+BATCH_SIZE = 5
 MEDIA_PREFIX = "upstream"
 
 # Least original first: a disagreement between the run and the figure keeps the
@@ -192,6 +192,19 @@ class UpstreamReview:
             self._load_run(index, item)
         if not self.figures:
             raise UpstreamError("the upstream pilot lists no figures")
+        # Only unchanged originals are offered for review; fixtures and any other
+        # coverage kind stay classified internally but are never shown or served.
+        self.public = {key for key, f in self.figures.items() if f["section"] == "original"}
+        allowed = set()
+        for key in self.public:
+            figure = self.figures[key]
+            urls = [figure["source"]] + [
+                figure["backends"][b][field]
+                for b in ("matplotlib", "datoviz")
+                for field in ("image_url", "log_url")
+            ]
+            allowed.update(url[len("/media/") :] for url in urls if url)
+        self.media = {k: v for k, v in self.media.items() if k in allowed}
         self.feedback_path = state_dir / "upstream-feedback.json"
         if self.feedback_path.exists():
             self.feedback = json.loads(self.feedback_path.read_text())
@@ -460,7 +473,7 @@ class UpstreamReview:
 
     def snapshot(self, processes: list[dict]) -> dict:
         figures = []
-        for figure in self.figures.values():
+        for figure in (self.figures[key] for key in self.public):
             valid = {
                 name: (
                     figure["backends"][name]["image_url"] is None
@@ -511,28 +524,30 @@ class UpstreamReview:
             item["launch"] = self._launch_state(figure)
             figures.append(item)
         figures.sort(key=self.order_key)
-        pending = [
-            f["key"]
-            for f in figures
-            if f["section"] == "original" and f["feedback"]["verdict"] == "pending"
+        # The review queue holds natively rendered figures without a current verdict;
+        # unsupported originals stay in the coverage list, not the queue.
+        queue = [
+            f["key"] for f in figures if f["approvable"] and f["feedback"]["verdict"] == "pending"
         ]
-        counts: dict[str, dict[str, int]] = {}
+        verdicts = {name: 0 for name in VERDICTS}
         for item in figures:
-            section = counts.setdefault(item["section"], {})
-            section["figures"] = section.get("figures", 0) + 1
-            for key in (
-                f"auto:{item['automated']['status']}",
-                f"verdict:{item['feedback']['verdict']}",
-            ):
-                section[key] = section.get(key, 0) + 1
+            verdicts[item["feedback"]["verdict"]] += 1
+        counts = {
+            "examples": len({f["example_id"] for f in figures}),
+            "figures": len(figures),
+            "native": sum(f["automated"]["status"] == "passed" for f in figures),
+            "not_native": sum(f["automated"]["status"] != "passed" for f in figures),
+            "awaiting_verdict": len(queue),
+            "verdicts": verdicts,
+        }
         return {
             "schema": "vispy2.upstream-review.v1",
             "ready_sha256": self.ready_sha256,
             "runs": self.runs,
             "figures": figures,
-            "batch": pending[:BATCH_SIZE],
+            "queue": queue,
+            "batch": queue[:BATCH_SIZE],
             "batch_size": BATCH_SIZE,
-            "unreviewed_originals": len(pending),
             "counts": counts,
             "criteria": CRITERIA,
             "verdict_help": VERDICT_HELP,
@@ -558,7 +573,7 @@ class UpstreamReview:
 
     def save_feedback(self, data: dict) -> None:
         key, verdict, note = data.get("figure_key"), data.get("verdict"), data.get("note", "")
-        if not isinstance(key, str) or key not in self.figures:
+        if not isinstance(key, str) or key not in self.public:
             raise UpstreamError("unknown upstream figure")
         if verdict not in VERDICTS or not isinstance(note, str) or len(note) > 16000:
             raise UpstreamError("invalid verdict or note")
@@ -593,7 +608,7 @@ class UpstreamReview:
 
     def plan(self, data: dict) -> list:
         key, mode = data.get("figure_key"), data.get("mode")
-        if not isinstance(key, str) or key not in self.figures:
+        if not isinstance(key, str) or key not in self.public:
             raise UpstreamError("unknown upstream figure")
         if mode not in LAUNCH_MODES:
             raise UpstreamError("unsupported launch mode")

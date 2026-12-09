@@ -197,7 +197,11 @@ def test_one_item_per_output_figure_sorted_simplest_first(pilot):
     ]
     multi = figure(snapshot, "original:cat/multi#fig01")
     assert multi["figure_count"] == 2 and multi["figure_index"] == 1
-    assert snapshot["batch"] == keys[: up.BATCH_SIZE]
+    # Unsupported figures stay in the coverage list but never enter the queue.
+    assert snapshot["batch"] == [k for k in keys if k != "original:cat/multi#fig01"]
+    assert snapshot["counts"]["examples"] == 3 and snapshot["counts"]["figures"] == 4
+    assert snapshot["counts"]["native"] == 3 and snapshot["counts"]["not_native"] == 1
+    assert snapshot["counts"]["awaiting_verdict"] == 3
     assert multi["automated"]["status"] == "unsupported"
     assert multi["native"]["image_url"] is None and "unsupported" in multi["native"]["diagnostic"]
     assert not multi["approvable"]
@@ -214,15 +218,21 @@ def test_classification_keeps_least_original_kind(tmp_path):
     run["figures"][0]["source_changed"] = True
     Path(changed["run_root"], "run.json").write_text(json.dumps(run))
     changed["run_sha256"] = sha(Path(changed["run_root"], "run.json").read_bytes())
-    snapshot = review(write_ready(tmp_path, [fixture_run, changed]), tmp_path / "s").snapshot([])
-    sections = {f["key"]: f for f in snapshot["figures"]}
+    r = review(write_ready(tmp_path, [fixture_run, changed]), tmp_path / "s")
+    snapshot = r.snapshot([])
+    sections = r.figures
     assert all(k.startswith("fixture:") for k in sections if "cat/" in k)
     assert sections["edited:x/changed#fig00"]["kind"] == "edited_demonstration"
     assert any(
         "disagree" in n for n in sections["fixture:cat/simple#fig00"]["classification_notes"]
     )
-    # Fixtures and edited figures never enter the original batch.
-    assert snapshot["batch"] == [] and snapshot["unreviewed_originals"] == 0
+    # Fixtures and edited figures are hidden entirely: no cards, counts, queue or media.
+    assert r.public == set() and snapshot["figures"] == []
+    assert snapshot["batch"] == [] and snapshot["counts"]["figures"] == 0
+    with pytest.raises(ValueError):
+        r.save_feedback(
+            {"figure_key": "fixture:cat/simple#fig00", "verdict": "issue", "observed_figure": "x"}
+        )
 
 
 def test_reject_issue_defer_and_approval_rules(pilot):
@@ -267,7 +277,7 @@ def test_legacy_feedback_is_preserved_and_unknown_upstream_schema_refused(pilot,
     state.mkdir()
     legacy = {
         "schema": "vispy2.review-feedback.v1",
-        "cases": {"scope": {"verdict": "accept", "note": "old", "history": []}},
+        "cases": {"measurements": {"verdict": "accept", "note": "old", "history": []}},
     }
     (state / "feedback.json").write_text(json.dumps(legacy))
     before = (state / "feedback.json").read_bytes()
@@ -277,14 +287,13 @@ def test_legacy_feedback_is_preserved_and_unknown_upstream_schema_refused(pilot,
         "platform": "p",
         "packages": {"datoviz": {"version": "x"}},
     }
-    monkeypatch.setattr(web, "CASES", (review_cases.get_case("scope"),))
+    monkeypatch.setattr(web, "CASES", (review_cases.get_case("measurements"),))
     monkeypatch.setattr(web, "source_inputs", lambda: {})
     workspace = web.Workspace(
         python=Path("/unused"),
         media=base / "media",
         state=state,
         runtime_probe=lambda _: dict(runtime),
-        focus=None,
         upstream=ready,
         upstream_launcher=no_launcher,
     )
@@ -379,7 +388,7 @@ def launch_workspace(pilot, monkeypatch, tmp_path):
         "platform": "p",
         "packages": {"datoviz": {"version": "x"}},
     }
-    monkeypatch.setattr(web, "CASES", (review_cases.get_case("scope"),))
+    monkeypatch.setattr(web, "CASES", (review_cases.get_case("measurements"),))
     monkeypatch.setattr(web, "source_inputs", lambda: {})
     monkeypatch.setenv("DISPLAY", ":99")
     FakeLauncher.tmp = str(tmp_path)
@@ -388,7 +397,6 @@ def launch_workspace(pilot, monkeypatch, tmp_path):
         media=base / "media",
         state=base / "state",
         runtime_probe=lambda _: dict(runtime),
-        focus=None,
         upstream=ready,
         upstream_launcher=FakeLauncher,
     )
@@ -475,7 +483,8 @@ def test_dashboard_assets_cover_upstream_controls():
     for text in (
         "['reject','Reject']",
         "media-diagnostic",
-        "figure-select",
+        "All examples in this pilot",
+        "Next figure",
         "observed_figure",
         "'/api/stop'",
     ):

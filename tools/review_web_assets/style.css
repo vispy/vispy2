@@ -1085,3 +1085,12 @@ body:has(dialog[open]) {
 .upstream-source pre { max-height: 480px; overflow: auto; white-space: pre; }
 .intro h1 { overflow-wrap: anywhere; }
 .upstream-card strong, .nav-upstream a span { overflow-wrap: anywhere; min-width: 0; }
+/* Two-category review. */
+.nav-category { font-weight: 700; margin-top: 8px; }
+.primary-button { display: inline-block; margin: 0 0 14px; padding: .55rem 1rem; border-radius: 6px; background: var(--teal); color: #0d1714; font-weight: 700; text-decoration: none; }
+.primary-button.next-figure { margin: 0 0 0 auto; }
+.save-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.category-link { margin-right: 18px; }
+.coverage-note { margin: -6px 0 18px; }
+.api-description { margin: 0; font-size: 1.02rem; }
+.api-source { max-height: 520px; overflow: auto; white-space: pre; }

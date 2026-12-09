@@ -1,6 +1,14 @@
 # Local review dashboard
 
-The dark dashboard gathers the six starting examples, focused visual cases, five scripted motion demonstrations and three release decisions. Each case shows its expected behavior, limitations, source and recorded output. Machine checks and your assessment remain separate.
+The dark dashboard has exactly two review categories:
+
+1. **Matplotlib gallery** (the default page, `#gallery`). These are original scripts
+   from the official Matplotlib gallery. Each one runs unchanged, with one added line
+   that selects the VisPy2 backend.
+2. **GSP / VisPy2 examples** (`#api`). This is a small curated set of programs that
+   call the VisPy2 API directly. Each one is drawn by both GSP backends.
+
+Machine checks and your assessment remain separate.
 
 The dashboard runs locally. Desktop buttons open examples on the computer running its server, which may be different from the computer displaying the page. It does not publish a site, install a background service, change Datoviz or send feedback elsewhere.
 
@@ -46,26 +54,28 @@ AI findings do not grant human acceptance. Preserve the maintainer's notes and r
 observations came from the maintainer or the AI check. When the maintainer reports only issues,
 record the remainder of that reviewed case as fine; do not infer acceptance of unvisited cases.
 
-## Current review focus
+## Two categories, retired items
 
-The overview defaults to one small increment from `tools/review_focus.json`
-(`vispy2.review-focus.v2`): an ordered list of `batches`, each with an id,
-queue item, title, what changed, what to inspect and normally two catalogued case
-IDs, plus the `default` batch id (the latest increment). When more than one batch is
-listed, a *Review increments* list (and sidebar links) shows every batch with its
-count of unreviewed cases; `#batch=ID` selects one without touching feedback. Add a
-new batch instead of replacing an earlier unreviewed one, so no increment is hidden;
-drop a batch only after its cases are judged. The v1 single-increment form is still
-read. Pass `--focus PATH` for another manifest; the server rejects unknown case IDs
-and duplicate or missing batch ids. All other cases, release
-decisions and earlier feedback stay available under the collapsed *History and
-all examples* view. Each history row shows the latest saved judgment with its
-original timestamp and case fingerprint, marked *earlier candidate* when it no
-longer matches; cases without a saved judgment are marked *Unreviewed*. An
-earlier acceptance never counts as a pass for new inputs, and the feedback file
-is only written by an explicit save, which moves the previous judgment into history.
+The catalogue of public items lives in `tools/review_catalog.py`. The
+`API_EXAMPLES` dict lists the GSP / VisPy2 examples, in display order. Each entry
+has a plain-language explanation of the API the example shows. Keep it to a few
+genuine direct-API examples: no Matplotlib import and no `mpl_bridge`.
 
-Gallery cases capture three states per backend: *Initial*, *Pan first panel*
+Every other case in `tools/review_cases.py` is **retired**. That covers adapted
+gallery cases, focused qualification cases, motion recordings, reading/release
+decision cards and the earlier focus/increment batches. Retired cases are kept as
+scripts, tests and media sources. They are filtered out of the page: they do not
+appear in the sidebar, totals, queue or launch/feedback endpoints, and the server
+refuses to launch or judge them.
+
+Their saved verdicts stay unchanged in `feedback.json` and are included in
+`/api/export`. They are never converted into approvals of the new items. An old link
+(for example `#scope` or `#batch=…`) shows *This review item was retired*, with
+links to the two categories.
+
+The page title, the brand link and an empty URL hash all open the Matplotlib gallery.
+
+API examples capture up to three states per backend: *Initial*, *Pan first panel*
 (a scripted native view change, not physical input) and *Retained update* (a
 deterministic first-panel value change). The state buttons switch both backends
 together; *Open full size* links point at the hashed capture files. A state is
@@ -90,20 +100,26 @@ The copy is hash-checked against the ready manifest, made read-only, and gets it
 `pilot-ready.json`. The server reads it once at startup. Restart it with a new frozen
 bundle to switch candidates.
 
-- **One review item per output figure.** Items are grouped by upstream example,
-  coverage kind, complexity tier and category. Unchanged originals, curated
-  adaptations, edited demonstrations and harness fixtures are separate sections. If the
-  run and the figure disagree, the less original classification is used, with a note.
-  A recorded source change is never shown as an unchanged original.
-- **Simplest first.** *Upstream gallery* (`#upstream`) shows a small current batch: the
-  simplest original figures without a verdict for this candidate. A grouped selector
-  and collapsed per-section lists reach every figure. Earlier gallery increments and
-  history stay where they were.
+- **One review item per output figure.** Only unchanged originals are shown.
+  Curated adaptations, edited demonstrations and harness fixtures are hidden from the
+  page, its counts and its media. If the run and the figure disagree, the less
+  original classification is used. A recorded source change is never shown as an
+  unchanged original.
+- **Ready to review first.** The gallery page opens with a batch of at most five
+  figures that VisPy2 renders and that have no verdict for this candidate, simplest
+  first. *Next figure* moves to the next one. Figures with a current verdict leave
+  the queue.
+- **Coverage, separately.** *All examples in this pilot* lists every original
+  example and figure, including figures VisPy2 cannot draw yet. Those unsupported
+  figures stay in this list and never enter the review queue. Example and figure
+  counts are reported separately. The pilot is a small sample, not the whole
+  gallery.
 - **Side by side.** Each figure page shows the Matplotlib Agg reference next to the
   adapter-native Datoviz capture. If there is no native output (unsupported, failed or
   missing dependency), the page shows the runner's diagnostic. Nothing replaces the
   missing image. The page also lists the functional criteria and the figure's known
-  differences. Provenance (hashes, candidate, logs, unchanged source) is collapsed.
+  differences, collapsed. Technical details (hashes, candidate, logs, unchanged source)
+  are collapsed too.
 - **Verdicts.** The verdicts are Approve, Issue, Reject, Defer and Pending.
   - Approve is refused without a completed native render whose capture hashes match.
   - A verdict is bound to the exact figure fingerprint: candidate, corpus, source,
@@ -127,16 +143,16 @@ records whether the real registry accepts the frozen run.
 
 ## What to review
 
-- **Starting examples:** measured signal, distribution and uncertainty, scalar image/colorbar/overlay, mixed scientific grid, 3D geometry and retained point updates.
-- **Focused cases:** markers, strokes, pixels/primitives, textures, transforms, scientific helpers, flat lighting, orthographic projection and bounded native mesh-face picking.
-- **Motion:** camera orbit/pan/zoom, retained point motion, image pan/zoom with overlays, independent mixed-panel changes and small/large rerendered figures.
-- **Release decisions:** alpha scope, installation evidence and remaining release gates. The overview also links to the queued Datoviz RC4 requests.
+- **Matplotlib gallery:** does the VisPy2 figure show the same data, labels and layout
+  as the original Matplotlib output? Known rendering differences are listed per figure.
+- **GSP / VisPy2 examples:** does each backend draw what the API call asks for, and does
+  the explanation match what you see?
 
-Videos show scripted programmatic snapshots. They are not recordings of physical mouse interaction. The resize clip rerenders different extents into a fixed video frame; it does not establish physical window-resize or HiDPI acceptance. The point clip checks that the same native visual survives its updates. Cross-backend pixels, fonts, lighting and depth adaptations are not expected to be identical.
+Cross-backend pixels, fonts, lighting and depth adaptations are not expected to be identical.
 
 If the selected environment needs the desktop Matplotlib toolkit, run `just review-setup` with the same `VISPY2_REVIEW_PYTHON` setting before using its launch button.
 
-Datoviz 3D mouse navigation is experimental. Desktop review children opt into it explicitly; ordinary rendering defaults do not change. Matplotlib mesh-texture sampling remains unsupported: its texture card shows the source image as a clearly labelled reference.
+Datoviz 3D mouse navigation is experimental. Desktop review children opt into it explicitly; ordinary rendering defaults do not change.
 
 Matplotlib supports direct left-drag panning in 2D and object-grab trackball rotation in 3D.
 In both 3D windows, right-drag pans, the wheel zooms and a double-click resets the view. Review
@@ -149,7 +165,7 @@ The perspective geometry case requests explicit Lambert sphere shading and world
 front-side lighting. Matplotlib uses individual ray/sphere-shaded stamps and approximate
 cross-visual depth ordering; Datoviz uses its compatible native Lambert material and surface
 depth. Rotate to inspect occlusion, keeping the documented representative-depth limitations
-in mind. The texture and Matplotlib mesh-pick cards remain labelled references.
+in mind.
 
 ## Generate or refresh media
 

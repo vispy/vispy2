@@ -143,6 +143,16 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
     )
 
     locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
+    # Native axis tick labels are horizontal and aligned by the axis itself; a rotated
+    # or realigned Matplotlib tick label would be silently drawn differently.
+    default_ha = "center" if axis.axis_name == "x" else "right"
+    for label in axis.get_majorticklabels():
+        if not (label.get_visible() and label.get_text()):
+            continue
+        if float(label.get_rotation()) % 360.0:
+            _reject(f"{source_id}: rotated tick labels are unsupported")
+        if label.get_horizontalalignment() != default_ha:
+            _reject(f"{source_id}: realigned tick labels are unsupported")
     for component in (locator, formatter, axis.get_minor_locator(), axis.get_minor_formatter()):
         if any(
             callable(value) and callable(getattr(type(component), key, None))

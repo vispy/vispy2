@@ -268,3 +268,20 @@ def test_default_mode_rotated_single_line_keeps_matplotlib_line_position():
     np.testing.assert_allclose(
         text.offset_values(), [(dx + np.cos(theta) * w, dy + np.sin(theta) * w)], atol=1e-4
     )
+
+
+@pytest.mark.parametrize(
+    "configure",
+    [
+        lambda ax: ax.tick_params("x", rotation=45, rotation_mode="xtick"),
+        lambda ax: ax.set_xticks([2, 5], ["a", "b"], rotation=30, ha="right"),
+        lambda ax: ax.tick_params("y", rotation=90),
+    ],
+)
+def test_rotated_or_realigned_tick_labels_are_refused(configure):
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure, ax = _axes()
+    configure(ax)
+    with pytest.raises(SemanticImportError, match="(rotated|realigned) tick labels"):
+        compile_figure(figure)

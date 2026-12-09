@@ -1,6 +1,6 @@
 {
   "schema": "vispy2.review-focus.v2",
-  "default": "gallery-lines-categories",
+  "default": "gallery-image-overlays",
   "batches": [
     {
       "id": "gallery-errorbars-segments",
@@ -175,6 +175,27 @@
       "cases": [
         "mpl-gallery-triplot-steps",
         "mpl-gallery-categorical"
+      ]
+    },
+    {
+      "id": "gallery-image-overlays",
+      "item": "Q07",
+      "title": "Gallery increment: opaque images with overlays",
+      "changes": [
+        "One fully opaque image per axes may now share the axes with lines, scatters, bars and contours, in either painter order (image below or above). A native GPU probe verified both orders against Agg before enabling it.",
+        "Colour-scaled images (G07) combine with contour overlays and their colorbar, matching Matplotlib's contour-over-image examples with imshow.",
+        "Refused explicitly: translucent or masked images with other artists (translucency ordering engine request, G08) and more than one image per axes with other artists."
+      ],
+      "inspect": [
+        "Image-below panels: the line, markers and contours are drawn over the image everywhere.",
+        "Image-between and image-above panels: the image hides the parts of bars and lines it covers, exactly as in the reference.",
+        "Image + contours + colorbar panels: contour positions and colours over the image and the colorbar ramp/ticks match.",
+        "Use Initial, Pan and Update: Update scales the first panel's line (overlays) or recolours its contours (contours) while the image stays; the pan is kept.",
+        "Known differences: native colorbar placement and size; native ticks; the native grid is drawn above data."
+      ],
+      "cases": [
+        "mpl-gallery-image-overlays",
+        "mpl-gallery-image-contours"
       ]
     }
   ]

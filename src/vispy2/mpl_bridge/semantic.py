@@ -653,8 +653,17 @@ def compile_figure(source: Any) -> CompiledFigure:
             drawn = [a for a in axis.artists if not a.invisible]
             if not drawn:
                 _reject(f"{axis.id}: at least one visible data artist is required")
-            if len(drawn) > 1 and any(a.kind == "image" for a in drawn):
-                _reject(f"{axis.id}: mixed image composition is outside the line/scatter profile")
+            images = [a for a in drawn if a.kind == "image"]
+            if len(drawn) > 1 and images:
+                # Opaque images only: translucent ordering is an open engine gap (G08).
+                if len(images) > 1:
+                    _reject(f"{axis.id}: more than one image per axes with other artists")
+                if images[0].color_scale is None and (
+                    images[0].image is None or np.any(images[0].image[..., 3] != 255)
+                ):
+                    _reject(
+                        f"{axis.id}: translucent or masked images with other artists are unsupported"
+                    )
             for artist in axis.artists:
                 if not artist.eligible:
                     _reject(f"{artist.id}: {'; '.join(artist.reasons)}")

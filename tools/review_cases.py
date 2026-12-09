@@ -246,6 +246,30 @@ CASES = (
             ("categorical", "String category axes"),
         )
     ),
+    *(
+        Case(
+            f"mpl-gallery-{name}",
+            title,
+            "Matplotlib gallery adaptations",
+            "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
+            (
+                "All panels and labels remain legible after resize.",
+                "Images, lines, markers, bars, contours and colorbars keep the reference painter order; overlays follow the image during pan/zoom.",
+            ),
+            "examples/matplotlib_gallery.py",
+            kind="native-lines",
+            scenario=name,
+            capture_size=(1000, 800),
+            limitations=(
+                "Independent axes with native theme, ticks and guide reserves; no pixel-parity claim.",
+                "One fully opaque image per axes with other opaque artists; translucent or masked images with other artists stay refused until the translucency ordering engine request is resolved.",
+            ),
+        )
+        for name, title in (
+            ("image-overlays", "Opaque images with lines, markers and bars"),
+            ("image-contours", "Images with contours and colorbars"),
+        )
+    ),
     Case(
         "measurements",
         "Measured signal",

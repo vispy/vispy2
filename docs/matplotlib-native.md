@@ -73,7 +73,7 @@ opaque solid lines, scatters and line markers with exact disc/square/diamond/tri
 one nearest image per axes, complete regular grids of up to nine axes, linear/inverted
 views, native labels and guides. Lines preserve finite runs separated by NaN/masked
 gaps, widths, solid caps and joins. Step plots support pre, post and mid placement through expanded native path geometry. Dashed lines, other marker shapes,
-transparent lines and mixed image composition are rejected.
+transparent lines and translucent or masked images mixed with other artists are rejected (one opaque image per axes may share it with other opaque artists).
 Unsupported plots raise a diagnostic; there is no implicit raster fallback.
 
 Matplotlib mouse/key/draw/resize callbacks, axes limit callbacks, toolbar/history

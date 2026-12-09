@@ -38,6 +38,8 @@ CASES = (
     "colorbar-ranges",
     "triplot-steps",
     "categorical",
+    "image-overlays",
+    "image-contours",
 )
 
 
@@ -572,6 +574,78 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                     [1, 4, 2, 5, 3], ["low", "high", "mid", "high", "low"], s=60, color="#3a9a5a"
                 )
                 title = "Scatter over categorical Y"
+        elif case == "image-overlays":
+            ix, iy = np.meshgrid(np.linspace(0, 4, 40), np.linspace(0, 3, 30))
+            field = np.sin(ix * 1.5) * np.cos(iy * 2)
+            image_kw = {
+                "extent": (0, 4, 0, 3),
+                "origin": "lower",
+                "interpolation": "nearest",
+                "aspect": "auto",
+            }
+            if index == 0:
+                ax.imshow(field, cmap="gray", **image_kw)
+                ax.plot(ix[0], 1.5 + np.sin(ix[0] * 2), color="#d45436", linewidth=2.5)
+                title = "Line over an image"
+            elif index == 1:
+                ax.imshow(field, cmap="viridis", **image_kw)
+                rng = np.random.default_rng(5)
+                ax.scatter(*rng.uniform([0, 0], [4, 3], (40, 2)).T, s=30, color="#e0a030")
+                title = "Scatter over an image"
+            elif index == 2:
+                ax.bar([1, 2, 3], [2.5, 1.5, 2], width=0.5, color="#3a9a5a", zorder=1)
+                ax.imshow(
+                    field, cmap="gray", zorder=1.5, **(image_kw | {"extent": (1.6, 3.6, 0.5, 2.0)})
+                )
+                ax.plot([0, 4], [0.3, 2.8], color="#d45436", linewidth=2, zorder=2)
+                ax.set(xlim=(0, 4), ylim=(0, 3))
+                title = "Image between bars and a line"
+            else:
+                ax.plot([0, 4], [0, 3], color="#2878c8", linewidth=6, zorder=1)
+                ax.imshow(
+                    field, cmap="magma", zorder=3, **(image_kw | {"extent": (1, 3, 0.5, 2.5)})
+                )
+                ax.set(xlim=(0, 4), ylim=(0, 3))
+                title = "Image above a line"
+        elif case == "image-contours":
+            cx = np.linspace(-3, 3, 60)
+            field = np.exp(-(cx[None, :] ** 2) - cx[:, None] ** 2) - np.exp(
+                -((cx[None, :] - 1.2) ** 2) - (cx[:, None] - 1) ** 2
+            )
+            image_kw = {
+                "extent": (-3, 3, -3, 3),
+                "origin": "lower",
+                "interpolation": "nearest",
+                "aspect": "auto",
+            }
+            if index == 0:
+                image = ax.imshow(field, cmap="viridis", vmin=-1, vmax=1, **image_kw)
+                ax.contour(cx, cx, field, levels=6, colors="white", negative_linestyles="solid")
+                figure.colorbar(image, ax=ax, label="Field")
+                title = "Image, contours and colorbar"
+            elif index == 1:
+                ax.imshow(field, cmap="gray", **image_kw)
+                ax.contour(cx, cx, field, levels=8, cmap="plasma", linewidths=1.5)
+                figure.colorbar(ax.images[0], ax=ax)
+                title = "Grey image under coloured contours"
+            elif index == 2:
+                image = ax.imshow(field, cmap="cividis", vmin=-1, vmax=1, **image_kw)
+                ax.plot(cx, np.sin(cx * 1.5) * 2, color="#d45436", linewidth=2)
+                figure.colorbar(image, ax=ax, label="Field")
+                title = "Image with a line and colorbar"
+            else:
+                image = ax.imshow(field, cmap="inferno", vmin=-1, vmax=1, **image_kw)
+                ax.contour(
+                    cx,
+                    cx,
+                    field,
+                    levels=[-0.5, 0, 0.5],
+                    colors="#30c0f0",
+                    linewidths=2.5,
+                    negative_linestyles="solid",
+                )
+                figure.colorbar(image, ax=ax)
+                title = "Selected levels over an image"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

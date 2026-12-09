@@ -32,6 +32,8 @@ CASES = (
     "pcolormesh-norms",
     "fill-between",
     "stackplot",
+    "contours",
+    "contour-overlays",
 )
 
 
@@ -405,6 +407,53 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                 ax.fill_between(sx_, np.cos(sx_) * 1.5, -2, facecolor="#e0a030", zorder=2)
                 ax.plot(sx_, np.sin(sx_) * 2, color="#202020", zorder=3)
                 title = "Overlapping bands in z-order"
+        elif case == "contours":
+            cx = np.linspace(-3, 3, 60)
+            CX, CY = np.meshgrid(cx, cx)
+            # A peak and a trough: closed loops inside, open runs to the edges.
+            field = (
+                np.exp(-(CX**2) - CY**2) - np.exp(-((CX - 1.2) ** 2) - (CY - 1) ** 2) + 0.15 * CX
+            )
+            if index == 0:
+                ax.contour(CX, CY, field, levels=10, cmap="viridis", linewidths=1.5)
+                title = "Colour-mapped levels"
+            elif index == 1:
+                ax.contour(
+                    CX,
+                    CY,
+                    field,
+                    levels=[-0.6, -0.3, 0.0, 0.3, 0.6],
+                    colors=["#2878c8", "#3a9a5a", "#202020", "#e0a030", "#d45436"],
+                    linewidths=[1, 2, 3, 2, 1],
+                )
+                title = "Explicit colours and widths per level"
+            elif index == 2:
+                nx = np.geomspace(1, 10, 40)
+                ax.contour(nx, cx, np.sin(nx[None, :] * 0.8) * np.cos(cx[:, None]), levels=6)
+                title = "Nonuniform grid"
+            else:
+                ax.contour(CX, CY, field, levels=8, colors="#202020", negative_linestyles="solid")
+                ax.invert_yaxis()
+                title = "Monochrome, inverted Y"
+        elif case == "contour-overlays":
+            cx = np.linspace(-3, 3, 50)
+            CX, CY = np.meshgrid(cx, cx)
+            field = np.sin(CX * 1.3) * np.cos(CY * 1.1)
+            if index == 0:
+                ax.pcolormesh(cx, cx, field[:-1, :-1], cmap="RdBu_r", vmin=-1, vmax=1)
+                ax.contour(CX, CY, field, levels=6, colors="#202020", negative_linestyles="solid")
+                title = "Contours over a pcolormesh"
+            elif index == 1:
+                ax.pcolormesh(cx, cx, field[:-1, :-1], cmap="gray", vmin=-1.5, vmax=1.5)
+                ax.contour(CX, CY, field, levels=6, cmap="plasma", linewidths=2)
+                title = "Colour-mapped contours over a grey mesh"
+            elif index == 2:
+                ax.contour(CX, CY, field, levels=[-0.5, 0.5], cmap="coolwarm", linewidths=3)
+                title = "Wide closed loops (round closures)"
+            else:
+                ax.contour(CX, CY, field, levels=5, cmap="viridis", zorder=1)
+                ax.plot(cx, np.sin(cx), color="#d45436", linewidth=2, zorder=3)
+                title = "Contours under a line"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

@@ -151,6 +151,7 @@ def _preflight(source: Any) -> None:
         PathCollection,
         QuadMesh,
     )
+    from matplotlib.contour import QuadContourSet
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
     from matplotlib.patches import Polygon, Rectangle, StepPatch
@@ -205,6 +206,7 @@ def _preflight(source: Any) -> None:
                 StepPatch,
                 QuadMesh,
                 FillBetweenPolyCollection,
+                QuadContourSet,
             ):
                 _reject(
                     f"{context}: unsupported artist type {type(child).__name__} (including invisible artists)"
@@ -418,6 +420,37 @@ def _compile_visuals(
                 coordinate_space=CoordinateSpace.DATA,
             ),
         )
+    if artist.kind == "contour":
+        assert artist.positions is not None and artist.colors is not None
+        assert artist.widths is not None
+        _check_precision(snapshot, axis, artist.id, artist.positions)
+        colors = _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8)
+        widths = np.asarray(artist.widths) * snapshot.dpi / 72.0
+        starts = np.concatenate([[0], np.cumsum(artist.path_lengths)])
+        # Consecutive runs of the same kind share one PathVisual; closed loops
+        # use round caps, which equal the round join Agg paints at the closure.
+        groups: list[list[int]] = []
+        for run, closed in enumerate(artist.closed):
+            if groups and artist.closed[groups[-1][0]] == closed:
+                groups[-1].append(run)
+            else:
+                groups.append([run])
+        visuals = []
+        for index, runs in enumerate(groups):
+            closed = artist.closed[runs[0]]
+            visuals.append(
+                PathVisual(
+                    visual_id if len(groups) == 1 else f"{visual_id}:{index}",
+                    _frozen(artist.positions[starts[runs[0]] : starts[runs[-1] + 1]], np.float64),
+                    tuple(artist.path_lengths[r] for r in runs),
+                    _frozen(colors[runs], np.uint8),
+                    _frozen(widths[runs], np.float32),
+                    cap=StrokeCap.ROUND if closed else StrokeCap(artist.cap),
+                    join=StrokeJoin(artist.join),
+                    coordinate_space=CoordinateSpace.DATA,
+                )
+            )
+        return tuple(visuals)
     if artist.kind in ("line", "segments", "outline"):
         markers = ()
         if artist.marker_positions is not None:
@@ -579,6 +612,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                             SemanticDiagnostic(
                                 "native-bands",
                                 "Opaque fill_between/stackplot polygons were verified as monotone bands and split exactly into DATA triangles (crossings split at the intersection; gaps and separate regions kept). Native triangles are not edge-antialiased.",
+                                group[0].id,
+                            )
+                        )
+                    if group[0].kind == "contour":
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-contours",
+                                f"Unlabelled contour lines became {len(produced)} DATA path visual(s) in level order with each level's resolved colour and point width (prebaked; no live colour scale). Closed loops repeat their first vertex with round caps, which equals Agg's round join at the closure; open runs keep the source cap.",
                                 group[0].id,
                             )
                         )

@@ -83,6 +83,8 @@ class ArtistSnapshot:
     outline: npt.NDArray[np.float64] | None = None
     outline_color: npt.NDArray[np.float64] | None = None
     outline_width: float = 0.0
+    # Contour runs: True for closed loops (stroked with round caps and joins).
+    closed: tuple[bool, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -636,6 +638,106 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
+def _contour_lines(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Extract unlabelled, unfilled, opaque solid contour lines.
+
+    Each level path splits at MOVETO into runs. A CLOSEPOLY run is a closed
+    loop: Agg strokes it with joins only, which for round joins equals an open
+    run that repeats its first vertex with round caps (a cap is the same disc as
+    the join). Runs keep level order; within one level (one colour and width)
+    open and closed runs are grouped, which cannot change the painted pixels.
+    """
+    from matplotlib.path import Path
+
+    reasons = []
+    if artist.filled:
+        reasons.append("filled contours are unsupported")
+    if artist.labelTexts:
+        reasons.append("contour labels are unsupported")
+    if artist.get_transform() is not ax.transData:
+        reasons.append("contours are not in data coordinates")
+    offsets = np.asarray(artist.get_offsets(), dtype=np.float64)
+    if offsets.size and np.any(offsets != 0):
+        reasons.append("contour offsets are unsupported")
+    if any(dashes is not None for _, dashes in artist.get_linestyles()):
+        reasons.append("dashed contours are unsupported (monochrome contours dash negative levels)")
+    if any(h is not None for h in artist.hatches) or artist.get_hatch():
+        reasons.append("hatch")
+    if artist.get_snap():
+        reasons.append("forced pixel snapping")
+    if not np.all(artist.get_antialiased()):
+        reasons.append("antialiasing disabled")
+    join = str(artist.get_joinstyle() or "round")
+    cap = {"projecting": "square", "butt": "butt", "round": "round"}[
+        str(artist.get_capstyle() or "butt")
+    ]
+    paths = artist.get_paths()
+    count = len(paths)
+    colors = np.asarray(artist.get_edgecolor(), dtype=np.float64).reshape(-1, 4)
+    widths = np.atleast_1d(np.asarray(artist.get_linewidths(), dtype=np.float64))
+    if not count or not colors.size or not widths.size:
+        return [*reasons, "empty contour set"], {}
+    colors, widths = np.resize(colors, (count, 4)), np.resize(widths, count)
+    if not np.all(np.isfinite(colors)) or np.any(colors[:, 3] != 1):
+        reasons.append("transparent contours are unsupported")
+    if not np.all(np.isfinite(widths)) or np.any(widths <= 0):
+        reasons.append("contour widths must be finite and positive")
+    runs, run_colors, run_widths, closed = [], [], [], []
+    for level, path in enumerate(paths):
+        vertices = np.ma.asarray(path.vertices, dtype=np.float64).filled(np.nan)
+        if not len(vertices):
+            continue
+        codes = path.codes
+        if codes is None:
+            codes = np.full(len(vertices), Path.LINETO, dtype=np.uint8)
+            codes[0] = Path.MOVETO
+        if np.any((codes != Path.MOVETO) & (codes != Path.LINETO) & (codes != Path.CLOSEPOLY)):
+            return [*reasons, "curved contour paths are unsupported"], {}
+        starts = np.flatnonzero(codes == Path.MOVETO)
+        if not len(starts) or starts[0] != 0:
+            return [*reasons, "contour path must start with MOVETO"], {}
+        level_runs = []
+        for start, stop in zip(starts, [*starts[1:], len(codes)], strict=True):
+            body = codes[start + 1 : stop]
+            is_closed = bool(len(body) and body[-1] == Path.CLOSEPOLY)
+            if len(body) and np.any(body[:-1] == Path.CLOSEPOLY):
+                return [*reasons, "CLOSEPOLY inside a contour run"], {}
+            run = vertices[start:stop]
+            if is_closed:
+                run = np.concatenate([run[:-1], run[:1]])  # CLOSEPOLY's vertex is ignored
+            if len(run) < 2:
+                return [*reasons, "contour runs need at least two vertices"], {}
+            level_runs.append((is_closed, run))
+        # Same colour and width within a level: put runs matching the previous
+        # group's kind first so levels share PathVisuals where possible.
+        first = closed[-1] if closed else False
+        level_runs.sort(key=lambda r: r[0] != first)
+        for is_closed, run in level_runs:
+            runs.append(run)
+            run_colors.append(colors[level])
+            run_widths.append(widths[level])
+            closed.append(is_closed)
+    if not runs:
+        return [*reasons, "contour set has no lines"], {}
+    if any(closed) and join != "round":
+        reasons.append(f"closed contour loops with {join} joins are unsupported")
+    positions = np.concatenate(runs)
+    if not np.all(np.isfinite(positions)):
+        return [*reasons, "masked or nonfinite contour vertices"], {}
+    if np.abs(positions).max() > np.finfo(np.float32).max:
+        reasons.append("contour positions overflow float32")
+    return reasons, {
+        "positions": _frozen(positions, np.float64),
+        "colors": _frozen(np.asarray(run_colors), np.float64),
+        "path_lengths": tuple(len(r) for r in runs),
+        "widths": _frozen(np.asarray(run_widths), np.float64),
+        "width": float(run_widths[0]),
+        "cap": cap,
+        "join": join,
+        "closed": tuple(closed),
+    }
+
+
 def _patch_stroke(artist: Any) -> tuple[list[str], npt.NDArray[np.float64] | None, float]:
     """Return an opaque solid patch edge colour and width in points, or reasons.
 
@@ -970,6 +1072,7 @@ def _snapshot_axes(
         PathCollection,
         QuadMesh,
     )
+    from matplotlib.contour import QuadContourSet
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
     from matplotlib.patches import Polygon, Rectangle, StepPatch
@@ -1007,6 +1110,8 @@ def _snapshot_axes(
             extractor, success_kind = _quadmesh, "mesh"
         elif type(artist) is FillBetweenPolyCollection:
             extractor, success_kind = _band, "band"
+        elif type(artist) is QuadContourSet:
+            extractor, success_kind = _contour_lines, "contour"
         else:
             extractor = None
         if reasons:

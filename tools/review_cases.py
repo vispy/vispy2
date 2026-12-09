@@ -174,6 +174,30 @@ CASES = (
             ("stackplot", "Stacked area plots"),
         )
     ),
+    *(
+        Case(
+            f"mpl-gallery-{name}",
+            title,
+            "Matplotlib gallery adaptations",
+            "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
+            (
+                "All panels and labels remain legible after resize.",
+                "Contour shapes, level colours, widths, closed loops and layer order match the reference; lines follow the data during pan/zoom.",
+            ),
+            "examples/matplotlib_gallery.py",
+            kind="native-lines",
+            scenario=name,
+            capture_size=(1000, 800),
+            limitations=(
+                "Independent axes with native theme, ticks and guide reserves; no pixel-parity claim.",
+                "Unlabelled, unfilled, opaque solid line contours with Matplotlib's resolved level colours prebaked (no live colour scale or colorbar). Labels, filled contours, dashed levels, translucency and hatching are refused.",
+            ),
+        )
+        for name, title in (
+            ("contours", "Line contours"),
+            ("contour-overlays", "Contours over meshes and under lines"),
+        )
+    ),
     Case(
         "measurements",
         "Measured signal",

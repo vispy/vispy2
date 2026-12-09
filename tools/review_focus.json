@@ -1,6 +1,6 @@
 {
   "schema": "vispy2.review-focus.v2",
-  "default": "gallery-bands",
+  "default": "gallery-contours",
   "batches": [
     {
       "id": "gallery-errorbars-segments",
@@ -108,6 +108,29 @@
       "cases": [
         "mpl-gallery-fill-between",
         "mpl-gallery-stackplot"
+      ]
+    },
+    {
+      "id": "gallery-contours",
+      "item": "G06",
+      "title": "Gallery increment: unlabelled line contours",
+      "changes": [
+        "Unlabelled, unfilled contour lines (ax.contour) become native DATA paths. Each level keeps Matplotlib's resolved colour (colormap or explicit list) and its own point width; levels are drawn in source order.",
+        "Closed contour loops are drawn by repeating their first vertex with round caps, which paints exactly Matplotlib's round join at the closure; open runs that leave the domain keep the source butt cap.",
+        "Contour colours and widths update in place (the same runs stay on the same native visuals).",
+        "Contour labels (clabel), filled contours (contourf), dashed levels (monochrome negative levels by default), translucency, hatching and non-round joins on closed loops are refused explicitly."
+      ],
+      "inspect": [
+        "Contours: level shapes, closed loops around the peak and trough, and open runs to the edges match the reference; explicit colours and widths per level match.",
+        "Nonuniform grid and inverted Y: contour positions follow the data coordinates.",
+        "Overlays: contours draw above the pcolormesh and below the red line, as in the reference.",
+        "Wide closed loops: no notch or bump where each loop closes.",
+        "Use Initial, Pan and Update: Update recolours the first panel's contours with magma and widens them to 3 pt; the pan is kept.",
+        "Known differences: the native grid is drawn above data; native tick placement differs; colours are prebaked (no live colour scale or colorbar until G07)."
+      ],
+      "cases": [
+        "mpl-gallery-contours",
+        "mpl-gallery-contour-overlays"
       ]
     }
   ]

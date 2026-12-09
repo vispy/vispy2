@@ -23,6 +23,8 @@ The examples are independently authored adaptations of gallery themes, not copie
 | `pcolormesh-norms` | [Colormap normalizations](https://matplotlib.org/stable/gallery/images_contours_and_fields/colormap_normalizations.html) | `LogNorm`, `TwoSlopeNorm`, `BoundaryNorm` and under/over/opaque-bad colours on linear axes; colours are Matplotlib's resolved RGBA. No colorbars. |
 | `fill-between` | [Fill the area between two lines](https://matplotlib.org/stable/gallery/lines_bars_and_markers/fill_between_demo.html), [fill_betweenx](https://matplotlib.org/stable/gallery/lines_bars_and_markers/fill_betweenx_demo.html) | Crossing curves, `where=` with `interpolate=True`, a step fill with a NaN gap, and `fill_betweenx`. Opaque fills only; the upstream translucent and edge-stroked fills are deliberate differences. |
 | `stackplot` | [Stackplots and streamgraphs](https://matplotlib.org/stable/gallery/lines_bars_and_markers/stackplot_demo.html) | Stacked layers with zero, symmetric and wiggle baselines, plus opaque overlapping bands in z-order. No legends or transparency. |
+| `contours` | [Contour demo](https://matplotlib.org/stable/gallery/images_contours_and_fields/contour_demo.html) | Colour-mapped levels, explicit per-level colours and widths, a nonuniform grid and a monochrome inverted-Y panel. Unlabelled and solid only: the upstream `clabel` labels and dashed negative levels are deliberate differences (the monochrome panel sets `negative_linestyles="solid"`). |
+| `contour-overlays` | [Contour image](https://matplotlib.org/stable/gallery/images_contours_and_fields/contour_image.html) | Contours over a pcolormesh, colour-mapped contours over a grey mesh, wide closed loops and contours under a line. Uses `pcolormesh` instead of `imshow` (an image cannot share an axes in the current profile); no colorbar. |
 | `segments` | [hlines and vlines](https://matplotlib.org/stable/gallery/lines_bars_and_markers/vline_hline_demo.html), [Line collections](https://matplotlib.org/stable/gallery/shapes_and_collections/line_collection.html) | `hlines`/`vlines` with cycled colors and widths, a zero baseline, and a direct `LineCollection`. No dashes, color mapping or offsets. |
 
 ```sh
@@ -32,7 +34,7 @@ python examples/matplotlib_gallery.py --case images --output build/gallery/image
 python examples/matplotlib_gallery.py --case images --backend matplotlib --output build/gallery/images-reference.png
 ```
 
-The eighteen cases are also listed in the existing review catalog as `mpl-gallery-steps`, `mpl-gallery-gaps`, `mpl-gallery-stacked`, `mpl-gallery-grid`, `mpl-gallery-images`, `mpl-gallery-scatter`, `mpl-gallery-bars`, `mpl-gallery-histograms`, `mpl-gallery-errorbars`, `mpl-gallery-segments`, `mpl-gallery-markers`, `mpl-gallery-line-markers`, `mpl-gallery-bar-outlines`, `mpl-gallery-step-histograms`, `mpl-gallery-pcolormesh`, `mpl-gallery-pcolormesh-norms`, `mpl-gallery-fill-between` and `mpl-gallery-stackplot`. No attended review is launched automatically. Compiler tests cover all eighteen, step corner positions and gaps, grid coverage and rejection of ambiguous layouts. Retained authored updates keep the existing topology restriction: changing expanded vertex count or gap partition requires recreating the figure.
+The twenty cases are also listed in the existing review catalog as `mpl-gallery-steps`, `mpl-gallery-gaps`, `mpl-gallery-stacked`, `mpl-gallery-grid`, `mpl-gallery-images`, `mpl-gallery-scatter`, `mpl-gallery-bars`, `mpl-gallery-histograms`, `mpl-gallery-errorbars`, `mpl-gallery-segments`, `mpl-gallery-markers`, `mpl-gallery-line-markers`, `mpl-gallery-bar-outlines`, `mpl-gallery-step-histograms`, `mpl-gallery-pcolormesh`, `mpl-gallery-pcolormesh-norms`, `mpl-gallery-fill-between`, `mpl-gallery-stackplot`, `mpl-gallery-contours` and `mpl-gallery-contour-overlays`. No attended review is launched automatically. Compiler tests cover all twenty, step corner positions and gaps, grid coverage and rejection of ambiguous layouts. Retained authored updates keep the existing topology restriction: changing expanded vertex count or gap partition requires recreating the figure.
 
 ### Error bars and line segments
 
@@ -76,6 +78,12 @@ Stock `FillBetweenPolyCollection` artists (`fill_between`, `fill_betweenx`, `sta
 
 Explicit refusals: translucent fills (`alpha < 1`, until the translucency item qualifies ordering), edge strokes (`color=` also sets the edge colour, so the gallery uses `facecolor=`), hatching, colour-mapped collections, offsets, curved or multi-ring paths, and any polygon that is not a monotone band (general polygons, holes). No unsafe fan triangulation or raster fallback is used. Separate `where=` regions and NaN gaps stay separate polygons, and nothing is filled across a gap.
 
+### Line contours
+
+Stock `QuadContourSet` artists from `ax.contour` (unfilled, unlabelled) become GSP `PathVisual`s in DATA coordinates. Each level path is split at `MOVETO` into runs, and level order is kept. Each run carries its level's resolved RGBA (from a colormap or an explicit colour list) and point width. A run ending in `CLOSEPOLY` is a closed loop. Agg strokes such a loop with joins only, and with the default round join this is exactly an open run that repeats its first vertex with round caps, because a round cap at the closure is the same disc as the join. Closed loops therefore use round caps, and open runs that leave the domain keep the source cap (butt by default). Consecutive runs of the same kind share one visual. Within one level, which has one colour and one width, runs may be regrouped without changing painted pixels; levels are never reordered. Tests compare the emitted runs with Matplotlib's own paths level by level.
+
+Colours are prebaked from Matplotlib's current cmap/norm (no live colour scale). Changing the colormap or widths with the same contour runs updates in place. Explicit refusals: `clabel` labels (the label texts and broken paths), filled contours (`contourf`), dashed levels (monochrome contours dash negative levels unless `negative_linestyles="solid"`), translucency, hatching, offsets, curved paths and closed loops with non-round joins.
+
 ## Next increments before RC4 freeze
 
 | Increment | Compatibility target | Acceptance needed |
@@ -84,7 +92,7 @@ Explicit refusals: translucent fills (`alpha < 1`, until the translucency item q
 | General polygons and translucent bands | `fill`, polygons with holes, alpha bands | A proven general tessellation and qualified translucency ordering. |
 | Error-bar caps and limit markers | Pixel-sized caps and arrow markers | A screen-space marker or segment-extent contract; caps are refused rather than baked into data-space lengths. |
 | Nonlinear axes | Log/symlog transforms, ticks, invalid-domain values and navigation | A documented GSP view/guide contract, not pretransformed data with misleading limits. |
-| Scalar contours and colorbars | Contour geometry, live normalization and colorbars | Explicit supported topology, sampling/levels and native scientific encodings. |
+| Filled contours, labels and colorbars | `contourf`, `clabel`, live normalization and colorbars | Filled contour tessellation, label placement/path breaking and an existing native colour-scale contract. |
 | 3D and animation | Projection/depth/lifetime and source-event contracts | Separate bounded designs; not implied by the 2D gallery results. |
 
 These are subsequent compatibility slices, not completed features or automatic new Datoviz release gates. Keep source conversions, native acceleration coverage, visual differences, automated checks and maintainer acceptance separate. The first gallery batch does not close the overall RC4 inventory.

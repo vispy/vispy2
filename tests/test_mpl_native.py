@@ -656,3 +656,21 @@ def test_band_value_updates_retain_ids(native):
     assert updated.id == initial.id and updated.colors is initial.colors
     assert np.max(updated.positions[:, 1]) == pytest.approx(0.5)
     assert not session.closed
+
+
+def test_contour_value_updates_retain_ids(native):
+    x = np.linspace(-2, 2, 30)
+    X, Y = np.meshgrid(x, x)
+    contours = native.plt.subplots()[1].contour(X, Y, np.exp(-(X**2) - Y**2) + 0.2 * X)
+    fig = contours.axes.figure
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene.visuals
+    contours.set_cmap("magma")
+    contours.set_linewidth(3)
+    fig.canvas.draw()
+    updated = session.scene.visuals
+    assert [v.id for v in updated] == [v.id for v in initial]
+    assert all(np.array_equal(a.positions, b.positions) for a, b in zip(initial, updated))
+    assert any(not np.array_equal(a.colors, b.colors) for a, b in zip(initial, updated))
+    assert not session.closed

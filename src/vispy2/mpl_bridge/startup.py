@@ -34,6 +34,7 @@ _ARTIST_TYPES = frozenset(
         "collections.PathCollection",
         "collections.QuadMesh",
         "colorbar._ColorbarSpine",
+        "contour.QuadContourSet",
         "figure.Figure",
         "image.AxesImage",
         "legend.Legend",

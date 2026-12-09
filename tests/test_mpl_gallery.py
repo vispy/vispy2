@@ -196,12 +196,12 @@ def test_unsupported_bar_styles_are_refused(kwargs):
         compile_figure(figure)
 
 
-def test_filled_polygon_histograms_remain_unsupported():
+def test_general_filled_polygons_remain_unsupported():
     from matplotlib.figure import Figure
     from vispy2.mpl_bridge import SemanticImportError, compile_figure
 
     figure = Figure()
-    figure.subplots().hist(np.arange(10.0), histtype="stepfilled")
+    figure.subplots().fill([0, 1, 0.3], [0, 0, 1])
     with pytest.raises(SemanticImportError, match="filled polygons"):
         compile_figure(figure)
 

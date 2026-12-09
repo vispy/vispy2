@@ -719,3 +719,19 @@ def test_colour_mapped_segment_values_update_in_place(native):
     assert updated.id == initial.id
     np.testing.assert_array_equal(updated.colors[0], initial.colors[1])
     assert not session.closed
+
+
+def test_filled_stairs_values_update_in_place(native):
+    fig, ax = native.plt.subplots()
+    stairs = ax.stairs([1.0, 3.0, 2.0], [0, 1, 2, 3], fill=True, color="#2878c8")
+    ax.set(xlim=(0, 3), ylim=(0, 4))
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    initial = session.scene.visuals[0]
+    stairs.set_data([2.0, 1.0, 3.0])
+    fig.canvas.draw()
+    updated = session.scene.visuals[0]
+    assert updated.id == initial.id
+    assert len(updated.positions) == len(initial.positions) == 18
+    np.testing.assert_array_equal(np.asarray(updated.positions)[2], [1.0, 2.0])
+    assert not session.closed

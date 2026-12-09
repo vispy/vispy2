@@ -42,6 +42,8 @@ CASES = (
     "image-contours",
     "eventplot",
     "multicolored-lines",
+    "filled-stairs",
+    "stepfilled-histograms",
 )
 
 
@@ -706,6 +708,63 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                 ax.add_collection(collection)
                 ax.autoscale_view()
                 title = "Paths coloured by final value"
+        elif case == "filled-stairs":
+            rng = np.random.default_rng(51 + index)
+            edges = np.linspace(0, 10, 13)
+            values = rng.uniform(1, 5, 12)
+            if index == 0:
+                values[5] = np.nan
+                ax.stairs(values, edges, fill=True, color="#2878c8")
+                title = "Filled stairs with a NaN gap"
+            elif index == 1:
+                lower = rng.uniform(0.5, 2, 12)
+                ax.stairs(lower, edges, fill=True, color="#3a9a5a")
+                ax.stairs(lower + values, edges, baseline=lower, fill=True, color="#e0a030")
+                title = "Stacked stairs (per-bin baseline)"
+            elif index == 2:
+                ax.stairs(
+                    values - 3,
+                    edges,
+                    baseline=0,
+                    fill=True,
+                    color="#d45436",
+                    orientation="horizontal",
+                )
+                title = "Horizontal stairs crossing the baseline"
+            else:
+                ax.stairs(values, edges, baseline=0.5, fill=True, color="#b0c8e8")
+                ax.stairs(values, edges, baseline=0.5, color="#203050", linewidth=2)
+                ax.plot(edges, 3 + np.sin(edges), color="#d45436", linewidth=2)
+                title = "Fill, outline and a line"
+        elif case == "stepfilled-histograms":
+            rng = np.random.default_rng(61 + index)
+            bins = np.linspace(-4, 4, 25)
+            if index == 0:
+                ax.hist(rng.normal(0, 1, 800), bins=bins, histtype="stepfilled", color="#8050b0")
+                title = 'histtype="stepfilled"'
+            elif index == 1:
+                ax.hist(
+                    [rng.normal(m, 0.8, 400) for m in (-1, 0, 1.2)],
+                    bins=bins,
+                    histtype="stepfilled",
+                    stacked=True,
+                    color=["#2878c8", "#3a9a5a", "#e0a030"],
+                )
+                title = "Stacked stepfilled"
+            elif index == 2:
+                ax.hist(
+                    rng.normal(0.5, 1.2, 600),
+                    bins=bins,
+                    histtype="stepfilled",
+                    orientation="horizontal",
+                    color="#d45436",
+                )
+                title = "Horizontal stepfilled"
+            else:
+                data = rng.normal(0, 1, 500)
+                ax.hist(data, bins=bins, histtype="stepfilled", color="#c8d8e8")
+                ax.hist(data, bins=bins, histtype="step", color="#203050", linewidth=1.5)
+                title = "Stepfilled under its step outline"
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)

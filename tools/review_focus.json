@@ -1,6 +1,6 @@
 {
   "schema": "vispy2.review-focus.v2",
-  "default": "gallery-events-colour-lines",
+  "default": "gallery-filled-steps",
   "batches": [
     {
       "id": "gallery-errorbars-segments",
@@ -216,6 +216,26 @@
       "cases": [
         "mpl-gallery-eventplot",
         "mpl-gallery-multicolored-lines"
+      ]
+    },
+    {
+      "id": "gallery-filled-steps",
+      "item": "Q05",
+      "title": "Gallery increment: filled stairs and stepfilled histograms",
+      "changes": [
+        "stairs(fill=True) compiles to one exact rectangle per finite bin (edges, value and scalar or per-bin baseline, both orientations); NaN bins stay empty.",
+        "hist(histtype='stepfilled') polygons are verified as axis-aligned monotone staircases and split exactly into strips; stacked and horizontal histograms included.",
+        "Refused explicitly: edges on fills, transparency, hatching, filled stairs without a baseline and general polygons."
+      ],
+      "inspect": [
+        "Filled stairs: every bin's extent and baseline matches the reference, the NaN bin stays empty and the stacked bins touch without gaps or overlaps.",
+        "Stepfilled panels: the filled area matches the reference histograms; the step outline in the last panel sits on the fill's edge.",
+        "Use Initial, Pan and Update: Update scales the first panel's values to 70% and darkens its fill; the pan is kept.",
+        "Known differences: native fill edges are not antialiased; native ticks and grid."
+      ],
+      "cases": [
+        "mpl-gallery-filled-stairs",
+        "mpl-gallery-stepfilled-histograms"
       ]
     }
   ]

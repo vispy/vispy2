@@ -100,7 +100,7 @@ def test_horizontal_stairs_and_stacked_step_histograms():
 @pytest.mark.parametrize(
     ("build", "match"),
     [
-        (lambda ax: ax.hist([1, 2], histtype="stepfilled"), "filled polygons"),
+        (lambda ax: ax.fill([0, 1, 0.3], [0, 0, 1]), "filled polygons"),
         (lambda ax: ax.fill([0, 1, 1], [0, 0, 1], fill=False), "closed"),
         (lambda ax: ax.stairs([1, 2], linestyle="--"), "dashed"),
         (lambda ax: ax.stairs([1, 2], alpha=0.5), "transparent"),

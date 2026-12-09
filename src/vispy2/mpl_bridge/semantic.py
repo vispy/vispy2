@@ -480,7 +480,7 @@ def _compile_visuals(
                 artist.sizes,
             ),
         )
-    if artist.kind in ("mesh", "band"):
+    if artist.kind in ("mesh", "band", "steps-fill"):
         assert artist.positions is not None and artist.colors is not None
         return (
             PrimitiveVisual(
@@ -723,6 +723,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                             group[0].id,
                         )
                     )
+                    if group[0].kind == "steps-fill":
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-filled-steps",
+                                "Opaque filled stairs/stepfilled histogram became exact DATA rectangles per bin (StepPatch data, or an axis-aligned staircase polygon verified as a monotone band); empty bins keep degenerate strips. Native triangles are not edge-antialiased.",
+                                group[0].id,
+                            )
+                        )
                     if group[0].kind == "band":
                         report.append(
                             SemanticDiagnostic(

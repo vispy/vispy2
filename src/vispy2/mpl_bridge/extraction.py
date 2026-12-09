@@ -903,6 +903,102 @@ def _outline(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
+def _filled_steps(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Extract filled stairs (``stairs(fill=True)``) or a ``stepfilled`` histogram.
+
+    A filled ``StepPatch`` becomes one exact rectangle per finite bin from
+    ``get_data()`` (edges, values and scalar or per-bin baseline), which is the
+    region Matplotlib fills: bins are disjoint, so nonzero filling of a value
+    below its baseline paints the same rectangle. A filled ``Polygon`` must be a
+    single closed ring whose edges are all axis-aligned and which is a monotone
+    band along X or Y (see ``bands``): it is split exactly into strips. Every
+    strip, including empty bins, keeps two triangles so the vertex count depends
+    only on the bins. Edges, hatch, transparency and other polygons are refused.
+    """
+    from matplotlib.patches import StepPatch
+    from matplotlib.path import Path
+
+    from .bands import triangulate_band
+
+    reasons = []
+    if artist.get_data_transform() is not ax.transData:
+        reasons.append("filled steps are not in data coordinates")
+    patch = artist.get_patch_transform()
+    if not (patch.is_affine and np.array_equal(patch.get_matrix(), np.eye(3))):
+        reasons.append("filled steps have a patch transform")
+    if artist.get_hatch():
+        reasons.append("hatch")
+    if artist.get_snap():
+        reasons.append("forced pixel snapping")
+    face = np.asarray(artist.get_facecolor(), dtype=np.float64)
+    if not np.all(np.isfinite(face)) or face[3] != 1:
+        reasons.append("transparent step fills are unsupported")
+    found, edge, _ = _patch_stroke(artist)
+    if found or edge is not None:
+        reasons.append("edge strokes on filled steps are unsupported")
+    if type(artist) is StepPatch:
+        values, edges, baseline = artist.get_data()
+        values = np.asarray(values, dtype=np.float64)
+        edges = np.asarray(edges, dtype=np.float64)
+        if baseline is None:
+            return [*reasons, "filled stairs need a baseline"], {}
+        base = np.broadcast_to(np.asarray(baseline, dtype=np.float64), values.shape)
+        if not np.all(np.isfinite(edges)):
+            return [*reasons, "nonfinite stair edges"], {}
+        keep = np.isfinite(values) & np.isfinite(base)
+        if not np.any(keep):
+            return [*reasons, "filled stairs have no finite bin"], {}
+        x0, x1 = edges[:-1][keep], edges[1:][keep]
+        y0, y1 = base[keep], values[keep]
+        corners = np.stack([np.c_[x0, y0], np.c_[x1, y0], np.c_[x1, y1], np.c_[x0, y1]], axis=1)
+        positions = corners[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 2)
+        if artist.orientation == "horizontal":
+            positions = positions[:, ::-1].copy()
+    else:
+        path = artist.get_path()
+        codes = None if path.codes is None else np.asarray(path.codes)
+        vertices = np.asarray(path.vertices, dtype=np.float64)
+        if (
+            codes is None
+            or codes[0] != Path.MOVETO
+            or codes[-1] != Path.CLOSEPOLY
+            or np.any(codes[1:-1] != Path.LINETO)
+        ):
+            return [*reasons, "filled polygons must be single closed straight rings"], {}
+        ring = vertices[:-1]
+        if not np.all(np.isfinite(ring)):
+            return [*reasons, "masked or nonfinite polygon vertices"], {}
+        ring = ring[np.r_[True, np.any(ring[1:] != ring[:-1], axis=1)]]
+        if len(ring) > 1 and np.array_equal(ring[0], ring[-1]):
+            ring = ring[:-1]
+        steps = np.diff(np.r_[ring, ring[:1]], axis=0)
+        if len(ring) < 3 or np.any((steps[:, 0] != 0) & (steps[:, 1] != 0)):
+            return [
+                *reasons,
+                "filled polygons other than axis-aligned step histograms are unsupported",
+            ], {}
+        positions = triangulate_band(ring, 0)
+        if positions is None:
+            positions = triangulate_band(ring, 1)
+        if positions is None:
+            return [*reasons, "filled step polygon is not a monotone staircase"], {}
+    for i, limits, pixels in (
+        (0, ax.get_xlim(), ax.bbox.width),
+        (1, ax.get_ylim(), ax.bbox.height),
+    ):
+        if (
+            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
+            > MAX_PROJECTION_ERROR_PX
+        ):
+            reasons.append("step fill vertices exceed float32 precision")
+    if reasons:
+        return reasons, {}
+    return [], {
+        "positions": _frozen(positions, np.float64),
+        "colors": _frozen(np.tile(face, (len(positions), 1)), np.float64),
+    }
+
+
 def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     """Extract an opaque ``fill_between``/``fill_betweenx``/``stackplot`` collection.
 
@@ -1118,6 +1214,8 @@ def _snapshot_axes(
             extractor, success_kind = _segments, "segments"
         elif type(artist) is Rectangle:
             extractor, success_kind = _rectangle, "bar"
+        elif type(artist) in (Polygon, StepPatch) and artist.get_fill():
+            extractor, success_kind = _filled_steps, "steps-fill"
         elif type(artist) in (Polygon, StepPatch):
             extractor, success_kind = _outline, "outline"
         elif type(artist) is QuadMesh:

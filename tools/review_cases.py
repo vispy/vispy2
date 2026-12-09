@@ -294,6 +294,30 @@ CASES = (
             ("multicolored-lines", "Colour-mapped line segments"),
         )
     ),
+    *(
+        Case(
+            f"mpl-gallery-{name}",
+            title,
+            "Matplotlib gallery adaptations",
+            "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
+            (
+                "All panels and labels remain legible after resize.",
+                "Filled bins keep their edges, baselines and painter order with outlines and lines during pan/zoom; no gaps or overlaps between adjacent bins.",
+            ),
+            "examples/matplotlib_gallery.py",
+            kind="native-lines",
+            scenario=name,
+            capture_size=(1000, 800),
+            limitations=(
+                "Independent axes with native theme, ticks and guide reserves; no pixel-parity claim.",
+                "Opaque unstroked fills only: one exact rectangle per bin (filled stairs) or an axis-aligned staircase polygon verified as a monotone band (stepfilled). Edges on fills, transparency, hatching and general polygons stay refused.",
+            ),
+        )
+        for name, title in (
+            ("filled-stairs", "Filled stairs"),
+            ("stepfilled-histograms", "Stepfilled histograms"),
+        )
+    ),
     Case(
         "measurements",
         "Measured signal",

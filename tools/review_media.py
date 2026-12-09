@@ -399,8 +399,11 @@ def gallery_update(ax) -> None:
                 patch.set_data(np.asarray(patch.get_data().values) * 0.7)
             else:
                 patch.set_xy(np.asarray(patch.get_xy()) * [1, 0.7])
-        ax.patches[0].set_edgecolor("#202020")
-        ax.patches[0].set_linewidth(ax.patches[0].get_linewidth() * 2)
+        if ax.patches[0].get_fill():  # Filled steps stay unstroked: darken the face.
+            ax.patches[0].set_facecolor("#202020")
+        else:
+            ax.patches[0].set_edgecolor("#202020")
+            ax.patches[0].set_linewidth(ax.patches[0].get_linewidth() * 2)
     elif ax.patches:
         for patch in ax.patches:
             patch.set_height(patch.get_height() * 0.7)

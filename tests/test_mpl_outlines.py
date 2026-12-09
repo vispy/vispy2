@@ -113,3 +113,51 @@ def test_unsupported_outlines_are_refused(build, match):
 
     with pytest.raises(SemanticImportError, match=match):
         _compile(build)
+
+
+def test_boxplot_patch_artist_boxes_are_rectangles_with_mitred_edges():
+    from gsp.protocol import PathVisual, PrimitiveVisual
+
+    data = np.array([[1.0, 4.0], [2.0, 5.0], [3.0, 6.0], [4.0, 9.0]])
+    compiled = _compile(
+        lambda ax: ax.boxplot(data, patch_artist=True, boxprops={"facecolor": "bisque"})
+    )
+    fills = [v for v in compiled.scene.visuals if isinstance(v, PrimitiveVisual)]
+    assert len(fills) == 2
+    np.testing.assert_array_equal(fills[0].colors[0], [255, 228, 196, 255])
+    q1, q3 = np.percentile(data[:, 0], [25, 75])
+    np.testing.assert_allclose(
+        np.unique(np.asarray(fills[0].positions), axis=0),
+        [[0.925, q1], [0.925, q3], [1.075, q1], [1.075, q3]],
+        atol=1e-6,
+    )
+    outlines = [
+        v for v in compiled.scene.visuals if isinstance(v, PathVisual) and v.path_lengths == (5,)
+    ]
+    assert len(outlines) == 2
+    assert outlines[0].cap.value == "square" and outlines[0].join.value == "miter"
+    np.testing.assert_allclose(outlines[0].positions[0], outlines[0].positions[-1])
+
+
+@pytest.mark.parametrize(
+    ("build", "match"),
+    [
+        (
+            lambda ax: ax.boxplot([[1.0, 2, 3, 4, 5]], patch_artist=True, notch=True),
+            "closed axis-aligned rectangles",
+        ),
+        (
+            lambda ax: ax.add_patch(
+                __import__("matplotlib.patches").patches.PathPatch(
+                    __import__("matplotlib.path").path.Path.unit_circle()
+                )
+            ),
+            "closed axis-aligned rectangles",
+        ),
+    ],
+)
+def test_other_path_patches_are_refused(build, match):
+    from vispy2.mpl_bridge import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match=match):
+        _compile(build)

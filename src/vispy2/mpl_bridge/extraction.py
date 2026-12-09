@@ -509,6 +509,10 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not has_line and not has_markers:
         # Matplotlib draws nothing for such a line (e.g. triplot's marker line).
         return [], {"invisible": True}
+    if len(artist.get_xydata()) == 0:
+        # A line with no vertices at all (e.g. boxplot fliers without outliers)
+        # paints nothing; all-nonfinite data is still refused below.
+        return [], {"invisible": True}
     drawstyle = artist.get_drawstyle()
     # "steps" is Matplotlib's alias of "steps-pre"; get_path() expands it identically.
     if drawstyle not in ("default", "steps", "steps-pre", "steps-post", "steps-mid"):
@@ -788,6 +792,36 @@ def _patch_stroke(artist: Any) -> tuple[list[str], npt.NDArray[np.float64] | Non
     return reasons, edge, width
 
 
+def _path_rectangle(artist: Any) -> Any:
+    """Corners of a ``PathPatch`` that is one closed axis-aligned rectangle.
+
+    Boxplot boxes (``patch_artist=True``) are such paths: four corners, the
+    first repeated, then CLOSEPOLY. Corners are returned with a horizontal first
+    edge, like ``Rectangle``; anything else (notches, curves) is a reason string.
+    """
+    from matplotlib.path import Path
+
+    path = artist.get_path()
+    if not artist.get_patch_transform().is_affine or not np.array_equal(
+        artist.get_patch_transform().get_matrix(), np.eye(3)
+    ):
+        return "transformed path patches are unsupported"
+    vertices = np.asarray(path.vertices, dtype=np.float64)
+    codes = list(np.asarray(path.codes)) if path.codes is not None else None
+    expected = [Path.MOVETO] + [Path.LINETO] * 4 + [Path.CLOSEPOLY]
+    # An explicit return to the first corner before CLOSEPOLY adds no visible join.
+    if codes not in (expected, expected[:4] + [Path.CLOSEPOLY]):
+        return "path patches other than closed axis-aligned rectangles are unsupported"
+    drawn = vertices[: len(codes) - 1]
+    if len(drawn) == 5:
+        if not np.array_equal(drawn[4], drawn[0]):
+            return "path patches other than closed axis-aligned rectangles are unsupported"
+        drawn = drawn[:4]
+    if not np.all(np.isfinite(drawn)) or not _axis_aligned(drawn):
+        return "path patches other than closed axis-aligned rectangles are unsupported"
+    return drawn if drawn[1, 1] == drawn[0, 1] else drawn[[0, 3, 2, 1]]
+
+
 def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     """Extract one opaque axis-aligned bar/histogram rectangle and its edge stroke.
 
@@ -795,11 +829,23 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     the fill is emitted as two DATA-space triangles in a stable corner order. A
     mitred solid edge becomes a closed corner loop; the fill is painted first.
     """
+    from matplotlib.patches import Rectangle
+
     reasons = []
     if artist.get_data_transform() is not ax.transData:
         reasons.append("rectangle is not in data coordinates")
-    if artist.get_angle() != 0 or artist.rotation_point != "xy":
-        reasons.append("rotated rectangles are unsupported")
+    if type(artist) is Rectangle:
+        if artist.get_angle() != 0 or artist.rotation_point != "xy":
+            reasons.append("rotated rectangles are unsupported")
+        x0, y0 = (float(v) for v in artist.get_xy())
+        w, h = float(artist.get_width()), float(artist.get_height())
+        corners = np.array([(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)])
+    else:
+        found = _path_rectangle(artist)
+        if isinstance(found, str):
+            return [*reasons, found], {}
+        corners = found
+        w, h = corners[1, 0] - corners[0, 0], corners[3, 1] - corners[0, 1]
     if artist.get_hatch():
         reasons.append("hatch")
     if artist.get_snap():
@@ -814,11 +860,8 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("only mitred rectangle edges are supported")
     if not filled and edge is None:
         reasons.append("rectangle has neither an opaque face nor an edge")
-    x0, y0 = (float(v) for v in artist.get_xy())
-    w, h = float(artist.get_width()), float(artist.get_height())
     if edge is not None and w == 0 and h == 0:
         reasons.append("stroked zero-size rectangles are unsupported")
-    corners = np.array([(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)])
     if not np.all(np.isfinite(corners)):
         return [*reasons, "nonfinite rectangle geometry"], {}
     for i, limits, pixels in (
@@ -1105,11 +1148,13 @@ MAX_TRIANGLES = 250_000
 
 
 def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """Extract a flat triangle ``PolyCollection`` (``tripcolor``, shading "flat").
+    """Extract a flat ``PolyCollection`` of triangles or axis-aligned rectangles.
 
-    Every path must be one closed straight triangle; a triangle is always simple
-    and convex, so it is emitted exactly as one DATA triangle with its resolved
-    face colour (colour-mapped values are Matplotlib's RGBA; no colour scale).
+    Every path must be one closed straight triangle (``tripcolor``, shading
+    "flat") or one closed axis-aligned rectangle (``broken_barh``). Both are
+    simple and convex, so a triangle is emitted exactly as one DATA triangle and
+    a rectangle as two, with the path's resolved face colour (colour-mapped
+    values are Matplotlib's RGBA; no colour scale).
     Masked triangles are already absent from the collection; fully transparent
     (bad) faces paint nothing and are skipped, like empty mesh cells. Edges,
     translucent faces, offsets and any other polygon are refused.
@@ -1119,7 +1164,7 @@ def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
 
     reasons = []
     if artist.get_transform() is not ax.transData:
-        reasons.append("triangles are not in data coordinates")
+        reasons.append("polygons are not in data coordinates")
     offsets = np.asarray(artist.get_offsets(), dtype=np.float64)
     if (offsets.size and np.any(offsets != 0)) or not isinstance(
         artist.get_offset_transform(), IdentityTransform
@@ -1129,40 +1174,46 @@ def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("hatch")
     edges = np.asarray(artist.get_edgecolor(), dtype=np.float64).reshape(-1, 4)
     widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
-    if edges.size and np.any(edges[:, 3] != 0) and np.any(widths != 0):
-        reasons.append("triangle edge strokes are unsupported")
+    stroked = bool(edges.size and np.any(edges[:, 3] != 0) and np.any(widths != 0))
     paths = artist.get_paths()
     if not paths:
         return [*reasons, "empty polygon collection"], {}
     if len(paths) > MAX_TRIANGLES:
         return [*reasons, f"more than {MAX_TRIANGLES} triangles"], {}
-    corners = []
+    triangle_codes = [Path.MOVETO, Path.LINETO, Path.LINETO, Path.CLOSEPOLY]
+    rectangle_codes = [Path.MOVETO, Path.LINETO, Path.LINETO, Path.LINETO, Path.CLOSEPOLY]
+    corners = []  # DATA triangles of each path, shape (k, 3, 2).
     for path in paths:
-        codes = None if path.codes is None else np.asarray(path.codes)
+        codes = None if path.codes is None else list(np.asarray(path.codes))
         vertices = np.asarray(path.vertices, dtype=np.float64)
-        if (
-            len(vertices) != 4
-            or codes is None
-            or list(codes) != [Path.MOVETO, Path.LINETO, Path.LINETO, Path.CLOSEPOLY]
-        ):
+        if codes == triangle_codes and len(vertices) == 4:
+            corners.append(vertices[None, :3])
+        elif codes == rectangle_codes and len(vertices) == 5 and _axis_aligned(vertices[:4]):
+            corners.append(vertices[[[0, 1, 2], [0, 2, 3]]])
+        else:
             return [
                 *reasons,
-                "polygon collections other than flat triangles (tripcolor) are unsupported",
+                "polygon collections other than flat triangles or axis-aligned rectangles "
+                "are unsupported",
             ], {}
-        corners.append(vertices[:3])
-    triangles = np.asarray(corners)
-    if not np.all(np.isfinite(triangles)):
-        return [*reasons, "nonfinite triangle vertices"], {}
+    if not all(np.all(np.isfinite(c)) for c in corners):
+        return [*reasons, "nonfinite polygon vertices"], {}
     faces = np.asarray(artist.get_facecolor(), dtype=np.float64).reshape(-1, 4)
     if not faces.size:
-        return [*reasons, "unfilled triangles are unsupported"], {}
+        return [*reasons, "unfilled polygons are unsupported"], {}
     faces = np.resize(faces, (len(paths), 4))
     if not np.all(np.isfinite(faces)) or np.any((faces[:, 3] != 0) & (faces[:, 3] != 1)):
-        reasons.append("translucent triangles are unsupported")
+        reasons.append("translucent polygons are unsupported")
     visible = faces[:, 3] == 1
     if not visible.any():
-        reasons.append("no opaque triangle")
-    positions = triangles[visible].reshape(-1, 2)
+        return [*reasons, "no opaque polygon"], {}
+    kept = [(c, f) for c, f, v in zip(corners, faces, visible) if v]
+    positions = np.concatenate([c for c, _ in kept]).reshape(-1, 2)
+    colors = np.concatenate([np.tile(f, (3 * len(c), 1)) for c, f in kept])
+    outline: dict[str, Any] = {}
+    if stroked:
+        found, outline = _face_coloured_outline(artist, corners, faces, edges, widths)
+        reasons += found
     for i, limits, pixels in (
         (0, ax.get_xlim(), ax.bbox.width),
         (1, ax.get_ylim(), ax.bbox.height),
@@ -1171,13 +1222,58 @@ def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
             > MAX_PROJECTION_ERROR_PX
         ):
-            reasons.append("triangle vertices exceed float32 precision")
+            reasons.append("polygon vertices exceed float32 precision")
     if reasons:
         return reasons, {}
     return [], {
         "positions": _frozen(positions, np.float64),
-        "colors": _frozen(np.repeat(faces[visible], 3, axis=0), np.float64),
+        "colors": _frozen(colors, np.float64),
+    } | outline
+
+
+def _face_coloured_outline(
+    artist: Any, corners: list[Any], faces: Any, edges: Any, widths: Any
+) -> tuple[list[str], dict[str, Any]]:
+    """Closed rectangle outlines whose stroke repeats one opaque face colour.
+
+    Agg fills then strokes each path in turn; painting every fill before every
+    outline is identical only when all paths share one colour, so anything else
+    is refused. Collections stroke closed paths with the renderer's round join.
+    """
+    if any(len(c) != 2 for c in corners):
+        return ["polygon edge strokes are only supported on rectangles"], {}
+    count = len(corners)
+    edges, widths = np.resize(edges, (count, 4)), np.resize(widths, count)
+    if not np.allclose(edges, faces, rtol=0, atol=1e-6) or np.any(faces[:, 3] != 1):
+        return ["polygon edge strokes are unsupported unless they repeat the opaque face"], {}
+    if not np.allclose(faces, faces[0], rtol=0, atol=1e-6):
+        return ["stroked polygon collections must use one colour"], {}
+    if not np.all(np.isfinite(widths)) or np.any(widths <= 0) or np.ptp(widths) != 0:
+        return ["polygon edge widths must be one finite positive width"], {}
+    if any(dashes is not None for _, dashes in artist.get_linestyle()):
+        return ["dashed polygon edges are unsupported"], {}
+    if str(artist.get_joinstyle() or "round") != "round":
+        return ["only round-joined polygon edges are supported"], {}
+    loops = [c[0][[0, 1, 2]].tolist() + [c[1][2].tolist(), c[0][0].tolist()] for c in corners]
+    if any(np.ptp(np.asarray(loop), axis=0).min() == 0 for loop in loops):
+        return ["stroked zero-size rectangles are unsupported"], {}
+    return [], {
+        # Round caps at the closing vertex equal the round join Agg paints there.
+        "outline": _frozen(np.asarray(loops, dtype=np.float64).reshape(-1, 2), np.float64),
+        "outline_color": _frozen(faces[0], np.float64),
+        "outline_width": float(widths[0]),
+        "path_lengths": tuple(5 for _ in loops),
     }
+
+
+def _axis_aligned(quad: Any) -> bool:
+    """Four ordered corners whose consecutive edges alternate horizontal/vertical."""
+    edges = np.roll(quad, -1, axis=0) - quad
+    horizontal, vertical = edges[:, 1] == 0, edges[:, 0] == 0
+    return bool(
+        (np.all(horizontal[::2]) and np.all(vertical[1::2]))
+        or (np.all(vertical[::2]) and np.all(horizontal[1::2]))
+    )
 
 
 MAX_MESH_CELLS = 250_000
@@ -1284,7 +1380,7 @@ def _snapshot_axes(
     from matplotlib.image import AxesImage
     from matplotlib.tri import TriContourSet
     from matplotlib.lines import Line2D
-    from matplotlib.patches import Polygon, Rectangle, StepPatch
+    from matplotlib.patches import PathPatch, Polygon, Rectangle, StepPatch
     from matplotlib.text import Text
 
     reasons = _axes_reasons(fig, ax)
@@ -1311,7 +1407,7 @@ def _snapshot_axes(
             extractor, success_kind = _line, "line"
         elif type(artist) in (LineCollection, EventCollection):
             extractor, success_kind = _segments, "segments"
-        elif type(artist) is Rectangle:
+        elif type(artist) in (Rectangle, PathPatch):
             extractor, success_kind = _rectangle, "bar"
         elif type(artist) in (Polygon, StepPatch) and artist.get_fill():
             extractor, success_kind = _filled_steps, "steps-fill"

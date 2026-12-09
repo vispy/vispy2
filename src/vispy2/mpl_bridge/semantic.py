@@ -211,7 +211,7 @@ def _preflight(source: Any) -> None:
     from matplotlib.tri import TriContourSet
     from matplotlib.image import AxesImage
     from matplotlib.lines import Line2D
-    from matplotlib.patches import Polygon, Rectangle, StepPatch
+    from matplotlib.patches import PathPatch, Polygon, Rectangle, StepPatch
     from matplotlib.text import Text
 
     if type(source) is not Figure:
@@ -264,6 +264,7 @@ def _preflight(source: Any) -> None:
                 AxesImage,
                 Line2D,
                 Rectangle,
+                PathPatch,  # Only closed axis-aligned rectangles; others are refused.
                 LineCollection,
                 EventCollection,
                 Polygon,
@@ -560,12 +561,26 @@ def _compile_visuals(
         )
     if artist.kind in ("mesh", "band", "steps-fill", "triangles"):
         assert artist.positions is not None and artist.colors is not None
+        fill = PrimitiveVisual(
+            visual_id,
+            PrimitiveTopology.TRIANGLE_LIST,
+            _frozen(artist.positions, np.float64),
+            _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
+            coordinate_space=CoordinateSpace.DATA,
+        )
+        if artist.kind != "triangles" or artist.outline is None:
+            return (fill,)
+        # Face-coloured rectangle edges (one colour, so fills-then-outlines is exact).
         return (
-            PrimitiveVisual(
-                visual_id,
-                PrimitiveTopology.TRIANGLE_LIST,
-                _frozen(artist.positions, np.float64),
-                _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
+            fill,
+            PathVisual(
+                f"{visual_id}:outline",
+                _frozen(artist.outline, np.float64),
+                artist.path_lengths,
+                _frozen(np.rint(np.clip(artist.outline_color[None], 0, 1) * 255), np.uint8),
+                artist.outline_width * snapshot.dpi / 72.0,
+                cap=StrokeCap.ROUND,
+                join=StrokeJoin.ROUND,
                 coordinate_space=CoordinateSpace.DATA,
             ),
         )
@@ -807,7 +822,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         report.append(
                             SemanticDiagnostic(
                                 "native-triangles",
-                                "Flat tripcolor triangles became one exact DATA triangle each with Matplotlib's resolved face colour (masked triangles omitted, bad values skipped); there is no live colour scale. Native triangles are not edge-antialiased.",
+                                "Flat polygon collection paths (tripcolor triangles, axis-aligned rectangles such as broken_barh) became exact DATA triangles (one per triangle, two per rectangle) with Matplotlib's resolved face colour (masked triangles omitted, bad values skipped); there is no live colour scale. Native triangles are not edge-antialiased.",
                                 group[0].id,
                             )
                         )

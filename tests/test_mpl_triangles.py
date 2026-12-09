@@ -72,10 +72,10 @@ def test_tricontour_lines_follow_the_contour_path():
         (
             lambda ax, t, x: ax.add_collection(
                 __import__("matplotlib.collections").collections.PolyCollection(
-                    [[(0, 0), (1, 0), (1, 1), (0, 1)]], facecolors="k"
+                    [[(0, 0), (1, 0), (1.5, 1), (0, 1)]], facecolors="k"
                 )
             ),
-            "other than flat triangles",
+            "other than flat triangles or axis-aligned rectangles",
         ),
     ],
 )
@@ -85,3 +85,53 @@ def test_triangle_refusals(build, match):
     tri, x, _ = _setup()
     with pytest.raises(SemanticImportError, match=match):
         _compile(lambda ax: build(ax, tri, x))
+
+
+def test_broken_barh_rectangles_become_two_triangles_each():
+    from gsp.protocol import PathVisual, PrimitiveVisual, StrokeCap, StrokeJoin
+
+    def build(ax):
+        ax.broken_barh([(0, 3), (5, 1)], ("CPU 1", 0.4), align="center")
+        ax.broken_barh([(1, 1.5)], ("disk", 0.4), align="center", color="tab:orange")
+        ax.invert_yaxis()
+
+    compiled, _ = _compile(build)
+    visuals = compiled.scene.visuals
+    fills = [v for v in visuals if isinstance(v, PrimitiveVisual)]
+    assert [len(v.positions) for v in fills] == [12, 6]
+    first = np.asarray(fills[0].positions, dtype=np.float64)
+    np.testing.assert_allclose(
+        first[:6], [[0, -0.2], [0, 0.2], [3, 0.2], [0, -0.2], [3, 0.2], [3, -0.2]], atol=1e-6
+    )
+    # Two DATA triangles cover exactly each rectangle's area.
+    tri = first.reshape(-1, 3, 2)
+    u, v = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    areas = 0.5 * np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0])
+    np.testing.assert_allclose(areas.sum(), 0.4 * 3 + 0.4 * 1, rtol=1e-6)
+    np.testing.assert_array_equal(fills[1].colors[0], [255, 127, 14, 255])
+    # color= also sets the 1 pt edge: a face-coloured round-joined loop after the fill.
+    (outline,) = [v for v in visuals if isinstance(v, PathVisual)]
+    assert visuals.index(outline) == visuals.index(fills[1]) + 1
+    assert outline.path_lengths == (5,)
+    np.testing.assert_allclose(
+        outline.positions, [[1, 0.8], [1, 1.2], [2.5, 1.2], [2.5, 0.8], [1, 0.8]], atol=1e-6
+    )
+    assert outline.cap is StrokeCap.ROUND and outline.join is StrokeJoin.ROUND
+    np.testing.assert_array_equal(outline.colors, [[255, 127, 14, 255]])
+    assert outline.widths == pytest.approx(100 / 72)
+    assert any(d.code == "native-triangles" for d in compiled.report)
+
+
+@pytest.mark.parametrize(
+    ("options", "match"),
+    [
+        ({"edgecolor": "k", "linewidth": 2}, "repeat the opaque face"),
+        ({"facecolors": ["r", "b"], "edgecolors": ["r", "b"]}, "one colour"),
+        ({"color": "r", "linestyle": "--"}, "dashed"),
+    ],
+)
+def test_stroked_rectangle_collections_need_one_face_coloured_solid_edge(options, match):
+    from vispy2.mpl_bridge import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match=match):
+        _compile(lambda ax: ax.broken_barh([(0, 3), (4, 1)], (0, 1), **options))

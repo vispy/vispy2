@@ -257,3 +257,7 @@ def test_masked_line_gaps_and_empty_lines():
     ax.plot([0, 1], [np.nan, np.nan])
     with pytest.raises(SemanticImportError, match="finite run"):
         compile_figure(figure)
+    ax.clear()
+    ax.plot([0, 1], [0, 1])
+    ax.plot([], [], "o")  # No vertices at all: Matplotlib paints nothing.
+    assert len(compile_figure(figure).scene.visuals) == 1

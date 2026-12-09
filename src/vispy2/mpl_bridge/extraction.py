@@ -1623,8 +1623,8 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if artist.get_transform_rotates_text():
         reasons.append("transform-rotated text")
     rotation = float(artist.get_rotation()) % 360.0
-    if rotation and artist.get_rotation_mode() != "anchor":
-        reasons.append("rotated text without rotation_mode='anchor'")
+    if artist.get_rotation_mode() not in ("default", "anchor", "xtick", "ytick"):
+        reasons.append(f"rotation mode {artist.get_rotation_mode()!r}")
     if artist.get_verticalalignment() not in _TEXT_ANCHOR_Y:
         reasons.append(f"vertical alignment {artist.get_verticalalignment()!r}")
     if artist.get_horizontalalignment() not in ("left", "center", "right"):
@@ -1698,9 +1698,9 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         along = share * float(width)
         dx = float(line_dx) + np.cos(theta) * along
         dy = float(line_dy) + np.sin(theta) * along
-        if len(info) == 1:
-            # Single line: only the component across the baseline is applied, so the
-            # native anchor keeps the source alignment of the (narrower) native glyphs.
+        if len(info) == 1 and (not rotation or artist.get_rotation_mode() == "anchor"):
+            # Single line aligned in its own frame: only the component across the
+            # baseline is nonzero (up to rounding); dropping the rest keeps exact zeros.
             rise = -np.sin(theta) * dx + np.cos(theta) * dy
             dx, dy = -np.sin(theta) * rise, np.cos(theta) * rise
         strings.append(line)

@@ -78,17 +78,14 @@ def test_offset_annotation_and_bar_labels_become_pixel_offsets():
     np.testing.assert_allclose([t.positions[0] for t in labels], [[2, 3], [5, 6]])
 
 
-def test_rotated_text_requires_anchor_rotation_mode():
-    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+def test_rotated_text_in_every_stock_rotation_mode():
+    from vispy2.mpl_bridge import compile_figure
 
-    figure, ax = _axes()
-    ax.text(5, 5, "up", rotation=90, rotation_mode="anchor")
-    (text,) = _texts(compile_figure(figure).scene)
-    assert float(text.rotation_rad) == pytest.approx(np.pi / 2)
-    figure, ax = _axes()
-    ax.text(5, 5, "up", rotation=90)
-    with pytest.raises(SemanticImportError, match="rotation_mode='anchor'"):
-        compile_figure(figure)
+    for mode in ("anchor", "default", "xtick", "ytick"):
+        figure, ax = _axes()
+        ax.text(5, 5, "up", rotation=90, rotation_mode=mode)
+        (text,) = _texts(compile_figure(figure).scene)
+        assert float(text.rotation_rad) == pytest.approx(np.pi / 2)
 
 
 def test_empty_and_clipped_annotations_paint_nothing():
@@ -207,8 +204,9 @@ def test_multi_line_axes_title_is_refused_before_lowering():
 @pytest.mark.parametrize("ha", ["left", "center", "right"])
 @pytest.mark.parametrize("multialignment", [None, "left", "center", "right"])
 @pytest.mark.parametrize("rotation", [0.0, 30.0])
+@pytest.mark.parametrize("rotation_mode", ["anchor", "default"])
 def test_multiline_text_becomes_one_string_per_line_on_matplotlib_baselines(
-    ha, multialignment, rotation
+    ha, multialignment, rotation, rotation_mode
 ):
     from gsp.protocol import TextAnchorX, TextAnchorY
     from vispy2.mpl_bridge import compile_figure
@@ -222,7 +220,7 @@ def test_multiline_text_becomes_one_string_per_line_on_matplotlib_baselines(
         va="center",
         multialignment=multialignment,
         rotation=rotation,
-        rotation_mode="anchor",
+        rotation_mode=rotation_mode,
     )
     compiled = compile_figure(figure)
     (text,) = _texts(compiled.scene)
@@ -256,3 +254,17 @@ def test_single_line_text_offsets_are_unchanged_by_multiline_support():
     ax.text(5.0, 5.0, "one line", ha="center", va="top")
     (text,) = _texts(compile_figure(figure).scene)
     assert text.offset_values()[0, 0] == 0.0 and text.offset_values()[0, 1] < 0.0
+
+
+def test_default_mode_rotated_single_line_keeps_matplotlib_line_position():
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, ax = _axes(dpi=100)
+    artist = ax.text(5.0, 5.0, "rotated", rotation=45, ha="right", va="bottom")
+    (text,) = _texts(compile_figure(figure).scene)
+    _, info, _ = artist._get_layout(FigureCanvasAgg(figure).get_renderer())
+    (_, (w, _, _), (dx, dy)), theta = info[0], np.deg2rad(45)
+    np.testing.assert_allclose(
+        text.offset_values(), [(dx + np.cos(theta) * w, dy + np.sin(theta) * w)], atol=1e-4
+    )

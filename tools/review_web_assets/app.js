@@ -695,12 +695,74 @@
     return order.slice(index + 1).find(pending) || order.find(pending) || null;
   }
   // Rendering analysis: machine-generated, loaded only when the section is opened.
+  // BEGIN analysis-reader (self-contained: tests evaluate this block on its own)
   const analysisStatus = {
     measured: ['Measured', 'Replayed with the capture runtime; the replay reproduced the saved screenshots byte for byte, so these counts describe the screenshots above.'],
     partial: ['Partial', 'Replay reproduced the saved reference screenshot and the same native outcome; VisPy2 did not draw this figure natively, so only the Matplotlib and extraction levels apply.'],
     unavailable: ['Unavailable', 'No analysis is attached: a fresh replay could not be matched to the saved capture.'],
     absent: ['Not recorded', 'No rendering analysis was recorded for this capture.'],
   };
+  // Capture-time observations are measured in the process that saved the native screenshot; never presented as a replay.
+  const captureStatus = {
+    measured: ['Measured at capture', 'Observed in the same process that saved the native screenshot above, so these counts describe that screenshot. They were measured at capture time, not by a replay.'],
+    partial: ['Partial, at capture', 'Observed while the saved screenshots were captured. VisPy2 did not draw this figure natively, so only the levels reached before the native outcome apply.'],
+  };
+  const statusLabel = (status, observation) => ((observation === 'capture' ? captureStatus[status] : null) || analysisStatus[status] || ['Status not recognized'])[0];
+  // Two on-disk formats: the raw capture analysis and the replay record that wraps one.
+  const ANALYSIS_CAPTURE_SCHEMA = 'vispy2.figure-analysis.v1';
+  const ANALYSIS_CAPTURE_VERSION = 1;
+  const ANALYSIS_REPLAY_SCHEMA = 'vispy2.figure-analysis-record.v1';
+  const CAPTURE_STATUS = {passed: 'measured', unsupported: 'partial', failed: 'partial'};
+  const isRecord = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+  // Returns {ok: true, ...} with one shape for both formats, or {ok: false, error} naming the defect.
+  function normalizeAnalysis(doc, info, f) {
+    const reject = (error) => ({ok: false, error});
+    const shown = (v) => (v === undefined || v === null || v === '') ? '(missing)' : typeof v === 'string' ? v : JSON.stringify(v);
+    if (!isRecord(doc)) return reject('the analysis file is not a JSON object');
+    if (!isRecord(info) || !isRecord(f)) return reject('the figure has no analysis metadata');
+    const levels = (a) => {
+      if (!isRecord(a)) return 'it has no analysis levels';
+      if (!isRecord(a.matplotlib) || !Array.isArray(a.matplotlib.axes)) return 'the Matplotlib level is missing';
+      for (const key of ['extraction', 'gsp', 'datoviz']) if (a[key] != null && !isRecord(a[key])) return `the ${key} level is not an object`;
+      if (a.extraction && !Array.isArray(a.extraction.axes)) return 'the extraction level has no axes';
+      if (a.gsp && (!Array.isArray(a.gsp.visuals) || !Array.isArray(a.gsp.mapping))) return 'the GSP level has no visuals or mapping';
+      if (a.gsp && !a.extraction) return 'it has a GSP scene without an extraction';
+      if (a.datoviz && a.datoviz.observed && !Array.isArray(a.datoviz.visuals)) return 'the Datoviz level has no visuals';
+      return null;
+    };
+    const measuredLevels = (a) => (a.gsp && a.datoviz?.observed && Number.isInteger(a.datoviz.native_visual_objects)) ? null : 'it is marked measured but has no observed GSP scene and Datoviz lowering';
+    const pick = (a) => ({matplotlib: a.matplotlib, extraction: a.extraction ?? null, gsp: a.gsp ?? null, datoviz: a.datoviz ?? null, data_digest: a.data_digest, analyzer_sha256: a.analyzer_sha256});
+    if (doc.schema !== ANALYSIS_CAPTURE_SCHEMA && doc.schema !== ANALYSIS_REPLAY_SCHEMA) return reject(`unsupported analysis schema ${shown(doc.schema)}`);
+    if (!Number.isInteger(doc.figure_index) || doc.figure_index !== f.figure_index) return reject(`it does not describe figure index ${shown(f.figure_index)}`);
+    if (doc.schema === ANALYSIS_CAPTURE_SCHEMA) {
+      if (doc.analyzer_version !== ANALYSIS_CAPTURE_VERSION) return reject(`unsupported capture analyzer version ${shown(doc.analyzer_version)}`);
+      if (info.observation !== 'capture') return reject(`a capture analysis was served where the figure metadata expects ${info.observation || 'no'} observation`);
+      const cap = doc.capture;
+      if (!isRecord(cap) || !(cap.status in CAPTURE_STATUS)) return reject('the capture outcome is missing or unknown');
+      if (CAPTURE_STATUS[cap.status] !== info.status) return reject(`the capture outcome ${shown(cap.status)} contradicts the figure status ${shown(info.status)}`);
+      if (f.native?.status && cap.status !== f.native.status) return reject(`the capture outcome ${shown(cap.status)} differs from the saved native capture ${shown(f.native.status)}`);
+      if (cap.status === 'passed' && cap.screenshot_sha256 !== f.native?.image_sha256) return reject('it was observed for a different native screenshot');
+      const bad = levels(doc) || (info.status === 'measured' ? measuredLevels(doc) : null);
+      if (bad) return reject(bad);
+      return {ok: true, observation: 'capture', status: info.status, label: statusLabel(info.status, 'capture'), reason: captureStatus[info.status][1], analysis: pick(doc), refusal: cap.diagnostic || null,
+        provenance: {observation: 'capture (same process as the saved native screenshot)', schema: doc.schema, analyzer_version: doc.analyzer_version, mode: doc.mode, boundary: doc.boundary, capture_status: cap.status, capture_diagnostic: cap.diagnostic, screenshot_sha256: cap.screenshot_sha256}};
+    }
+    // Replay record: the analysis levels are wrapped with the replay outcome and identity.
+    if (doc.observation !== 'replay') return reject('the replay record does not declare a replay observation');
+    if (info.observation !== 'replay') return reject(`a replay record was served where the figure metadata expects ${info.observation || 'no'} observation`);
+    if (doc.figure_id !== f.id) return reject(`it describes ${shown(doc.figure_id)}, not ${shown(f.id)}`);
+    if (!['measured', 'partial', 'unavailable'].includes(doc.status)) return reject(`unknown replay status ${shown(doc.status)}`);
+    if (doc.status !== info.status) return reject(`the replay status ${shown(doc.status)} contradicts the figure status ${shown(info.status)}`);
+    const saved = doc.identity?.saved_screenshots?.datoviz;
+    if (doc.status === 'measured' && saved !== f.native?.image_sha256) return reject('it was replayed against a different native screenshot');
+    const base = {ok: true, observation: 'replay', status: doc.status, label: statusLabel(doc.status, 'replay'), reason: doc.status_reason || analysisStatus[doc.status][1], refusal: doc.native_capture?.diagnostic || null,
+      provenance: {observation: 'replay', schema: doc.schema, correspondence: doc.correspondence, native_capture: doc.native_capture, ...(doc.identity || {})}};
+    if (doc.status === 'unavailable') return doc.analysis == null ? {...base, analysis: null} : reject('an unavailable replay still carries analysis levels');
+    const bad = levels(doc.analysis) || (doc.status === 'measured' ? measuredLevels(doc.analysis) : null);
+    if (bad) return reject(bad);
+    return {...base, analysis: pick(doc.analysis)};
+  }
+  // END analysis-reader
   const fmt = (value) => {
     if (value === null || value === undefined) return '—';
     if (typeof value === 'number') return Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000);
@@ -728,7 +790,7 @@
     const bySource = new Map(); for (const m of a.gsp?.mapping || []) for (const s of m.sources || []) { if (!bySource.has(s)) bySource.set(s, []); bySource.get(s).push(m); }
     return {artists, extraction, visuals, guides, native, bySource};
   }
-  function analysisTotals(a, j, doc) {
+  function analysisTotals(a, j, n) {
     const count = (list, fn) => list.reduce((acc, x) => { const k = fn(x); acc[k] = (acc[k] || 0) + 1; return acc; }, {});
     const describe = (counts) => Object.entries(counts).map(([k,n]) => `${n} ${k}`).join(', ') || 'none';
     const ext = [...j.extraction.values()]; const visuals = [...j.visuals.values()];
@@ -738,11 +800,19 @@
     const guides = (a.matplotlib?.axes || []).map(ax => Object.entries(ax.guides || {}).filter(([,v]) => v).map(([k,v]) => v === true ? k : `${v} ${k}`).join(', ')).map((g,i) => `axes ${i + 1}: ${g || 'none'}`).join('; ');
     // A native refusal stops before extraction: no snapshot, scene or lowering exists.
     const refused = !a.extraction && !a.gsp;
-    const refusal = `not reached: ${doc.native_capture?.diagnostic || 'the native conversion refused this figure'}`;
+    const refusal = `not reached: ${n.refusal || 'the native conversion refused this figure'}`;
     if (refused) return table(['Level','Count','Detail'], [
       ['Matplotlib axes artists', j.artists.size, describe(count([...j.artists.values()], x => x.type))],
       ['Matplotlib guides', (a.matplotlib?.axes || []).length + ' axes', guides || 'none'],
       ['VisPy2 extraction, GSP visuals, Datoviz objects', '—', refusal],
+      ['GPU draw calls', 'not measured', 'draw calls are not instrumented'],
+    ], 'totals');
+    // Refused after extraction: no GSP scene was built, so no GSP or Datoviz counts exist.
+    if (!a.gsp) return table(['Level','Count','Detail'], [
+      ['Matplotlib axes artists', j.artists.size, describe(count([...j.artists.values()], x => x.type))],
+      ['Matplotlib guides', (a.matplotlib?.axes || []).length + ' axes', guides || 'none'],
+      ['Extraction', ext.length, describe(count(ext, x => x.status))],
+      ['GSP visuals, Datoviz objects', '—', refusal],
       ['GPU draw calls', 'not measured', 'draw calls are not instrumented'],
     ], 'totals');
     return table(['Level','Count','Detail'], [
@@ -792,38 +862,42 @@
     }
     return holder;
   }
-  function analysisBody(doc, f) {
-    const body = el('div'); const a = doc.analysis;
-    const [label, text] = analysisStatus[doc.status] || [doc.status, ''];
-    add(body, add(el('p',`analysis-status ${doc.status}`), el('strong','',`${label}. `), document.createTextNode(doc.status_reason || text)));
+  function analysisBody(doc, info, f) {
+    const body = el('div');
+    const n = normalizeAnalysis(doc, info, f);
+    if (!n.ok) return add(body, add(el('p','analysis-status rejected'), el('strong','','Analysis rejected. '), document.createTextNode(`The rendering analysis file for this figure was not shown: ${n.error}.`)));
+    const a = n.analysis;
+    add(body, add(el('p',`analysis-status ${n.status}`), el('strong','',`${n.label}. `), document.createTextNode(n.reason)));
     if (!a) return body;
     const j = analysisJoin(a);
-    add(body, el('h3','','Totals'), analysisTotals(a, j, doc), el('h3','','By panel and semantic role'), el('p','muted','Roles come from the Axes plotting call that returned each artist (hover for the evidence). Guides (ticks, labels, titles) are counted separately.'), analysisRoles(a, j));
-    if (!a.gsp) return add(body, provenanceDetails(doc, a));
+    add(body, el('h3','','Totals'), analysisTotals(a, j, n), el('h3','','By panel and semantic role'), el('p','muted','Roles come from the Axes plotting call that returned each artist (hover for the evidence). Guides (ticks, labels, titles) are counted separately.'), analysisRoles(a, j));
+    if (!a.gsp) return add(body, provenanceDetails(n));
     const batched = (a.gsp?.mapping || []).filter(m => (m.sources || []).length > 1);
     const split = [...j.bySource.entries()].filter(([,ms]) => ms.length > 1);
     add(body, el('h3','','Batching'), el('p','',`${batched.length} GSP visual${batched.length === 1 ? '' : 's'} batch several artists; ${split.length} artist${split.length === 1 ? ' is' : 's are'} drawn with several GSP visuals (for example fill and outline).`));
     const skipped = [...j.extraction.values()].filter(x => x.status !== 'extracted');
     if (skipped.length) add(body, el('h3','','Omitted and refused artists'), table(['Artist','Type','Status','Reason'], skipped.map(x => [x.source_id, j.artists.get(x.source_id)?.type || x.kind, x.status, x.note || (x.reasons || []).map(fmt).join('; ') || '—'])));
     const details = el('details','technical'); details.append(el('summary','',`Per-artist parameters and statistics (${j.artists.size})`)); details.append(analysisArtists(a, j)); body.append(details);
-    body.append(provenanceDetails(doc, a));
+    body.append(provenanceDetails(n));
     return body;
   }
-  function provenanceDetails(doc, a) {
+  function provenanceDetails(n) {
+    const a = n.analysis;
     const provenance = el('details','technical'); provenance.append(el('summary','','Provenance'));
-    provenance.append(kv({observation: doc.observation, correspondence: doc.correspondence, native_capture: doc.native_capture, analyzer_sha256: a.analyzer_sha256, data_digest: a.data_digest, ...doc.identity, scene: a.gsp?.scene_id, diagnostics: (a.gsp?.diagnostics || []).length}));
+    provenance.append(kv({...n.provenance, analyzer_sha256: a.analyzer_sha256, data_digest: a.data_digest, scene: a.gsp?.scene_id, diagnostics: (a.gsp?.diagnostics || []).length}));
     return provenance;
   }
   function upRendering(main, f) {
-    const info = f.analysis || {status: 'absent'};
-    const section = el('details','technical rendering-analysis'); section.append(el('summary','',`How this figure is rendered · ${(analysisStatus[info.status] || [info.status])[0]}`));
+    const info = isRecord(f.analysis) && f.analysis.status in analysisStatus ? f.analysis : {status: 'absent', reason: 'The figure metadata carries no recognizable rendering analysis.'};
+    const label = statusLabel(info.status, info.observation);
+    const section = el('details','technical rendering-analysis'); section.append(el('summary','',`How this figure is rendered · ${label}`));
     const body = el('div','analysis-body'); section.append(body);
     const url = safeUrl(info.url);
-    if (!url) { add(body, add(el('p',`analysis-status ${info.status}`), el('strong','',`${(analysisStatus[info.status] || [info.status])[0]}. `), document.createTextNode(info.reason || analysisStatus.absent[1]))); main.append(section); return; }
+    if (!url) { add(body, add(el('p',`analysis-status ${info.status}`), el('strong','',`${label}. `), document.createTextNode(info.reason || analysisStatus.absent[1]))); main.append(section); return; }
     body.append(el('p','muted','Loading…'));
     section.addEventListener('toggle', async () => {
       if (!section.open || body.dataset.loaded) return;
-      try { const response = await fetch(url,{cache:'no-store'}); if (!response.ok) throw new Error(`HTTP ${response.status}`); const doc = await response.json(); body.replaceChildren(analysisBody(doc, f)); body.dataset.loaded = '1'; }
+      try { const response = await fetch(url,{cache:'no-store'}); if (!response.ok) throw new Error(`HTTP ${response.status}`); const doc = await response.json(); body.replaceChildren(analysisBody(doc, info, f)); body.dataset.loaded = '1'; }
       catch (error) { body.replaceChildren(el('p','muted',`Analysis unavailable: ${error.message}`)); }
     });
     main.append(section);

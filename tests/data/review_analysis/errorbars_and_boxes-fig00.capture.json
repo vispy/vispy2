@@ -1,0 +1,289 @@
+{
+ "analyzer_sha256": "654e30e9721eb4cf2245f5c1740eacd0d55efe2423e3c28fde290a5593f0e183",
+ "analyzer_version": 1,
+ "boundary": "show",
+ "capture": {
+  "diagnostic": "SemanticImportError: axes:0: unsupported artist type PatchCollection (including invisible artists)",
+  "screenshot": null,
+  "status": "unsupported"
+ },
+ "data_digest": "30f372e8d37c3945ef30e704bc65aaa0cf2066f4629ff1147daeed1a606299e9",
+ "datoviz": null,
+ "extraction": null,
+ "figure_index": 0,
+ "gsp": null,
+ "matplotlib": {
+  "axes": [
+   {
+    "artists": [
+     {
+      "geometry": {
+       "edgecolors": {
+        "count": 0,
+        "unique": [],
+        "unique_count": 0
+       },
+       "facecolors": {
+        "count": 1,
+        "unique": [
+         "#ff000080"
+        ],
+        "unique_count": 1
+       },
+       "finite_offsets": 1,
+       "linewidths_pt": [
+        1.0
+       ],
+       "offset_data": {
+        "dtype": "float64",
+        "extent": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          0.0,
+          0.0
+         ]
+        ],
+        "finite": 2,
+        "max": 0.0,
+        "min": 0.0,
+        "shape": [
+         1,
+         2
+        ]
+       },
+       "offsets": 1,
+       "path_vertices": 25,
+       "paths": 5,
+       "vertex_data": {
+        "dtype": "float64",
+        "extent": [
+         [
+          -0.806335,
+          4.566383
+         ],
+         [
+          1.893958,
+          5.810471
+         ]
+        ],
+        "finite": 50,
+        "max": 5.810471,
+        "min": -0.806335,
+        "shape": [
+         25,
+         2
+        ]
+       }
+      },
+      "label": null,
+      "role": {
+       "call_chain": [
+        "add_collection"
+       ],
+       "evidence": "returned by Axes.add_collection",
+       "key": "",
+       "label": "add_collection",
+       "method": "add_collection"
+      },
+      "source_id": "artist:0:0",
+      "type": "PatchCollection",
+      "visible": true,
+      "zorder": 1.0
+     },
+     {
+      "geometry": {
+       "edgecolors": {
+        "count": 1,
+        "unique": [
+         "#000000ff"
+        ],
+        "unique_count": 1
+       },
+       "facecolors": {
+        "count": 0,
+        "unique": [],
+        "unique_count": 0
+       },
+       "finite_offsets": 1,
+       "linewidths_pt": [
+        1.5
+       ],
+       "offset_data": {
+        "dtype": "float64",
+        "extent": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          0.0,
+          0.0
+         ]
+        ],
+        "finite": 2,
+        "max": 0.0,
+        "min": 0.0,
+        "shape": [
+         1,
+         2
+        ]
+       },
+       "offsets": 1,
+       "path_vertices": 10,
+       "paths": 5,
+       "vertex_data": {
+        "dtype": "float64",
+        "extent": [
+         [
+          -0.806335,
+          4.566383
+         ],
+         [
+          2.833728,
+          4.888927
+         ]
+        ],
+        "finite": 20,
+        "max": 4.888927,
+        "min": -0.806335,
+        "shape": [
+         10,
+         2
+        ]
+       }
+      },
+      "label": null,
+      "role": {
+       "call_chain": [
+        "add_collection",
+        "hlines",
+        "errorbar"
+       ],
+       "evidence": "returned by Axes.errorbar via Axes.hlines via Axes.add_collection",
+       "key": "error bars",
+       "label": "errorbar: error bars",
+       "method": "errorbar"
+      },
+      "source_id": "artist:0:1",
+      "type": "LineCollection",
+      "visible": true,
+      "zorder": 2.0
+     },
+     {
+      "geometry": {
+       "edgecolors": {
+        "count": 1,
+        "unique": [
+         "#000000ff"
+        ],
+        "unique_count": 1
+       },
+       "facecolors": {
+        "count": 0,
+        "unique": [],
+        "unique_count": 0
+       },
+       "finite_offsets": 1,
+       "linewidths_pt": [
+        1.5
+       ],
+       "offset_data": {
+        "dtype": "float64",
+        "extent": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          0.0,
+          0.0
+         ]
+        ],
+        "finite": 2,
+        "max": 0.0,
+        "min": 0.0,
+        "shape": [
+         1,
+         2
+        ]
+       },
+       "offsets": 1,
+       "path_vertices": 10,
+       "paths": 5,
+       "vertex_data": {
+        "dtype": "float64",
+        "extent": [
+         [
+          0.0,
+          4.0
+         ],
+         [
+          1.893958,
+          5.810471
+         ]
+        ],
+        "finite": 20,
+        "max": 5.810471,
+        "min": 0.0,
+        "shape": [
+         10,
+         2
+        ]
+       }
+      },
+      "label": null,
+      "role": {
+       "call_chain": [
+        "add_collection",
+        "vlines",
+        "errorbar"
+       ],
+       "evidence": "returned by Axes.errorbar via Axes.vlines via Axes.add_collection",
+       "key": "error bars",
+       "label": "errorbar: error bars",
+       "method": "errorbar"
+      },
+      "source_id": "artist:0:2",
+      "type": "LineCollection",
+      "visible": true,
+      "zorder": 2.0
+     }
+    ],
+    "guides": {
+     "grid": false,
+     "legend": false,
+     "title": false,
+     "xlabel": false,
+     "xticks": 8,
+     "ylabel": false,
+     "yticks": 11
+    },
+    "index": 0,
+    "title": "",
+    "xlabel": "",
+    "xlim": [
+     -1.074971,
+     4.835019
+    ],
+    "xscale": "linear",
+    "ylabel": "",
+    "ylim": [
+     1.698133,
+     6.006297
+    ],
+    "yscale": "linear"
+   }
+  ],
+  "dpi": 100.0,
+  "figure_artists": [],
+  "size_inches": [
+   6.4,
+   4.8
+  ]
+ },
+ "mode": "native",
+ "schema": "vispy2.figure-analysis.v1"
+}

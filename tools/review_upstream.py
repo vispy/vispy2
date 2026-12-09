@@ -211,6 +211,8 @@ class UpstreamReview:
         self.figures: dict[str, dict] = {}
         self.media: dict[str, tuple[Path, str | None]] = {}
         self.hash_cache: dict[str, tuple[tuple, str]] = {}
+        # Per-example runner records (figures registered/captured), metadata only.
+        self.example_runs: dict[tuple[int, str], dict] = {}
         for index, item in enumerate(ready.get("runs", [])):
             self._load_run(index, item)
         # Earlier runs are kept only to recognise byte-identical screenshot content
@@ -328,6 +330,9 @@ class UpstreamReview:
             },
         }
         self.runs.append(run_info)
+        for record in run.get("examples", []):
+            if isinstance(record, dict) and isinstance(record.get("example_id"), str):
+                self.example_runs[(index, record["example_id"])] = record
         per_example: dict[str, int] = {}
         for figure in run.get("figures", []):
             per_example[figure["example_id"]] = per_example.get(figure["example_id"], 0) + 1

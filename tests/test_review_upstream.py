@@ -652,7 +652,7 @@ def test_dashboard_assets_cover_upstream_controls():
     for text in (
         "['reject','Reject']",
         "media-diagnostic",
-        "All examples in this pilot",
+        "Entire gallery",
         "Next figure",
         "observed_figure",
         "'/api/stop'",
@@ -671,7 +671,9 @@ def test_figure_carries_official_gallery_page_link(pilot):
     # Only https links on matplotlib.org, opened in a new tab without an opener.
     assert "url.protocol === 'https:' && url.hostname === 'matplotlib.org'" in script
     assert "a.target = '_blank'; a.rel = 'noopener noreferrer';" in script
-    assert "'Matplotlib gallery page ↗'" in script and "'Gallery page ↗'" in script
+    views = (web.ASSETS / "inventory.js").read_text()
+    assert "'Matplotlib gallery page ↗'" in script and "'Gallery page ↗'" in views
+    assert "a.target = '_blank'; a.rel = 'noopener noreferrer';" in views
 
 
 def test_figure_page_puts_screenshot_review_before_interactive_runs():

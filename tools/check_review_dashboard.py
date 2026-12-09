@@ -99,14 +99,17 @@ def check_upstream(
             assert workspace.upstream.launcher is not None, snapshot["launch_reason"]
             # The root URL is the Matplotlib gallery; exactly two category links.
             page.goto(url + "/", wait_until="networkidle")
-            gallery = "Original Matplotlib gallery scripts"
+            gallery = "Review next"
             page.get_by_role("heading", name=gallery, exact=True).wait_for()
             assert page.title() == "VisPy2 review"
             assert page.locator("#navigation .nav-category").count() == 2
             assert all(f["section"] == "original" for f in figures)
             assert all(f["approvable"] for f in (figure_by(figures, k) for k in snapshot["batch"]))
             assert 0 < page.locator(".upstream-card").count() == len(snapshot["batch"]) <= 5
-            assert page.locator(".example-list .chip").count() == len(figures)
+            page.goto(url + "/#gallery/all", wait_until="networkidle")
+            page.locator(".inventory-table").wait_for()
+            assert page.locator(".inventory-table .chip").count() == len(figures)
+            page.goto(url + "/", wait_until="networkidle")
             assert not any(d.evaluate("n => n.open") for d in page.locator("details").all())
             for jargon in ("Q0", "R1", "R2", "increment", "provenance", "harness"):
                 visible = page.locator("main").evaluate(
@@ -191,8 +194,9 @@ def check_upstream(
             page.get_by_role("button", name="Add note", exact=True).click()
             assert page.locator("#review-note").is_visible()
             page.get_by_role("button", name="Hide note", exact=True).click()
-            page.goto(url + "/", wait_until="networkidle")
-            assert page.locator(".example-list .gallery-link").count() == len(
+            page.goto(url + "/#gallery/all", wait_until="networkidle")
+            page.locator(".inventory-table").wait_for()
+            assert page.locator(".inventory-table .gallery-link").count() == len(
                 {f["example_id"] for f in figures}
             )
             page.set_viewport_size({"width": 1500, "height": 1000})

@@ -26,6 +26,7 @@ try:
     from .review_windows import arrange_process_windows, desktop_area
     from .review_media import clean_environment, digest, fingerprint, prepare, probe, source_inputs
     from . import review_upstream
+    from .review_inventory import GalleryInventory
     from .review_categories import API_EXAMPLES, CATEGORIES
 except ImportError:
     from review_cases import CASES, ROOT, get_case
@@ -34,9 +35,11 @@ except ImportError:
     from review_windows import arrange_process_windows, desktop_area
     from review_media import clean_environment, digest, fingerprint, prepare, probe, source_inputs
     import review_upstream
+    from review_inventory import GalleryInventory
     from review_categories import API_EXAMPLES, CATEGORIES
 
 ASSETS = ROOT / "tools/review_web_assets"
+ASSET_ROUTES = ("/", "/index.html", "/style.css", "/app.js", "/inventory.js", "/inventory.css")
 VERDICTS = {"pending", "accept", "issue", "defer"}
 # Installed wheel payload roots, compared with the local checkouts for provenance.
 SOURCE_ROOTS = {
@@ -134,6 +137,8 @@ class Workspace:
         runtime_probe=probe,
         upstream: Path | None = None,
         upstream_launcher=None,
+        gallery_audit: Path | None = None,
+        changes_report: Path | None = None,
     ) -> None:
         # Preserve a virtual environment's executable symlink, rather than resolving to base Python.
         self.python = python.expanduser().absolute()
@@ -169,6 +174,16 @@ class Workspace:
             if upstream
             else None
         )
+        # Whole-gallery inventory and changes report: two explicitly configured
+        # files, read-only, served only through their own bounded JSON routes.
+        self.inventory = GalleryInventory(gallery_audit, changes_report)
+
+    def gallery_inventory(self) -> dict:
+        with self.lock:
+            return self.inventory.view(self.upstream)
+
+    def changes_report(self) -> dict:
+        return self.inventory.report()
 
     def current_runtime(self, *, force: bool = False) -> dict:
         if force or time.monotonic() - self.last_probe > 10:
@@ -620,6 +635,10 @@ def handler_for(workspace: Workspace):
             try:
                 if route.path == "/api/review":
                     self.send_json(200, workspace.snapshot())
+                elif route.path == "/api/gallery-inventory":
+                    self.send_json(200, workspace.gallery_inventory())
+                elif route.path == "/api/changes-report":
+                    self.send_json(200, workspace.changes_report())
                 elif route.path == "/api/logs":
                     identifier = parse_qs(route.query).get("id", [""])[0]
                     self.send_json(200, {"text": workspace.logs(identifier)})
@@ -642,7 +661,7 @@ def handler_for(workspace: Workspace):
                     self.send_file(
                         workspace.evidence_file(unquote(route.path[len("/evidence/") :]))
                     )
-                elif route.path in ("/", "/index.html", "/style.css", "/app.js"):
+                elif route.path in ASSET_ROUTES:
                     self.send_file(ASSETS / ("index.html" if route.path == "/" else route.path[1:]))
                 else:
                     self.send_json(404, {"error": "not found"})
@@ -763,6 +782,16 @@ def main() -> None:
         type=Path,
         help="frozen upstream gallery pilot-ready.json to review per output figure",
     )
+    parser.add_argument(
+        "--gallery-audit",
+        type=Path,
+        help="whole-gallery audit corpus.json shown in the Entire gallery view (read only)",
+    )
+    parser.add_argument(
+        "--changes-report",
+        type=Path,
+        help="changes-report.json (and its .md sibling) shown in the Changes report view",
+    )
     parser.add_argument("--port", type=int, default=8297)
     parser.add_argument("--prepare", action="store_true", help="generate media before serving")
     parser.add_argument("--open", action="store_true", help="open the local page in a browser")
@@ -780,6 +809,8 @@ def main() -> None:
         evidence=args.evidence_dir,
         launch_frames=args.launch_frames,
         upstream=args.upstream_ready,
+        gallery_audit=args.gallery_audit,
+        changes_report=args.changes_report,
     )
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(workspace))
     url = f"http://127.0.0.1:{server.server_port}"

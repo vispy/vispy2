@@ -1,0 +1,209 @@
+{
+ "schema": "vispy2.gallery-audit-corpus.v1",
+ "fixture_note": "Hand-written representative fixture shaped like the full-gallery audit rows (2026-12-09 preview); for tests and browser checks only, not the production audit.",
+ "matplotlib_version": "3.11.2",
+ "source_revision": "d3ca9172e392048ec242b90e8423e88d1a3000b2",
+ "page_count": 7,
+ "rows": [
+  {
+   "id": "mpl3.11.2:cat/simple",
+   "example_id": "cat/simple",
+   "title": "Simple line",
+   "gallery_section": "cat",
+   "primary_family": "basic_lines_markers_bars",
+   "features": [
+    "line",
+    "title"
+   ],
+   "eligibility": "plotting",
+   "eligibility_reason": "static figure output",
+   "confidence": "high",
+   "complexity": "low",
+   "static_tier": "B",
+   "tier": "A",
+   "blockers_modest": [],
+   "blockers_architecture": [],
+   "estimated_figures": 1,
+   "estimated_figures_is_lower_bound": false,
+   "page_url": "https://matplotlib.org/stable/gallery/cat/simple.html",
+   "source_url": "https://github.com/matplotlib/matplotlib/blob/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/cat/simple.py",
+   "source_revision": "d3ca9172e392048ec242b90e8423e88d1a3000b2",
+   "requirements": {
+    "third_party": [],
+    "gui": false
+   },
+   "observed": {
+    "status": "all_passed",
+    "candidate": "fixture-other-run",
+    "source_sha256_match": true
+   }
+  },
+  {
+   "id": "mpl3.11.2:cat/multi",
+   "example_id": "cat/multi",
+   "title": "Two figures",
+   "gallery_section": "cat",
+   "primary_family": "basic_lines_markers_bars",
+   "features": [
+    "line",
+    "legend"
+   ],
+   "eligibility": "plotting",
+   "eligibility_reason": "static figure output",
+   "confidence": "medium",
+   "complexity": "low",
+   "static_tier": "B",
+   "tier": "B",
+   "blockers_modest": [],
+   "blockers_architecture": [],
+   "estimated_figures": 2,
+   "estimated_figures_is_lower_bound": false,
+   "page_url": "https://matplotlib.org/stable/gallery/cat/multi.html",
+   "source_url": "https://github.com/matplotlib/matplotlib/blob/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/cat/multi.py",
+   "source_revision": "d3ca9172e392048ec242b90e8423e88d1a3000b2",
+   "requirements": {
+    "third_party": [],
+    "gui": false
+   },
+   "observed": null
+  },
+  {
+   "id": "mpl3.11.2:cat/harder",
+   "example_id": "cat/harder",
+   "title": "Harder",
+   "gallery_section": "cat",
+   "primary_family": "layout_shared_inset_twin",
+   "features": [
+    "twinx"
+   ],
+   "eligibility": "plotting",
+   "eligibility_reason": "static figure output",
+   "confidence": "medium",
+   "complexity": "medium",
+   "static_tier": "C",
+   "tier": "C",
+   "blockers_modest": [
+    "shared/twin axes"
+   ],
+   "blockers_architecture": [],
+   "estimated_figures": null,
+   "estimated_figures_is_lower_bound": false,
+   "page_url": "https://matplotlib.org/stable/gallery/cat/harder.html",
+   "source_url": "https://github.com/matplotlib/matplotlib/blob/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/cat/harder.py",
+   "source_revision": "d3ca9172e392048ec242b90e8423e88d1a3000b2",
+   "requirements": {
+    "third_party": [],
+    "gui": false
+   },
+   "observed": null
+  },
+  {
+   "id": "mpl3.11.2:mplot3d/surface",
+   "example_id": "mplot3d/surface",
+   "title": "Surface",
+   "gallery_section": "mplot3d",
+   "primary_family": "three_d",
+   "features": [
+    "surface"
+   ],
+   "eligibility": "plotting",
+   "eligibility_reason": "static figure output",
+   "confidence": "medium",
+   "complexity": "high",
+   "static_tier": "D",
+   "tier": "D",
+   "blockers_modest": [],
+   "blockers_architecture": [
+    "3D projection import"
+   ],
+   "estimated_figures": null,
+   "estimated_figures_is_lower_bound": false,
+   "page_url": "https://matplotlib.org/stable/gallery/mplot3d/surface.html",
+   "source_url": "https://github.com/matplotlib/matplotlib/blob/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/mplot3d/surface.py",
+   "source_revision": "d3ca9172e392048ec242b90e8423e88d1a3000b2",
+   "requirements": {
+    "third_party": [],
+    "gui": false
+   },
+   "observed": null
+  },
+  {
+   "id": "mpl3.11.2:widgets/slider",
+   "example_id": "widgets/slider",
+   "title": "Slider",
+   "gallery_section": "widgets",
+   "primary_family": "excluded_infrastructure",
+   "features": [],
+   "eligibility": "excluded",
+   "eligibility_reason": "widget demonstration",
+   "confidence": "medium",
+   "complexity": "unknown",
+   "static_tier": "U",
+   "tier": "U",
+   "blockers_modest": [],
+   "blockers_architecture": [],
+   "estimated_figures": null,
+   "estimated_figures_is_lower_bound": false,
+   "page_url": "https://matplotlib.org/stable/gallery/widgets/slider.html",
+   "source_url": "https://github.com/matplotlib/matplotlib/blob/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/widgets/slider.py",
+   "source_revision": "d3ca9172e392048ec242b90e8423e88d1a3000b2",
+   "requirements": {
+    "third_party": [],
+    "gui": true
+   },
+   "observed": null
+  },
+  {
+   "id": "mpl3.11.2:event_handling/pick",
+   "example_id": "event_handling/pick",
+   "title": "Pick with plot",
+   "gallery_section": "event_handling",
+   "primary_family": "basic_lines_markers_bars",
+   "features": [],
+   "eligibility": "mixed",
+   "eligibility_reason": "pick callbacks around a static scatter plot",
+   "confidence": "low",
+   "complexity": "unknown",
+   "static_tier": "U",
+   "tier": "U",
+   "blockers_modest": [],
+   "blockers_architecture": [],
+   "estimated_figures": null,
+   "estimated_figures_is_lower_bound": false,
+   "page_url": "https://matplotlib.org/stable/gallery/event_handling/pick.html",
+   "source_url": "https://github.com/matplotlib/matplotlib/blob/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/event_handling/pick.py",
+   "source_revision": "d3ca9172e392048ec242b90e8423e88d1a3000b2",
+   "requirements": {
+    "third_party": [],
+    "gui": false
+   },
+   "observed": null
+  },
+  {
+   "id": "mpl3.11.2:misc/dynamic",
+   "example_id": "misc/dynamic",
+   "title": "Dynamic",
+   "gallery_section": "misc",
+   "primary_family": "other",
+   "features": [],
+   "eligibility": "needs-audit",
+   "eligibility_reason": "artists created dynamically",
+   "confidence": "low",
+   "complexity": "unknown",
+   "static_tier": "U",
+   "tier": "U",
+   "blockers_modest": [],
+   "blockers_architecture": [],
+   "estimated_figures": null,
+   "estimated_figures_is_lower_bound": true,
+   "page_url": "https://matplotlib.org/stable/gallery/misc/dynamic.html",
+   "source_url": "https://github.com/matplotlib/matplotlib/blob/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/misc/dynamic.py",
+   "source_revision": "d3ca9172e392048ec242b90e8423e88d1a3000b2",
+   "requirements": {
+    "third_party": [],
+    "gui": false
+   },
+   "observed": null
+  }
+ ]
+}

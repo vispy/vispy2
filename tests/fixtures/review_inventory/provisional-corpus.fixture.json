@@ -1,0 +1,217 @@
+{
+ "corpus_digest": "9a558628233511891d30fb6c4b49f2d1a5fca5e0245cc861bacc5961c85d7fb9",
+ "examples": [
+  {
+   "audit": null,
+   "category": "animation",
+   "complexity_tier": 2,
+   "dependencies": [],
+   "eligible": false,
+   "exclusion_reason": "out of scope: animation-framework plumbing",
+   "id": "animation/animate_decay",
+   "page_url": "https://matplotlib.org/stable/gallery/animation/animate_decay.html",
+   "required_features": [],
+   "source_file": null,
+   "source_sha256": null,
+   "source_url": "https://raw.githubusercontent.com/matplotlib/matplotlib/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/animation/animate_decay.py",
+   "tags_basis": "provisional_category_and_name"
+  },
+  {
+   "audit": null,
+   "category": "event_handling",
+   "complexity_tier": 2,
+   "dependencies": [],
+   "eligible": false,
+   "exclusion_reason": "out of scope: event-handler/callback demonstration",
+   "id": "event_handling/coords_demo",
+   "page_url": "https://matplotlib.org/stable/gallery/event_handling/coords_demo.html",
+   "required_features": [],
+   "source_file": null,
+   "source_sha256": null,
+   "source_url": "https://raw.githubusercontent.com/matplotlib/matplotlib/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/event_handling/coords_demo.py",
+   "tags_basis": "provisional_category_and_name"
+  },
+  {
+   "audit": {
+    "code_lines": 11,
+    "dependencies": [],
+    "estimated_figures": 1,
+    "execution_blocked": [],
+    "imports": [
+     "matplotlib.pyplot"
+    ],
+    "required_features": [
+     "axis_labels",
+     "bar",
+     "legend",
+     "titles"
+    ]
+   },
+   "category": "lines_bars_and_markers",
+   "complexity_tier": 1,
+   "dependencies": [],
+   "eligible": true,
+   "exclusion_reason": null,
+   "id": "lines_bars_and_markers/bar_colors",
+   "page_url": "https://matplotlib.org/stable/gallery/lines_bars_and_markers/bar_colors.html",
+   "required_features": [
+    "axis_labels",
+    "bar",
+    "legend",
+    "titles"
+   ],
+   "source_file": "sources/lines_bars_and_markers/bar_colors.py",
+   "source_sha256": "225ff6ddb7f7a00722e8603cce7e69d144d9b2a448accb283aebf686dddaeaf1",
+   "source_url": "https://raw.githubusercontent.com/matplotlib/matplotlib/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/lines_bars_and_markers/bar_colors.py",
+   "tags_basis": "source_audit"
+  },
+  {
+   "audit": {
+    "code_lines": 19,
+    "dependencies": [],
+    "estimated_figures": 1,
+    "execution_blocked": [],
+    "imports": [
+     "matplotlib",
+     "matplotlib.pyplot",
+     "numpy"
+    ],
+    "required_features": [
+     "eventplot",
+     "rc_params"
+    ]
+   },
+   "category": "lines_bars_and_markers",
+   "complexity_tier": 2,
+   "dependencies": [],
+   "eligible": true,
+   "exclusion_reason": null,
+   "id": "lines_bars_and_markers/eventplot_demo",
+   "page_url": "https://matplotlib.org/stable/gallery/lines_bars_and_markers/eventplot_demo.html",
+   "required_features": [
+    "eventplot",
+    "rc_params"
+   ],
+   "source_file": "sources/lines_bars_and_markers/eventplot_demo.py",
+   "source_sha256": "70f144a41054767f696770a58c8c90d62c9197ff07777f0be2dfdceb4bb24467",
+   "source_url": "https://raw.githubusercontent.com/matplotlib/matplotlib/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/lines_bars_and_markers/eventplot_demo.py",
+   "tags_basis": "source_audit"
+  },
+  {
+   "audit": null,
+   "category": "mplot3d",
+   "complexity_tier": 3,
+   "dependencies": [],
+   "eligible": true,
+   "exclusion_reason": null,
+   "id": "mplot3d/scatter3d",
+   "page_url": "https://matplotlib.org/stable/gallery/mplot3d/scatter3d.html",
+   "required_features": [
+    "3d",
+    "scatter"
+   ],
+   "source_file": null,
+   "source_sha256": null,
+   "source_url": "https://raw.githubusercontent.com/matplotlib/matplotlib/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/mplot3d/scatter3d.py",
+   "tags_basis": "provisional_category_and_name"
+  },
+  {
+   "audit": {
+    "code_lines": 13,
+    "dependencies": [],
+    "estimated_figures": 2,
+    "execution_blocked": [],
+    "imports": [
+     "matplotlib",
+     "matplotlib.cbook",
+     "matplotlib.pyplot",
+     "numpy"
+    ],
+    "required_features": [
+     "boxplot",
+     "sample_data"
+    ]
+   },
+   "category": "statistics",
+   "complexity_tier": 2,
+   "dependencies": [],
+   "eligible": true,
+   "exclusion_reason": null,
+   "id": "statistics/bxp",
+   "page_url": "https://matplotlib.org/stable/gallery/statistics/bxp.html",
+   "required_features": [
+    "boxplot",
+    "sample_data"
+   ],
+   "source_file": "sources/statistics/bxp.py",
+   "source_sha256": "cefc48f40dd846a565b5becf15d1be03c08f6f3523eb1ac1acae836606de62bb",
+   "source_url": "https://raw.githubusercontent.com/matplotlib/matplotlib/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/statistics/bxp.py",
+   "tags_basis": "source_audit"
+  },
+  {
+   "audit": {
+    "code_lines": 18,
+    "dependencies": [],
+    "estimated_figures": 1,
+    "execution_blocked": [],
+    "imports": [
+     "matplotlib.pyplot",
+     "numpy"
+    ],
+    "required_features": [
+     "axis_labels",
+     "grid",
+     "layout_engine",
+     "limits",
+     "line",
+     "spectral"
+    ]
+   },
+   "category": "statistics",
+   "complexity_tier": 2,
+   "dependencies": [],
+   "eligible": true,
+   "exclusion_reason": null,
+   "id": "statistics/cohere",
+   "page_url": "https://matplotlib.org/stable/gallery/statistics/cohere.html",
+   "required_features": [
+    "axis_labels",
+    "grid",
+    "layout_engine",
+    "limits",
+    "line",
+    "spectral"
+   ],
+   "source_file": "sources/statistics/cohere.py",
+   "source_sha256": "7e6c09c11d708ed2e3d405f30b8f992b685436bd539f713152bc7b76642be0f1",
+   "source_url": "https://raw.githubusercontent.com/matplotlib/matplotlib/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/statistics/cohere.py",
+   "tags_basis": "source_audit"
+  },
+  {
+   "audit": null,
+   "category": "widgets",
+   "complexity_tier": 2,
+   "dependencies": [],
+   "eligible": false,
+   "exclusion_reason": "out of scope: widget API demonstration",
+   "id": "widgets/slider_demo",
+   "page_url": "https://matplotlib.org/stable/gallery/widgets/slider_demo.html",
+   "required_features": [],
+   "source_file": null,
+   "source_sha256": null,
+   "source_url": "https://raw.githubusercontent.com/matplotlib/matplotlib/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples/widgets/slider_demo.py",
+   "tags_basis": "provisional_category_and_name"
+  }
+ ],
+ "fixture_note": "Representative subset of the runner corpus (vispy2.upstream-gallery-corpus.v1) for tests; not a production inventory.",
+ "inventory": {
+  "index_url": "https://matplotlib.org/stable/gallery/index.html",
+  "pages": 507,
+  "sha256": "431520bbd36b501ae35137bb13371efe8bf2d3fef2e13fa62f90e78e58fc6bff"
+ },
+ "matplotlib_version": "3.11.2",
+ "schema": "vispy2.upstream-gallery-corpus.v1",
+ "source_repository": "https://github.com/matplotlib/matplotlib",
+ "source_revision": "d3ca9172e392048ec242b90e8423e88d1a3000b2",
+ "source_tag": "v3.11.2"
+}

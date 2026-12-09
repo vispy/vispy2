@@ -330,7 +330,7 @@ def test_dashboard_assets_route_two_categories_and_retired_links():
         "This review item was retired",
         "renderApiExample",
         "Ready to review",
-        "All examples in this pilot",
+        "Entire gallery",
         "Next figure →",
         "state-${name}",
         "details','technical'",

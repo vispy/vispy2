@@ -232,11 +232,23 @@
     if (immediate) void save(); else feedbackTimers.set(key, setTimeout(save, 600));
   }
   // Two public categories: the original Matplotlib gallery (default) and a few GSP / VisPy2 API examples.
-  const GALLERY = 'gallery', API = 'api';
+  const GALLERY = 'gallery', API = 'api', GALLERY_ALL = 'gallery/all', GALLERY_CHANGES = 'gallery/changes';
+  // Internal views of the Matplotlib gallery category (not extra categories).
+  const GALLERY_VIEWS = [[GALLERY, 'Review next'], [GALLERY_ALL, 'Entire gallery'], [GALLERY_CHANGES, 'Changes report']];
+  function galleryTabs(main, active) {
+    const tabs = el('nav','gallery-tabs'); tabs.setAttribute('aria-label','Matplotlib gallery views');
+    for (const [id, label] of GALLERY_VIEWS) { const link = el('a', id === active ? 'active' : '', label); link.href = `#${id}`; if (id === active) link.setAttribute('aria-current','page'); tabs.append(link); }
+    main.append(tabs);
+  }
+  // Helpers handed to inventory.js, which renders the two read-only views.
+  const viewContext = () => ({el, add, panel, intro, badge, button, request, galleryUrl, upHash, figureExists: (key) => Boolean(upFigure(key))});
   const categoryName = (id) => state.categories?.[id] || (id === API ? 'GSP / VisPy2 examples' : 'Matplotlib gallery');
   function route() {
     const id = selectedId();
     if (!id || id === GALLERY || id === 'overview' || id === 'upstream') return {page: GALLERY};
+    const view = id.split('?')[0];
+    if (view === GALLERY_ALL) return {page: 'inventory'};
+    if (view === GALLERY_CHANGES) return {page: 'changes'};
     if (id === API) return {page: API};
     if (id.startsWith('upstream:')) { const figure = upFigure(id.slice(9)); return figure ? {page: 'figure', figure} : {page: 'retired', id}; }
     const item = state.cases.find(c => c.id === id);
@@ -246,9 +258,12 @@
   function renderNavigation() {
     const nav = $('#navigation'); nav.replaceChildren();
     const current = route();
-    const inGallery = [GALLERY, 'figure'].includes(current.page), inApi = [API, 'example'].includes(current.page);
+    const inGallery = [GALLERY, 'figure', 'inventory', 'changes'].includes(current.page), inApi = [API, 'example'].includes(current.page);
     const category = (id, count, active) => { const link = el('a', `nav-category${active ? ' active' : ''}`); link.href = `#${id}`; if (active) link.setAttribute('aria-current', 'page'); add(link, el('span', '', categoryName(id)), el('span', 'nav-count', `${count}`)); return link; };
     nav.append(category(GALLERY, upstream()?.counts?.awaiting_verdict ?? 0, inGallery));
+    const views = el('div','nav-upstream nav-views');
+    for (const [id, label] of GALLERY_VIEWS) { const page = {[GALLERY]: GALLERY, [GALLERY_ALL]: 'inventory', [GALLERY_CHANGES]: 'changes'}[id]; const link = el('a', current.page === page ? 'active' : '', label); link.href = `#${id}`; if (current.page === page) link.setAttribute('aria-current','page'); views.append(link); }
+    nav.append(views);
     const queue = upBatch();
     if (queue.length) { const group = el('div','nav-upstream'); group.append(el('div','group-label','Ready to review')); for (const f of queue) { const link = el('a', current.figure?.key === f.key ? 'active' : ''); link.href = upHash(f.key); add(link, el('span','nav-status pending'), el('span','',upTitle(f))); group.append(link); } nav.append(group); }
     nav.append(category(API, state.cases.filter(c => (c.feedback?.verdict || 'pending') === 'pending').length, inApi));
@@ -268,7 +283,9 @@
     else if (current.page === 'example') renderApiExample(main, current.item);
     else if (current.page === API) renderApiOverview(main);
     else if (current.page === 'retired') renderRetired(main, current);
-    else renderGallery(main);
+    else if (current.page === 'inventory') { galleryTabs(main, GALLERY_ALL); if (window.GalleryViews) window.GalleryViews.renderAll(main, viewContext()); else main.append(el('p','muted','The gallery inventory view is unavailable.')); }
+    else if (current.page === 'changes') { galleryTabs(main, GALLERY_CHANGES); if (window.GalleryViews) window.GalleryViews.renderChanges(main, viewContext()); else main.append(el('p','muted','The changes report view is unavailable.')); }
+    else { galleryTabs(main, GALLERY); renderGallery(main); }
     if (focused && document.getElementById(focused)) { document.getElementById(focused).focus({preventScroll:true}); if (selection) document.getElementById(focused).setSelectionRange(...selection); }
   }
   function categoryLinks() {
@@ -551,18 +568,18 @@
   function upAcceptState() { for (const f of upFigures()) { const draft = upDrafts.get(`${f.fingerprint}|${f.key}`); if (draft && !draft.dirty) { draft.verdict = f.feedback.verdict; draft.note = f.feedback.note; } } }
   function renderGallery(main) {
     const u = upstream();
-    intro(main,'MATPLOTLIB GALLERY','Original Matplotlib gallery scripts','Each script is taken unchanged from the official Matplotlib gallery. The VisPy2 run adds one line that selects the VisPy2 backend before the script runs. Compare it with the original Matplotlib output and record whether it works.');
+    intro(main,'MATPLOTLIB GALLERY','Review next','Each script is taken unchanged from the official Matplotlib gallery. The VisPy2 run selects the VisPy2 backend before the script runs. Compare each figure VisPy2 draws with the original Matplotlib output and record whether it works.');
     if (!u) { main.append(el('p','muted','No gallery run is loaded on this server.')); return; }
     restoredBanner(main);
     const c = u.counts;
     const stats = el('div','stats');
-    for (const [value,label,cls] of [[`${c.examples}`,`examples (${c.figures} figures)`,''],[c.native,'figures render with VisPy2','accept'],[c.not_native,'figures not supported yet','issue'],[c.awaiting_verdict,'awaiting your verdict','pending']]) add(stats, add(el('div',`stat ${cls}`), el('strong','',value), el('span','',label)));
+    for (const [value,label,cls] of [[`${c.examples}`,`examples run (${c.figures} figures)`,''],[c.native,'figures render with VisPy2','accept'],[c.not_native,'figures not supported yet','issue'],[c.awaiting_verdict,'awaiting your verdict','pending']]) add(stats, add(el('div',`stat ${cls}`), el('strong','',value), el('span','',label)));
     main.append(stats);
-    main.append(el('p','muted coverage-note',`This is a first pilot of ${c.examples} simple examples, not the whole gallery. Saved verdicts: ${c.verdicts.approve} approved, ${c.verdicts.issue} with issues, ${c.verdicts.reject} rejected, ${c.verdicts.defer} deferred.`));
+    const note = el('p','muted coverage-note',`These counts cover the ${c.examples} examples in the served run, not the whole gallery. Saved verdicts: ${c.verdicts.approve} approved, ${c.verdicts.issue} with issues, ${c.verdicts.reject} rejected, ${c.verdicts.defer} deferred. `);
+    const all = el('a','',`See the entire gallery →`); all.href = `#${GALLERY_ALL}`; note.append(all); main.append(note);
     const batch = panel('Ready to review', u.batch.length ? `${u.queue.length} figure${u.queue.length === 1 ? '' : 's'} rendered by VisPy2 still need${u.queue.length === 1 ? 's' : ''} your verdict. Simplest first.` : 'Every figure that VisPy2 renders has a verdict. New examples will appear here.');
     if (u.batch.length) { const start = el('a','primary-button','Start reviewing →'); start.href = upHash(u.batch[0]); batch.body.append(start); }
     const list = el('div','focus-cases upstream-cards'); upBatch().forEach(f => list.append(upCard(f))); if (list.childElementCount) batch.body.append(list); main.append(batch.node);
-    upCoverage(main);
     const criteria = el('details','technical'); criteria.append(el('summary','','How to judge a figure')); const holder = el('div'); upCriteria(holder, null); criteria.append(holder); main.append(criteria);
     const technical = el('details','technical'); technical.append(el('summary','','Technical details: run identity'));
     const runs = el('div'); for (const run of u.runs || []) { const fields = el('div','candidate'); for (const [label,value] of [['Candidate',run.candidate_id],['Run manifest sha256',run.run_sha256],['Corpus digest',run.corpus_digest],['VisPy2 revision',run.provenance?.vispy2_revision],['GSP revision',run.provenance?.gsp_revision],['Matplotlib source revision',run.provenance?.matplotlib_source_revision],['Harness sha256',run.provenance?.harness_sha256],['Native library sha256',run.provenance?.native_library_sha256],['Packages',Object.entries(run.provenance?.packages || {}).map(([k,v]) => `${k} ${v}`).join(', ')]]) add(fields, add(el('div'),el('span','field-label',label),el('code','',value || 'Not recorded'))); runs.append(fields); }
@@ -579,18 +596,6 @@
     }
     add(card, el('strong','',upTitle(f)), thumbs, add(el('span','focus-badges'), upAutoBadge(f), upVerdict(f)));
     return card;
-  }
-  function upCoverage(main) {
-    const u = upstream();
-    const section = panel('All examples in this pilot', `${u.counts.examples} examples, ${u.counts.figures} figures. Figures that VisPy2 cannot draw yet stay listed here; they are not in the review queue.`);
-    const byExample = new Map(); for (const f of upFigures()) { if (!byExample.has(f.example_id)) byExample.set(f.example_id, []); byExample.get(f.example_id).push(f); }
-    const list = el('ul','example-list');
-    for (const [exampleId, figures] of byExample) {
-      const row = el('li'); row.append(el('span','example-id',exampleId)); const chips = el('span','chips');
-      figures.forEach(f => { const chip = el('a','chip'); chip.href = upHash(f.key); chip.title = `${f.automated.status === 'passed' ? 'Rendered by VisPy2' : 'Not supported by VisPy2 yet'} · ${upVerdictLabels[f.feedback.verdict]}`; add(chip, el('span',`nav-status ${upVerdictBadge[f.feedback.verdict] || 'pending'}`), el('span','',figures.length > 1 ? `Figure ${f.figure_index + 1}` : 'Figure'), el('span',`chip-auto ${f.automated.status === 'passed' ? 'ok' : 'no'}`, f.automated.status === 'passed' ? 'VisPy2' : 'not supported yet')); chips.append(chip); });
-      row.append(chips); const page = galleryLink(figures[0],'gallery-link small','Gallery page ↗'); if (page) row.append(page); list.append(row);
-    }
-    section.body.append(list); main.append(section.node);
   }
   function upCriteria(main, f) {
     const criteria = panel('What to check', 'Does it work the same way? Pixel-identical output is not required.'); const columns = el('div','two-columns');
@@ -971,7 +976,7 @@
   $('#refresh').addEventListener('click',refresh);
   $('#close-image').addEventListener('click',() => $('#image-dialog').close());
   $('#image-dialog').addEventListener('click',event => { if (event.target === $('#image-dialog')) { const rect = event.target.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) event.target.close(); } });
-  window.addEventListener('hashchange',() => { logId = null; logText = ''; render(); window.scrollTo({top:0}); });
+  window.addEventListener('hashchange',() => { logId = null; logText = ''; window.GalleryViews?.invalidate(); render(); window.scrollTo({top:0}); });
   window.addEventListener('beforeunload',event => { if ([...drafts.values(), ...upDrafts.values()].some(d => d.dirty)) { event.preventDefault(); event.returnValue = ''; } });
   refresh();
 })();

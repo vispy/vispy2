@@ -1,0 +1,110 @@
+/* Matplotlib gallery views: tabs, Entire gallery, Changes report. Uses style.css tokens. */
+.gallery-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 18px; border-bottom: 1px solid var(--line); }
+.gallery-tabs { overflow: visible; max-height: none; }
+.gallery-tabs a { margin: 0 0 -1px; padding: 8px 14px; border-radius: 0; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 600; font-size: .9rem; }
+.gallery-tabs a:hover { color: var(--text); background: transparent; text-decoration: none; }
+.gallery-tabs a.active { color: var(--text); background: transparent; border-bottom-color: var(--teal); }
+.nav-views a { font-size: .85rem; padding-left: 20px; }
+.filter label { font-size: .78rem; color: var(--muted); font-weight: 500; }
+
+.inventory-source { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: .875rem; overflow-wrap: anywhere; }
+.inventory-source p + p { margin-top: 4px; }
+.inventory-source details { margin-top: 8px; }
+.inventory-pending { margin-bottom: 16px; border-color: #88734e; }
+.empty-state { padding: 18px; border: 1px dashed var(--line); border-radius: 8px; background: #151b1f; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+
+.inventory-summary h3.sub { font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 4px 0 8px; font-weight: 600; }
+.inventory-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 0 0 14px; gap: 10px; }
+.inventory-stats .stat { padding: 12px 14px; }
+.inventory-stats .stat strong { font-size: 1.5rem; display: block; }
+.inventory-stats .stat span { display: block; }
+.inventory-stats .stat small { display: block; font-size: .75rem; line-height: 1.3; margin-top: 2px; }
+
+/* Rendering status: colour plus icon, label, texture and outline (never colour alone). */
+.render-full { --status: var(--teal); }
+.render-partial { --status: #a9ccff; }
+.render-unsupported { --status: var(--amber); }
+.render-failed { --status: var(--red); }
+.render-not_run { --status: #75858d; }
+.badge.render-full { color: var(--teal); background: #183630; border-color: #3f8574; }
+.badge.render-partial { color: #a9ccff; background: #233247; border-color: #476789; }
+.badge.render-unsupported { color: var(--amber); background: #332f25; border-color: #88734e; }
+.badge.render-failed { color: var(--red); background: #3a2226; border-color: #8a4a52; }
+.badge.render-not_run { color: var(--muted); background: transparent; border-color: #46565e; border-style: dashed; }
+
+.coverage-figure { margin: 6px 0 4px; }
+.coverage-figure figcaption { font-size: .875rem; color: var(--muted); margin-bottom: 6px; }
+.coverage-bar { display: flex; gap: 2px; height: 22px; border-radius: 4px; overflow: hidden; background: var(--bg); }
+.coverage-bar .segment { flex-basis: 0; min-width: 3px; background: var(--status); }
+.coverage-bar .segment.render-failed, .swatch.render-failed { background: repeating-linear-gradient(45deg, var(--red) 0 4px, #7a3a40 4px 7px); }
+.coverage-bar .segment.render-not_run, .swatch.render-not_run { background: transparent; border: 1px dashed var(--status); }
+.coverage-bar .segment.empty { flex: 1; color: var(--muted); font-size: .8rem; padding: 0 8px; line-height: 22px; border: 1px dashed var(--line); background: transparent; }
+.coverage-legend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .85rem; }
+.coverage-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--status); }
+
+.inventory-breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; margin-bottom: 18px; }
+.inventory-breakdowns .static-tiers { grid-column: 1 / -1; }
+.inventory-breakdowns .panel { margin: 0; }
+.inventory-mini { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.inventory-mini th, .inventory-mini td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #222b30; vertical-align: top; }
+.inventory-mini th { color: var(--muted); font-weight: 600; }
+.inventory-mini td:not(:first-child) { font-variant-numeric: tabular-nums; }
+.blocker-list { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; font-size: .85rem; }
+.blocker-list li { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 10px; align-items: center; }
+.blocker-label { overflow-wrap: anywhere; }
+.blocker-count { display: flex; align-items: center; gap: 6px; }
+.blocker-meter { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; background: var(--amber); max-width: 60px; flex: 0 0 auto; }
+.blocker-count strong { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.co-blocking { margin-top: 10px; font-size: .8rem; }
+
+.inventory-filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; margin-bottom: 10px; }
+.filter { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; color: var(--muted); }
+.filter.search { flex: 1 1 220px; }
+.filter input, .filter select { font: inherit; font-size: .875rem; color: var(--text); background: #151b1f; border: 1px solid #46565e; border-radius: 6px; padding: .4rem .55rem; min-width: 0; }
+.filter input:focus-visible, .filter select:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.result-count { font-size: .85rem; margin-bottom: 6px; }
+
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.inventory-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.inventory-table th { position: sticky; top: 0; background: var(--panel); text-align: left; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.inventory-table td { padding: 8px; border-bottom: 1px solid #222b30; vertical-align: top; }
+.inventory-table td > small, .inventory-table td > code, .inventory-table td > span { display: block; }
+.inventory-table td .badge { display: inline-flex; }
+.inventory-table code { font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
+.inventory-table .col-example { min-width: 200px; }
+.inventory-table .col-missing { min-width: 180px; }
+.inventory-table .note { margin-top: 4px; font-size: .75rem; }
+.inventory-row.eligibility-excluded { opacity: .72; }
+.group-row th { background: var(--panel-2); color: var(--text); position: static; }
+.row-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.row-links .gallery-link { margin: 0; }
+.tags { display: flex !important; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.tag { font-size: .7rem; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
+.elig { font-weight: 600; }
+.elig-plotting { color: var(--teal); }
+.elig-mixed, .elig-uncertain { color: #a9ccff; }
+.elig-excluded { color: var(--muted); }
+ul.compact { margin: 2px 0 4px; padding-left: 1.1em; }
+ul.compact.predicted { color: var(--muted); }
+.show-more { margin-top: 10px; }
+
+.report-markdown { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; overflow-wrap: anywhere; }
+.report-markdown h3, .report-markdown h4, .report-markdown h5, .report-markdown h6 { margin-top: 10px; }
+.report-code { white-space: pre-wrap; background: #151b1f; padding: 10px; border-radius: 6px; font-size: .8rem; }
+
+/* Narrow screens: each table row becomes a labelled card. */
+@media (max-width: 760px) {
+  nav .nav-views { display: none; }
+  nav.gallery-tabs { flex-wrap: nowrap; gap: 0; }
+  .gallery-tabs a { padding: 8px 9px; font-size: .82rem; white-space: nowrap; }
+  .inventory-table thead { display: none; }
+  .inventory-table, .inventory-table tbody, .inventory-table tr, .inventory-table td, .inventory-table th { display: block; width: 100%; }
+  .inventory-table tr.inventory-row { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; padding: 4px 0; background: #151b1f; }
+  .inventory-table td { border-bottom: 0; padding: 4px 12px; }
+  .inventory-table td[data-label]::before { content: attr(data-label); display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .inventory-table .col-example, .inventory-table .col-missing { min-width: 0; }
+  .blocker-list li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .filter { flex: 1 1 140px; }
+}
+.revision-warning { color: var(--amber); margin-top: 4px; }

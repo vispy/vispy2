@@ -124,8 +124,20 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
         _reject(f"{source_id}: unsupported minor formatter")
     if type(axis.get_minor_locator()) is not NullLocator:
         _reject(f"{source_id}: minor ticks are unsupported")
-    if type(locator) is NullLocator:
-        _reject(f"{source_id}: disabled major ticks are outside the initial semantic profile")
+    if type(locator) is NullLocator or (type(locator) is FixedLocator and not len(locator.locs)):
+        # Native axes without ticks currently drop the axis label too (engine request R3).
+        if axis.label.get_visible() and axis.label.get_text():
+            _reject(
+                f"{source_id}: labelled axes without ticks are unsupported until the native axis keeps its label (engine request R3)"
+            )
+        report.append(
+            SemanticDiagnostic(
+                "native-no-ticks",
+                "An axis with no major ticks (set_xticks([]) or NullLocator) keeps its spine and draws no ticks, tick labels or grid lines.",
+                source_id,
+            )
+        )
+        return TickSpec(kind=TickSpecKind.NONE, target_count=None)
     if axis.get_converter() is not None:
         if not _is_category_axis(axis):
             _reject(f"{source_id}: unit converters are unsupported")
@@ -232,18 +244,14 @@ def _preflight(source: Any) -> None:
             _reject(f"{context}: shared/twin axes are unsupported")
         if ax.get_axes_locator() is not None:
             _reject(f"{context}: custom axes locator is unsupported")
-        if not ax.axison or not ax.get_visible():
+        if not ax.get_visible():
             _reject(f"{context}: hidden axes are unsupported")
-        if not all(axis.get_visible() for axis in (ax.xaxis, ax.yaxis)):
-            _reject(f"{context}: independently hidden axes are unsupported")
-        if not all(ax.spines[side].get_visible() for side in ("bottom", "left")):
-            _reject(f"{context}: hidden bottom/left spines are unsupported")
-        grids = [
-            any(t.gridline.get_visible() for t in axis.get_major_ticks())
-            for axis in (ax.xaxis, ax.yaxis)
-        ]
-        if grids[0] != grids[1]:
-            _reject(f"{context}: independent X/Y grids are outside the initial semantic profile")
+        if ax.axison and not all(axis.get_visible() for axis in (ax.xaxis, ax.yaxis)):
+            # A hidden native axis drops its whole reserve and the other axis's end
+            # tick label is clipped (engine request R4); axis("off") hides both.
+            _reject(
+                f"{context}: independently hidden X or Y axes are unsupported until native reserves keep tick-label overflow (engine request R4); axis('off') is supported"
+            )
         infrastructure = {id(a) for a in (ax.patch, ax.xaxis, ax.yaxis, *ax.spines.values())}
         infrastructure |= {
             id(t) for t in (ax.title, getattr(ax, "_left_title"), getattr(ax, "_right_title"))
@@ -779,6 +787,19 @@ def compile_figure(source: Any) -> CompiledFigure:
                 ("x", ax.xaxis, AxisDimension.X, AxisSide.BOTTOM),
                 ("y", ax.yaxis, AxisDimension.Y, AxisSide.LEFT),
             ):
+                if not ax.axison:  # axis("off"): no spine, ticks, labels or grid.
+                    guides.append(
+                        AxisGuide(
+                            f"mpl:guide:{axis.source_index}:{name}",
+                            view_id,
+                            dimension,
+                            side,
+                            visible=False,
+                            spine_visible=False,
+                            tick_spec=TickSpec(kind=TickSpecKind.NONE, target_count=None),
+                        )
+                    )
+                    continue
                 grid = [tick.gridline.get_visible() for tick in mpl_axis.get_major_ticks()]
                 if grid and any(grid) != all(grid):
                     _reject(f"{axis.id}:{name}: nonuniform grid visibility is unsupported")

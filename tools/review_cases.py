@@ -318,6 +318,30 @@ CASES = (
             ("stepfilled-histograms", "Stepfilled histograms"),
         )
     ),
+    *(
+        Case(
+            f"mpl-gallery-{name}",
+            title,
+            "Matplotlib gallery adaptations",
+            "Native semantic conversion with ordinary Matplotlib as the reference; see the gallery scope notes.",
+            (
+                "All panels and labels remain legible after resize.",
+                "Hidden axes, missing ticks, single-axis grids and hidden spines stay as authored during pan/zoom.",
+            ),
+            "examples/matplotlib_gallery.py",
+            kind="native-lines",
+            scenario=name,
+            capture_size=(1000, 800),
+            limitations=(
+                "Independent axes with native theme, ticks and guide reserves; no pixel-parity claim. axis('off') panels use the whole panel natively.",
+                "Labelled no-tick axes and a single hidden axis stay refused (Datoviz requests R3/R4).",
+            ),
+        )
+        for name, title in (
+            ("axis-visibility", "axis('off') and no-tick axes"),
+            ("axis-grids-spines", "Single-axis grids and hidden spines"),
+        )
+    ),
     Case(
         "measurements",
         "Measured signal",

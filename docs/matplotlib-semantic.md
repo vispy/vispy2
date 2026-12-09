@@ -24,11 +24,19 @@ Inspect `compiled.report` before interpreting the result as a faithful visual co
 
 ## Bounded contract
 
-The bounded slice supports complete regular grids of one to nine independent axes, with multiple opaque solid/step lines (optionally with markers), disc/square/diamond/triangle scatters and opaque rectangles (bars and bar-type histograms as DATA triangle lists, with optional opaque mitred edges painted after each fill), unfilled step outlines (`hist(histtype="step")`, `stairs`), flat rectilinear `pcolormesh` cells with resolved colours, opaque monotone `fill_between`/`stackplot` bands, unlabelled solid line contours, vertical colorbars bound to GSP colour scales for disc scatters and scalar images, solid opaque line collections (one path subpath per segment), and one nearest/none-sampled image per axis (alone, or fully opaque together with other opaque artists in painter order). It supports linear and inverted limits, native automatic linear ticks or supported explicit ticks/labels, grid visibility, axis labels and panel titles. Data coordinates, marker diameters, image extent and origin are retained. Scalar images are imported as resolved RGBA pixels unless a supported colorbar links them to a GSP colour scale; later color-limit changes require an explicit new import.
+The bounded slice supports complete regular grids of one to nine independent axes, with multiple opaque solid/step lines (optionally with markers), disc/square/diamond/triangle scatters and opaque rectangles (bars and bar-type histograms as DATA triangle lists, with optional opaque mitred edges painted after each fill), unfilled step outlines (`hist(histtype="step")`, `stairs`), opaque filled stairs and `stepfilled` histograms as exact bin rectangles, flat rectilinear `pcolormesh` cells with resolved colours, opaque monotone `fill_between`/`stackplot` bands, unlabelled solid line contours, vertical colorbars bound to GSP colour scales for disc scatters and scalar images, solid opaque line collections (one path subpath per segment), and one nearest/none-sampled image per axis (alone, or fully opaque together with other opaque artists in painter order). It supports linear and inverted limits, native automatic linear ticks or supported explicit ticks/labels, per-axis grid visibility, axis and spine visibility, axis labels and panel titles. Data coordinates, marker diameters, image extent and origin are retained. Scalar images are imported as resolved RGBA pixels unless a supported colorbar links them to a GSP colour scale; later color-limit changes require an explicit new import.
 
-This initial profile requires visible bottom/left axes and spines, nonempty major ticks,
-and matching X/Y grid visibility. Hidden axes/ticks and independently enabled X/Y
-grids are rejected explicitly.
+Axis guides support:
+- `axis("off")`, which hides both axes with their spines, ticks, labels and grid; the panel title stays;
+- hidden bottom/left spines;
+- an X-only or Y-only grid;
+- an axis without major ticks (`set_xticks([])` or `NullLocator`), as long as it has no axis label. It keeps its spine and draws no ticks, tick labels or grid lines.
+
+Two cases stay refused until the native engine requests in GSP's `docs/datoviz-rc4-requests.md` are resolved:
+- a labelled axis without ticks, because the native axis would drop the label (R3);
+- an independently hidden X or Y axis, because the remaining axis's end tick label would be clipped (R4).
+
+Hidden or partially hidden tick labels/marks and top/right ticks are rejected as well.
 
 The source axes bounds describe inner plots, while GSP placements allocate outer panels including guides. This slice deliberately uses deterministic native panel allocation and guide reserves. Native fonts, colors, spines, tick placement, formatting and layout are adaptations, rather than a promise of Matplotlib pixel parity. The existing native translucent-grid composition issue remains an engine review item; the importer does not conceal it by changing grid opacity.
 

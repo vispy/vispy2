@@ -1,6 +1,6 @@
 {
   "schema": "vispy2.review-focus.v2",
-  "default": "gallery-filled-steps",
+  "default": "gallery-axis-guides",
   "batches": [
     {
       "id": "gallery-errorbars-segments",
@@ -236,6 +236,27 @@
       "cases": [
         "mpl-gallery-filled-stairs",
         "mpl-gallery-stepfilled-histograms"
+      ]
+    },
+    {
+      "id": "gallery-axis-guides",
+      "item": "Q13",
+      "title": "Gallery increment: axis off, no-tick axes, single-axis grids and hidden spines",
+      "changes": [
+        "GSP's Datoviz adapter now realizes AxisGuide visible, spine_visible, per-axis grid_visible and TickSpecKind.NONE on native axes (GSP b587627; gated native qualification test).",
+        "The importer lifts its refusals for axis('off'), unlabelled set_xticks([])/NullLocator axes, grid(axis='x'|'y') and hidden bottom/left spines.",
+        "Still refused, with engine requests: labelled axes without ticks (R3: native drops the label) and a single hidden X or Y axis (R4: the other axis's end tick label is clipped)."
+      ],
+      "inspect": [
+        "axis('off') panels: no spines, ticks, labels or grid; the title stays and the data fill the panel (native removes the guide reserve; Matplotlib keeps its subplot margins).",
+        "No-tick panels: the spine stays, with no ticks, tick labels or grid lines on that axis.",
+        "Grid and spine panels: only the requested grid family is drawn, and hidden spines leave their ticks in place.",
+        "Use Initial, Pan and Update: Update scales the first panel's image or bar heights to 70%; the pan is kept.",
+        "Known differences: native plot rectangles (axis('off') fills the panel), native ticks, and the grid drawn above data."
+      ],
+      "cases": [
+        "mpl-gallery-axis-visibility",
+        "mpl-gallery-axis-grids-spines"
       ]
     }
   ]

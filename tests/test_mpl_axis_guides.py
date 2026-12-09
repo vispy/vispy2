@@ -1,0 +1,75 @@
+"""axis("off"), no-tick axes, per-axis grids and hidden spines as AxisGuide fields."""
+
+import pytest
+
+pytest.importorskip("matplotlib")
+
+
+def _guides(build):
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure()
+    ax = figure.subplots()
+    ax.plot([0, 1], [0, 1])
+    build(ax)
+    compiled = compile_figure(figure)
+    return {g.dimension.value: g for g in compiled.scene.axis_guides}, compiled.report
+
+
+def test_axis_off_hides_both_guides():
+    from gsp.protocol import TickSpecKind
+
+    guides, _ = _guides(lambda ax: (ax.set(xlabel="x", ylabel="y", title="T"), ax.axis("off")))
+    for guide in guides.values():
+        assert not guide.visible and not guide.spine_visible and not guide.grid_visible
+        assert guide.label_text is None and guide.tick_spec.kind is TickSpecKind.NONE
+
+
+@pytest.mark.parametrize("hide", ["set_xticks", "null_locator"])
+def test_unlabelled_axis_without_ticks_is_none(hide):
+    from gsp.protocol import TickSpecKind
+    from matplotlib.ticker import NullLocator
+
+    def build(ax):
+        ax.grid(True)
+        if hide == "set_xticks":
+            ax.set_xticks([])
+        else:
+            ax.xaxis.set_major_locator(NullLocator())
+
+    guides, report = _guides(build)
+    assert guides["x"].tick_spec.kind is TickSpecKind.NONE
+    assert guides["x"].visible and guides["x"].spine_visible and not guides["x"].grid_visible
+    assert (
+        guides["y"].tick_spec.kind is TickSpecKind.AUTO_LINEAR_NICE_V0 and guides["y"].grid_visible
+    )
+    assert any(d.code == "native-no-ticks" for d in report)
+
+
+@pytest.mark.parametrize("axis", ["x", "y"])
+def test_single_axis_grid(axis):
+    guides, _ = _guides(lambda ax: ax.grid(True, axis=axis))
+    assert guides[axis].grid_visible
+    assert not guides["y" if axis == "x" else "x"].grid_visible
+
+
+def test_hidden_spines():
+    guides, _ = _guides(lambda ax: ax.spines[["left", "top", "right"]].set_visible(False))
+    assert guides["x"].spine_visible and not guides["y"].spine_visible
+
+
+@pytest.mark.parametrize(
+    ("build", "match"),
+    [
+        (lambda ax: ax.xaxis.set_visible(False), "R4"),
+        (lambda ax: ax.yaxis.set_visible(False), "R4"),
+        (lambda ax: (ax.set_xticks([]), ax.set_xlabel("time")), "R3"),
+        (lambda ax: ax.set_visible(False), "hidden axes"),
+    ],
+)
+def test_axis_guide_refusals(build, match):
+    from vispy2.mpl_bridge import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match=match):
+        _guides(build)

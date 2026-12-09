@@ -152,9 +152,7 @@ def test_unsupported_content_fails_without_raster_fallback(unsupported):
         compile_figure(figure)
 
 
-@pytest.mark.parametrize(
-    "feature", ["hidden_axis", "hidden_spine", "no_ticks", "empty_ticks", "one_grid"]
-)
+@pytest.mark.parametrize("feature", ["hidden_axis", "labelled_no_ticks", "labelled_empty_ticks"])
 def test_unsupported_guide_profiles_are_rejected(feature):
     from matplotlib.figure import Figure
     from matplotlib.ticker import NullLocator
@@ -165,15 +163,13 @@ def test_unsupported_guide_profiles_are_rejected(feature):
     ax.scatter([0, 1], [1, 0], edgecolors="none")
     if feature == "hidden_axis":
         ax.xaxis.set_visible(False)
-    elif feature == "hidden_spine":
-        ax.spines["bottom"].set_visible(False)
-    elif feature == "no_ticks":
+    elif feature == "labelled_no_ticks":
         ax.xaxis.set_major_locator(NullLocator())
-    elif feature == "empty_ticks":
-        ax.set_xticks([])
+        ax.set_xlabel("x")
     else:
-        ax.grid(True, axis="x")
-    with pytest.raises(SemanticImportError):
+        ax.set_xticks([])
+        ax.set_xlabel("x")
+    with pytest.raises(SemanticImportError, match="R4" if feature == "hidden_axis" else "R3"):
         compile_figure(figure)
 
 

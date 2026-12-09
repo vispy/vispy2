@@ -44,6 +44,8 @@ CASES = (
     "multicolored-lines",
     "filled-stairs",
     "stepfilled-histograms",
+    "axis-visibility",
+    "axis-grids-spines",
 )
 
 
@@ -54,6 +56,7 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
     figure, axes = plt.subplots(*shape, figsize=(10, 8), dpi=100, squeeze=False)
     x = np.linspace(0, 10, 121)
     for index, ax in enumerate(axes.flat):
+        finish = None  # Optional per-panel guide override after the shared defaults.
         if case == "steps":
             where = ("pre", "post", "mid")[index]
             sx = np.arange(10)
@@ -765,6 +768,58 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
                 ax.hist(data, bins=bins, histtype="stepfilled", color="#c8d8e8")
                 ax.hist(data, bins=bins, histtype="step", color="#203050", linewidth=1.5)
                 title = "Stepfilled under its step outline"
+        elif case == "axis-visibility":
+            rng = np.random.default_rng(71 + index)
+            if index == 0:
+                gx, gy = np.meshgrid(np.linspace(-2, 2, 48), np.linspace(-2, 2, 36))
+                ax.imshow(
+                    np.exp(-(gx**2) - gy**2) * np.cos(3 * gx),
+                    cmap="viridis",
+                    extent=(-2, 2, -2, 2),
+                    origin="lower",
+                    interpolation="nearest",
+                    aspect="auto",
+                )
+                title = 'imshow with axis("off")'
+                finish = lambda a: a.axis("off")  # noqa: E731
+            elif index == 1:
+                ax.scatter(*rng.normal(0, 1, (2, 120)), s=25, color="#2878c8")
+                title = 'Scatter with axis("off")'
+                finish = lambda a: a.axis("off")  # noqa: E731
+            elif index == 2:
+                ax.plot(x, np.sin(x), color="#d45436", linewidth=2)
+                title = "No X ticks, unlabelled X"
+                finish = lambda a: (a.set_xticks([]), a.set_xlabel(""))  # noqa: E731
+            else:
+                ax.bar(np.arange(6), rng.uniform(1, 5, 6), color="#3a9a5a")
+                title = "No ticks on either axis"
+                finish = lambda a: (  # noqa: E731
+                    a.set_xticks([]),
+                    a.set_yticks([]),
+                    a.set(xlabel="", ylabel=""),
+                )
+        elif case == "axis-grids-spines":
+            rng = np.random.default_rng(81 + index)
+            if index == 0:
+                ax.bar(np.arange(8), rng.uniform(1, 6, 8), color="#2878c8")
+                title = 'grid(axis="y")'
+                finish = lambda a: (a.grid(False), a.grid(True, axis="y"))  # noqa: E731
+            elif index == 1:
+                ax.barh(np.arange(6), rng.uniform(1, 6, 6), color="#e0a030")
+                title = 'grid(axis="x")'
+                finish = lambda a: (a.grid(False), a.grid(True, axis="x"))  # noqa: E731
+            elif index == 2:
+                ax.plot(x, np.cos(x) * np.exp(-x / 6), color="#8050b0", linewidth=2)
+                title = "All spines hidden"
+                finish = lambda a: (a.grid(False), a.spines[:].set_visible(False))  # noqa: E731
+            else:
+                ax.scatter(*rng.uniform(0, 10, (2, 60)), s=30, color="#d45436")
+                title = "Y grid, left spine hidden"
+                finish = lambda a: (  # noqa: E731
+                    a.grid(False),
+                    a.grid(True, axis="y"),
+                    a.spines[["left", "top", "right"]].set_visible(False),
+                )
         else:
             rng = np.random.default_rng(42 + index)
             sx = rng.uniform(0, 10, 160)
@@ -782,6 +837,8 @@ def make_figure(plt: Any, *, case: str = "steps") -> Any:
             title = f"Sized/color-mapped samples {index + 1}"
         ax.set(title=title, xlabel="Position", ylabel="Value")
         ax.grid(True)
+        if finish is not None:
+            finish(ax)
     figure.tight_layout()
     return figure
 

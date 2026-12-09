@@ -735,3 +735,17 @@ def test_filled_stairs_values_update_in_place(native):
     assert len(updated.positions) == len(initial.positions) == 18
     np.testing.assert_array_equal(np.asarray(updated.positions)[2], [1.0, 2.0])
     assert not session.closed
+
+
+def test_axis_off_and_single_axis_grid_render_natively(native):
+    fig, (left, right) = native.plt.subplots(1, 2)
+    left.plot([0, 1], [0, 1])
+    left.axis("off")
+    right.bar([0, 1, 2], [1, 3, 2])
+    right.grid(True, axis="y")
+    right.set_xticks([])
+    native.plt.show(block=False)
+    session = native.sessions[0]
+    guides = {g.id: g for g in session.scene.axis_guides}
+    assert not guides["mpl:guide:0:x"].visible and guides["mpl:guide:1:y"].grid_visible
+    assert not session.closed

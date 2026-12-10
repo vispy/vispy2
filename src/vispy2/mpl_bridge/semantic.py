@@ -36,6 +36,7 @@ from gsp.protocol import (
     PanelPlacement,
     PanelTextGuide,
     PanelTextRole,
+    TitleAlignment,
     PointVisual,
     PathVisual,
     ScalarColorDomain,
@@ -278,6 +279,7 @@ def _preflight(source: Any) -> None:
         StepPatch,
         Wedge,
     )
+    import matplotlib
     from matplotlib.text import Annotation, Text
 
     if type(source) is not Figure:
@@ -362,10 +364,18 @@ def _preflight(source: Any) -> None:
                 _reject(
                     f"{context}: unsupported artist type {type(child).__name__} (including invisible artists)"
                 )
-        if _text(getattr(ax, "_left_title"), context) or _text(
-            getattr(ax, "_right_title"), context
-        ):
-            _reject(f"{context}: only centered titles are supported")
+        for artist, x in ((getattr(ax, "_left_title"), 0.0), (getattr(ax, "_right_title"), 1.0)):
+            if _text(artist, context) and (
+                tuple(artist.get_position()) != (x, 1.0)
+                or not getattr(ax, "_autotitlepos", True)
+                or not np.isclose(
+                    ax.titleOffsetTrans.get_matrix()[1, 2],
+                    matplotlib.rcParams["axes.titlepad"] * ax.figure.dpi / 72,
+                )
+            ):
+                _reject(
+                    f"{context}: left/right titles with a custom position or pad are unsupported"
+                )
         if (
             ax.xaxis.get_label_position() != "bottom"
             or str(ax.yaxis.get_label_position()) != "left"
@@ -1255,15 +1265,24 @@ def compile_figure(source: Any) -> CompiledFigure:
                         axis.id,
                     )
                 )
-            title = _text(ax.title, f"{axis.id}:title")
-            if "\n" in title or "\r" in title:
-                _reject(f"{axis.id}:title: multi-line axes titles are unsupported")
-            if title:
-                titles.append(
-                    PanelTextGuide(
-                        f"mpl:title:{axis.source_index}", panel_id, PanelTextRole.TITLE, title
+            for suffix, artist, alignment in (
+                ("", ax.title, TitleAlignment.CENTER),
+                (":left", getattr(ax, "_left_title"), TitleAlignment.LEFT),
+                (":right", getattr(ax, "_right_title"), TitleAlignment.RIGHT),
+            ):
+                title = _text(artist, f"{axis.id}:title{suffix}")
+                if "\n" in title or "\r" in title:
+                    _reject(f"{axis.id}:title: multi-line axes titles are unsupported")
+                if title:
+                    titles.append(
+                        PanelTextGuide(
+                            f"mpl:title:{axis.source_index}{suffix}",
+                            panel_id,
+                            PanelTextRole.TITLE,
+                            title,
+                            alignment=alignment,
+                        )
                     )
-                )
         links = _view_links(source, view_ids)
         hidden = [
             g.id

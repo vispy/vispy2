@@ -92,3 +92,25 @@ def test_shared_fixed_aspect_and_twin_axes_stay_refused():
     ax.twinx().plot([0, 1], [0, 1])
     with pytest.raises(SemanticImportError):
         _compile(figure)
+
+
+def test_left_and_right_titles_become_aligned_title_guides():
+    from gsp.protocol import TitleAlignment
+
+    figure, ax = _subplots()
+    ax.set_title("Left", loc="left")
+    ax.set_title("Centre")
+    ax.set_title("Right", loc="right")
+    titles = {g.alignment: g.text for g in _compile(figure).scene.panel_text_guides}
+    assert titles == {
+        TitleAlignment.LEFT: "Left",
+        TitleAlignment.CENTER: "Centre",
+        TitleAlignment.RIGHT: "Right",
+    }
+
+
+def test_left_title_with_custom_pad_is_refused():
+    figure, ax = _subplots()
+    ax.set_title("Left", loc="left", pad=-14)
+    with pytest.raises(SemanticImportError, match="custom position or pad"):
+        _compile(figure)

@@ -1560,7 +1560,9 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     Gouraud ``pcolormesh`` reproduces ``QuadMesh._convert_mesh_to_triangles``:
     four triangles per cell around the corner-mean centre, with per-vertex RGBA
     (the centre colour is the mean of the corners) and cells touching a masked
-    vertex dropped. Edges, hatching and partial transparency are refused.
+    vertex dropped. Uniform solid opaque ``pcolor`` cell edges on a rectilinear
+    grid become a closed DATA ring per drawn cell (see ``_mesh_edges``); other
+    edges, hatching and partial transparency are refused.
     """
     from matplotlib.transforms import IdentityTransform
 
@@ -1578,10 +1580,8 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append(f"{shading} mesh shading is unsupported; use flat or nearest")
     if artist.get_hatch():
         reasons.append("hatch")
-    edges = np.asarray(artist.get_edgecolor(), dtype=np.float64).reshape(-1, 4)
-    widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
-    if edges.size and np.any(edges[:, 3] != 0) and np.any(widths != 0):
-        reasons.append("mesh cell edges are unsupported")
+    found, stroke, stroke_width = _mesh_stroke(artist, gouraud)
+    reasons += found
     coordinates = np.asarray(artist.get_coordinates(), dtype=np.float64)
     if coordinates.ndim != 3 or coordinates.shape[2] != 2 or min(coordinates.shape[:2]) < 2:
         return [*reasons, "mesh coordinates are not a 2D grid"], {}
@@ -1621,6 +1621,7 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         corner_colors = corner_colors[drawn]
         checked = corner_colors.reshape(-1, 4)
     else:
+        drawn = np.ones(rows * columns, dtype=bool)
         if type(artist).__name__ == "PolyQuadMesh":
             # pcolor: Matplotlib draws (and colours) only the unmasked cells, in
             # row-major order; masked cells paint nothing and stay omitted here.
@@ -1669,9 +1670,89 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             "colors": _frozen(colors, np.float64),
         }
     triangles = quads[visible][:, [0, 1, 2, 0, 2, 3]].reshape(-1, 2)
-    return [], {
+    data = {
         "positions": _frozen(triangles, np.float64),
         "colors": _frozen(np.repeat(faces[visible], 6, axis=0), np.float64),
+    }
+    if stroke is not None:
+        found, edges = _mesh_edges(artist, coordinates, quads, drawn, stroke, stroke_width, ax)
+        if found:
+            return found, {}
+        data.update(edges)
+    return [], data
+
+
+def _mesh_stroke(artist: Any, gouraud: bool) -> tuple[list[str], Any, float]:
+    """Return a uniform opaque solid ``pcolor`` cell edge colour and width, or reasons.
+
+    ``None`` means no visible edge. Only ``PolyQuadMesh`` (``pcolor``) edges are
+    qualified: ``pcolormesh`` (``QuadMesh``) snaps its cells to pixels by default and
+    draws edges for masked cells too, which stay refused.
+    """
+    edges = np.asarray(artist.get_edgecolor(), dtype=np.float64).reshape(-1, 4)
+    widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
+    if not edges.size or not np.any(edges[:, 3] != 0) or not np.any(widths != 0):
+        return [], None, 0.0
+    if gouraud or type(artist).__name__ != "PolyQuadMesh":
+        return ["pcolormesh cell edges are unsupported (pixel-snapped QuadMesh)"], None, 0.0
+    reasons = []
+    if len(edges) != 1 or len(widths) != 1:
+        reasons.append("mesh cell edges must share one colour and one width")
+    elif not np.all(np.isfinite(edges[0])) or edges[0, 3] != 1:
+        reasons.append("transparent mesh cell edges are unsupported")
+    elif not np.isfinite(widths[0]) or widths[0] < 0:
+        reasons.append("invalid mesh cell edge width")
+    if any(dashes is not None for _, dashes in artist.get_linestyle()):
+        reasons.append("dashed mesh cell edges are unsupported")
+    if artist.get_snap():
+        reasons.append("forced pixel snapping")
+    if reasons:
+        return reasons, None, 0.0
+    return [], edges[0], float(widths[0])
+
+
+def _mesh_edges(
+    artist: Any,
+    coordinates: Any,
+    quads: Any,
+    drawn: Any,
+    stroke: Any,
+    width: float,
+    ax: Axes,
+) -> tuple[list[str], dict[str, Any]]:
+    """Each drawn ``pcolor`` cell's closed edge ring as DATA polylines.
+
+    Agg paints every cell's face and then its edge, cell by cell. On a rectilinear
+    grid the cells do not overlap, so a later face can only reach an earlier edge
+    within half a stroke width of its own boundary, which its own edge (same colour,
+    width and join) repaints: all faces, then all edges, paints the same pixels.
+    Curvilinear grids could overlap and stay refused.
+    """
+    from .patches import stroke_runs
+
+    x, y = coordinates[..., 0], coordinates[..., 1]
+    dx, dy = np.diff(x[0]), np.diff(y[:, 0])
+    if not (
+        np.all(x == x[0])
+        and np.all(y == y[:, :1])
+        and (np.all(dx > 0) or np.all(dx < 0))
+        and (np.all(dy > 0) or np.all(dy < 0))
+    ):
+        return ["mesh cell edges on non-rectilinear grids are unsupported"], {}
+    join = artist.get_joinstyle() or "round"  # GraphicsContextBase defaults to round.
+    rings = [(quad, True) for quad in quads[drawn]]
+    found, runs, cap = stroke_runs(rings, "butt", join)
+    if found:
+        return found, {}
+    outline = np.concatenate(runs)
+    return [], {
+        "outline": _frozen(outline, np.float64),
+        "outline_lengths": tuple(len(r) for r in runs),
+        "outline_color": _frozen(stroke, np.float64),
+        "outline_width": width,
+        "outline_extent": _edge_box(ax, outline, width, math.sqrt(2.0)),
+        "cap": cap,
+        "join": str(join),
     }
 
 

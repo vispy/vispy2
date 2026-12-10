@@ -1008,6 +1008,25 @@ def _compile_visuals(
             _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
             coordinate_space=CoordinateSpace.DATA,
         )
+        if artist.kind == "mesh" and artist.outline is not None:
+            # pcolor cell edges: one closed ring per drawn cell, painted after all
+            # faces (exact on rectilinear grids, see extraction._mesh_edges).
+            width_px = artist.outline_width * snapshot.dpi / 72.0
+            colors = np.tile(artist.outline_color, (len(artist.outline_lengths), 1))
+            return (
+                fill,
+                PathVisual(
+                    f"{visual_id}:outline",
+                    _frozen(artist.outline, np.float64),
+                    artist.outline_lengths,
+                    _frozen(np.rint(np.clip(colors, 0, 1) * 255), np.uint8),
+                    width_px,
+                    cap=StrokeCap(artist.cap),
+                    join=StrokeJoin(artist.join),
+                    miter_limit=_agg_miter_limit(np.array([width_px]), artist.join),
+                    coordinate_space=CoordinateSpace.DATA,
+                ),
+            )
         if artist.kind != "triangles" or artist.outline is None:
             return (fill,)
         # Face-coloured rectangle edges (one colour, so fills-then-outlines is exact).
@@ -1427,7 +1446,12 @@ def compile_figure(source: Any) -> CompiledFigure:
                         report.append(
                             SemanticDiagnostic(
                                 "native-mesh",
-                                "pcolormesh/pcolor became DATA cell triangles with Matplotlib's resolved cmap/norm RGBA (prebaked; no live colour scale). Flat cells: two triangles per convex source quad, fully transparent (masked) cells omitted. Gouraud cells: Matplotlib's own four-triangle fan with per-vertex RGBA interpolated linearly by the GPU. Native mesh triangles are not antialiased.",
+                                "pcolormesh/pcolor became DATA cell triangles with Matplotlib's resolved cmap/norm RGBA (prebaked; no live colour scale). Flat cells: two triangles per convex source quad, fully transparent (masked) cells omitted. Gouraud cells: Matplotlib's own four-triangle fan with per-vertex RGBA interpolated linearly by the GPU. Native mesh triangles are not antialiased."
+                                + (
+                                    " pcolor cell edges: one closed DATA ring per drawn cell with the source colour, point width and join, painted after all faces (equal to Agg's per-cell order on a rectilinear grid); strokes are not pixel-snapped."
+                                    if group[0].outline is not None
+                                    else ""
+                                ),
                                 group[0].id,
                             )
                         )

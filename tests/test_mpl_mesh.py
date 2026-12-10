@@ -97,11 +97,64 @@ def test_pcolor_cells_match_pcolormesh_and_masked_cells_paint_nothing():
     np.testing.assert_array_equal(poly.colors, mesh.colors)
 
 
-def test_pcolor_cell_edges_stay_refused():
+def test_pcolor_cell_edges_become_one_closed_ring_per_drawn_cell():
+    from gsp.protocol.visuals import PathVisual, PrimitiveVisual
+
+    x, y = np.array([0.0, 1.0, 3.0, 7.0]), np.array([-1.0, 0.0, 2.5])
+    z = np.ma.masked_array([[1.0, 2.0, 3.0], [4.0, 5.0, 9.0]], mask=[[0, 1, 0], [0, 0, 0]])
+    compiled = _compile(lambda ax: ax.pcolor(x, y, z, edgecolors="k", linewidths=4))
+    fill, edges = compiled.scene.visuals
+    assert isinstance(fill, PrimitiveVisual) and isinstance(edges, PathVisual)
+    assert len(_cells(fill)) == 5
+    # Five drawn cells (the masked one paints nothing), each a ring opened at the
+    # midpoint of its longest edge and walked once around (six vertices).
+    assert edges.path_lengths == (6,) * 5
+    rings = np.asarray(edges.positions).reshape(5, 6, 2)
+    np.testing.assert_array_equal(rings[:, 0], rings[:, -1])
+    boxes = {(*map(float, r.min(axis=0)), *map(float, r.max(axis=0))) for r in rings}
+    cells = {(x[j], y[i], x[j + 1], y[i + 1]) for i in range(2) for j in range(3)}
+    assert boxes == cells - {(1.0, -1.0, 3.0, 0.0)}  # every drawn cell, not the masked one
+    assert np.all(np.asarray(edges.colors) == [0, 0, 0, 255])
+    assert edges.join.value == "round" and edges.cap.value == "butt"
+    np.testing.assert_allclose(edges.widths, 4 * 100 / 72)  # points at the figure dpi
+    assert any("pcolor cell edges" in d.message for d in compiled.report)
+
+
+def test_pcolor_cell_edges_keep_an_explicit_miter_join_and_agg_limit():
+    (_, edges) = _compile(
+        lambda ax: ax.pcolor(np.ones((2, 2)), edgecolors="r", linewidths=0.5, joinstyle="miter")
+    ).scene.visuals
+    assert edges.join.value == "miter"
+    assert edges.miter_limit == 1.0  # Agg's limit is the width in pixels (0.69 px, floored)
+
+
+@pytest.mark.parametrize(
+    ("build", "match"),
+    [
+        (lambda ax: ax.pcolormesh(np.ones((2, 2)), edgecolors="k"), "pcolormesh cell edges"),
+        (
+            lambda ax: ax.pcolor(np.ones((2, 2)), edgecolors=["k", "r", "k", "r"]),
+            "one colour and one width",
+        ),
+        (lambda ax: ax.pcolor(np.ones((2, 2)), edgecolors=(0, 0, 0, 0.5)), "transparent"),
+        (lambda ax: ax.pcolor(np.ones((2, 2)), edgecolors="k", linestyles="--"), "dashed"),
+        (lambda ax: ax.pcolor(np.ones((2, 2)), edgecolors="k", snap=True), "snapping"),
+        (
+            lambda ax: ax.pcolor(
+                np.array([[0.0, 1.0, 2.0], [0.5, 1.5, 2.5]]),
+                np.array([[0.0, 0.0, 0.0], [1.0, 1.2, 1.0]]),
+                np.array([[1.0, 2.0]]),
+                edgecolors="k",
+            ),
+            "non-rectilinear",
+        ),
+    ],
+)
+def test_unqualified_mesh_cell_edges_are_refused(build, match):
     from vispy2.mpl_bridge import SemanticImportError
 
-    with pytest.raises(SemanticImportError, match="cell edges"):
-        _compile(lambda ax: ax.pcolor(np.ones((2, 2)), edgecolors="k", linewidths=2))
+    with pytest.raises(SemanticImportError, match=match):
+        _compile(build)
 
 
 def test_curvilinear_convex_cells_keep_their_source_corners():

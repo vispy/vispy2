@@ -1549,13 +1549,17 @@ MAX_MESH_CELLS = 250_000
 
 
 def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """Extract a flat-shaded rectilinear ``pcolormesh``/``pcolor`` as opaque DATA cell triangles.
+    """Extract a ``pcolormesh``/``pcolor`` as opaque DATA triangles.
 
-    Cell colours are Matplotlib's own resolved RGBA after cmap and norm (including
+    Flat cells use Matplotlib's own resolved RGBA after cmap and norm (including
     under/over/bad colours); fully transparent cells (masked with the default bad
-    colour) are omitted, never filled. Cell edges come from the source X/Y
-    boundaries. Curvilinear meshes, Gouraud shading, edges, hatching and partial
-    transparency are refused.
+    colour) are omitted, never filled. Cell corners come from the source
+    coordinates, so curvilinear grids keep their exact quads; each quad must be
+    convex (or degenerate), where two triangles paint exactly the quad Agg fills.
+    Gouraud ``pcolormesh`` reproduces ``QuadMesh._convert_mesh_to_triangles``:
+    four triangles per cell around the corner-mean centre, with per-vertex RGBA
+    (the centre colour is the mean of the corners) and cells touching a masked
+    vertex dropped. Edges, hatching and partial transparency are refused.
     """
     from matplotlib.transforms import IdentityTransform
 
@@ -1568,7 +1572,8 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     ):
         reasons.append("mesh offsets are unsupported")
     shading = getattr(artist, "_shading", "flat")
-    if shading != "flat":
+    gouraud = shading == "gouraud" and type(artist).__name__ == "QuadMesh"
+    if shading != "flat" and not gouraud:
         reasons.append(f"{shading} mesh shading is unsupported; use flat or nearest")
     if artist.get_hatch():
         reasons.append("hatch")
@@ -1581,58 +1586,88 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return [*reasons, "mesh coordinates are not a 2D grid"], {}
     if not np.all(np.isfinite(coordinates)):
         return [*reasons, "nonfinite mesh coordinates"], {}
-    xs, ys = coordinates[0, :, 0], coordinates[:, 0, 1]
-    if not (
-        np.array_equal(coordinates[..., 0], np.broadcast_to(xs, coordinates.shape[:2]))
-        and np.array_equal(coordinates[..., 1], np.broadcast_to(ys[:, None], coordinates.shape[:2]))
-    ):
-        return [*reasons, "curvilinear (non-rectilinear) meshes are unsupported"], {}
     rows, columns = coordinates.shape[0] - 1, coordinates.shape[1] - 1
     if rows * columns > MAX_MESH_CELLS:
         return [*reasons, f"mesh exceeds {MAX_MESH_CELLS} cells"], {}
+    # Cell (row i, column j) has corners a=(i, j), b=(i, j+1), c=(i+1, j+1), d=(i+1, j).
+    a, b = coordinates[:-1, :-1], coordinates[:-1, 1:]
+    c, d = coordinates[1:, 1:], coordinates[1:, :-1]
+    quads = np.stack([a, b, c, d], axis=2).reshape(-1, 4, 2)
+    edge = np.roll(quads, -1, axis=1) - quads
+    turn = (
+        edge[:, :, 0] * np.roll(edge, -1, axis=1)[:, :, 1]
+        - edge[:, :, 1] * np.roll(edge, -1, axis=1)[:, :, 0]
+    )
+    # Gouraud reproduces Matplotlib's own triangle fan, so only flat cells need
+    # the two-triangle split to equal Agg's filled quad.
+    if not gouraud and np.any((turn > 0).any(axis=1) & (turn < 0).any(axis=1)):
+        reasons.append("non-convex or self-intersecting mesh cells are unsupported")
     faces = np.asarray(artist.get_facecolor(), dtype=np.float64)
-    if type(artist).__name__ == "PolyQuadMesh":
-        # pcolor: Matplotlib draws (and colours) only the unmasked cells, in
-        # row-major order; masked cells paint nothing and stay omitted here.
-        drawn = np.asarray(artist._get_unmasked_polys(), dtype=bool).ravel()
-        if drawn.shape != (rows * columns,) or faces.shape != (int(drawn.sum()), 4):
+    if gouraud:
+        vertices = (rows + 1) * (columns + 1)
+        if faces.shape != (vertices, 4):
+            return [*reasons, "mesh colours are not resolved per vertex"], {}
+        grid = faces.reshape(rows + 1, columns + 1, 4).copy()
+        values = artist.get_array()
+        if np.ma.is_masked(values):
+            grid[np.ma.getmaskarray(values).reshape(rows + 1, columns + 1), 3] = np.nan
+        corner_colors = np.stack(
+            [grid[:-1, :-1], grid[:-1, 1:], grid[1:, 1:], grid[1:, :-1]], axis=2
+        ).reshape(-1, 4, 4)
+        # Matplotlib drops each triangle whose centre alpha is NaN, i.e. the whole
+        # cell once any corner is masked.
+        drawn = ~np.isnan(corner_colors[..., 3]).any(axis=1)
+        corner_colors = corner_colors[drawn]
+        checked = corner_colors.reshape(-1, 4)
+    else:
+        if type(artist).__name__ == "PolyQuadMesh":
+            # pcolor: Matplotlib draws (and colours) only the unmasked cells, in
+            # row-major order; masked cells paint nothing and stay omitted here.
+            drawn = np.asarray(artist._get_unmasked_polys(), dtype=bool).ravel()
+            if drawn.shape != (rows * columns,) or faces.shape != (int(drawn.sum()), 4):
+                return [*reasons, "mesh colours are not resolved per cell"], {}
+            full = np.zeros((rows * columns, 4))
+            full[drawn] = faces
+            faces = full
+        if faces.shape != (rows * columns, 4):
             return [*reasons, "mesh colours are not resolved per cell"], {}
-        full = np.zeros((rows * columns, 4))
-        full[drawn] = faces
-        faces = full
-    if faces.shape != (rows * columns, 4):
-        return [*reasons, "mesh colours are not resolved per cell"], {}
-    if not np.all(np.isfinite(faces)):
+        checked = faces
+    if not np.all(np.isfinite(checked)):
         return [*reasons, "nonfinite mesh colours"], {}
-    if np.any((faces[:, 3] != 0) & (faces[:, 3] != 1)):
+    if np.any((checked[:, 3] != 0) & (checked[:, 3] != 1)):
         reasons.append("translucent mesh cells are unsupported")
-    visible = faces[:, 3] == 1
-    if not visible.any():
-        reasons.append("mesh has no opaque cells")
-    for i, limits, pixels, values in (
-        (0, ax.get_xlim(), ax.bbox.width, xs),
-        (1, ax.get_ylim(), ax.bbox.height, ys),
+    if gouraud:
+        if np.any(corner_colors[..., 3] != 1):
+            reasons.append("translucent mesh vertices are unsupported")
+        if not len(corner_colors):
+            reasons.append("mesh has no opaque cells")
+    else:
+        visible = faces[:, 3] == 1
+        if not visible.any():
+            reasons.append("mesh has no opaque cells")
+    for i, limits, pixels in (
+        (0, ax.get_xlim(), ax.bbox.width),
+        (1, ax.get_ylim(), ax.bbox.height),
     ):
         if (
-            float32_projection_error_px(limits, pixels, float(np.max(np.abs(values))))
+            float32_projection_error_px(limits, pixels, float(np.max(np.abs(coordinates[..., i]))))
             > MAX_PROJECTION_ERROR_PX
         ):
             reasons.append("mesh coordinates exceed float32 precision")
     if reasons:
         return reasons, {}
-    # Cells in row-major source order: (row i, column j) spans xs[j:j+2] x ys[i:i+2].
-    j, i = np.meshgrid(np.arange(columns), np.arange(rows))
-    i, j = i.ravel()[visible], j.ravel()[visible]
-    corners = np.stack(
-        [
-            np.c_[xs[j], ys[i]],
-            np.c_[xs[j + 1], ys[i]],
-            np.c_[xs[j + 1], ys[i + 1]],
-            np.c_[xs[j], ys[i + 1]],
-        ],
-        axis=1,
-    )
-    triangles = corners[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 2)
+    if gouraud:
+        corners = quads[drawn]
+        centre = corners.mean(axis=1, keepdims=True)
+        centre_color = corner_colors.mean(axis=1, keepdims=True)
+        order = [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4]
+        triangles = np.concatenate([corners, centre], axis=1)[:, order].reshape(-1, 2)
+        colors = np.concatenate([corner_colors, centre_color], axis=1)[:, order].reshape(-1, 4)
+        return [], {
+            "positions": _frozen(triangles, np.float64),
+            "colors": _frozen(colors, np.float64),
+        }
+    triangles = quads[visible][:, [0, 1, 2, 0, 2, 3]].reshape(-1, 2)
     return [], {
         "positions": _frozen(triangles, np.float64),
         "colors": _frozen(np.repeat(faces[visible], 6, axis=0), np.float64),

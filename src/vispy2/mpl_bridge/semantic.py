@@ -1413,7 +1413,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         report.append(
                             SemanticDiagnostic(
                                 "native-mesh",
-                                "Flat rectilinear pcolormesh became DATA cell triangles with Matplotlib's resolved cmap/norm RGBA (prebaked; no live colour scale). Fully transparent (masked) cells are omitted; cell edges follow the source boundaries. Native cells are not antialiased.",
+                                "pcolormesh/pcolor became DATA cell triangles with Matplotlib's resolved cmap/norm RGBA (prebaked; no live colour scale). Flat cells: two triangles per convex source quad, fully transparent (masked) cells omitted. Gouraud cells: Matplotlib's own four-triangle fan with per-vertex RGBA interpolated linearly by the GPU. Native mesh triangles are not antialiased.",
                                 group[0].id,
                             )
                         )

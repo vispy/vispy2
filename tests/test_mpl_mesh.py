@@ -1,4 +1,4 @@
-"""Flat rectilinear pcolormesh: exact cell boundaries, resolved colours and masks."""
+"""pcolormesh: exact cell boundaries, resolved colours, masks, curvilinear and Gouraud cells."""
 
 import numpy as np
 import pytest
@@ -64,14 +64,18 @@ def test_nearest_shading_resolves_to_centred_flat_cells():
 @pytest.mark.parametrize(
     ("build", "match"),
     [
-        (lambda ax: ax.pcolormesh(np.ones((2, 2)), shading="gouraud"), "gouraud"),
+        (
+            lambda ax: ax.pcolormesh(np.ones((2, 2)), shading="gouraud", alpha=0.5),
+            "translucent",
+        ),
         (lambda ax: ax.pcolormesh(np.ones((2, 2)), edgecolors="k"), "edges"),
         (lambda ax: ax.pcolormesh(np.ones((2, 2)), alpha=0.5), "translucent"),
         (
+            # Cell 0 is the non-convex dart (0,0) (2,0) (0.5,0.5) (0,2).
             lambda ax: ax.pcolormesh(
-                [[0, 1, 2], [0.5, 1.5, 2.5]], [[0, 0, 0], [1, 1, 1]], np.ones((1, 2))
+                [[0, 2, 3], [0, 0.5, 3]], [[0, 0, 0], [2, 0.5, 2]], np.ones((1, 2))
             ),
-            "curvilinear",
+            "non-convex",
         ),
         (lambda ax: ax.pcolormesh(np.ma.masked_all((2, 2))), "no opaque cells"),
     ],
@@ -98,3 +102,48 @@ def test_pcolor_cell_edges_stay_refused():
 
     with pytest.raises(SemanticImportError, match="cell edges"):
         _compile(lambda ax: ax.pcolor(np.ones((2, 2)), edgecolors="k", linewidths=2))
+
+
+def test_curvilinear_convex_cells_keep_their_source_corners():
+    x = np.array([[0.0, 1.0, 2.0], [0.5, 1.5, 2.5]])
+    y = np.array([[0.0, 0.0, 0.0], [1.0, 1.2, 1.0]])
+    (mesh,) = _compile(lambda ax: ax.pcolormesh(x, y, np.array([[1.0, 2.0]]))).scene.visuals
+    cells = _cells(mesh)
+    assert len(cells) == 2
+    # Cell (0, 1): corners (1,0) (2,0) (2.5,1) (1.5,1.2) as triangles a-b-c, a-c-d.
+    np.testing.assert_allclose(cells[1], [[1, 0], [2, 0], [2.5, 1], [1, 0], [2.5, 1], [1.5, 1.2]])
+
+
+def test_rectilinear_cells_are_unchanged_by_the_general_corner_path():
+    x, y = np.array([0.0, 1.0, 3.0]), np.array([-1.0, 0.0, 2.5])
+    (mesh,) = _compile(lambda ax: ax.pcolormesh(x, y, np.arange(4.0).reshape(2, 2))).scene.visuals
+    np.testing.assert_array_equal(
+        _cells(mesh)[3], [[1, 0], [3, 0], [3, 2.5], [1, 0], [3, 2.5], [1, 2.5]]
+    )
+
+
+def test_gouraud_matches_matplotlibs_triangle_fan_and_vertex_colours():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure()
+    ax = figure.subplots()
+    x, y = np.meshgrid([0.0, 1.0, 3.0], [0.0, 2.0])
+    z = np.array([[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]])
+    quadmesh = ax.pcolormesh(x, y, z, shading="gouraud")
+    compiled = compile_figure(figure)
+    (mesh,) = compiled.scene.visuals
+    quadmesh.update_scalarmappable()
+    triangles, colors = quadmesh._convert_mesh_to_triangles(quadmesh.get_coordinates())
+    np.testing.assert_allclose(np.asarray(mesh.positions), triangles.reshape(-1, 2))
+    np.testing.assert_array_equal(
+        np.asarray(mesh.colors), np.rint(np.clip(colors.reshape(-1, 4), 0, 1) * 255)
+    )
+    assert any(d.code == "native-mesh" for d in compiled.report)
+
+
+def test_gouraud_drops_cells_touching_a_masked_vertex():
+    # Only the top-right of the 2x2 cells touches the masked corner vertex.
+    z = np.ma.masked_invalid([[0.0, 1.0, np.nan], [3.0, 4.0, 5.0], [6.0, 7.0, 8.0]])
+    (mesh,) = _compile(lambda ax: ax.pcolormesh(z, shading="gouraud")).scene.visuals
+    assert np.asarray(mesh.positions).shape == (3 * 12, 2)

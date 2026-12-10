@@ -64,8 +64,14 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     parent = getattr(mappable, "axes", None)
     if parent is None or parent.figure is not cax.figure:
         return [*reasons, "colorbar mappable is not in a figure axes"]
-    if cax.get_position().x0 < parent.get_position().x1:
+    box, host = cax.get_position(), parent.get_position()
+    if box.x0 < host.x1:
         reasons.append("colorbar is not to the right of its axes")
+    tolerance = 0.01 * host.height
+    if box.y0 < host.y0 - tolerance or box.y1 > host.y1 + tolerance:
+        # The native colorbar guide belongs to its mappable's panel; a colorbar axes
+        # spanning other panels (a shared, hand-placed cax) would shrink silently.
+        reasons.append("colorbar axes extends beyond its mappable's axes (shared colorbar)")
     return reasons
 
 

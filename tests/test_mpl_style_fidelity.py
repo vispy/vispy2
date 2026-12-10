@@ -1,0 +1,75 @@
+"""Explicit styling the native theme cannot show is refused, not silently dropped."""
+
+import pytest
+
+pytest.importorskip("matplotlib")
+
+
+def _compile(build, **figure_kw):
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure(figsize=(6.4, 4.8), dpi=100, **figure_kw)
+    build(figure, figure.subplots())
+    return compile_figure(figure)
+
+
+@pytest.mark.parametrize(
+    ("build", "figure_kw", "reason"),
+    [
+        (lambda f, ax: ax.plot([0, 1]), {"facecolor": "0.8"}, "figure facecolor"),
+        (lambda f, ax: (ax.plot([0, 1]), ax.set_facecolor("gray")), {}, "axes facecolor"),
+        (lambda f, ax: (ax.plot([0, 1]), ax.tick_params(colors="red")), {}, "x tick colour"),
+        (lambda f, ax: (ax.plot([0, 1]), ax.tick_params(width=3)), {}, "x tick width"),
+        (lambda f, ax: (ax.plot([0, 1]), ax.tick_params(labelsize=15)), {}, "x tick label size"),
+        (lambda f, ax: (ax.plot([0, 1]), ax.grid(ls="--")), {}, "x grid line style"),
+        (lambda f, ax: (ax.plot([0, 1]), ax.grid(color="r")), {}, "x grid colour"),
+        (
+            lambda f, ax: (ax.plot([0, 1]), ax.spines["left"].set_position(("outward", 10))),
+            {},
+            "left spine position",
+        ),
+        (
+            lambda f, ax: (ax.plot([0, 1]), ax.spines["bottom"].set_bounds(0, 0.5)),
+            {},
+            "bottom spine bounds",
+        ),
+        (
+            lambda f, ax: (ax.plot([0, 1]), ax.spines["left"].set_color("b")),
+            {},
+            "left spine colour",
+        ),
+    ],
+)
+def test_lost_styling_is_refused_with_the_property_named(build, figure_kw, reason):
+    from vispy2.mpl_bridge.semantic import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match=reason):
+        _compile(build, **figure_kw)
+
+
+def test_default_styling_and_plain_grid_import():
+    compiled = _compile(lambda f, ax: (ax.plot([0, 1]), ax.grid(True)))
+    assert compiled.scene.axis_guides
+
+
+def test_frame_off_hides_the_native_spines():
+    compiled = _compile(lambda f, ax: ax.pie([1, 2, 3]))
+    assert compiled.scene.axis_guides
+    assert not any(guide.spine_visible for guide in compiled.scene.axis_guides)
+
+
+def test_shared_hand_placed_colorbar_is_refused():
+    import numpy as np
+    from vispy2.mpl_bridge.semantic import SemanticImportError
+
+    def build(f, ax):
+        f.clf()
+        top, bottom = f.subplots(2, 1)
+        top.imshow(np.zeros((4, 4)), interpolation="nearest")
+        image = bottom.imshow(np.zeros((4, 4)), interpolation="nearest")
+        f.subplots_adjust(right=0.8)
+        f.colorbar(image, cax=f.add_axes((0.85, 0.1, 0.05, 0.8)))
+
+    with pytest.raises(SemanticImportError, match="shared colorbar"):
+        _compile(build)

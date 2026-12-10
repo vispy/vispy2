@@ -366,6 +366,10 @@ def _preflight(source: Any) -> None:
     panel_count = sum(id(ax) not in colorbars for ax in source.axes)
     if source.subfigs or not 1 <= panel_count <= 9:
         _reject("only regular rectilinear grids of one to nine axes are supported")
+    from .style_fidelity import axes_style_reasons, figure_style_reasons
+
+    for reason in figure_style_reasons(source):
+        _reject(reason)
     suptitle = figure_title_artist(source)
     for child in source.get_children():
         if child is not source.patch and child not in source.axes and child is not suptitle:
@@ -382,6 +386,8 @@ def _preflight(source: Any) -> None:
             _reject(f"{context}: unsupported projection or custom axes")
         if ax.get_xscale() != "linear" or ax.get_yscale() != "linear":
             _reject(f"{context}: nonlinear scales are unsupported")
+        for reason in axes_style_reasons(ax):
+            _reject(f"{context}: {reason}")
         aspect = _fixed_aspect(ax, context)  # Refuses unsupported aspect forms.
         _view_box(ax, context)  # Also refuses unsupported box-aspect combinations.
         for group in (ax.get_shared_x_axes(), ax.get_shared_y_axes()):
@@ -772,10 +778,25 @@ def _compile_bars(snapshot: Any, artists: list[Any]) -> list[PrimitiveVisual | P
                 else _frozen(widths * snapshot.dpi / 72.0, np.float64),
                 cap=StrokeCap(cap),
                 join=StrokeJoin(join),
+                miter_limit=_agg_miter_limit(widths * snapshot.dpi / 72.0, join),
                 coordinate_space=CoordinateSpace.DATA,
             )
         )
     return visuals
+
+
+def _agg_miter_limit(widths_px: Any, join: str | StrokeJoin) -> float:
+    """Agg's miter limit for strokes of these pixel widths, as a GSP (SVG) ratio.
+
+    Matplotlib's Agg backend sets the miter limit to the line width in pixels, so a
+    miter join falls back to bevel once ``1 / sin(angle / 2)`` exceeds the width. A
+    visual whose runs have different widths uses the thinnest run's limit (GSP has one
+    limit per visual): thicker runs may bevel slightly earlier than Agg on very sharp
+    corners. Round and bevel joins keep the GSP default, which they ignore.
+    """
+    if StrokeJoin(join) is not StrokeJoin.MITER:
+        return 4.0
+    return max(float(np.min(widths_px)), 1.0)
 
 
 def _check_precision(snapshot: Any, axis: Any, artist_id: str, positions: Any) -> None:
@@ -980,6 +1001,7 @@ def _compile_visuals(
                     _frozen(widths[runs], np.float32),
                     cap=StrokeCap.ROUND if closed else StrokeCap(artist.cap),
                     join=StrokeJoin(artist.join),
+                    miter_limit=_agg_miter_limit(widths[runs], artist.join),
                     coordinate_space=CoordinateSpace.DATA,
                 )
             )
@@ -1027,6 +1049,12 @@ def _compile_visuals(
             else _frozen(np.asarray(artist.widths) * snapshot.dpi / 72.0, np.float32),
             cap=StrokeCap(artist.cap),
             join=StrokeJoin(artist.join),
+            miter_limit=_agg_miter_limit(
+                (artist.width if artist.widths is None else np.asarray(artist.widths))
+                * snapshot.dpi
+                / 72.0,
+                artist.join,
+            ),
             coordinate_space=CoordinateSpace.DATA,
         )
         return (visual, *markers)
@@ -1408,7 +1436,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                             rotation=0 if name == "x" else 90,
                         )
                         or None,
-                        spine_visible=ax.spines["bottom" if name == "x" else "left"].get_visible(),
+                        spine_visible=ax.get_frame_on()
+                        and ax.spines["bottom" if name == "x" else "left"].get_visible(),
                         grid_visible=bool(grid and all(grid)),
                         tick_spec=_ticks(mpl_axis, f"{axis.id}:{name}", report),
                         tick_marks_visible=tick_marks,

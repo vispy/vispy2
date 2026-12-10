@@ -51,6 +51,7 @@ from gsp.protocol import (
     TickSpec,
     TickSpecKind,
     View2D,
+    View2DLink,
     VisualAttachment,
 )
 
@@ -305,12 +306,17 @@ def _preflight(source: Any) -> None:
             _reject(f"{context}: nonlinear scales are unsupported")
         if ax.get_box_aspect() is not None:
             _reject(f"{context}: fixed box aspect (set_box_aspect) is unsupported")
-        _fixed_aspect(ax, context)  # Refuses unsupported aspect forms.
-        if any(
-            len(group.get_siblings(ax)) > 1
-            for group in (ax.get_shared_x_axes(), ax.get_shared_y_axes())
-        ):
-            _reject(f"{context}: shared/twin axes are unsupported")
+        aspect = _fixed_aspect(ax, context)  # Refuses unsupported aspect forms.
+        for group in (ax.get_shared_x_axes(), ax.get_shared_y_axes()):
+            siblings = group.get_siblings(ax)
+            if len(siblings) < 2:
+                continue
+            # Shared grid axes become GSP-SCENE-021 view links; twin axes overlap
+            # their host and are refused by the layout and right-axis checks.
+            if aspect is not None:
+                _reject(f"{context}: shared axes with a fixed aspect are unsupported")
+            if any(id(s) in colorbars or s not in source.axes for s in siblings):
+                _reject(f"{context}: axes shared with a colorbar or foreign axes are unsupported")
         if ax.get_axes_locator() is not None:
             _reject(f"{context}: custom axes locator is unsupported")
         if not ax.get_visible():
@@ -371,12 +377,49 @@ def _preflight(source: Any) -> None:
             for tick in axis.get_major_ticks():
                 if tick.tick2line.get_visible() or tick.label2.get_visible():
                     _reject(f"{context}: top/right ticks are unsupported")
-                if tick.label1.get_visible() != tick.tick1line.get_visible():
-                    _reject(f"{context}: independently hidden tick labels/marks are unsupported")
+            _tick_visibility(axis, context)  # Uniform per axis (GSP-SCENE-020).
             # Custom formatter/locator classes must fail before compile-time draw.
             _ticks(axis, context, [])
         if not all(type(t) is Text for t in (ax.title, ax.xaxis.label, ax.yaxis.label)):
             _reject(f"{context}: custom guide text is unsupported")
+
+
+def _tick_visibility(axis: Any, context: str) -> tuple[bool, bool]:
+    """(tick marks visible, tick labels visible) of one axis' bottom/left major ticks.
+
+    Shared axes and ``label_outer`` hide inner tick labels while the marks stay;
+    ``tick_params`` can hide either. Per-tick mixtures have no GSP equivalent.
+    """
+    ticks = axis.get_major_ticks()
+    marks = {bool(t.tick1line.get_visible()) for t in ticks} or {True}
+    labels = {bool(t.label1.get_visible()) for t in ticks} or {True}
+    if len(marks) > 1 or len(labels) > 1:
+        _reject(f"{context}: tick marks or labels hidden on only some ticks are unsupported")
+    return marks.pop(), labels.pop()
+
+
+def _view_links(source: Any, view_ids: dict[int, str]) -> tuple[View2DLink, ...]:
+    """GSP-SCENE-021 links for Matplotlib shared x/y groups among the imported panels."""
+    links: list[View2DLink] = []
+    for dimension, getter in (
+        (AxisDimension.X, "get_shared_x_axes"),
+        (AxisDimension.Y, "get_shared_y_axes"),
+    ):
+        seen: set[frozenset[int]] = set()
+        for ax in source.axes:
+            if id(ax) not in view_ids:
+                continue
+            members = frozenset(id(s) for s in getattr(ax, getter)().get_siblings(ax))
+            if len(members) < 2 or members in seen:
+                continue
+            seen.add(members)
+            ordered = [v for k, v in view_ids.items() if k in members]
+            if len(ordered) != len(members):
+                _reject(f"{ordered[0]}: shared axes outside the imported panels are unsupported")
+            links.append(
+                View2DLink(f"mpl:link:{dimension.value}:{len(links)}", tuple(ordered), dimension)
+            )
+    return tuple(links)
 
 
 def _fixed_aspect(ax: Any, context: str) -> dict[str, Any] | None:
@@ -941,6 +984,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             )
         panels, placements, views, visuals, attachments, guides, titles = [], [], [], [], [], [], []
         color_scales, colorbar_guides, legend_guides = [], [], []
+        view_ids: dict[int, str] = {}
         for axis in snapshot.axes:
             if not axis.eligible:
                 _reject(f"{axis.id}: {'; '.join(axis.reasons)}")
@@ -979,6 +1023,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             )
             aspect = _fixed_aspect(ax, axis.id)
             views.append(View2D(view_id, panel_id, axis.xlim, axis.ylim, **(aspect or {})))
+            view_ids[id(ax)] = view_id
             if aspect is not None:
                 adjust = (
                     "the plot rectangle shrinks inside the guide-reserved area at the source anchor"
@@ -1153,6 +1198,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         )
                     )
                     continue
+                tick_marks, tick_labels = _tick_visibility(mpl_axis, f"{axis.id}:{name}")
                 grid = [tick.gridline.get_visible() for tick in mpl_axis.get_major_ticks()]
                 if grid and any(grid) != all(grid):
                     _reject(f"{axis.id}:{name}: nonuniform grid visibility is unsupported")
@@ -1172,6 +1218,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                         spine_visible=ax.spines["bottom" if name == "x" else "left"].get_visible(),
                         grid_visible=bool(grid and all(grid)),
                         tick_spec=_ticks(mpl_axis, f"{axis.id}:{name}", report),
+                        tick_marks_visible=tick_marks,
+                        tick_labels_visible=tick_labels,
                     )
                 )
             if axis.colorbar is not None:
@@ -1216,6 +1264,31 @@ def compile_figure(source: Any) -> CompiledFigure:
                         f"mpl:title:{axis.source_index}", panel_id, PanelTextRole.TITLE, title
                     )
                 )
+        links = _view_links(source, view_ids)
+        hidden = [
+            g.id
+            for g in guides
+            if g.visible and not (g.tick_marks_visible and g.tick_labels_visible)
+        ]
+        if links:
+            report.append(
+                SemanticDiagnostic(
+                    "native-shared-axes",
+                    f"{len(links)} Matplotlib shared x/y group(s) became GSP-SCENE-021 view links: "
+                    "the shared range stays equal through navigation; ticks and guides stay per axes.",
+                    "figure",
+                )
+            )
+        if hidden:
+            report.append(
+                SemanticDiagnostic(
+                    "native-tick-visibility",
+                    "Tick labels or marks hidden by shared axes, label_outer or tick_params became "
+                    f"GSP-SCENE-020 hidden tick labels/marks on {len(hidden)} axis guide(s); "
+                    "hidden labels take no reserve.",
+                    "figure",
+                )
+            )
         scene = Scene(
             "mpl:semantic-figure",
             tuple(panels),
@@ -1226,6 +1299,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             axis_guides=tuple(guides),
             panel_text_guides=tuple(titles),
             figure_title_guides=() if figure_title is None else (figure_title.guide,),
+            view2d_links=links,
             color_scales=tuple(color_scales),
             colorbar_guides=tuple(colorbar_guides),
             legend_guides=tuple(legend_guides),

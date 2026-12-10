@@ -64,7 +64,7 @@ def test_regular_grid_allocates_each_source_axis_in_reading_order(shape):
     ) == pytest.approx(1)
 
 
-@pytest.mark.parametrize("kind", ["overlap", "misaligned", "shared"])
+@pytest.mark.parametrize("kind", ["overlap", "misaligned"])
 def test_ambiguous_grid_layouts_remain_explicitly_unsupported(kind):
     from matplotlib.figure import Figure
     from vispy2.mpl_bridge import SemanticImportError, compile_figure
@@ -73,12 +73,10 @@ def test_ambiguous_grid_layouts_remain_explicitly_unsupported(kind):
     if kind == "overlap":
         figure.add_axes((0.1, 0.1, 0.7, 0.7))
         figure.add_axes((0.2, 0.2, 0.7, 0.7))
-    elif kind == "misaligned":
+    else:
         figure.add_axes((0.1, 0.55, 0.8, 0.35))
         figure.add_axes((0.1, 0.1, 0.35, 0.35))
         figure.add_axes((0.5, 0.1, 0.35, 0.35))  # Ends at 0.85, the span ends at 0.9.
-    else:
-        figure.subplots(2, 2, sharex=True)
     for ax in figure.axes:
         ax.plot([0, 1], [0, 1])
     with pytest.raises(SemanticImportError):

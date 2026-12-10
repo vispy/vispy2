@@ -86,13 +86,51 @@ def test_line_marker_and_scatter_entries_map_to_their_visuals():
     assert first.linked_visual_ids != second.linked_visual_ids
 
 
+def test_multi_column_legend_matches_matplotlib_column_geometry():
+    """GSP-SCENE-027: columns, column spacing and per-column widths follow Matplotlib."""
+    from gsp_datoviz.legends import _TextMetrics, resolve_legend_box
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    def build(ax):
+        for index, label in enumerate(["a", "longer label", "b", "c", "dd"]):
+            ax.bar([index], [index + 1], label=label)
+        ax.set_ylim(0, 20)
+        ax.legend(loc="upper left", ncols=3, columnspacing=1.5)
+
+    figure = _figure(build)
+    FigureCanvasAgg(figure).draw()
+    ax = figure.axes[0]
+    drawn = ax.get_legend()
+    compiled = _compile(figure)
+    (legend,) = compiled.scene.legend_guides
+    layout = legend.layout
+    assert layout.columns == 3
+    assert layout.column_spacing_px == pytest.approx(1.5 * layout.font_size_px)
+    # Lay the guide out with Matplotlib's own text widths: the handle boxes must
+    # land where Matplotlib drew them (x exactly; rows are top-aligned per column).
+    widths = tuple(t.get_window_extent().width for t in drawn.get_texts())
+    height = figure.bbox.height
+    plot = (ax.bbox.x0, height - ax.bbox.y1, ax.bbox.width, ax.bbox.height)
+    box = resolve_legend_box(legend, plot, _TextMetrics(widths, 0.0), 1.0)
+    frame = drawn.get_window_extent()
+    assert box.x == pytest.approx(frame.x0, abs=0.5)
+    assert box.width == pytest.approx(frame.width, abs=1.0)
+    areas = [
+        row.get_children()[0]
+        for column in drawn._legend_handle_box.get_children()
+        for row in column.get_children()
+    ]
+    assert len(areas) == 5
+    for area, (hx, _, hw, _) in zip(areas, box.handle_boxes, strict=True):
+        assert hx == pytest.approx(area.get_window_extent().x0, abs=1.0)
+        assert hw == pytest.approx(area.get_window_extent().width, abs=1e-6)
+    tops = [round(hy, 6) for _, hy, _, _ in box.handle_boxes]
+    assert tops[0] == tops[2] == tops[4] and tops[1] == tops[3] > tops[0]
+
+
 @pytest.mark.parametrize(
     ("build", "reason"),
     [
-        (
-            lambda ax: (ax.plot([0, 1], label="a"), ax.plot([1, 0], label="b"), ax.legend(ncols=2)),
-            "multi-column",
-        ),
         (
             lambda ax: (ax.plot([0, 1], label="a"), ax.legend(bbox_to_anchor=(1, 1))),
             "bbox_to_anchor",
@@ -111,6 +149,20 @@ def test_unsupported_legends_are_refused_with_a_reason(build, reason):
 
     with pytest.raises(SemanticImportError, match=reason):
         _compile(_figure(build))
+
+
+def test_refused_entries_do_not_also_report_an_empty_legend():
+    from vispy2.mpl_bridge.semantic import SemanticImportError
+
+    def build(ax):
+        ax.errorbar([0, 1], [0, 1], yerr=0.1, label="err")
+        ax.legend()
+
+    with pytest.raises(SemanticImportError) as caught:
+        _compile(_figure(build))
+    message = str(caught.value)
+    assert "does not name a plotted artist" in message
+    assert "no entries" not in message
 
 
 def test_figure_without_legend_has_no_legend_guide():

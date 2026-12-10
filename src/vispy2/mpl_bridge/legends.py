@@ -1,8 +1,8 @@
 """Matplotlib axes legends as GSP ``guide.legend.v1`` legend guides.
 
-Only the stock single-column axes legend is accepted: one of the ten named
-locations (``"best"`` is resolved from the drawn position), no
-``bbox_to_anchor``, plain single-line labels and title, and entries whose
+Only the stock axes legend is accepted: one of the ten named locations
+(``"best"`` is resolved from the drawn position), one or more columns
+(GSP-SCENE-027), no ``bbox_to_anchor``, plain single-line labels and title, and entries whose
 handles are solid lines (with an optional exactly matched marker), filled
 patches or scatter markers. Every entry must trace back to plotted artists of
 the same axes, so the guide can name the visuals it describes. Sizes are read
@@ -61,8 +61,6 @@ def legend_record(
         return [f"legend subclass {type(legend).__name__} is unsupported"], None
     reasons: list[str] = []
     px = float(fig.dpi) / 72.0
-    if legend._ncols != 1:
-        reasons.append("multi-column legends are unsupported")
     if legend._bbox_to_anchor is not None:
         reasons.append("legend bbox_to_anchor is unsupported")
     if legend._mode is not None:
@@ -112,7 +110,8 @@ def legend_record(
         handle = _handle(drawn, px, label, reasons)
         if handle is not None:
             entries.append({"label": label, "handle": handle, "artist_ids": tuple(linked)})
-    if not entries:
+    if not labels:
+        # Entries that were refused already carry their own reasons.
         reasons.append("legend has no entries")
     frame = _frame(legend, font_px, px, reasons)
     if reasons:
@@ -133,6 +132,8 @@ def legend_record(
             "handle_height_px": legend.handleheight * font_px,
             "handle_text_pad_px": legend.handletextpad * font_px,
             "border_axes_pad_px": legend.borderaxespad * font_px,
+            "columns": int(legend._ncols),
+            "column_spacing_px": legend.columnspacing * font_px,
         },
     }
 

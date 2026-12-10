@@ -86,3 +86,29 @@ def test_ganged_axes_without_gaps_are_refused():
         ax.plot([0, 1])
     with pytest.raises(SemanticImportError, match="touching"):
         compile_figure(figure)
+
+
+@pytest.mark.parametrize(
+    ("build", "reason"),
+    [
+        (lambda f, ax: (ax.plot([0, 1]), ax.set_title("t", fontsize=14)), "title: font size"),
+        (lambda f, ax: (ax.plot([0, 1]), ax.set_xlabel("x", fontsize=12)), "label: font size"),
+    ],
+)
+def test_guide_text_sizes_other_than_the_theme_are_refused(build, reason):
+    from vispy2.mpl_bridge.semantic import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match=reason):
+        _compile(build)
+
+
+def test_axes_filling_the_figure_with_offcanvas_labels_are_refused():
+    import numpy as np
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+    from vispy2.mpl_bridge.semantic import SemanticImportError
+
+    figure = Figure(figsize=(2, 2), dpi=100)
+    figure.add_axes((0, 0, 1, 1)).imshow(np.zeros((4, 4)), interpolation="nearest")
+    with pytest.raises(SemanticImportError, match="outside the canvas"):
+        compile_figure(figure)

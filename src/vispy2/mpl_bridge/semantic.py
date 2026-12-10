@@ -95,8 +95,16 @@ def _reject(message: str) -> Never:
     raise SemanticImportError(message)
 
 
-def _text(text: Any, context: str, *, rotation: float = 0) -> str:
+def _text(text: Any, context: str, *, rotation: float = 0, size_key: str | None = None) -> str:
+    """Guide text; ``size_key`` names the rcParam whose default size the theme draws."""
     value = str(text.get_text()) if text.get_visible() else ""
+    if value and size_key is not None:
+        import matplotlib
+        from matplotlib.font_manager import FontProperties
+
+        default = FontProperties(size=matplotlib.rcParamsDefault[size_key]).get_size_in_points()
+        if abs(float(text.get_fontsize()) - default) > 1e-6:
+            _reject(f"{context}: font size differs from the native theme size")
     if value and (text.get_usetex() or "$" in value):
         _reject(f"{context}: TeX/math text is unsupported")
     if value and text.get_rotation() != rotation:
@@ -370,6 +378,9 @@ def _preflight(source: Any) -> None:
 
     for reason in figure_style_reasons(source):
         _reject(reason)
+    if _labels_off_canvas(source, colorbars):
+        # Matplotlib clips tick labels at the canvas; native reserves would show them.
+        _reject("axes at the figure edge with tick labels outside the canvas are unsupported")
     if _touching_axes(source, colorbars):
         # Native guide reserves sit inside each panel, so panels that touch in
         # Matplotlib (hspace/wspace=0, "ganged" plots) would be drawn apart (D16).
@@ -801,6 +812,28 @@ def _agg_miter_limit(widths_px: Any, join: str | StrokeJoin) -> float:
     if StrokeJoin(join) is not StrokeJoin.MITER:
         return 4.0
     return max(float(np.min(widths_px)), 1.0)
+
+
+def _located_box(ax: Any) -> Any:
+    """The axes rectangle in figure fractions, resolving an axes locator if any."""
+    locator = ax.get_axes_locator()
+    if locator is None:
+        return ax.get_position()
+    return locator(ax, ax.figure._get_renderer())  # noqa: SLF001 - draw-time renderer.
+
+
+def _labels_off_canvas(figure: Any, colorbars: dict[int, Any]) -> bool:
+    """Whether an axes' visible bottom/left tick labels fall outside the figure."""
+    eps = 1e-3
+    for ax in figure.axes:
+        if id(ax) in colorbars or not ax.get_visible() or not ax.axison:
+            continue
+        box = _located_box(ax)
+        for axis, edge in ((ax.xaxis, box.y0), (ax.yaxis, box.x0)):
+            labels = [t for t in axis.get_majorticklabels() if t.get_visible() and t.get_text()]
+            if axis.get_visible() and labels and edge < eps:
+                return True
+    return False
 
 
 def _touching_axes(figure: Any, colorbars: dict[int, Any]) -> bool:
@@ -1455,6 +1488,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                             mpl_axis.label,
                             f"{axis.id}:{name}:label",
                             rotation=0 if name == "x" else 90,
+                            size_key="axes.labelsize",
                         )
                         or None,
                         spine_visible=ax.get_frame_on()
@@ -1508,7 +1542,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                 (":left", getattr(ax, "_left_title"), TitleAlignment.LEFT),
                 (":right", getattr(ax, "_right_title"), TitleAlignment.RIGHT),
             ):
-                title = _text(artist, f"{axis.id}:title{suffix}")
+                title = _text(artist, f"{axis.id}:title{suffix}", size_key="axes.titlesize")
                 if "\r" in title:
                     _reject(f"{axis.id}:title: carriage returns in axes titles are unsupported")
                 if "\n" in title:

@@ -11,6 +11,7 @@ def _image(width_px, interpolation="auto", alpha=None, stage="auto", columns=40)
 
     figure = Figure(figsize=(width_px / 100, width_px / 100), dpi=100)
     ax = figure.add_axes((0, 0, 1, 1))
+    ax.set_axis_off()  # The axes fill the figure: tick labels would fall off the canvas.
     data = np.random.default_rng(0).random((columns, columns))
     ax.imshow(data, interpolation=interpolation, alpha=alpha, interpolation_stage=stage)
     return figure

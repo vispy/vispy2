@@ -68,7 +68,7 @@ class ArtistSnapshot:
     image: npt.NDArray[np.uint8] | None = None
     extent: tuple[float, float, float, float] | None = None
     origin: str | None = None
-    # Image sampling: "nearest", or "linear" for Matplotlib's rgba-stage bilinear.
+    # Image sampling: "nearest", or "linear"/"hanning" for Matplotlib's rgba-stage filters.
     interpolation: str = "nearest"
     path_lengths: tuple[int, ...] = ()
     # Opaque filled rectangle: ``positions`` holds two DATA-space triangles.
@@ -409,7 +409,8 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if interpolation in ("auto", "antialiased"):
         interpolation = _resolved_auto_interpolation(artist)
     bilinear = interpolation == "bilinear"
-    if not bilinear and interpolation not in ("nearest", "none"):
+    hanning = interpolation == "hanning"
+    if not (bilinear or hanning) and interpolation not in ("nearest", "none"):
         reasons.append(f"unsupported interpolation: {artist.get_interpolation()}")
         if interpolation != artist.get_interpolation():
             reasons[-1] += f" (resolves to {interpolation})"
@@ -470,12 +471,49 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         refusal = _bilinear_refusal(artist, data, rgba)
         if refusal:
             return [refusal], {}
+    if hanning:
+        refusal = _hanning_refusal(artist, data, rgba)
+        if refusal:
+            return [refusal], {}
     return [], {
         "image": _frozen(rgba, np.uint8),
         "extent": extent,
         "origin": artist.origin,
-        "interpolation": "linear" if bilinear else "nearest",
+        "interpolation": "linear" if bilinear else ("hanning" if hanning else "nearest"),
     }
+
+
+# Below this many display pixels per texel, the Datoviz Hanning kernel was not measured
+# within a few levels of Agg (7.5x downsampling reached 8/255 on edge rows).
+MIN_HANNING_PIXELS_PER_TEXEL = 0.25
+
+
+def _hanning_refusal(artist: Any, data: Any, rgba: Any) -> str | None:
+    """Qualify Matplotlib Hanning as GSP-VIS-021 HANNING (opaque, rgba stage).
+
+    'auto'/'antialiased' resolve to Hanning only below 3x upsampling, where the 'auto'
+    stage is rgba. An explicit 'hanning' with a data stage (scalar values filtered
+    before colour mapping) differs and stays refused, as do translucent texels (Agg
+    blends straight alpha) and very strong downsampling.
+    """
+    if np.any(rgba[..., 3] != 255):
+        return "Hanning sampling of translucent images is unsupported"
+    rows, columns = data.shape[:2]
+    left, right, bottom, top = (float(v) for v in artist.get_extent())
+    disp = artist.get_transform().transform(np.array([[left, bottom], [right, top]]))
+    texel_x = float(np.abs(np.diff(disp[:, 0]))[0]) / columns
+    texel_y = float(np.abs(np.diff(disp[:, 1]))[0]) / rows
+    if min(texel_x, texel_y) < MIN_HANNING_PIXELS_PER_TEXEL:
+        return "Hanning images downsampled more than 4x are unsupported"
+    stage = artist.get_interpolation_stage()
+    if stage in ("auto", "antialiased"):
+        stage = "rgba" if min(texel_x, texel_y) < 3 else "data"
+    if data.ndim == 2 and stage == "data":
+        return (
+            "Hanning interpolation of scalar data before colour mapping "
+            "(interpolation_stage 'data') is unsupported"
+        )
+    return None
 
 
 def _bilinear_refusal(artist: Any, data: Any, rgba: Any) -> str | None:

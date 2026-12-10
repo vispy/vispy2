@@ -11,7 +11,7 @@ matplotlib.use("Agg")
 from gsp.protocol import ImageInterpolation  # noqa: E402
 
 from vispy2.mpl_bridge.extraction import _resolved_auto_interpolation  # noqa: E402
-from vispy2.mpl_bridge.semantic import SemanticImportError, compile_figure  # noqa: E402
+from vispy2.mpl_bridge.semantic import compile_figure  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -40,13 +40,12 @@ def test_strong_upsampling_resolves_to_nearest_and_imports() -> None:
 
 
 @pytest.mark.parametrize("interpolation", ["auto", "antialiased"])
-def test_weak_upsampling_or_downsampling_resolves_to_hanning_and_is_refused(interpolation) -> None:
+def test_weak_upsampling_or_downsampling_resolves_to_hanning_and_imports(interpolation) -> None:
     figure, image = _figure((150, 150), interpolation)  # about 1.6x: Agg applies Hanning.
     assert _resolved_auto_interpolation(image) == "hanning"
-    with pytest.raises(
-        SemanticImportError, match=r"unsupported interpolation: .*resolves to hanning"
-    ):
-        compile_figure(figure)
+    compiled = compile_figure(figure)  # GSP-VIS-021 at the rgba stage
+    (visual,) = [v for v in compiled.scene.visuals if type(v).__name__ == "ImageVisual"]
+    assert visual.interpolation is ImageInterpolation.HANNING
 
 
 def test_resolution_matches_matplotlib_rule() -> None:

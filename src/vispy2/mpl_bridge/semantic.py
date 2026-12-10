@@ -1068,11 +1068,10 @@ def _scale_id(axis: Any) -> str:
 
 
 def _image_interpolation(artist: Any) -> ImageInterpolation:
-    return (
-        ImageInterpolation.LINEAR
-        if artist.interpolation == "linear"
-        else ImageInterpolation.NEAREST
-    )
+    return {
+        "linear": ImageInterpolation.LINEAR,
+        "hanning": ImageInterpolation.HANNING,
+    }.get(artist.interpolation, ImageInterpolation.NEAREST)
 
 
 def _color_scale(axis: Any, artist: Any) -> ColorScale:

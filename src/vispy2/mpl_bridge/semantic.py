@@ -739,13 +739,15 @@ def _compile_markers(
 
 def _compile_text(snapshot: Any, axis: Any, artist: Any) -> TextVisual:
     item = artist.text
-    _check_precision(snapshot, axis, artist.id, artist.positions)
+    axes_space = item.get("coordinate_space") == "axes"
+    if not axes_space:
+        _check_precision(snapshot, axis, artist.id, artist.positions)
     offsets = item["offsets_px"]
     return TextVisual(
         f"mpl:{artist.id}",
         tuple(item["strings"]),
         _frozen(artist.positions, np.float64),
-        CoordinateSpace.DATA,
+        CoordinateSpace.AXES if axes_space else CoordinateSpace.DATA,
         rgba=_frozen(np.rint(np.clip(item["rgba"], 0, 1) * 255), np.uint8),
         font_size_px=item["size_px"],
         anchor_x=TextAnchorX(item["anchor_x"]),
@@ -1107,16 +1109,20 @@ def compile_figure(source: Any) -> CompiledFigure:
                     if group[0].kind == "text":
                         offsets = group[0].text["offsets_px"]
                         offset = offsets[0]
+                        space = (
+                            "AXES" if group[0].text.get("coordinate_space") == "axes" else "DATA"
+                        )
+                        anchor = "axes-fraction point" if space == "AXES" else "data point"
                         report.append(
                             SemanticDiagnostic(
                                 "native-text",
                                 (
-                                    "Plain single-line axes text became a DATA TextVisual with Matplotlib's resolved string, RGBA, point size (as canvas pixels), alignment anchors and rotation"
+                                    f"Plain single-line axes text became a {space} TextVisual with Matplotlib's resolved string, RGBA, point size (as canvas pixels), alignment anchors and rotation"
                                     if len(offsets) == 1
-                                    else f"Plain {len(offsets)}-line axes text became one DATA TextVisual string per line with Matplotlib's resolved strings, RGBA, point size (as canvas pixels) and rotation; each line is anchored at its multialignment point on the baseline Matplotlib's layout gives it (textvisual.pixel_offset.v1)"
+                                    else f"Plain {len(offsets)}-line axes text became one {space} TextVisual string per line with Matplotlib's resolved strings, RGBA, point size (as canvas pixels) and rotation; each line is anchored at its multialignment point on the baseline Matplotlib's layout gives it (textvisual.pixel_offset.v1)"
                                 )
                                 + (
-                                    f", offset {offset[0]:g},{offset[1]:g} canvas px from its data point (textvisual.pixel_offset.v1)"
+                                    f", offset {offset[0]:g},{offset[1]:g} canvas px from its {anchor} (textvisual.pixel_offset.v1)"
                                     if len(offsets) == 1 and offset != (0.0, 0.0)
                                     else ""
                                 )

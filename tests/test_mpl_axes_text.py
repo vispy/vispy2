@@ -100,7 +100,10 @@ def test_empty_and_clipped_annotations_paint_nothing():
 @pytest.mark.parametrize(
     ("build", "reason"),
     [
-        (lambda ax: ax.text(0.5, 0.5, "axes", transform=ax.transAxes), "other than data"),
+        (
+            lambda ax: ax.text(0.5, 0.5, "fig", transform=ax.figure.transFigure),
+            "other than data or axes",
+        ),
         (lambda ax: ax.text(5, 5, r"$\alpha$"), "TeX/math"),
         (lambda ax: ax.text(5, 5, "two\r\nlines"), "carriage return"),
         (lambda ax: ax.text(5, 5, "box", bbox={"fc": "w"}), "background box"),
@@ -112,7 +115,7 @@ def test_empty_and_clipped_annotations_paint_nothing():
         (lambda ax: ax.text(5, 5, "cb", va="center_baseline"), "vertical alignment"),
         (lambda ax: ax.annotate("a", (5, 5), xytext=(6, 6), arrowprops={}), "arrow"),
         (
-            lambda ax: ax.annotate("a", (0.5, 0.5), xycoords="axes fraction"),
+            lambda ax: ax.annotate("a", (0.5, 0.5), xycoords="figure fraction"),
             "point coordinates",
         ),
         (

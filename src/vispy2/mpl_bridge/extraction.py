@@ -1650,30 +1650,41 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if rgba[3] != 1.0:
         reasons.append("translucent text")
     offset = (0.0, 0.0)
+    space = "data"
     if type(artist) is Annotation:
         if artist.arrow_patch is not None:
             reasons.append("annotation arrow")
         bar = _stock_bar_label_centre(artist, ax)
-        if artist.xycoords != "data" and bar is None:
+        if artist.xycoords == "axes fraction":
+            space = "axes"
+        elif artist.xycoords != "data" and bar is None:
             reasons.append(f"annotation point coordinates {artist.xycoords!r}")
         units = _OFFSET_UNITS.get(artist.anncoords) if isinstance(artist.anncoords, str) else None
-        if units is None and artist.anncoords != "data":
+        if units is None and artist.anncoords != ("axes fraction" if space == "axes" else "data"):
             reasons.append(f"annotation text coordinates {artist.anncoords!r}")
         if reasons:
             return reasons, {}
         if not artist._check_xy(renderer):
             return [], {"invisible": True}  # annotation_clip: Matplotlib paints nothing.
-        point = (ax.convert_xunits(artist.xy[0]), ax.convert_yunits(artist.xy[1]))
-        if bar is not None:
-            point = bar
-        if units is None:
-            point = (ax.convert_xunits(artist.xyann[0]), ax.convert_yunits(artist.xyann[1]))
+        if space == "axes":
+            # Axes fraction: no unit conversion; the point is relative to the plot.
+            point = (float(artist.xy[0]), float(artist.xy[1]))
+            if units is None:
+                point = (float(artist.xyann[0]), float(artist.xyann[1]))
         else:
+            point = (ax.convert_xunits(artist.xy[0]), ax.convert_yunits(artist.xy[1]))
+            if bar is not None:
+                point = bar
+            if units is None:
+                point = (ax.convert_xunits(artist.xyann[0]), ax.convert_yunits(artist.xyann[1]))
+        if units is not None:
             scale = ax.figure.dpi / 72.0 if units == "points" else 1.0
             offset = (float(artist.xyann[0]) * scale, float(artist.xyann[1]) * scale)
     elif type(artist) is Text:
-        if artist.get_transform() is not ax.transData:
-            reasons.append("text coordinates other than data (axes, figure or blended)")
+        if artist.get_transform() is ax.transAxes:
+            space = "axes"
+        elif artist.get_transform() is not ax.transData:
+            reasons.append("text coordinates other than data or axes (figure or blended)")
         if reasons:
             return reasons, {}
         point = artist.get_unitless_position()
@@ -1729,6 +1740,7 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             "anchor_y": "baseline",
             "rotation_deg": rotation,
             "font_role": role,
+            "coordinate_space": space,
         },
     }
 

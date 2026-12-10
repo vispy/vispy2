@@ -1095,11 +1095,22 @@ def _compile_visuals(
                 _reject(
                     f"{artist.id}: line vertices exceed float32 precision at native allocation size"
                 )
+        encoding = None
+        if artist.color_scale is not None:  # Colorbar-linked segments: one scalar each.
+            assert artist.kind == "segments" and artist.scalar_values is not None
+            encoding = ScalarColorEncoding(
+                ScalarColorSlot.COLOR,
+                _frozen(artist.scalar_values, np.float64),
+                _scale_id(axis),
+                domain=ScalarColorDomain.ITEM,
+            )
         visual = PathVisual(
             visual_id,
             _frozen(artist.positions, np.float64),
             artist.path_lengths,
-            _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
+            None
+            if encoding is not None
+            else _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
             artist.width * snapshot.dpi / 72.0
             if artist.widths is None
             else _frozen(np.asarray(artist.widths) * snapshot.dpi / 72.0, np.float32),
@@ -1112,6 +1123,7 @@ def _compile_visuals(
                 artist.join,
             ),
             coordinate_space=CoordinateSpace.DATA,
+            color_encoding=encoding,
         )
         return (visual, *markers)
     else:

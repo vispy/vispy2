@@ -59,7 +59,38 @@ def test_colour_mapped_segments_use_resolved_rgba():
     assert any(d.code == "native-baked-colours" for d in compiled.report)
 
 
-def test_colour_mapped_segments_with_colorbar_or_alpha_are_refused():
+def test_colorbar_linked_segments_keep_one_scalar_per_segment():
+    from matplotlib.collections import LineCollection
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    # Two- and three-vertex segments: each subpath carries one scalar.
+    segments = [[(0, 0), (1, 1)], [(1, 1), (1.5, 0.5), (2, 0)]]
+    values = np.array([0.25, 0.75])
+    figure = Figure()
+    ax = figure.subplots()
+    collection = LineCollection(segments, array=values, cmap="plasma", linewidths=4)
+    ax.add_collection(collection)
+    ax.set(xlim=(0, 2), ylim=(0, 1))
+    figure.colorbar(collection, ax=ax, label="value")
+    compiled = compile_figure(figure)
+
+    (visual,) = compiled.scene.visuals
+    assert visual.colors is None
+    assert visual.path_lengths == (2, 3)
+    np.testing.assert_array_equal(visual.color_encoding.values, values)
+    (scale,) = compiled.scene.color_scales
+    assert visual.color_encoding.color_scale_id == scale.id
+    assert scale.colormap.id.value == "plasma"
+    assert (scale.normalize.vmin, scale.normalize.vmax) == (0.25, 0.75)
+    (guide,) = compiled.scene.colorbar_guides
+    assert guide.linked_visual_ids == (visual.id,)
+    assert guide.label == "value"
+    codes = {d.code for d in compiled.report}
+    assert "native-colorbar" in codes and "native-baked-colours" not in codes
+
+
+def test_colorbar_segments_with_explicit_colours_or_alpha_are_refused():
     from matplotlib.collections import LineCollection
     from matplotlib.figure import Figure
     from vispy2.mpl_bridge import compile_figure
@@ -67,10 +98,11 @@ def test_colour_mapped_segments_with_colorbar_or_alpha_are_refused():
     segments = [[(0, 0), (1, 1)], [(1, 1), (2, 0)]]
     figure = Figure()
     ax = figure.subplots()
-    collection = LineCollection(segments, array=np.array([0.0, 1.0]))
+    # Explicit colours win over the mapping, so the colorbar does not describe them.
+    collection = LineCollection(segments, array=np.array([0.0, 1.0]), colors="k")
     ax.add_collection(collection)
     figure.colorbar(collection, ax=ax)
-    with pytest.raises(Exception, match="colorbars for segments"):
+    with pytest.raises(Exception, match="not the colour mapping"):
         compile_figure(figure)
     figure = Figure()
     ax = figure.subplots()

@@ -101,7 +101,8 @@ class ArtistSnapshot:
     invisible: bool = False
     # Colour-mapped segments: Matplotlib's resolved RGBA, no live colour scale.
     baked_scalar: bool = False
-    # Colorbar-linked scatter/image: scalar values and (GSP colormap id, vmin, vmax).
+    # Colorbar-linked scatter/image/segments: scalar values (per point, texel or
+    # segment) and (GSP colormap id, vmin, vmax).
     scalar_values: npt.NDArray[np.float64] | None = None
     color_scale: tuple[str, float, float] | None = None
     # Axes Text/Annotation in DATA coordinates (see ``_text_item``): string,
@@ -2096,22 +2097,39 @@ def _grid_cell(ax: Axes) -> tuple[Any, ...] | None:
 
 
 def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[str], dict]:
-    """Bind a colorbar-linked scatter (discs) or scalar image to a GSP colour scale."""
+    """Bind a colorbar-linked scatter (discs), scalar image or segment collection
+    (one scalar per segment) to a GSP colour scale."""
     from .colorbars import colorbar_reasons, scalar_values, scale_reasons
 
     reasons = colorbar_reasons(artist.colorbar)
-    if kind not in ("scatter", "image"):
+    if kind not in ("scatter", "image", "segments"):
         return [*reasons, f"colorbars for {kind} artists are unsupported"], data
     if kind == "scatter" and data.get("marker") is not None:
         reasons.append("colour-scaled scatters must use disc markers")
     found, scale = scale_reasons(artist)
     reasons += found
-    count = len(data["positions"]) if kind == "scatter" else None
+    count = None  # Images: 2D values.
+    if kind == "scatter":
+        count = len(data["positions"])
+    elif kind == "segments":
+        count = len(data["path_lengths"])
     found, values = scalar_values(artist, count)
     reasons += found
+    if kind == "segments" and not found:
+        # The scale must be what Matplotlib painted: explicit edge colours win over the
+        # mapping, so require the resolved RGBA to equal the scalar mapping.
+        mapped = np.asarray(artist.to_rgba(values), dtype=np.float64).reshape(-1, 4)
+        if not np.allclose(mapped, data["colors"], atol=0.5 / 255):
+            reasons.append("segment colours are not the colour mapping of their scalar values")
     if reasons:
         return reasons, data
-    return [], {**data, "scalar_values": _frozen(values, np.float64), "color_scale": scale}
+    extra = {"baked_scalar": False} if kind == "segments" else {}
+    return [], {
+        **data,
+        **extra,
+        "scalar_values": _frozen(values, np.float64),
+        "color_scale": scale,
+    }
 
 
 def _with_legend(fig: Figure, ax: Axes, snapshot: AxesSnapshot) -> AxesSnapshot:

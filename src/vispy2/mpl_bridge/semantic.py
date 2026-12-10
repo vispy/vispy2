@@ -1325,8 +1325,22 @@ def compile_figure(source: Any) -> CompiledFigure:
                 (":right", getattr(ax, "_right_title"), TitleAlignment.RIGHT),
             ):
                 title = _text(artist, f"{axis.id}:title{suffix}")
-                if "\n" in title or "\r" in title:
-                    _reject(f"{axis.id}:title: multi-line axes titles are unsupported")
+                if "\r" in title:
+                    _reject(f"{axis.id}:title: carriage returns in axes titles are unsupported")
+                if "\n" in title:
+                    # GSP-SCENE-022 lines: 1.2 x font size, each aligned like the title.
+                    # Text has no public multialignment getter; None follows the alignment.
+                    multialign = getattr(artist, "_multialignment", None)
+                    # Matplotlib 3.11 'normal' spacing is the font's line height (about
+                    # 1.22 x size for DejaVu Sans): within 0.4 px per line of 1.2 x size.
+                    if artist.get_linespacing() not in ("normal", 1.2):
+                        _reject(f"{axis.id}:title: multi-line titles need default linespacing")
+                    if multialign not in (None, artist.get_horizontalalignment()):
+                        _reject(
+                            f"{axis.id}:title: realigned multi-line title lines are unsupported"
+                        )
+                    if any(not line.strip() for line in title.split("\n")):
+                        _reject(f"{axis.id}:title: blank multi-line title lines are unsupported")
                 if title:
                     titles.append(
                         PanelTextGuide(

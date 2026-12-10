@@ -195,12 +195,12 @@ def test_bottom_alignment_lifts_the_baseline_by_the_descent(rotation):
     np.testing.assert_allclose(text.offset_values(), expected, atol=1.0)  # Agg rounds the query
 
 
-def test_multi_line_axes_title_is_refused_before_lowering():
+def test_spaced_multi_line_axes_title_is_refused_before_lowering():
     from vispy2.mpl_bridge import SemanticImportError, compile_figure
 
     figure, ax = _axes()
-    ax.set_title("first line\nsecond line")
-    with pytest.raises(SemanticImportError, match="multi-line axes titles are unsupported"):
+    ax.set_title("first line\nsecond line", linespacing=1.5)
+    with pytest.raises(SemanticImportError, match="default linespacing"):
         compile_figure(figure)
 
 

@@ -68,6 +68,8 @@ class ArtistSnapshot:
     image: npt.NDArray[np.uint8] | None = None
     extent: tuple[float, float, float, float] | None = None
     origin: str | None = None
+    # Image sampling: "nearest", or "linear" for Matplotlib's rgba-stage bilinear.
+    interpolation: str = "nearest"
     path_lengths: tuple[int, ...] = ()
     # Opaque filled rectangle: ``positions`` holds two DATA-space triangles.
     width: float = 1.0
@@ -406,7 +408,8 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     interpolation = artist.get_interpolation()
     if interpolation in ("auto", "antialiased"):
         interpolation = _resolved_auto_interpolation(artist)
-    if interpolation not in ("nearest", "none"):
+    bilinear = interpolation == "bilinear"
+    if not bilinear and interpolation not in ("nearest", "none"):
         reasons.append(f"unsupported interpolation: {artist.get_interpolation()}")
         if interpolation != artist.get_interpolation():
             reasons[-1] += f" (resolves to {interpolation})"
@@ -463,7 +466,46 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             rgba[..., 3] = (base * alpha * 255).astype(np.uint8)
     else:
         return ["unsupported image shape"], {}
-    return [], {"image": _frozen(rgba, np.uint8), "extent": extent, "origin": artist.origin}
+    if bilinear:
+        refusal = _bilinear_refusal(artist, data, rgba)
+        if refusal:
+            return [refusal], {}
+    return [], {
+        "image": _frozen(rgba, np.uint8),
+        "extent": extent,
+        "origin": artist.origin,
+        "interpolation": "linear" if bilinear else "nearest",
+    }
+
+
+def _bilinear_refusal(artist: Any, data: Any, rgba: Any) -> str | None:
+    """Qualify Matplotlib bilinear as GSP LINEAR (rgba-stage, texel-centre, clamped edges).
+
+    When upsampling, Agg's rgba-stage bilinear matches clamped texel-centre bilinear
+    sampling of the colour-mapped RGBA texture (within rounding), which is what both
+    GSP adapters do for ``ImageInterpolation.LINEAR``. Downsampling (Agg area-filters),
+    straight-alpha blending of translucent texels and the ``'data'`` stage for scalar
+    images (interpolate values, then colour-map) differ, so they stay refused. The stage
+    is resolved like ``matplotlib.image._ImageBase._make_image`` (3.11).
+    """
+    if np.any(rgba[..., 3] != 255):
+        return "bilinear sampling of translucent images is unsupported"
+    rows, columns = data.shape[:2]
+    left, right, bottom, top = (float(v) for v in artist.get_extent())
+    disp = artist.get_transform().transform(np.array([[left, bottom], [right, top]]))
+    texel_x = float(np.abs(np.diff(disp[:, 0]))[0]) / columns
+    texel_y = float(np.abs(np.diff(disp[:, 1]))[0]) / rows
+    if min(texel_x, texel_y) < 1:
+        return "bilinear images must be upsampled (each texel at least 1 display pixel)"
+    stage = artist.get_interpolation_stage()
+    if stage in ("auto", "antialiased"):
+        stage = "rgba" if min(texel_x, texel_y) < 3 else "data"
+    if data.ndim == 2 and stage == "data":
+        return (
+            "bilinear interpolation of scalar data before colour mapping "
+            "(interpolation_stage 'data') is unsupported"
+        )
+    return None
 
 
 _NO_STYLE = (None, "None", "none", "", " ")

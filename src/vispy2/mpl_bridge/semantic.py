@@ -925,7 +925,7 @@ def _compile_visuals(
                 _frozen(artist.scalar_values, np.float64),
                 extent=artist.extent,
                 origin=ImageOrigin(artist.origin),
-                interpolation=ImageInterpolation.NEAREST,
+                interpolation=_image_interpolation(artist),
                 coordinate_space=CoordinateSpace.DATA,
                 color_scale_id=_scale_id(axis),
             )
@@ -935,7 +935,7 @@ def _compile_visuals(
             _frozen(artist.image, np.uint8),
             extent=artist.extent,
             origin=ImageOrigin(artist.origin),
-            interpolation=ImageInterpolation.NEAREST,
+            interpolation=_image_interpolation(artist),
             coordinate_space=CoordinateSpace.DATA,
         )
     return (visual,)
@@ -943,6 +943,14 @@ def _compile_visuals(
 
 def _scale_id(axis: Any) -> str:
     return f"mpl:scale:{axis.source_index}"
+
+
+def _image_interpolation(artist: Any) -> ImageInterpolation:
+    return (
+        ImageInterpolation.LINEAR
+        if artist.interpolation == "linear"
+        else ImageInterpolation.NEAREST
+    )
 
 
 def _color_scale(axis: Any, artist: Any) -> ColorScale:

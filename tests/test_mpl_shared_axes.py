@@ -114,3 +114,19 @@ def test_left_title_with_custom_pad_is_refused():
     ax.set_title("Left", loc="left", pad=-14)
     with pytest.raises(SemanticImportError, match="custom position or pad"):
         _compile(figure)
+
+
+def test_constrained_spanning_grid_with_suptitle_has_touching_not_overlapping_panels():
+    from matplotlib.figure import Figure
+    from matplotlib.gridspec import GridSpec
+
+    figure = Figure(layout="constrained")
+    grid = GridSpec(3, 3, figure=figure)
+    for spec in (grid[0, :], grid[1, :-1], grid[1:, -1], grid[-1, 0], grid[-1, -2]):
+        ax = figure.add_subplot(spec)
+        ax.plot([0, 1], [0, 1])
+        ax.tick_params(labelbottom=False, labelleft=False)
+    figure.suptitle("GridSpec")
+    figure.canvas.draw()
+    placements = _compile(figure).scene.panel_layout.placements
+    assert len(placements) == 5

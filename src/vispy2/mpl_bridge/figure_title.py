@@ -9,6 +9,8 @@ single-line, top-anchored title in figure coordinates is refused.
 
 from __future__ import annotations
 
+import numpy as np
+
 from dataclasses import dataclass
 from typing import Any
 
@@ -110,4 +112,17 @@ def below_band(
     """Scale a top-left normalized allocation into the area under the title band."""
     x, y, w, h = allocation
     scale = 1.0 - band_fraction
-    return x, band_fraction + y * scale, w, h * scale
+    top, bottom = band_fraction + y * scale, band_fraction + (y + h) * scale
+    return x, top, w, touching_extent(top, bottom)
+
+
+def touching_extent(start: float, end: float) -> float:
+    """Largest extent with ``start + extent <= end`` in float arithmetic.
+
+    Rounding would otherwise make panels that share an edge overlap by one ulp
+    in GSP's strict allocation-overlap check.
+    """
+    extent = end - start
+    while start + extent > end:
+        extent = float(np.nextafter(extent, 0.0))
+    return extent

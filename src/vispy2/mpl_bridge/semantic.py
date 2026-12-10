@@ -62,7 +62,7 @@ from .extraction import (
     extract_figure,
     float32_projection_error_px,
 )
-from .figure_title import below_band, figure_title_artist, import_figure_title
+from .figure_title import touching_extent, below_band, figure_title_artist, import_figure_title
 from .legends import legend_guide
 from .source import source_transaction
 from .startup import _full_agg_reason, initial_draw
@@ -501,6 +501,9 @@ def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
         boundaries = [0.0]
         boundaries += [(end + following) / 2 for end, following in zip(ends, starts[1:])]
         boundaries.append(1.0)
+        if np.any(np.diff(boundaries) <= 0):
+            # A layout engine moved edges so that a cell ends after the next starts.
+            _reject("axes must share a common grid-line partition; cells overlap after layout")
         return list(zip(boundaries, np.diff(boundaries))), assignments
 
     def from_grid() -> tuple[list, dict, list, dict] | None:
@@ -548,7 +551,10 @@ def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
         claimed |= cells
 
     def span(cells: list[tuple[float, float]], first: int, last: int) -> tuple[float, float]:
-        return cells[first][0], cells[last][0] + cells[last][1] - cells[first][0]
+        # The next cell's exact start (or the figure edge) closes the span.
+        start = cells[first][0]
+        end = cells[last + 1][0] if last + 1 < len(cells) else 1.0
+        return start, touching_extent(start, end)
 
     allocations = {}
     for axis in axes:

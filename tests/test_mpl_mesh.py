@@ -147,3 +147,34 @@ def test_gouraud_drops_cells_touching_a_masked_vertex():
     z = np.ma.masked_invalid([[0.0, 1.0, np.nan], [3.0, 4.0, 5.0], [6.0, 7.0, 8.0]])
     (mesh,) = _compile(lambda ax: ax.pcolormesh(z, shading="gouraud")).scene.visuals
     assert np.asarray(mesh.positions).shape == (3 * 12, 2)
+
+
+def test_gouraud_tripcolor_matches_trimesh_draw():
+    from matplotlib.figure import Figure
+    from matplotlib.tri import Triangulation
+    from vispy2.mpl_bridge import compile_figure
+
+    x, y = np.array([0.0, 1.0, 0.0, 1.0, 2.0]), np.array([0.0, 0.0, 1.0, 1.0, 0.5])
+    tri = Triangulation(x, y, [[0, 1, 2], [1, 3, 2], [1, 4, 3]])
+    tri.set_mask([False, True, False])
+    figure = Figure()
+    trimesh = figure.subplots().tripcolor(tri, np.arange(5.0), shading="gouraud")
+    compiled = compile_figure(figure)
+    (mesh,) = compiled.scene.visuals
+    triangles = tri.get_masked_triangles()
+    np.testing.assert_array_equal(
+        np.asarray(mesh.positions), np.c_[x[triangles.ravel()], y[triangles.ravel()]]
+    )
+    trimesh.update_scalarmappable()
+    np.testing.assert_array_equal(
+        np.asarray(mesh.colors), np.rint(trimesh.get_facecolor()[triangles.ravel()] * 255)
+    )
+
+
+def test_translucent_tripcolor_is_refused():
+    from matplotlib.tri import Triangulation
+    from vispy2.mpl_bridge import SemanticImportError
+
+    tri = Triangulation([0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
+    with pytest.raises(SemanticImportError, match="translucent"):
+        _compile(lambda ax: ax.tripcolor(tri, [0.0, 1.0, 2.0], shading="gouraud", alpha=0.5))

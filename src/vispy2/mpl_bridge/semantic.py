@@ -345,6 +345,7 @@ def _preflight(source: Any) -> None:
         PolyCollection,
         PolyQuadMesh,
         QuadMesh,
+        TriMesh,
     )
     from matplotlib.contour import QuadContourSet
     from matplotlib.tri import TriContourSet
@@ -457,6 +458,7 @@ def _preflight(source: Any) -> None:
                 StepPatch,
                 QuadMesh,
                 PolyQuadMesh,
+                TriMesh,
                 FillBetweenPolyCollection,
                 QuadContourSet,
                 TriContourSet,

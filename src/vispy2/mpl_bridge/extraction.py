@@ -1674,6 +1674,63 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
+def _trimesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Extract a Gouraud ``tripcolor`` (``TriMesh``) as opaque DATA triangles.
+
+    Reproduces ``TriMesh.draw``: the triangulation's unmasked triangles, each
+    vertex with Matplotlib's resolved RGBA (cmap and norm applied), which the GPU
+    interpolates linearly like Agg's Gouraud span. Translucent or masked vertex
+    colours, edges and hatching are refused.
+    """
+    from matplotlib.transforms import IdentityTransform
+
+    reasons = []
+    if artist.get_transform() is not ax.transData:
+        reasons.append("mesh is not in data coordinates")
+    offsets = np.asarray(artist.get_offsets(), dtype=np.float64)
+    if (offsets.size and np.any(offsets != 0)) or not isinstance(
+        artist.get_offset_transform(), IdentityTransform
+    ):
+        reasons.append("mesh offsets are unsupported")
+    if artist.get_hatch():
+        reasons.append("hatch")
+    triangulation = artist._triangulation
+    triangles = np.asarray(triangulation.get_masked_triangles())
+    vertices = np.stack(
+        (np.asarray(triangulation.x, np.float64), np.asarray(triangulation.y, np.float64)),
+        axis=-1,
+    )
+    artist.update_scalarmappable()
+    faces = np.asarray(artist.get_facecolor(), dtype=np.float64)
+    if faces.shape != (len(vertices), 4):
+        return [*reasons, "mesh colours are not resolved per vertex"], {}
+    if triangles.ndim != 2 or triangles.shape[1] != 3 or not len(triangles):
+        return [*reasons, "triangulation has no triangles"], {}
+    used = np.unique(triangles)
+    if not np.all(np.isfinite(vertices[used])):
+        return [*reasons, "nonfinite mesh coordinates"], {}
+    if not np.all(np.isfinite(faces[used])) or np.ma.is_masked(artist.get_array()):
+        return [*reasons, "masked or nonfinite mesh colours are unsupported"], {}
+    if np.any(faces[used, 3] != 1):
+        reasons.append("translucent mesh vertices are unsupported")
+    for i, limits, pixels in (
+        (0, ax.get_xlim(), ax.bbox.width),
+        (1, ax.get_ylim(), ax.bbox.height),
+    ):
+        if (
+            float32_projection_error_px(limits, pixels, float(np.max(np.abs(vertices[used, i]))))
+            > MAX_PROJECTION_ERROR_PX
+        ):
+            reasons.append("mesh coordinates exceed float32 precision")
+    if reasons:
+        return reasons, {}
+    order = triangles.ravel()
+    return [], {
+        "positions": _frozen(vertices[order], np.float64),
+        "colors": _frozen(faces[order], np.float64),
+    }
+
+
 _TEXT_ANCHOR_Y = {"baseline": "baseline", "top": "top", "center": "center", "bottom": "bottom"}
 _OFFSET_UNITS = {"offset points": "points", "offset pixels": "pixels"}
 # Matplotlib's bundled generic families; anything else names a specific font.
@@ -1881,6 +1938,7 @@ def _snapshot_axes(
         PolyCollection,
         PolyQuadMesh,
         QuadMesh,
+        TriMesh,
     )
     from matplotlib.contour import QuadContourSet
     from matplotlib.image import AxesImage
@@ -1943,6 +2001,8 @@ def _snapshot_axes(
             extractor, success_kind = _patch, "patch"
         elif type(artist) in (QuadMesh, PolyQuadMesh):
             extractor, success_kind = _quadmesh, "mesh"
+        elif type(artist) is TriMesh:
+            extractor, success_kind = _trimesh, "mesh"
         elif type(artist) is FillBetweenPolyCollection:
             extractor, success_kind = _band, "band"
         elif type(artist) in (QuadContourSet, TriContourSet):

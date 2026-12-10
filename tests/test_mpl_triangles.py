@@ -65,7 +65,6 @@ def test_tricontour_lines_follow_the_contour_path():
 @pytest.mark.parametrize(
     ("build", "match"),
     [
-        (lambda ax, t, x: ax.tripcolor(t, x, shading="gouraud"), "TriMesh"),
         (lambda ax, t, x: ax.tripcolor(t, x, edgecolors="k", linewidth=1), "edge strokes"),
         (lambda ax, t, x: ax.tripcolor(t, x, alpha=0.5), "translucent"),
         (lambda ax, t, x: ax.tricontourf(t, x), "filled contours"),

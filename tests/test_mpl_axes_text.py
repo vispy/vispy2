@@ -276,8 +276,9 @@ def test_default_mode_rotated_single_line_keeps_matplotlib_line_position():
 @pytest.mark.parametrize(
     "configure",
     [
-        lambda ax: ax.tick_params("x", rotation=45, rotation_mode="xtick"),
-        lambda ax: ax.set_xticks([2, 5], ["a", "b"], rotation=30, ha="right"),
+        # Rotated x labels import as GSP-SCENE-025 only with the xtick anchor.
+        lambda ax: ax.set_xticks([2, 5], ["a", "b"], rotation=30, ha="center"),
+        lambda ax: ax.set_xticks([2, 5], ["a", "b"], ha="right"),
         lambda ax: ax.tick_params("y", rotation=90),
     ],
 )
@@ -286,5 +287,5 @@ def test_rotated_or_realigned_tick_labels_are_refused(configure):
 
     figure, ax = _axes()
     configure(ax)
-    with pytest.raises(SemanticImportError, match="(rotated|realigned) tick labels"):
+    with pytest.raises(SemanticImportError, match="(rotated|realigned) tick labels|xtick"):
         compile_figure(figure)

@@ -7,6 +7,7 @@ layout and styling after import; source artist geometry is never a live link.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Any, Never
 
 import numpy as np
@@ -121,6 +122,39 @@ def _is_category_axis(axis: Any) -> bool:
     )
 
 
+def _tick_label_rotation(axis: Any, source_id: str) -> float:
+    """GSP-SCENE-025 rotation of bottom x tick labels, or 0.0; refuses other forms.
+
+    The GSP contract is Matplotlib's rotation_mode "xtick": the rotated box hangs
+    below the tick with the edge given by ``rotated_tick_label_anchor``. Labels in
+    "xtick" mode, or in "default" mode with exactly that horizontal alignment,
+    are drawn that way by Matplotlib.
+    """
+    from gsp.protocol import rotated_tick_label_anchor
+
+    labels = [t for t in axis.get_majorticklabels() if t.get_visible() and t.get_text()]
+    angles = {float(t.get_rotation()) % 360.0 for t in labels}
+    if not angles or angles == {0.0}:
+        return 0.0
+    if len(angles) > 1:
+        _reject(f"{source_id}: tick labels with different rotations are unsupported")
+    angle = angles.pop()
+    rotation = math.radians(angle - 360.0 if angle > 180.0 else angle)
+    anchor = rotated_tick_label_anchor(rotation)
+    for label in labels:
+        mode = label.get_rotation_mode()
+        if label.get_verticalalignment() != "top":
+            _reject(f"{source_id}: rotated tick labels must hang from the top")
+        if not (
+            mode == "xtick" or (mode == "default" and label.get_horizontalalignment() == anchor)
+        ):
+            _reject(
+                f"{source_id}: rotated tick labels must follow Matplotlib's xtick alignment "
+                f"({anchor} edge on the tick)"
+            )
+    return rotation
+
+
 def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickSpec:
     from matplotlib.ticker import (
         AutoLocator,
@@ -152,7 +186,9 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
         if not (label.get_visible() and label.get_text()):
             continue
         if float(label.get_rotation()) % 360.0:
-            _reject(f"{source_id}: rotated tick labels are unsupported")
+            if axis.axis_name != "x":
+                _reject(f"{source_id}: rotated tick labels are unsupported")
+            continue  # Rotated x labels: qualified by _tick_label_rotation.
         if label.get_horizontalalignment() != default_ha:
             _reject(f"{source_id}: realigned tick labels are unsupported")
     for component in (locator, formatter, axis.get_minor_locator(), axis.get_minor_formatter()):
@@ -1284,6 +1320,11 @@ def compile_figure(source: Any) -> CompiledFigure:
                         tick_spec=_ticks(mpl_axis, f"{axis.id}:{name}", report),
                         tick_marks_visible=tick_marks,
                         tick_labels_visible=tick_labels,
+                        tick_label_rotation_rad=(
+                            _tick_label_rotation(mpl_axis, f"{axis.id}:{name}")
+                            if name == "x"
+                            else 0.0
+                        ),
                     )
                 )
             if axis.colorbar is not None:

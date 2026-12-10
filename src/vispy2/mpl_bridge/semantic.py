@@ -306,9 +306,8 @@ def _preflight(source: Any) -> None:
             _reject(f"{context}: unsupported projection or custom axes")
         if ax.get_xscale() != "linear" or ax.get_yscale() != "linear":
             _reject(f"{context}: nonlinear scales are unsupported")
-        if ax.get_box_aspect() is not None:
-            _reject(f"{context}: fixed box aspect (set_box_aspect) is unsupported")
         aspect = _fixed_aspect(ax, context)  # Refuses unsupported aspect forms.
+        _view_box(ax, context)  # Also refuses unsupported box-aspect combinations.
         for group in (ax.get_shared_x_axes(), ax.get_shared_y_axes()):
             siblings = group.get_siblings(ax)
             if len(siblings) < 2:
@@ -317,6 +316,13 @@ def _preflight(source: Any) -> None:
             # their host and are refused by the layout and right-axis checks.
             if aspect is not None:
                 _reject(f"{context}: shared axes with a fixed aspect are unsupported")
+            if ax.get_box_aspect() is not None:
+                # Native per-panel guide reserves size each box separately, so linked
+                # boxes would differ in size (decision request D16).
+                _reject(
+                    f"{context}: box aspect on shared axes is unsupported until plot "
+                    "reserves align across panels"
+                )
             if any(id(s) in colorbars or s not in source.axes for s in siblings):
                 _reject(f"{context}: axes shared with a colorbar or foreign axes are unsupported")
         if ax.get_axes_locator() is not None:
@@ -434,24 +440,43 @@ def _view_links(source: Any, view_ids: dict[int, str]) -> tuple[View2DLink, ...]
 
 def _fixed_aspect(ax: Any, context: str) -> dict[str, Any] | None:
     """GSP-SCENE-019 View2D fields for a Matplotlib fixed data aspect, or None for auto."""
-    from matplotlib.transforms import Bbox
-
     aspect = ax.get_aspect()
     if aspect == "auto":
         return None
     adjustable = ax.get_adjustable()
     if adjustable not in ("box", "datalim"):
         _reject(f"{context}: aspect adjustable {adjustable!r} is unsupported")
+    return {
+        "aspect_policy": AspectPolicy.EQUAL,
+        "data_aspect": float(aspect),
+        "aspect_adjustable": AspectAdjustable(adjustable),
+        "aspect_anchor": _aspect_anchor(ax, context),
+    }
+
+
+def _aspect_anchor(ax: Any, context: str) -> tuple[float, float]:
+    from matplotlib.transforms import Bbox
+
     anchor = ax.get_anchor()
     fx, fy = Bbox.coefs[anchor] if isinstance(anchor, str) else anchor
     if not (0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0):
         _reject(f"{context}: aspect anchor outside the axes box is unsupported")
     # Matplotlib anchors from the bottom; GSP anchor fractions run from the top.
+    return (float(fx), 1.0 - float(fy))
+
+
+def _view_box(ax: Any, context: str) -> dict[str, Any] | None:
+    """GSP-SCENE-019/024 View2D fields: fixed data aspect and/or fixed box aspect."""
+    fields = _fixed_aspect(ax, context)
+    box = ax.get_box_aspect()
+    if box is None:
+        return fields
+    # Matplotlib forces adjustable='datalim' whenever a box aspect is set.
+    if fields is not None and fields["aspect_adjustable"] is AspectAdjustable.BOX:
+        _reject(f"{context}: a box aspect with a box-adjustable data aspect is unsupported")
     return {
-        "aspect_policy": AspectPolicy.EQUAL,
-        "data_aspect": float(aspect),
-        "aspect_adjustable": AspectAdjustable(adjustable),
-        "aspect_anchor": (float(fx), 1.0 - float(fy)),
+        **(fields or {"aspect_anchor": _aspect_anchor(ax, context)}),
+        "box_aspect": float(box),
     }
 
 
@@ -1047,9 +1072,18 @@ def compile_figure(source: Any) -> CompiledFigure:
             placements.append(
                 PanelPlacement(panel_id, NormalizedRenderTargetRect(*allocations[axis.id]))
             )
-            aspect = _fixed_aspect(ax, axis.id)
-            views.append(View2D(view_id, panel_id, axis.xlim, axis.ylim, **(aspect or {})))
+            fields = _view_box(ax, axis.id)
+            views.append(View2D(view_id, panel_id, axis.xlim, axis.ylim, **(fields or {})))
             view_ids[id(ax)] = view_id
+            if fields is not None and "box_aspect" in fields:
+                report.append(
+                    SemanticDiagnostic(
+                        "native-box-aspect",
+                        f"Box aspect {fields['box_aspect']:g} (set_box_aspect) became GSP View2D.box_aspect: the plot rectangle keeps that height/width ratio inside the guide-reserved area at the source anchor, independently of the limits.",
+                        axis.id,
+                    )
+                )
+            aspect = fields if fields is not None and "aspect_policy" in fields else None
             if aspect is not None:
                 adjust = (
                     "the plot rectangle shrinks inside the guide-reserved area at the source anchor"

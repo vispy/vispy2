@@ -90,10 +90,11 @@ def test_nearest_image_default_aspect_is_equal_box() -> None:
     assert view.aspect_adjustable is AspectAdjustable.BOX
 
 
-def test_box_aspect_is_refused() -> None:
+def test_box_aspect_with_a_box_adjustable_data_aspect_is_refused() -> None:
     figure, (ax,) = _figure()
-    ax.set_box_aspect(1.0)
-    with pytest.raises(SemanticImportError, match="set_box_aspect"):
+    ax.set_box_aspect(1.0)  # Matplotlib switches adjustable to 'datalim' here ...
+    ax.set_aspect("equal", adjustable="box")  # ... and this switches it back.
+    with pytest.raises(SemanticImportError, match="box-adjustable data aspect"):
         compile_figure(figure)
 
 

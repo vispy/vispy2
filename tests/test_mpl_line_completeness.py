@@ -42,15 +42,16 @@ def test_triplot_edges_are_emitted_once_and_marker_line_is_skipped():
     assert any(d.code == "native-invisible" for d in compiled.report)
 
 
-def test_axes_with_only_invisible_lines_and_dashed_triplot_are_refused():
+def test_axes_with_only_invisible_lines_import_empty_and_dashed_triplot_is_refused():
     import matplotlib.tri as mtri
     from matplotlib.figure import Figure
     from vispy2.mpl_bridge import compile_figure
 
     figure = Figure()
     figure.subplots().plot([0, 1], [0, 1], linestyle="none")
-    with pytest.raises(Exception, match="at least one visible data artist"):
-        compile_figure(figure)
+    compiled = compile_figure(figure)
+    assert not compiled.scene.visuals
+    assert any(d.code == "native-empty-axes" for d in compiled.report)
     figure = Figure()
     triangulation = mtri.Triangulation([0, 1, 0, 1], [0, 0, 1, 1])
     figure.subplots().triplot(triangulation, "--")

@@ -100,7 +100,25 @@ def _text(text: Any, context: str, *, rotation: float = 0) -> str:
         _reject(f"{context}: TeX/math text is unsupported")
     if value and text.get_rotation() != rotation:
         _reject(f"{context}: rotated text is unsupported")
+    if value:
+        _check_guide_font(text, context)
     return value
+
+
+_NORMAL_WEIGHTS = ("normal", "regular", "book", "medium", 400, 500)
+
+
+def _check_guide_font(text: Any, context: str) -> None:
+    """Guide text uses the native theme font: refuse source fonts it would lose."""
+    from matplotlib.font_manager import FontProperties, findfont
+
+    props = text.get_fontproperties()
+    if props.get_style() != "normal" or props.get_variant() != "normal":
+        _reject(f"{context}: italic/oblique or small-caps text is unsupported")
+    if props.get_weight() not in _NORMAL_WEIGHTS:
+        _reject(f"{context}: non-normal font weight is unsupported")
+    if findfont(props) != findfont(FontProperties(weight=props.get_weight())):
+        _reject(f"{context}: font family other than the default font is unsupported")
 
 
 def _is_math(label: str) -> bool:
@@ -1077,7 +1095,13 @@ def compile_figure(source: Any) -> CompiledFigure:
                 _reject(f"{axis.id}: {'; '.join(axis.reasons)}")
             drawn = [a for a in axis.artists if not a.invisible]
             if not drawn:
-                _reject(f"{axis.id}: at least one visible data artist is required")
+                report.append(
+                    SemanticDiagnostic(
+                        "native-empty-axes",
+                        "Axes without visible artists became a panel with its View2D limits and guides only.",
+                        axis.id,
+                    )
+                )
             images = [a for a in drawn if a.kind == "image"]
             if len(drawn) > 1 and images:
                 # Opaque images only: translucent ordering is an open engine gap (G08).

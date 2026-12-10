@@ -111,7 +111,9 @@ def test_empty_and_clipped_annotations_paint_nothing():
         (lambda ax: ax.text(5, 5, "it", style="italic"), "italic"),
         (lambda ax: ax.text(5, 5, "named", family="cmr10"), "font family"),
         (lambda ax: ax.text(5, 5, "faint", alpha=0.5), "translucent"),
-        (lambda ax: ax.text(9.9, 5, "overflowing text"), "outside the axes"),
+        # GSP-SCENE-026 keeps unclipped text inside its panel; past the panel it is refused.
+        (lambda ax: ax.text(9.9, 5, "overflowing text " * 8), "outside its native panel"),
+        (lambda ax: ax.text(9.9, 5, "clipped", clip_on=True), "outside the axes"),
         (lambda ax: ax.text(5, 5, "cb", va="center_baseline"), "vertical alignment"),
         (lambda ax: ax.annotate("a", (5, 5), xytext=(6, 6), arrowprops={}), "arrow"),
         (

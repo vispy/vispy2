@@ -1736,13 +1736,18 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not np.all(np.isfinite(position)) or not np.all(np.isfinite(offset)):
         return ["nonfinite text position"], {}
     box, axes_box = artist.get_window_extent(renderer), ax.bbox
+    unclipped_box = None
     if (
         box.x0 < axes_box.x0 - 1
         or box.x1 > axes_box.x1 + 1
         or box.y0 < axes_box.y0 - 1
         or box.y1 > axes_box.y1 + 1
     ):
-        return ["text extends outside the axes rectangle (Matplotlib does not clip it)"], {}
+        if artist.get_clip_on() or space != "data":
+            return ["text extends outside the axes rectangle (Matplotlib does not clip it)"], {}
+        # GSP-SCENE-026: unclipped DATA text keeps its glyphs outside the plot; the
+        # importer checks this display box against the native panel allocation.
+        unclipped_box = (float(box.x0), float(box.y0), float(box.x1), float(box.y1))
     # Normalise the vertical alignment to the baseline: Matplotlib's own layout gives
     # each line's (left, baseline) display offset from the anchor, rotated with the
     # text. The native anchor is the line's multialignment point on that baseline, so
@@ -1783,6 +1788,7 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             "rotation_deg": rotation,
             "font_role": role,
             "coordinate_space": space,
+            "unclipped_box_px": unclipped_box,
         },
     }
 

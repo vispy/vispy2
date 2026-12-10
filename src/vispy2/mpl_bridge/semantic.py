@@ -370,6 +370,10 @@ def _preflight(source: Any) -> None:
 
     for reason in figure_style_reasons(source):
         _reject(reason)
+    if _touching_axes(source, colorbars):
+        # Native guide reserves sit inside each panel, so panels that touch in
+        # Matplotlib (hspace/wspace=0, "ganged" plots) would be drawn apart (D16).
+        _reject("axes touching with no gap (hspace or wspace 0) are unsupported")
     suptitle = figure_title_artist(source)
     for child in source.get_children():
         if child is not source.patch and child not in source.axes and child is not suptitle:
@@ -797,6 +801,23 @@ def _agg_miter_limit(widths_px: Any, join: str | StrokeJoin) -> float:
     if StrokeJoin(join) is not StrokeJoin.MITER:
         return 4.0
     return max(float(np.min(widths_px)), 1.0)
+
+
+def _touching_axes(figure: Any, colorbars: dict[int, Any]) -> bool:
+    """Whether two visible, non-colorbar axes share an edge with no gap between them."""
+    boxes = [
+        ax.get_position() for ax in figure.axes if id(ax) not in colorbars and ax.get_visible()
+    ]
+    eps = 1e-3
+    for i, a in enumerate(boxes):
+        for b in boxes[i + 1 :]:
+            x_overlap = min(a.x1, b.x1) - max(a.x0, b.x0) > eps
+            y_overlap = min(a.y1, b.y1) - max(a.y0, b.y0) > eps
+            if x_overlap and min(abs(a.y0 - b.y1), abs(b.y0 - a.y1)) < eps:
+                return True
+            if y_overlap and min(abs(a.x0 - b.x1), abs(b.x0 - a.x1)) < eps:
+                return True
+    return False
 
 
 def _check_precision(snapshot: Any, axis: Any, artist_id: str, positions: Any) -> None:

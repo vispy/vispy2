@@ -73,3 +73,16 @@ def test_shared_hand_placed_colorbar_is_refused():
 
     with pytest.raises(SemanticImportError, match="shared colorbar"):
         _compile(build)
+
+
+def test_ganged_axes_without_gaps_are_refused():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+    from vispy2.mpl_bridge.semantic import SemanticImportError
+
+    figure = Figure(figsize=(6.4, 4.8), dpi=100)
+    axes = figure.subplots(3, 1, sharex=True, gridspec_kw={"hspace": 0})
+    for ax in axes:
+        ax.plot([0, 1])
+    with pytest.raises(SemanticImportError, match="touching"):
+        compile_figure(figure)

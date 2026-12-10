@@ -174,7 +174,7 @@ def test_rejected_update_preserves_last_valid_scene_and_window(native):
     native.plt.show(block=False)
     session = native.sessions[0]
     initial = session.scene
-    line = ax.plot([0, 1], [0, 1], linestyle="--")[0]
+    line = ax.plot([0, 1], [0, 1], marker="*")[0]
     with pytest.raises(SemanticImportError):
         fig.canvas.draw()
     assert session.scene is initial and not session.closed

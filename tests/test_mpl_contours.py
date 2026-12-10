@@ -92,7 +92,6 @@ def test_open_only_contours_use_one_visual_with_source_cap():
     ("build", "reason"),
     [
         (lambda ax, X, Y, Z: ax.contourf(X, Y, Z), "filled contours"),
-        (lambda ax, X, Y, Z: ax.contour(X, Y, Z, colors="k"), "dashed contours"),
         (lambda ax, X, Y, Z: ax.contour(X, Y, Z, alpha=0.5), "transparent contours"),
         (lambda ax, X, Y, Z: ax.contour(X, Y, Z, hatches=["/"]), "hatch"),
         (

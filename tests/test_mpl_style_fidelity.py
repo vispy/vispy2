@@ -22,7 +22,16 @@ def _compile(build, **figure_kw):
         (lambda f, ax: (ax.plot([0, 1]), ax.tick_params(colors="red")), {}, "x tick colour"),
         (lambda f, ax: (ax.plot([0, 1]), ax.tick_params(width=3)), {}, "x tick width"),
         (lambda f, ax: (ax.plot([0, 1]), ax.tick_params(labelsize=15)), {}, "x tick label size"),
-        (lambda f, ax: (ax.plot([0, 1]), ax.grid(ls="--")), {}, "x grid line style"),
+        (
+            lambda f, ax: (ax.plot([0, 1]), ax.grid(ls="--", dash_capstyle="round")),
+            {},
+            "x grid line style",
+        ),
+        (
+            lambda f, ax: (ax.plot([0, 1]), ax.spines["left"].set(ls=":", capstyle="round")),
+            {},
+            "left spine style",
+        ),
         (lambda f, ax: (ax.plot([0, 1]), ax.grid(color="r")), {}, "x grid colour"),
         (
             lambda f, ax: (ax.plot([0, 1]), ax.spines["left"].set_position(("outward", 10))),

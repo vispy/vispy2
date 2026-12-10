@@ -175,7 +175,6 @@ def test_bar_painter_order_interleaves_with_lines():
     "kwargs",
     [
         {"alpha": 0.5, "edgecolor": "none"},
-        {"edgecolor": "black", "linestyle": "--"},
         {"edgecolor": (0, 0, 0, 0.5)},
         {"fill": False, "edgecolor": "none"},
         {"hatch": "//", "edgecolor": "none"},
@@ -259,7 +258,6 @@ def test_segments_keep_painter_order_with_points():
     ("kind", "match"),
     [
         ("caps", "caps"),
-        ("dashed", "dashed"),
         ("alpha", "transparent"),
         ("offsets", "offsets"),
         ("nan", "nonfinite"),
@@ -277,8 +275,6 @@ def test_unsupported_segment_styles_are_refused(kind, match):
     segments = [[[0, 0], [1, 1]], [[1, 0], [2, 1]]]
     if kind == "caps":
         ax.errorbar([0, 1], [1, 2], yerr=0.2, capsize=3, fmt="none")
-    elif kind == "dashed":
-        ax.vlines([0, 1], 0, 1, linestyles="dashed")
     elif kind == "alpha":
         ax.vlines([0, 1], 0, 1, alpha=0.5)
     elif kind == "offsets":

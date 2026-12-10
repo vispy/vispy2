@@ -6,7 +6,7 @@ layout and styling after import; source artist geometry is never a live link.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from typing import Any, Never
 
@@ -17,6 +17,7 @@ from gsp.protocol import (
     AspectPolicy,
     AxisDimension,
     AxisGuide,
+    AxisGuideStyle,
     AxisSide,
     CanvasSize,
     ColorbarGuide,
@@ -46,6 +47,7 @@ from gsp.protocol import (
     PrimitiveTopology,
     PrimitiveVisual,
     StrokeCap,
+    StrokeDash,
     StrokeJoin,
     TextAnchorX,
     TextAnchorY,
@@ -691,13 +693,37 @@ def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
 _FILLED = ("bar", "patch")
 
 
-def _outline_style(artist: Any) -> tuple[str, str]:
-    """Stroke (cap, join) of a bar or patch edge."""
-    if artist.kind == "bar":
+def _outline_style(artist: Any) -> tuple[str, str, Any]:
+    """Stroke (cap, join, dash in points) of a bar or patch edge."""
+    dash = artist.run_dashes[0] if artist.run_dashes else None
+    if artist.kind == "bar" and dash is None:
         # A closed rectangle loop uses square caps (an exact mitred closure); a
         # zero-height rectangle is one butt-capped band.
-        return ("square" if len(artist.outline) == 5 else "butt", "miter")
-    return (artist.cap, artist.join)
+        return ("square" if len(artist.outline) == 5 else "butt", "miter", None)
+    if artist.kind == "bar":
+        # A dashed loop starts at Matplotlib's first corner with the patch cap.
+        return (artist.cap, "miter", dash)
+    return (artist.cap, artist.join, dash)
+
+
+def _stroke_dash(dash: Any, dpi: float) -> StrokeDash | None:
+    """GSP-VIS-022 logical-pixel dash from Matplotlib points (``dpi / 72``, like widths)."""
+    if dash is None:
+        return None
+    offset, pattern = dash
+    scale = dpi / 72.0
+    return StrokeDash(tuple(length * scale for length in pattern), offset * scale)
+
+
+def _consecutive(keys: list[Any]) -> list[list[int]]:
+    """Indices grouped into runs of equal consecutive keys (painter order kept)."""
+    groups: list[list[int]] = []
+    for index, key in enumerate(keys):
+        if groups and keys[groups[-1][0]] == key:
+            groups[-1].append(index)
+        else:
+            groups.append([index])
+    return groups
 
 
 def _paint_box(artist: Any) -> tuple[float, float, float, float] | None:
@@ -776,7 +802,7 @@ def _compile_bars(snapshot: Any, artists: list[Any]) -> list[PrimitiveVisual | P
         )
     edged = [a for a in artists if a.outline is not None]
     if edged:
-        cap, join = _outline_style(edged[0])
+        cap, join, dash = _outline_style(edged[0])
         lengths = [a.outline_lengths or (len(a.outline),) for a in edged]
         colors = np.concatenate(
             [np.tile(a.outline_color, (len(n), 1)) for a, n in zip(edged, lengths)]
@@ -797,6 +823,7 @@ def _compile_bars(snapshot: Any, artists: list[Any]) -> list[PrimitiveVisual | P
                 join=StrokeJoin(join),
                 miter_limit=_agg_miter_limit(widths * snapshot.dpi / 72.0, join),
                 coordinate_space=CoordinateSpace.DATA,
+                dash=_stroke_dash(dash, snapshot.dpi),
             )
         )
     return visuals
@@ -1056,30 +1083,43 @@ def _compile_visuals(
         colors = _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8)
         widths = np.asarray(artist.widths) * snapshot.dpi / 72.0
         starts = np.concatenate([[0], np.cumsum(artist.path_lengths)])
-        # Consecutive runs of the same kind share one PathVisual; closed loops
-        # use round caps, which equal the round join Agg paints at the closure.
-        groups: list[list[int]] = []
-        for run, closed in enumerate(artist.closed):
-            if groups and artist.closed[groups[-1][0]] == closed:
-                groups[-1].append(run)
-            else:
-                groups.append([run])
-        visuals = []
-        for index, runs in enumerate(groups):
-            closed = artist.closed[runs[0]]
-            visuals.append(
+        dashes = artist.run_dashes or (None,) * len(artist.path_lengths)
+
+        # Consecutive runs of the same kind and dash share one PathVisual; solid
+        # closed loops use round caps, which equal the round join Agg paints at the
+        # closure. A dashed loop restarts at its first vertex with the contour cap.
+        def contour_paths(
+            suffix: str, run_colors: Any, run_dashes: tuple[Any, ...], keep: list[int]
+        ) -> list[PathVisual]:
+            keys = [(artist.closed[r], run_dashes[r]) for r in keep]
+            groups = [[keep[i] for i in group] for group in _consecutive(keys)]
+            return [
                 PathVisual(
-                    visual_id if len(groups) == 1 else f"{visual_id}:{index}",
-                    _frozen(artist.positions[starts[runs[0]] : starts[runs[-1] + 1]], np.float64),
+                    f"{visual_id}{suffix}" if len(groups) == 1 else f"{visual_id}{suffix}:{index}",
+                    _frozen(
+                        np.concatenate([artist.positions[starts[r] : starts[r + 1]] for r in runs]),
+                        np.float64,
+                    ),
                     tuple(artist.path_lengths[r] for r in runs),
-                    _frozen(colors[runs], np.uint8),
+                    _frozen(run_colors[runs], np.uint8),
                     _frozen(widths[runs], np.float32),
-                    cap=StrokeCap.ROUND if closed else StrokeCap(artist.cap),
+                    cap=StrokeCap.ROUND
+                    if artist.closed[runs[0]] and run_dashes[runs[0]] is None
+                    else StrokeCap(artist.cap),
                     join=StrokeJoin(artist.join),
                     miter_limit=_agg_miter_limit(widths[runs], artist.join),
                     coordinate_space=CoordinateSpace.DATA,
+                    dash=_stroke_dash(run_dashes[runs[0]], snapshot.dpi),
                 )
-            )
+                for index, runs in enumerate(groups)
+            ]
+
+        visuals = []
+        if artist.gap_colors is not None:  # Matplotlib paints every gap stroke first.
+            gap_colors = _frozen(np.rint(np.clip(artist.gap_colors, 0, 1) * 255), np.uint8)
+            keep = [r for r, d in enumerate(artist.run_gap_dashes) if d is not None]
+            visuals += contour_paths(":gaps", gap_colors, artist.run_gap_dashes, keep)
+        visuals += contour_paths("", colors, dashes, list(range(len(artist.path_lengths))))
         return tuple(visuals)
     if artist.kind in ("line", "segments", "outline"):
         markers = ()
@@ -1123,28 +1163,8 @@ def _compile_visuals(
                 _scale_id(axis),
                 domain=ScalarColorDomain.ITEM,
             )
-        visual = PathVisual(
-            visual_id,
-            _frozen(artist.positions, np.float64),
-            artist.path_lengths,
-            None
-            if encoding is not None
-            else _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
-            artist.width * snapshot.dpi / 72.0
-            if artist.widths is None
-            else _frozen(np.asarray(artist.widths) * snapshot.dpi / 72.0, np.float32),
-            cap=StrokeCap(artist.cap),
-            join=StrokeJoin(artist.join),
-            miter_limit=_agg_miter_limit(
-                (artist.width if artist.widths is None else np.asarray(artist.widths))
-                * snapshot.dpi
-                / 72.0,
-                artist.join,
-            ),
-            coordinate_space=CoordinateSpace.DATA,
-            color_encoding=encoding,
-        )
-        return (visual, *markers)
+        strokes = _line_strokes(snapshot, artist, visual_id, encoding)
+        return (*strokes, *markers)
     else:
         assert artist.extent is not None
         for limits, pixels, coordinates in (
@@ -1176,6 +1196,130 @@ def _compile_visuals(
             coordinate_space=CoordinateSpace.DATA,
         )
     return (visual,)
+
+
+def _guide_dashes(
+    ax: Any, mpl_axis: Any, side: str, context: str, dpi: float, grid_visible: bool
+) -> AxisGuideStyle:
+    """GSP-SCENE-028 grid and spine dashes of one Matplotlib axis (tick marks never dash).
+
+    Matplotlib grid lines start at the plot's bottom (vertical) or left (horizontal)
+    edge and spines at the left (bottom spine) or bottom (left spine) end, which is
+    the GSP-SCENE-028 subpath start. GSP guide dashes have butt ends; projecting
+    ends (the Matplotlib spine default) are folded into the pattern.
+    """
+    from . import dashes
+
+    def one(pattern: Any, what: str, cap: str, width: float) -> StrokeDash | None:
+        found, dash = dashes.resolve(*pattern)
+        if found:
+            _reject(f"{context}: {what}: {found[0]}")
+        if dash == dashes.INVISIBLE:
+            _reject(f"{context}: {what} with only zero-length dashes is unsupported")
+        if dash is not None and cap == "projecting":
+            # Guides are straight, so projecting ends fold exactly into butt dashes.
+            found, dash = dashes.project(dash, width)
+            if found:
+                _reject(f"{context}: {what}: {found[0]}")
+        return _stroke_dash(dash, dpi)
+
+    grid_dash = None
+    if grid_visible:
+        patterns = {
+            tuple(tick.gridline._dash_pattern[1] or ()) + (tick.gridline._dash_pattern[0],)  # noqa: SLF001
+            for tick in mpl_axis.get_major_ticks()
+        }
+        if len(patterns) > 1:
+            _reject(f"{context}: grid lines with different dash patterns are unsupported")
+        first = mpl_axis.get_major_ticks()[0].gridline
+        grid_dash = one(
+            first._dash_pattern,  # noqa: SLF001 - resolved pattern
+            "grid",
+            first.get_dash_capstyle(),
+            first.get_linewidth(),
+        )
+    spine = ax.spines[side]
+    spine_dash = (
+        one(
+            spine._dash_pattern,  # noqa: SLF001 - resolved pattern
+            f"{side} spine",
+            spine.get_capstyle(),
+            spine.get_linewidth(),
+        )
+        if spine.get_visible()
+        else None
+    )
+    return AxisGuideStyle(grid_dash=grid_dash, spine_dash=spine_dash)
+
+
+def _line_strokes(
+    snapshot: Any, artist: Any, visual_id: str, encoding: ScalarColorEncoding | None
+) -> list[PathVisual]:
+    """Stroke a line, segment collection or outline as GSP-VIS-022 paths.
+
+    Consecutive runs sharing one dash share a PathVisual, so painter order is kept;
+    gap strokes (Matplotlib ``gapcolor``) are painted first, as Matplotlib does. A
+    solid artist keeps its single ``visual_id`` path.
+    """
+    count = len(artist.path_lengths)
+    starts = np.concatenate([[0], np.cumsum(artist.path_lengths)])
+    widths = None if artist.widths is None else np.asarray(artist.widths)
+    rgba8 = _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8)
+
+    def strokes(
+        suffix: str, colors: Any, dashes: tuple[Any, ...], keep: list[int]
+    ) -> list[PathVisual]:
+        groups = [[keep[i] for i in g] for g in _consecutive([dashes[r] for r in keep])]
+        visuals = []
+        for index, runs in enumerate(groups):
+            whole = len(runs) == count
+            run_widths = None if widths is None else widths[runs]
+            visuals.append(
+                PathVisual(
+                    f"{visual_id}{suffix}" if len(groups) == 1 else f"{visual_id}{suffix}:{index}",
+                    _frozen(
+                        artist.positions
+                        if whole
+                        else np.concatenate(
+                            [artist.positions[starts[r] : starts[r + 1]] for r in runs]
+                        ),
+                        np.float64,
+                    ),
+                    tuple(artist.path_lengths[r] for r in runs),
+                    None if colors is None else _frozen(colors[runs], np.uint8),
+                    artist.width * snapshot.dpi / 72.0
+                    if run_widths is None
+                    else _frozen(run_widths * snapshot.dpi / 72.0, np.float32),
+                    cap=StrokeCap(artist.cap),
+                    join=StrokeJoin(artist.join),
+                    miter_limit=_agg_miter_limit(
+                        (artist.width if run_widths is None else run_widths) * snapshot.dpi / 72.0,
+                        artist.join,
+                    ),
+                    coordinate_space=CoordinateSpace.DATA,
+                    color_encoding=None
+                    if colors is not None
+                    else (
+                        encoding
+                        if whole
+                        else replace(
+                            encoding,
+                            values=_frozen(np.asarray(encoding.values)[runs], np.float64),
+                        )
+                    ),
+                    dash=_stroke_dash(dashes[runs[0]], snapshot.dpi),
+                )
+            )
+        return visuals
+
+    visuals: list[PathVisual] = []
+    if artist.gap_colors is not None:
+        gaps = _frozen(np.rint(np.clip(artist.gap_colors, 0, 1) * 255), np.uint8)
+        keep = [r for r, dash in enumerate(artist.run_gap_dashes) if dash is not None]
+        visuals += strokes(":gaps", gaps, artist.run_gap_dashes, keep)
+    dashes = artist.run_dashes or (None,) * count
+    visuals += strokes("", None if encoding is not None else rgba8, dashes, list(range(count)))
+    return visuals
 
 
 def _scale_id(axis: Any) -> str:
@@ -1515,6 +1659,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                 grid = [tick.gridline.get_visible() for tick in mpl_axis.get_major_ticks()]
                 if grid and any(grid) != all(grid):
                     _reject(f"{axis.id}:{name}: nonuniform grid visibility is unsupported")
+                guide_style = _guide_dashes(
+                    ax,
+                    mpl_axis,
+                    "bottom" if name == "x" else "left",
+                    f"{axis.id}:{name}",
+                    snapshot.dpi,
+                    bool(grid and all(grid)),
+                )
                 guides.append(
                     AxisGuide(
                         f"mpl:guide:{axis.source_index}:{name}",
@@ -1540,6 +1692,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                             if name == "x"
                             else 0.0
                         ),
+                        style=guide_style,
                     )
                 )
             if axis.colorbar is not None:

@@ -44,6 +44,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from . import dashes as _dashes
+
 if TYPE_CHECKING:
     from matplotlib.artist import Artist
     from matplotlib.axes import Axes
@@ -97,6 +99,13 @@ class ArtistSnapshot:
     outline_extent: tuple[float, float, float, float] | None = None
     # Contour runs: True for closed loops (stroked with round caps and joins).
     closed: tuple[bool, ...] = ()
+    # GSP-VIS-022: resolved dash per stroked subpath (``path_lengths``, or
+    # ``outline_lengths`` / the single ``outline`` of patch edges) as ``dashes``
+    # ``(offset, pattern)`` in points; empty or None entries are solid. Gap strokes
+    # (Matplotlib ``gapcolor``) paint ``run_gap_dashes`` in ``gap_colors`` first.
+    run_dashes: tuple[Any, ...] = ()
+    gap_colors: npt.NDArray[np.float64] | None = None
+    run_gap_dashes: tuple[Any, ...] = ()
     # Line2D with neither line style nor markers: Matplotlib paints nothing.
     invisible: bool = False
     # Colour-mapped segments: Matplotlib's resolved RGBA, no live colour scale.
@@ -625,8 +634,22 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("line is not in data coordinates")
     has_line = artist.get_linestyle() not in _NO_STYLE
     has_markers = artist.get_marker() not in _NO_STYLE
-    if has_line and artist.get_linestyle() != "-":
-        reasons.append("only solid lines are supported")
+    rgba = np.asarray(to_rgba(artist.get_color(), artist.get_alpha()), dtype=np.float64)
+    dash = gap = gap_dash = None
+    if has_line:
+        found, dash, gap, gap_dash = _stroke_dashes(
+            artist._dash_pattern,  # noqa: SLF001 - resolved, width-scaled (offset, dashes)
+            None
+            if artist.get_gapcolor() is None
+            else to_rgba(artist.get_gapcolor(), artist.get_alpha()),
+        )
+        reasons += found
+        if dash == _dashes.INVISIBLE:
+            # Every dash has zero length: Agg paints only the gap stroke, if any.
+            rgba, dash, gap, gap_dash = (
+                (gap, gap_dash, None, None) if gap is not None else (rgba, None, None, None)
+            )
+            has_line = gap_dash is not None or dash is not None
     if not has_line and not has_markers:
         # Matplotlib draws nothing for such a line (e.g. triplot's marker line).
         return [], {"invisible": True}
@@ -645,7 +668,7 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     width = float(artist.get_linewidth())
     if not np.isfinite(width) or width <= 0:
         reasons.append("line width must be finite and positive")
-    rgba = np.asarray(to_rgba(artist.get_color(), artist.get_alpha()), dtype=np.float64)
+    rgba = np.asarray(rgba, dtype=np.float64)
     if has_line and (not np.all(np.isfinite(rgba)) or rgba[3] != 1):
         reasons.append("transparent lines are unsupported")
     # Matplotlib's public path already expands step corners in data space and
@@ -690,16 +713,44 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return reasons, {}
     if not runs:
         return [], markers
-    return [], markers | {
+    # Matplotlib strokes a dashed line with its dash cap and join styles. Gaps in
+    # the data restart the pattern: each finite run is its own subpath, as in Agg.
+    dashed = dash is not None
+    data = {
         "positions": _frozen(np.concatenate(runs), np.float64),
         "colors": _frozen(np.tile(rgba, (len(runs), 1)), np.float64),
         "path_lengths": tuple(len(run) for run in runs),
         "width": width,
-        "cap": {"projecting": "square", "butt": "butt", "round": "round"}[
-            artist.get_solid_capstyle()
-        ],
-        "join": str(artist.get_solid_joinstyle()),
+        "cap": _CAPS[str(artist.get_dash_capstyle() if dashed else artist.get_solid_capstyle())],
+        "join": str(artist.get_dash_joinstyle() if dashed else artist.get_solid_joinstyle()),
     }
+    if dashed:
+        data["run_dashes"] = (dash,) * len(runs)
+    if gap is not None:
+        data["gap_colors"] = _frozen(np.tile(gap, (len(runs), 1)), np.float64)
+        data["run_gap_dashes"] = (gap_dash,) * len(runs)
+    return [], markers | data
+
+
+def _stroke_dashes(pattern: Any, gapcolor: Any) -> tuple[list[str], Any, Any, Any]:
+    """GSP-VIS-022 dash, gap colour and gap dash of one resolved Matplotlib pattern.
+
+    ``pattern`` is ``(offset, dashes)`` in points as Matplotlib resolved it (offset
+    reduced, lengths scaled by the width); ``gapcolor`` an RGBA tuple or ``None``.
+    A gap colour on a solid line paints nothing (Matplotlib ignores it).
+    """
+    offset, sequence = pattern
+    reasons, dash = _dashes.resolve(offset, sequence)
+    if dash is None or gapcolor is None:
+        return reasons, dash, None, None
+    gap = np.asarray(gapcolor, dtype=np.float64)
+    if not np.all(np.isfinite(gap)) or gap[3] != 1:
+        reasons.append("transparent gap colours are unsupported")
+    found, gap_dash = _dashes.resolve_gaps(offset, sequence)
+    reasons += found
+    if gap_dash == _dashes.INVISIBLE:  # Zero-length gaps: nothing to paint.
+        return reasons, dash, None, None
+    return reasons, dash, gap, gap_dash
 
 
 def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
@@ -719,8 +770,6 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("segment offsets are unsupported")
     if offsets.size and not isinstance(artist.get_offset_transform(), IdentityTransform):
         reasons.append("segment offsets are unsupported")
-    if any(dashes is not None for _, dashes in artist.get_linestyles()):
-        reasons.append("dashed segments are unsupported")
     baked = artist.get_array() is not None
     if baked and (artist.norm.vmin is None or artist.norm.vmax is None):
         reasons.append("colour-mapped segments need resolved norm limits")
@@ -781,7 +830,15 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     # Collections without explicit styles use the renderer defaults: butt caps, round joins.
     cap = artist.get_capstyle() or "butt"
     join = artist.get_joinstyle() or "round"
-    return reasons, {
+    found, styles = _collection_dashes(artist, count)
+    reasons += found
+    if reasons:
+        return reasons, {}
+    if all(style is None for style in styles):
+        return [], {"invisible": True}  # Every segment has only zero-length dashes.
+    if any(style is None for style in styles):
+        return ["line collections mixing visible and zero-length-dash segments"], {}
+    return [], {
         "positions": _frozen(positions, np.float64),
         "colors": _frozen(colors, np.float64),
         "path_lengths": tuple(len(s) for s in segments),
@@ -791,7 +848,50 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         "cap": {"projecting": "square", "butt": "butt", "round": "round"}[str(cap)],
         "join": str(join),
         "baked_scalar": baked,
-    }
+    } | _run_dash_fields(styles)
+
+
+def _collection_dashes(artist: Any, count: int) -> tuple[list[str], list[Any]]:
+    """Per-path ``(dash, gap_rgba, gap_dash)`` of a line collection, cycled like Agg.
+
+    ``get_linestyles()`` is already broadcast against the widths and scaled by
+    them. An entry is ``None`` when the path paints nothing (zero-length dashes
+    and no gap colour).
+    """
+    patterns = artist.get_linestyles()
+    gapcolor = getattr(artist, "get_gapcolor", lambda: None)()
+    gaps = None if gapcolor is None else np.asarray(gapcolor, dtype=np.float64).reshape(-1, 4)
+    reasons: list[str] = []
+    styles: list[Any] = []
+    for i in range(count):
+        found, dash, gap, gap_dash = _stroke_dashes(
+            patterns[i % len(patterns)], None if gaps is None else gaps[i % len(gaps)]
+        )
+        reasons += [r for r in found if r not in reasons]
+        if dash == _dashes.INVISIBLE:
+            dash, gap, gap_dash = gap_dash, None, None
+            if dash is None:
+                styles.append(None)
+                continue
+            # Only the gap stroke paints: it replaces the line colour (unsupported).
+            reasons.append("gap-coloured collections with zero-length dashes are unsupported")
+        styles.append((dash, gap, gap_dash))
+    return reasons, styles
+
+
+def _run_dash_fields(styles: list[Any]) -> dict[str, Any]:
+    """Snapshot dash fields for per-run ``(dash, gap_rgba, gap_dash)`` styles."""
+    data: dict[str, Any] = {}
+    if any(dash is not None for dash, _, _ in styles):
+        data["run_dashes"] = tuple(dash for dash, _, _ in styles)
+    if any(gap is not None for _, gap, _ in styles):
+        # Gap strokes paint first; a solid or gapless run paints no gap stroke.
+        data["gap_colors"] = _frozen(
+            np.array([(0.0, 0.0, 0.0, 0.0) if gap is None else gap for _, gap, _ in styles]),
+            np.float64,
+        )
+        data["run_gap_dashes"] = tuple(gap_dash for _, _, gap_dash in styles)
+    return data
 
 
 def _contour_lines(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
@@ -815,8 +915,6 @@ def _contour_lines(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     offsets = np.asarray(artist.get_offsets(), dtype=np.float64)
     if offsets.size and np.any(offsets != 0):
         reasons.append("contour offsets are unsupported")
-    if any(dashes is not None for _, dashes in artist.get_linestyles()):
-        reasons.append("dashed contours are unsupported (monochrome contours dash negative levels)")
     if any(h is not None for h in artist.hatches) or artist.get_hatch():
         reasons.append("hatch")
     if artist.get_snap():
@@ -838,8 +936,13 @@ def _contour_lines(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("transparent contours are unsupported")
     if not np.all(np.isfinite(widths)) or np.any(widths <= 0):
         reasons.append("contour widths must be finite and positive")
-    runs, run_colors, run_widths, closed = [], [], [], []
+    # Monochrome contours dash negative levels (contour.negative_linestyle).
+    found, level_styles = _collection_dashes(artist, count)
+    reasons += found
+    runs, run_colors, run_widths, closed, run_styles = [], [], [], [], []
     for level, path in enumerate(paths):
+        if level_styles[level] is None:
+            continue  # Only zero-length dashes: Agg paints nothing for this level.
         vertices = np.ma.asarray(path.vertices, dtype=np.float64).filled(np.nan)
         if not len(vertices):
             continue
@@ -873,9 +976,12 @@ def _contour_lines(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             run_colors.append(colors[level])
             run_widths.append(widths[level])
             closed.append(is_closed)
+            run_styles.append(level_styles[level])
     if not runs:
         return [*reasons, "contour set has no lines"], {}
-    if any(closed) and join != "round":
+    # A dashed closed loop restarts its pattern at its first vertex with caps and
+    # no seam join, as Agg does; only solid loops need the round-join closure.
+    if any(c and style[0] is None for c, style in zip(closed, run_styles)) and join != "round":
         reasons.append(f"closed contour loops with {join} joins are unsupported")
     positions = np.concatenate(runs)
     if not np.all(np.isfinite(positions)):
@@ -891,13 +997,24 @@ def _contour_lines(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         "cap": cap,
         "join": join,
         "closed": tuple(closed),
-    }
+    } | _run_dash_fields(run_styles)
 
 
-def _patch_stroke(artist: Any) -> tuple[list[str], npt.NDArray[np.float64] | None, float]:
-    """Return an opaque solid patch edge colour and width in points, or reasons.
+def _patch_dash(artist: Any) -> tuple[list[str], Any]:
+    """GSP-VIS-022 dash of a patch edge: ``None`` (solid), ``INVISIBLE`` or points.
 
-    ``None`` means no visible stroke.
+    Patches stroke dashes with their own cap and join styles and have no gap colour.
+    """
+    return _dashes.resolve(*artist._dash_pattern)  # noqa: SLF001 - resolved, width-scaled
+
+
+def _patch_stroke(
+    artist: Any, *, dashes: bool = False
+) -> tuple[list[str], npt.NDArray[np.float64] | None, float]:
+    """Return an opaque patch edge colour and width in points, or reasons.
+
+    ``None`` means no visible stroke. Dashed edges are refused unless the caller
+    maps them (``dashes=True``, see ``_patch_dash``).
     """
     edge = np.asarray(artist.get_edgecolor(), dtype=np.float64)
     width = float(artist.get_linewidth())
@@ -908,7 +1025,7 @@ def _patch_stroke(artist: Any) -> tuple[list[str], npt.NDArray[np.float64] | Non
     reasons = []
     if not np.all(np.isfinite(edge)) or edge[3] != 1:
         reasons.append("transparent edge strokes are unsupported")
-    if artist.get_linestyle() not in ("-", "solid"):
+    if not dashes and artist.get_linestyle() not in ("-", "solid"):
         reasons.append("dashed edge strokes are unsupported")
     return reasons, edge, width
 
@@ -975,10 +1092,16 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     filled = bool(artist.get_fill()) and face.shape == (4,) and face[3] != 0
     if filled and (not np.all(np.isfinite(face)) or face[3] != 1):
         reasons.append("transparent rectangle faces are unsupported")
-    found, edge, width = _patch_stroke(artist)
+    found, edge, width = _patch_stroke(artist, dashes=True)
     reasons += found
+    found, dash = _patch_dash(artist) if edge is not None else ([], None)
+    reasons += found
+    if dash == _dashes.INVISIBLE:
+        edge, dash = None, None  # Only zero-length dashes: Agg paints no edge.
     if edge is not None and str(artist.get_joinstyle()) != "miter":
         reasons.append("only mitred rectangle edges are supported")
+    if dash is not None and (w == 0 or h == 0):
+        reasons.append("dashed zero-size rectangles are unsupported")
     if not filled and edge is None:
         reasons.append("rectangle has neither an opaque face nor an edge")
     if edge is not None and w == 0 and h == 0:
@@ -1006,6 +1129,13 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         # empty histogram bin, is painted by Agg as one butt-capped band between its
         # two distinct corners (the 180-degree turns add no miter extension).
         loop = corners[[0, 1, 2, 3, 0]] if w != 0 and h != 0 else corners[[0, 1 if w else 3]]
+        if dash is not None:
+            # Agg dashes the closed path from its first vertex in path order, with
+            # the patch cap at every dash end and no join across that start.
+            loop = np.asarray(artist.get_path().vertices[:4], dtype=np.float64)
+            loop = artist.get_patch_transform().transform(loop)[[0, 1, 2, 3, 0]]
+            data["cap"] = _CAPS[str(artist.get_capstyle())]
+            data["run_dashes"] = (dash,)
         data["outline"] = _frozen(loop, np.float64)
         data["outline_color"] = _frozen(edge, np.float64)
         data["outline_width"] = width
@@ -1064,8 +1194,12 @@ def _patch(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     filled = bool(artist.get_fill()) and face.shape == (4,) and face[3] != 0
     if filled and (not np.all(np.isfinite(face)) or face[3] != 1):
         reasons.append("transparent patch faces are unsupported")
-    found, edge, width = _patch_stroke(artist)
+    found, edge, width = _patch_stroke(artist, dashes=True)
     reasons += found
+    found, dash = _patch_dash(artist) if edge is not None else ([], None)
+    reasons += found
+    if dash == _dashes.INVISIBLE:
+        edge, dash = None, None  # Only zero-length dashes: Agg paints no edge.
     if not filled and edge is None and not found:
         reasons.append("patch has neither an opaque face nor an edge")
     if reasons:
@@ -1088,9 +1222,13 @@ def _patch(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             data["colors"] = _frozen(np.tile(face, (len(triangles), 1)), np.float64)
     if edge is not None:
         join = str(artist.get_joinstyle())
-        found, runs, cap = stroke_runs(subpaths, _CAPS[str(artist.get_capstyle())], join)
+        found, runs, cap = stroke_runs(
+            subpaths, _CAPS[str(artist.get_capstyle())], join, dashed=dash is not None
+        )
         if found:
             return found, {}
+        if dash is not None:
+            data["run_dashes"] = (dash,) * len(runs)
         sharpest = _sharpest_miter(runs) if join == "miter" else 1.0
         if sharpest > _MITER_LIMIT:
             return [
@@ -1182,8 +1320,12 @@ def _outline(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("hatch")
     if artist.get_snap():
         reasons.append("forced pixel snapping")
-    found, edge, width = _patch_stroke(artist)
+    found, edge, width = _patch_stroke(artist, dashes=True)
     reasons += found
+    found, dash = _patch_dash(artist) if edge is not None else ([], None)
+    reasons += found
+    if dash == _dashes.INVISIBLE:
+        return reasons, {"invisible": True}  # Only zero-length dashes: nothing painted.
     if edge is None and not found:
         reasons.append("outline has no visible edge")
     path = artist.get_path()
@@ -1231,7 +1373,7 @@ def _outline(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             str(artist.get_capstyle())
         ],
         "join": str(artist.get_joinstyle()),
-    }
+    } | ({"run_dashes": (dash,) * len(runs)} if dash is not None else {})
 
 
 def _filled_steps(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:

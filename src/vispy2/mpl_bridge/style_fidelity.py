@@ -77,7 +77,11 @@ def _tick_reasons(ax: Any, name: str) -> list[str]:
             reasons.append(f"{name} tick label weight")
     gridline = tick.gridline
     if gridline.get_visible():
-        if gridline.get_linestyle() not in ("-", "solid"):
+        # GSP-SCENE-028 carries grid dashes with butt ends (projecting ends fold
+        # into the pattern) and no gap colour.
+        if gridline.get_linestyle() not in ("-", "solid") and (
+            gridline.get_dash_capstyle() == "round" or gridline.get_gapcolor() is not None
+        ):
             reasons.append(f"{name} grid line style")
         if not _same_color(gridline.get_color(), _default("grid.color")):
             reasons.append(f"{name} grid colour")
@@ -98,7 +102,9 @@ def _spine_reasons(ax: Any, side: str) -> list[str]:
         reasons.append(f"{side} spine colour")
     if not _same_number(spine.get_linewidth(), _default("axes.linewidth")):
         reasons.append(f"{side} spine width")
-    if spine.get_linestyle() not in ("-", "solid"):
+    # GSP-SCENE-028 carries spine dashes with butt ends; the projecting spine
+    # default folds into the pattern, round dash ends cannot.
+    if spine.get_linestyle() not in ("-", "solid") and spine.get_capstyle() == "round":
         reasons.append(f"{side} spine style")
     position = spine.get_position()
     if position not in (("outward", 0.0), ("outward", 0)):

@@ -136,7 +136,10 @@ def test_multi_column_legend_matches_matplotlib_column_geometry():
             "bbox_to_anchor",
         ),
         (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(loc=(0.1, 0.1))), "coordinates"),
-        (lambda ax: (ax.plot([0, 1], "--", label="a"), ax.legend()), "dashed or dotted"),
+        (
+            lambda ax: (ax.plot([0, 1], "--", gapcolor="r", label="a"), ax.legend()),
+            "gap-coloured",
+        ),
         (lambda ax: (ax.plot([0, 1], label="$x^2$"), ax.legend()), "mathtext"),
         (lambda ax: (ax.plot([0, 1], label="a\nb"), ax.legend()), "multi-line"),
         (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(shadow=True)), "shadow"),

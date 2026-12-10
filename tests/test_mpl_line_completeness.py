@@ -42,7 +42,7 @@ def test_triplot_edges_are_emitted_once_and_marker_line_is_skipped():
     assert any(d.code == "native-invisible" for d in compiled.report)
 
 
-def test_axes_with_only_invisible_lines_import_empty_and_dashed_triplot_is_refused():
+def test_axes_with_only_invisible_lines_import_empty_and_dashed_triplot_keeps_dashes():
     import matplotlib.tri as mtri
     from matplotlib.figure import Figure
     from vispy2.mpl_bridge import compile_figure
@@ -55,5 +55,5 @@ def test_axes_with_only_invisible_lines_import_empty_and_dashed_triplot_is_refus
     figure = Figure()
     triangulation = mtri.Triangulation([0, 1, 0, 1], [0, 0, 1, 1])
     figure.subplots().triplot(triangulation, "--")
-    with pytest.raises(Exception, match="only solid lines"):
-        compile_figure(figure)
+    paths = [v for v in compile_figure(figure).scene.visuals if getattr(v, "dash", None)]
+    assert paths  # GSP-VIS-022 dashes, never drawn solid.

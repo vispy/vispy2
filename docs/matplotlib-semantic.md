@@ -40,7 +40,7 @@ Hidden or partially hidden tick labels/marks and top/right ticks are rejected as
 
 The source axes bounds describe inner plots, while GSP placements allocate outer panels including guides. This slice deliberately uses deterministic native panel allocation and guide reserves. Native fonts, colors, spines, tick placement, formatting and layout are adaptations, rather than a promise of Matplotlib pixel parity. The existing native translucent-grid composition issue remains an engine review item; the importer does not conceal it by changing grid opacity.
 
-Unsupported semantics raise `SemanticImportError`. There is no implicit raster or hybrid fallback. Dashed/marked lines, transparent lines, translucent or masked images mixed with other artists, 3D, unsupported transforms/scales, custom drawing/formatting, unsupported artist composition, overlaps and linked-axis groups are outside this first slice. The hybrid bridge and pyplot backend have been removed; use the [native backend](matplotlib-native.md) for ordinary pyplot scripts.
+Unsupported semantics raise `SemanticImportError`. There is no implicit raster or hybrid fallback. Marked lines, transparent lines, translucent or masked images mixed with other artists, 3D, unsupported transforms/scales, custom drawing/formatting, unsupported artist composition, overlaps and linked-axis groups are outside this first slice. The hybrid bridge and pyplot backend have been removed; use the [native backend](matplotlib-native.md) for ordinary pyplot scripts.
 
 Native title rendering follows the selected backend's capabilities. The native acceptance
 uses an exact RC4 development runtime; published Datoviz RC3 has no retained title API.
@@ -114,3 +114,7 @@ markers are drawn immediately after its stroke.
 There is no raster fallback. Native styling remains an explicit adaptation.
 See the [native backend contract](matplotlib-native.md#solid-lines-and-mixed-samples)
 for authored updates and unsupported style/topology changes.
+
+## Dashes
+
+Dashed lines, segment collections, contours, patch and bar edges, step outlines, grid lines, spines and legend line handles import as GPU dashes: `PathVisual.dash` (`GSP-VIS-022`), `AxisGuideStyle.grid_dash`/`spine_dash` (`GSP-SCENE-028`) and `LegendHandle.dash`. The importer reads Matplotlib's resolved pattern and offset (already scaled by the line width when `lines.scale_dashes` is set, as Matplotlib draws it) and converts points to logical pixels with `dpi / 72`, like widths. Odd patterns repeat once, the pattern restarts at every subpath (NaN gaps included), dashed strokes use `dash_capstyle`/`dash_joinstyle`, closed rings start at their first vertex, a `gapcolor` becomes an inverse-pattern stroke painted first, and zero-length dashes are dropped because antialiased Agg paints nothing for them. Projecting grid and spine dash ends (the spine default) fold exactly into butt guide dashes. Patterns longer than 16 entries, transparent gap colours, gap-coloured legend handles, round guide dash ends, collections mixing visible and invisible dashes and dashed edges of unsupported artists are refused; no dash is ever drawn solid or split into segments on the CPU. The native backend needs a Datoviz with `dvz_path_set_dash`; older engines refuse dashed figures.

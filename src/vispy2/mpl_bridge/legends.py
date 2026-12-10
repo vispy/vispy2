@@ -250,16 +250,28 @@ def _patch_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> dict
 def _line_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> dict[str, Any] | None:
     from matplotlib.colors import to_rgba
 
+    from . import dashes
+
     style = drawn.get_linestyle()
-    if style not in ("-", "None", "none", " ", ""):
-        reasons.append(f"{where}: dashed or dotted lines are unsupported natively")
-        return None
+    stroked = style not in ("None", "none", " ", "")
+    dash = None
+    if stroked:
+        # GSP-VIS-022: the handle repeats the line's resolved dash from its left end.
+        found, dash = dashes.resolve(*drawn._dash_pattern)  # noqa: SLF001 - resolved pattern
+        if found:
+            reasons += [f"{where}: {reason}" for reason in found]
+            return None
+        if dash is not None and drawn.get_gapcolor() is not None:
+            reasons.append(f"{where}: gap-coloured dashed handles are unsupported")
+            return None
+        if dash == dashes.INVISIBLE:
+            stroked, dash = False, None  # Zero-length dashes paint nothing.
     # A legend line handle has constant y (HandlerLine2D), so every step drawstyle
     # paints exactly the default straight segment; anything else stays refused.
     if drawn.get_drawstyle() not in ("default", "steps", "steps-pre", "steps-mid", "steps-post"):
         reasons.append(f"{where}: drawstyle {drawn.get_drawstyle()!r} handles are unsupported")
         return None
-    width = float(drawn.get_linewidth()) * px if style == "-" else 0.0
+    width = float(drawn.get_linewidth()) * px if stroked else 0.0
     marker = _marker(drawn, px, where, reasons)
     if marker == "refused":
         return None
@@ -270,8 +282,14 @@ def _line_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> dict[
         "kind": "line" if width > 0 else "marker",
         "rgba": tuple(float(c) for c in to_rgba(drawn.get_color(), drawn.get_alpha())),
         "width_px": width,
-        "cap": _CAPS.get(str(drawn.get_solid_capstyle()), "square"),
+        "cap": _CAPS.get(
+            str(drawn.get_dash_capstyle() if dash is not None else drawn.get_solid_capstyle()),
+            "square",
+        ),
         "marker": marker,
+        "dash": None
+        if dash is None or width <= 0
+        else (dash[0] * px, tuple(length * px for length in dash[1])),
     }
 
 
@@ -421,6 +439,7 @@ def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
         LegendMarker,
         MarkerShape,
         StrokeCap,
+        StrokeDash,
     )
 
     record = axis.legend
@@ -462,6 +481,9 @@ def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
                 width_px=handle["width_px"],
                 marker=marker(handle.get("marker")),
                 cap=StrokeCap(handle["cap"]),
+                dash=None
+                if handle.get("dash") is None
+                else StrokeDash(handle["dash"][1], handle["dash"][0]),
             )
         entries.append(LegendEntry(entry["label"], gsp_handle, linked))
     frame = record["frame"]

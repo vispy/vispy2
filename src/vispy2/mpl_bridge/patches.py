@@ -403,7 +403,7 @@ def fill_triangles(rings: list[Array]) -> tuple[list[str], Array]:
 
 
 def stroke_runs(
-    subpaths: list[tuple[Array, bool]], cap: str, join: str
+    subpaths: list[tuple[Array, bool]], cap: str, join: str, *, dashed: bool = False
 ) -> tuple[list[str], list[Array], str]:
     """Open DATA polylines and one cap that stroke ``subpaths`` as Agg does.
 
@@ -414,7 +414,18 @@ def stroke_runs(
     area (all vertices on one line) turns back at its ends, where a miter or
     bevel join adds nothing: it is a butt-capped band between its extremes.
     Open subpaths keep the patch cap; every run must share one cap.
+
+    ``dashed`` (GSP-VIS-022): Agg dashes a closed ring from its first vertex once
+    around, with the patch cap on every dash end and no join across that start,
+    which is exactly an open ring repeating its first vertex with the patch cap.
     """
+    if dashed:
+        runs = []
+        for run, closed in subpaths:
+            if closed and _collinear(run):
+                return ["dashed zero-area closed rings are unsupported"], [], cap
+            runs.append(np.r_[run, run[:1]] if closed else run)
+        return [], runs, cap
     runs, caps = [], set()
     for run, closed in subpaths:
         if not closed:

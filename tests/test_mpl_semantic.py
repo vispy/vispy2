@@ -127,9 +127,7 @@ def test_native_guides_preserve_inversion_labels_and_explicit_ticks():
     assert scene.panel_text_guides[0].text == "Native title"
 
 
-@pytest.mark.parametrize(
-    "unsupported", ["line", "projection", "log", "function", "formatter", "painter"]
-)
+@pytest.mark.parametrize("unsupported", ["projection", "log", "function", "formatter", "painter"])
 def test_unsupported_content_fails_without_raster_fallback(unsupported):
     from matplotlib.figure import Figure
     from matplotlib.ticker import FuncFormatter
@@ -138,9 +136,7 @@ def test_unsupported_content_fails_without_raster_fallback(unsupported):
     figure = Figure()
     ax = figure.add_subplot(projection="polar" if unsupported == "projection" else None)
     ax.scatter([1, 2], [1, 2], edgecolors="none")
-    if unsupported == "line":
-        ax.plot([1, 2], [1, 2], linestyle="--")
-    elif unsupported == "log":
+    if unsupported == "log":
         ax.set_xscale("log")
     elif unsupported == "function":
         ax.set_xscale("function", functions=(lambda x: x, lambda x: x))
@@ -223,7 +219,6 @@ def test_mixed_lines_and_scatter_preserve_stable_painter_order():
 @pytest.mark.parametrize(
     "options",
     [
-        {"linestyle": "--"},
         {"marker": "*"},
         {"marker": "^"},
         {"marker": "s", "markeredgecolor": (0, 0, 0, 0.5)},

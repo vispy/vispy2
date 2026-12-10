@@ -5,6 +5,11 @@ describes the current experimental candidate rather than a package-index release
 
 ## Unreleased
 
+- Import Matplotlib dashes as GPU dashes: dashed lines, collections, contours, patch
+  edges, grid lines, spines and legend handles keep their resolved pattern and
+  offset (`GSP-VIS-022`, `GSP-SCENE-028`) instead of being refused. Dashes are never
+  drawn solid or split on the CPU; engines without GPU dashing refuse them.
+
 - Add opt-in per-line dense-path preferences to the native Matplotlib helper,
   with one grouped, suppressible performance warning per figure. STROKED remains
   the default; AUTO/ENVELOPE require a compatible RC4 runtime.

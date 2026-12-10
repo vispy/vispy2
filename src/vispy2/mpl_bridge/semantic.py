@@ -305,6 +305,27 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
     )
 
 
+def _static_locator(ax: Any) -> bool:
+    """An axes_grid1 divider locator: its drawn box is imported as a static allocation."""
+    import functools
+
+    from mpl_toolkits.axes_grid1.axes_divider import Divider
+
+    from mpl_toolkits.axes_grid1.axes_size import AxesX, AxesY, Fixed, Scaled
+
+    locator = ax.get_axes_locator()
+    owner = getattr(getattr(locator, "func", None), "__self__", None)
+    if not (isinstance(locator, functools.partial) and isinstance(owner, Divider)):
+        return False
+    # Only static size arithmetic: label-driven sizes (make_axes_area_auto_adjustable)
+    # and fixed-aspect axes (whose equal-size intent native reserves cannot keep) stay
+    # refused.
+    sizes = [*owner.get_horizontal(), *owner.get_vertical()]
+    return ax.get_aspect() == "auto" and all(
+        type(size) in (AxesX, AxesY, Fixed, Scaled) for size in sizes
+    )
+
+
 def _preflight(source: Any) -> None:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
@@ -380,7 +401,7 @@ def _preflight(source: Any) -> None:
                 )
             if any(id(s) in colorbars or s not in source.axes for s in siblings):
                 _reject(f"{context}: axes shared with a colorbar or foreign axes are unsupported")
-        if ax.get_axes_locator() is not None:
+        if ax.get_axes_locator() is not None and not _static_locator(ax):
             _reject(f"{context}: custom axes locator is unsupported")
         if not ax.get_visible():
             _reject(f"{context}: hidden axes are unsupported")
@@ -1157,6 +1178,14 @@ def compile_figure(source: Any) -> CompiledFigure:
             fields = _view_box(ax, axis.id)
             views.append(View2D(view_id, panel_id, axis.xlim, axis.ylim, **(fields or {})))
             view_ids[id(ax)] = view_id
+            if ax.get_axes_locator() is not None:
+                report.append(
+                    SemanticDiagnostic(
+                        "native-divider-locator",
+                        "axes_grid1 divider locator (fixed, scaled and axes-proportional sizes) resolved once at import: the drawn box became a static panel allocation, so native resizing scales it instead of re-running the divider.",
+                        axis.id,
+                    )
+                )
             if fields is not None and "box_aspect" in fields:
                 report.append(
                     SemanticDiagnostic(

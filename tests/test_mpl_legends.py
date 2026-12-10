@@ -104,7 +104,6 @@ def test_line_marker_and_scatter_entries_map_to_their_visuals():
         (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(shadow=True)), "shadow"),
         (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(markerfirst=False)), "markerfirst"),
         (lambda ax: (ax.bar([0], [1], hatch="//", label="a"), ax.legend()), "hatch"),
-        (lambda ax: (ax.plot([0, 1]), ax.legend(handles=[_proxy()])), "trace back"),
     ],
 )
 def test_unsupported_legends_are_refused_with_a_reason(build, reason):
@@ -145,3 +144,25 @@ def test_step_drawstyle_legend_handle_paints_the_default_segment(drawstyle):
     assert np.array_equal(default, step)
     compiled = compile_figure(figure)
     assert compiled.scene.legend_guides
+
+
+def test_proxy_handles_become_unlinked_legend_entries():
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
+    def build(ax):
+        ax.plot([0, 1], color="tab:blue")
+        ax.legend(
+            handles=[
+                Line2D([], [], color="tab:red", lw=4, label="red line"),
+                Patch(facecolor="tab:green", edgecolor="black", label="green patch"),
+            ]
+        )
+
+    (guide,) = _compile(_figure(build)).scene.legend_guides
+    assert [entry.label for entry in guide.entries] == ["red line", "green patch"]
+    assert [entry.linked_visual_ids for entry in guide.entries] == [(), ()]
+    line, patch = (entry.handle for entry in guide.entries)
+    assert line.kind.value == "line"
+    assert np.allclose(line.rgba[:3], (0.839, 0.153, 0.157), atol=2e-3)
+    assert patch.kind.value == "patch"

@@ -94,15 +94,21 @@ def legend_record(
         reasons.append("legend labels must share the legend font size")
 
     handles, source_labels = ax.get_legend_handles_labels()
-    if source_labels != labels or len(handles) != len(legend.legend_handles):
+    traced = source_labels == labels and len(handles) == len(legend.legend_handles)
+    if not traced and len(legend.legend_handles) != len(labels):
         reasons.append("legend entries do not trace back to this axes' labelled artists")
         return reasons, None
     entries = []
-    for label, source, drawn in zip(labels, handles, legend.legend_handles, strict=True):
-        linked = _linked_artist_ids(source, artist_ids)
-        if not linked:
-            reasons.append(f"legend entry {label!r} does not name a plotted artist")
-            continue
+    for index, (label, drawn) in enumerate(zip(labels, legend.legend_handles, strict=True)):
+        if traced:
+            linked = _linked_artist_ids(handles[index], artist_ids)
+            if not linked:
+                reasons.append(f"legend entry {label!r} does not name a plotted artist")
+                continue
+        else:
+            # Explicit handles (proxy artists): the drawn handle is the whole entry,
+            # with no link to plotted visuals (guide.legend.v1 allows unlinked rows).
+            linked = []
         handle = _handle(drawn, px, label, reasons)
         if handle is not None:
             entries.append({"label": label, "handle": handle, "artist_ids": tuple(linked)})
@@ -439,7 +445,7 @@ def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
     for entry in record["entries"]:
         handle = entry["handle"]
         linked = tuple(dict.fromkeys(v for a in entry["artist_ids"] for v in visuals_for(a)))
-        if not linked:
+        if entry["artist_ids"] and not linked:
             raise ValueError(f"legend entry {entry['label']!r} names no compiled visual")
         if handle["kind"] == "patch":
             gsp_handle = LegendHandle(

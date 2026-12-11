@@ -98,27 +98,24 @@ def _tick_reasons(ax: Any, name: str) -> list[str]:
             gridline.get_dash_capstyle() == "round" or gridline.get_gapcolor() is not None
         ):
             reasons.append(f"{name} grid line style")
-        if not _same_color(gridline.get_color(), _default("grid.color")):
-            reasons.append(f"{name} grid colour")
-        alpha = gridline.get_alpha()
-        if not _same_number(1.0 if alpha is None else alpha, _default("grid.alpha")):
-            reasons.append(f"{name} grid alpha")
+        # Grid colour and alpha are carried as GSP-SCENE-035 style (axis_style_sizes).
     return reasons
 
 
-def _rgba(color: Any) -> tuple[float, float, float, float]:
+def _rgba(color: Any, alpha: float | None = None) -> tuple[float, float, float, float]:
     from matplotlib.colors import to_rgba
 
-    return tuple(float(c) for c in to_rgba(color))  # type: ignore[return-value]
+    return tuple(float(c) for c in to_rgba(color, alpha))  # type: ignore[return-value]
 
 
 def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, Any]:
-    """``AxisGuideStyle`` fields for non-default tick, minor tick and grid styling.
+    """``AxisGuideStyle`` fields for non-default tick, minor tick, grid and spine styling.
 
     Matplotlib defaults map to the native theme; an explicit size the source sets
     (``tick_params``, rcParams, style sheets) is carried in px (points x dpi / 72), and
-    an explicit tick mark colour as straight RGBA (GSP-SCENE-035). Minor tick styling is
-    read only from minor ticks Matplotlib draws.
+    an explicit tick mark, grid (with its alpha) or bottom/left spine colour as straight
+    RGBA (GSP-SCENE-035). Minor tick styling is read only from minor ticks Matplotlib
+    draws.
     """
     axis = ax.xaxis if name == "x" else ax.yaxis
     ticks = axis.get_major_ticks() if axis.get_visible() else []
@@ -150,10 +147,22 @@ def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, Any]:
         if not _same_number(label.get_fontsize(), default_size):
             sizes["tick_label_font_size_px"] = float(label.get_fontsize()) * px
     gridline = tick.gridline
-    if gridline.get_visible() and not _same_number(
-        gridline.get_linewidth(), _default("grid.linewidth")
-    ):
-        sizes["grid_width_px"] = float(gridline.get_linewidth()) * px
+    if gridline.get_visible():
+        if not _same_number(gridline.get_linewidth(), _default("grid.linewidth")):
+            sizes["grid_width_px"] = float(gridline.get_linewidth()) * px
+        alpha = gridline.get_alpha()
+        default_alpha = float(_default("grid.alpha"))
+        if not (
+            _same_color(gridline.get_color(), _default("grid.color"))
+            and _same_number(default_alpha if alpha is None else alpha, default_alpha)
+        ):
+            sizes["grid_rgba"] = _rgba(gridline.get_color(), alpha)
+    spine = ax.spines["bottom" if name == "x" else "left"]
+    if spine.get_visible():
+        if not _same_color(spine.get_edgecolor(), _default("axes.edgecolor")):
+            sizes["spine_rgba"] = _rgba(spine.get_edgecolor())
+        if not _same_number(spine.get_linewidth(), _default("axes.linewidth")):
+            sizes["spine_width_px"] = float(spine.get_linewidth()) * px
     return sizes
 
 
@@ -187,10 +196,7 @@ def _spine_reasons(ax: Any, side: str) -> list[str]:
     if not spine.get_visible():
         return []
     reasons = []
-    if not _same_color(spine.get_edgecolor(), _default("axes.edgecolor")):
-        reasons.append(f"{side} spine colour")
-    if not _same_number(spine.get_linewidth(), _default("axes.linewidth")):
-        reasons.append(f"{side} spine width")
+    # Spine colour and width are carried as GSP-SCENE-035 style (axis_style_sizes).
     # GSP-SCENE-028 carries spine dashes with butt ends; the projecting spine
     # default folds into the pattern, round dash ends cannot.
     if spine.get_linestyle() not in ("-", "solid") and spine.get_capstyle() == "round":

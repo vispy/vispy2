@@ -32,7 +32,6 @@ def _compile(build, **figure_kw):
             {},
             "left spine style",
         ),
-        (lambda f, ax: (ax.plot([0, 1]), ax.grid(color="r")), {}, "x grid colour"),
         (
             lambda f, ax: (ax.plot([0, 1]), ax.spines["left"].set_position(("outward", 10))),
             {},
@@ -42,11 +41,6 @@ def _compile(build, **figure_kw):
             lambda f, ax: (ax.plot([0, 1]), ax.spines["bottom"].set_bounds(0, 0.5)),
             {},
             "bottom spine bounds",
-        ),
-        (
-            lambda f, ax: (ax.plot([0, 1]), ax.spines["left"].set_color("b")),
-            {},
-            "left spine colour",
         ),
     ],
 )
@@ -251,3 +245,28 @@ def test_tick_mark_colours_and_minor_tick_style_are_carried():
     assert x.style.minor_tick_width_px == pytest.approx(2 * 100 / 72)
     # The y axis has no minor ticks: its (restyled) minor ticks are not drawn.
     assert y.style.minor_tick_rgba is None and y.style.tick_rgba == (0.0, 0.0, 1.0, 1.0)
+
+
+def test_grid_and_spine_colours_and_spine_width_are_carried():
+    """GSP-SCENE-035: grid colour with its alpha, spine colour and width become guide style."""
+
+    def build(f, ax):
+        ax.plot([0, 1])
+        ax.grid(color="r", alpha=0.5)
+        ax.spines["left"].set_color("b")
+        ax.spines["bottom"].set_linewidth(2.0)
+
+    compiled = _compile(build)
+    x = next(g for g in compiled.scene.axis_guides if g.dimension.value == "x")
+    y = next(g for g in compiled.scene.axis_guides if g.dimension.value == "y")
+    assert x.style.grid_rgba == (1.0, 0.0, 0.0, 0.5) and y.style.grid_rgba == (1.0, 0.0, 0.0, 0.5)
+    assert y.style.spine_rgba == (0.0, 0.0, 1.0, 1.0) and x.style.spine_rgba is None
+    assert x.style.spine_width_px == pytest.approx(2.0 * 100 / 72)
+    assert y.style.spine_width_px is None
+
+
+def test_default_grid_and_spines_carry_no_style():
+    compiled = _compile(lambda f, ax: (ax.plot([0, 1]), ax.grid(True)))
+    for guide in compiled.scene.axis_guides:
+        assert guide.style.grid_rgba is None and guide.style.spine_rgba is None
+        assert guide.style.spine_width_px is None

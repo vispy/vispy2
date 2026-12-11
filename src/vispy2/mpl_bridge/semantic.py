@@ -72,7 +72,7 @@ from .extraction import (
     scaled_coordinates,
     scaled_projection_error_px,
 )
-from .style_fidelity import axis_style_sizes
+from .style_fidelity import axis_style_sizes, axis_tick_direction
 from .figure_title import touching_extent, below_band, figure_title_artist, import_figure_title
 from .legends import legend_guide
 from .source import source_transaction
@@ -1961,6 +1961,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         bool(grid and all(grid)),
                     ),
                     **axis_style_sizes(ax, name, snapshot.dpi),
+                    tick_direction=axis_tick_direction(ax, name, f"{axis.id}:{name}"),
                     axis_label_font_size_px=_font_px(
                         mpl_axis.label, "axes.labelsize", snapshot.dpi
                     ),

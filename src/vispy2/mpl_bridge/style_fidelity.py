@@ -115,6 +115,31 @@ def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, float]:
     return sizes
 
 
+def axis_tick_direction(ax: Any, name: str, source_id: str) -> Any:
+    """GSP-SCENE-032 direction of the drawn ticks (``tick_params(direction=...)``).
+
+    GSP has one direction for major and minor ticks; shown minor ticks pointing the
+    other way are refused rather than redrawn.
+    """
+    from gsp.protocol import TickDirection
+
+    from .semantic import SemanticImportError
+
+    axis = ax.xaxis if name == "x" else ax.yaxis
+    major = axis.get_major_ticks()
+    direction = major[0].get_tickdir() if major else _default(f"{name}tick.direction")
+    minor = [
+        tick.get_tickdir()
+        for tick in axis.get_minor_ticks(len(axis.get_minorticklocs()))
+        if tick.tick1line.get_visible()
+    ]
+    if any(value != direction for value in minor):
+        raise SemanticImportError(
+            f"{source_id}: minor ticks pointing another way than major ticks are unsupported"
+        )
+    return TickDirection(direction)
+
+
 def _spine_reasons(ax: Any, side: str) -> list[str]:
     spine = ax.spines[side]
     if not spine.get_visible():

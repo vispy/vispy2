@@ -141,3 +141,30 @@ def test_axes_filling_the_figure_with_offcanvas_labels_are_refused():
     figure.add_axes((0, 0, 1, 1)).imshow(np.zeros((4, 4)), interpolation="nearest")
     with pytest.raises(SemanticImportError, match="outside the canvas"):
         compile_figure(figure)
+
+
+@pytest.mark.parametrize("direction", ["out", "in", "inout"])
+def test_source_tick_direction_travels_to_both_axis_guides(direction):
+    from gsp.protocol import TickDirection
+    from matplotlib.figure import Figure
+
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure()
+    ax = figure.subplots()
+    ax.plot([0, 1], [0, 1])
+    ax.tick_params(direction=direction)
+    guides = compile_figure(figure).scene.axis_guides
+    assert {guide.style.tick_direction for guide in guides} == {TickDirection(direction)}
+
+
+def test_default_ticks_point_outward():
+    from gsp.protocol import TickDirection
+    from matplotlib.figure import Figure
+
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure()
+    figure.subplots().plot([1, 2])
+    guides = compile_figure(figure).scene.axis_guides
+    assert {guide.style.tick_direction for guide in guides} == {TickDirection.OUT}

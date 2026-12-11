@@ -9,6 +9,12 @@ import numpy as np
 import pytest
 
 
+# Matplotlib backend modules, entered only through matplotlib.use("module://..."):
+# their canvas and manager classes subclass Matplotlib's, so they import it eagerly.
+# ``import vispy2`` loads neither (see the lazy-import test below).
+_MATPLOTLIB_BACKEND_MODULES = frozenset({"mpl_native.py", "mpl_native_inline.py"})
+
+
 def test_production_imports_preserve_producer_boundary():
     root = Path(__file__).resolve().parents[1] / "src/vispy2"
     for path in root.rglob("*.py"):
@@ -23,7 +29,7 @@ def test_production_imports_preserve_producer_boundary():
                 continue
             for name in names:
                 assert name.split(".")[0] not in {"gsp_matplotlib", "gsp_datoviz"}, path
-                if id(node) in top_level and path.name != "mpl_native.py":
+                if id(node) in top_level and path.name not in _MATPLOTLIB_BACKEND_MODULES:
                     assert name.split(".")[0] != "matplotlib", path
 
 

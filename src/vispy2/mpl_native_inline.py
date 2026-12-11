@@ -18,8 +18,6 @@ figures; both are removed when another backend is selected.
 from __future__ import annotations
 
 import base64
-from dataclasses import replace
-import math
 import struct
 import sys
 from typing import Any
@@ -29,16 +27,13 @@ from matplotlib._pylab_helpers import Gcf
 from matplotlib.backend_bases import _Backend
 from matplotlib.figure import Figure
 
-from .mpl_bridge.semantic import CompiledFigure
 from .mpl_native import FigureCanvasNative, FigureManagerNative
 
 __all__ = ["FigureCanvas", "FigureManager", "configure", "flush_figures", "show"]
 _BACKEND_NAME = "module://vispy2.mpl_native_inline"
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-_DEVICE_SCALES = (1, 2)
 
 _close_figures = True
-_device_scale = 1
 # Figures already displayed during the current cell; cleared when a cell starts/ends.
 _displayed: dict[int, Figure] = {}
 # Figures whose native display failed; automatic flushes skip them until an
@@ -47,45 +42,21 @@ _refused: weakref.WeakSet[Figure] = weakref.WeakSet()
 _shell_installed: Any = None
 
 
-def configure(*, close_figures: bool = True, device_scale: int = 1) -> None:
+def configure(*, close_figures: bool = True) -> None:
     """Configure inline display, without opening sessions or selecting pyplot.
 
     ``close_figures`` closes every figure (and its GSP session) after each cell's
-    automatic display, as matplotlib-inline does by default. ``device_scale=2``
-    captures twice as many framebuffer pixels per canvas pixel for HiDPI output;
-    the PNG metadata keeps the logical size. The scale applies to figures created
-    afterwards. Session and path-rendering policy is configured with
-    ``vispy2.mpl_native.configure``.
+    automatic display, as matplotlib-inline does by default. Session and
+    path-rendering policy is configured with ``vispy2.mpl_native.configure``.
     """
-    global _close_figures, _device_scale
+    global _close_figures
     if type(close_figures) is not bool:
         raise TypeError("close_figures must be a bool")
-    if type(device_scale) is not int or device_scale not in _DEVICE_SCALES:
-        raise ValueError("device_scale must be 1 or 2")
-    _close_figures, _device_scale = close_figures, device_scale
+    _close_figures = close_figures
 
 
 class FigureCanvasNativeInline(FigureCanvasNative):
     """Native canvas whose only presentation is an offscreen PNG readback."""
-
-    def __init__(self, figure: Any = None) -> None:
-        super().__init__(figure)
-        self._device_scale = _device_scale
-
-    def _scaled(self, compiled: CompiledFigure) -> CompiledFigure:
-        if self._device_scale == 1:
-            return compiled
-        size = compiled.scene.canvas_size
-        if size is None:
-            raise RuntimeError("a device scale requires a compiled canvas size")
-        size = size.with_requested_device_scale(float(self._device_scale))
-        return replace(compiled, scene=replace(compiled.scene, canvas_size=size))
-
-    def _start(self, compiled: CompiledFigure) -> None:
-        super()._start(self._scaled(compiled))
-
-    def _update(self, compiled: CompiledFigure) -> None:
-        super()._update(self._scaled(compiled))
 
     def _show(self) -> None:
         raise RuntimeError(
@@ -139,7 +110,7 @@ def _png_size(data: bytes) -> tuple[int, int]:
 
 
 def _capture(figure: Any) -> tuple[bytes, dict[str, int]]:
-    """Return native PNG bytes and their logical-size metadata.
+    """Return native PNG bytes and their size metadata.
 
     A figure whose native canvas was closed (for instance by the automatic
     close after the cell that created it) is captured through a temporary
@@ -154,12 +125,10 @@ def _capture(figure: Any) -> tuple[bytes, dict[str, int]]:
             data = detached.capture_png_bytes()
         finally:
             detached.close()
-        canvas = detached
     else:
         data = canvas.capture_png_bytes()
-    scale = getattr(canvas, "_device_scale", 1)
     width, height = _png_size(data)
-    return data, {"width": math.ceil(width / scale), "height": math.ceil(height / scale)}
+    return data, {"width": width, "height": height}
 
 
 def _display_figure(figure: Any) -> None:

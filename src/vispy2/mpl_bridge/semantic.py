@@ -2203,6 +2203,17 @@ def compile_figure(source: Any) -> CompiledFigure:
                     )
                 )
             face = axes_face_rgba(ax, background)
+            if face is not None and any(
+                mpl_axis.get_visible()
+                and any(tick.gridline.get_visible() for tick in mpl_axis.get_major_ticks())
+                for mpl_axis in (ax.xaxis, ax.yaxis)
+            ):
+                # Native paints grid lines below every data attachment, so the opaque
+                # face fill below would hide the grid Matplotlib draws over its face.
+                _reject(
+                    f"{axis.id}: grid lines over a coloured axes face are unsupported "
+                    "(the native grid is drawn below the face fill)"
+                )
             if face is not None:
                 # GSP-SCENE-033: panels have no face of their own; the axes face is an
                 # opaque viewless NDC fill (NDC spans the plot rectangle) below the data.

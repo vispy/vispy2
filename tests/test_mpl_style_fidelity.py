@@ -270,3 +270,16 @@ def test_default_grid_and_spines_carry_no_style():
     for guide in compiled.scene.axis_guides:
         assert guide.style.grid_rgba is None and guide.style.spine_rgba is None
         assert guide.style.spine_width_px is None
+
+
+def test_grid_over_a_coloured_axes_face_is_refused():
+    """Native grid lines sit below the face fill; dropping them silently is refused."""
+    from vispy2.mpl_bridge.semantic import SemanticImportError
+
+    def build(f, ax):
+        ax.plot([0, 1])
+        ax.set_facecolor("0.9")
+        ax.grid(True)
+
+    with pytest.raises(SemanticImportError, match="grid lines over a coloured axes face"):
+        _compile(build)

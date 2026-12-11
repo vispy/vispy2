@@ -37,7 +37,8 @@ The manager closes its session on native window close or `plt.close()`.
 blocking defaults. `plt.show(block=False)` opens windows and returns. In a script,
 use `plt.pause(...)` or `figure.canvas.flush_events()` to service them while doing
 other work. There is no background GUI thread or automatic notebook/IPython input
-hook in this profile. Canvas operations require their owning thread.
+hook in this profile. Canvas operations require their owning thread. For static
+native images in notebooks, see [Native figures in notebooks](matplotlib-native-notebook.md).
 
 ## Authored updates and native limits
 
@@ -77,7 +78,7 @@ transparent lines and translucent or masked images mixed with other artists are 
 Unsupported plots raise a diagnostic; there is no implicit raster fallback.
 
 Matplotlib mouse/key/draw/resize callbacks, axes limit callbacks, toolbar/history
-parity, picking, canvas timers, `FuncAnimation`, notebooks and 3D are not provided.
+parity, picking, canvas timers, `FuncAnimation`, live notebook figures and 3D are not provided.
 User canvas callback registration is rejected except for `close_event`. The
 ordinary Matplotlib backend remains the appropriate choice for callback-driven
 scripts. This backend does not patch Matplotlib artist classes globally.

@@ -59,6 +59,7 @@ nav:
   - Producer and backends: producer-and-backends.md
   - Detached Matplotlib semantic import: matplotlib-semantic.md
   - Native Matplotlib backend: matplotlib-native.md
+  - Native figures in notebooks: matplotlib-native-notebook.md
   - Matplotlib gallery adaptations: matplotlib-gallery.md
   - Upstream gallery original-script pilot: upstream-gallery.md
   - Native Matplotlib backend plan: matplotlib-native-plan.md

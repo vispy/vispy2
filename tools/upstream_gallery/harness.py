@@ -266,6 +266,20 @@ class Capture:
             self.closing = False
 
 
+def _is_coded_adapter_refusal(exc: BaseException) -> bool:
+    """A GSP adapter refusal carrying a stable ``GSP_*`` diagnostic code.
+
+    For example ``GSP_VIEW2D_UNSUPPORTED_SCALE`` when the runtime does not realize a log
+    view. Uncoded adapter errors (such as a native allocation failure) stay "failed".
+    """
+    module = type(exc).__module__
+    return (
+        module.split(".")[0] == "gsp_datoviz"
+        and type(exc).__name__.endswith("Unsupported")
+        and str(exc).startswith("GSP_")
+    )
+
+
 def classify(exc: BaseException) -> str:
     if isinstance(exc, HarnessViolation):
         return "failed"
@@ -277,6 +291,8 @@ def classify(exc: BaseException) -> str:
     if type(exc).__name__ == "SemanticImportError" or module.startswith("vispy2"):
         return "unsupported"
     if isinstance(exc, NotImplementedError):
+        return "unsupported"
+    if _is_coded_adapter_refusal(exc):
         return "unsupported"
     return "failed"
 

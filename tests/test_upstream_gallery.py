@@ -276,6 +276,12 @@ def test_harness_classification():
     assert harness.classify(ImportError("no", name="matplotlib.foo")) == "failed"
     assert harness.classify(harness.HarnessViolation("x")) == "failed"
     assert harness.classify(ValueError("x")) == "failed"
+    refusal = type("DatovizV04Unsupported", (ValueError,), {"__module__": "gsp_datoviz._state"})
+    coded = "GSP_VIEW2D_UNSUPPORTED_SCALE: the Datoviz runtime does not realize View2D scales"
+    assert harness.classify(refusal(coded)) == "unsupported"
+    # Uncoded adapter errors, such as a native allocation failure, remain failures.
+    assert harness.classify(refusal("Datoviz text object allocation failed")) == "failed"
+    assert harness.classify(ValueError(coded)) == "failed"
 
 
 def _figure(native: dict) -> dict:

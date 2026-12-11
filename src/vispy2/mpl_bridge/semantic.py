@@ -816,6 +816,13 @@ class _SourceGrid:
     col_tracks: tuple[tuple[float, float], ...]
     row_tracks: tuple[tuple[float, float], ...]
     cells: dict[str, tuple[int, int, int, int]]  # axes id -> first/last row, first/last col
+    # True when the cells come from one shared GridSpec; False for the geometric
+    # partition of axes a layout engine moved (or of independent nested GridSpecs).
+    from_gridspec: bool = True
+
+    @property
+    def spans(self) -> bool:
+        return any(r0 != r1 or c0 != c1 for r0, r1, c0, c1 in self.cells.values())
 
 
 def _allocations(
@@ -934,6 +941,7 @@ def _allocations(
         tuple(tracks[0]),
         tuple(tracks[1]),
         {axis.id: (*row[axis.id], *column[axis.id]) for axis in axes},
+        from_gridspec=shared is not None,
     )
     return allocations, grid
 
@@ -2186,13 +2194,22 @@ def compile_figure(source: Any) -> CompiledFigure:
                 for view in views
                 if view.fixed_aspect and view.aspect_adjustable is AspectAdjustable.DATALIM
             ]
-            if datalim:
+            # Spans of a geometric partition cover the gaps between partition tracks,
+            # which track weights cannot express (nested GridSpecs are not one grid).
+            unaligned = (
+                "A datalim fixed aspect needs the solved plot rectangle"
+                if datalim
+                else "The axes do not come from one shared GridSpec and some span several partition tracks"
+                if not source_grid.from_gridspec and source_grid.spans
+                else None
+            )
+            if unaligned is not None:
                 if touching:
                     _reject("axes touching with no gap (hspace or wspace 0) are unsupported")
                 report.append(
                     SemanticDiagnostic(
                         "native-layout-unaligned",
-                        "A datalim fixed aspect needs the solved plot rectangle, so the panels keep per-panel native reserves instead of an aligned grid: plot edges of neighbouring panels may not line up.",
+                        f"{unaligned}, so the panels keep per-panel native reserves instead of an aligned grid: plot edges of neighbouring panels may not line up.",
                         "figure",
                     )
                 )

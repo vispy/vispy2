@@ -130,3 +130,39 @@ def test_default_margins_and_layout_engines_set_no_bound():
     figure.canvas.draw()
     for grid in compile_figure(figure).scene.panel_layout.aligned_grids:
         assert grid.min_plot_margins is None
+
+
+def test_nested_gridspecs_moved_by_a_layout_engine_keep_per_panel_reserves():
+    import matplotlib.pyplot as plt
+    from vispy2.mpl_bridge import compile_figure
+
+    # Three rows on the left, two on the right: their edges interleave into a geometric
+    # partition whose spanning cells would cover gaps the track weights cannot express.
+    figure = plt.figure(layout="constrained")
+    halves = figure.add_gridspec(1, 2)
+    try:
+        for rows, half in ((3, halves[0]), (2, halves[1])):
+            for spec in half.subgridspec(rows, 1):
+                figure.add_subplot(spec).plot([1, 2])
+        figure.canvas.draw()
+        compiled = compile_figure(figure)
+    finally:
+        plt.close(figure)
+    assert compiled.scene.panel_layout.aligned_grids == ()
+    (note,) = [item.message for item in compiled.report if item.code == "native-layout-unaligned"]
+    assert "shared GridSpec" in note
+
+
+def test_constrained_layout_regular_grid_stays_aligned():
+    import matplotlib.pyplot as plt
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, axes = plt.subplots(2, 2, layout="constrained")
+    try:
+        for ax in axes.flat:
+            ax.plot([1, 2])
+        figure.canvas.draw()
+        (grid,) = compile_figure(figure).scene.panel_layout.aligned_grids
+    finally:
+        plt.close(figure)
+    assert (grid.rows, grid.cols) == (2, 2)

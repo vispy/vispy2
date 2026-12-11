@@ -25,7 +25,10 @@ from gsp.protocol import (
     ColorMapRef,
     ColorScale,
     CoordinateSpace,
+    AlignedPanelGridV1,
     ExplicitPanelLayoutV1,
+    PanelGridCell,
+    PanelTextGuideStyle,
     FontRole,
     ImageInterpolation,
     ImageOrigin,
@@ -69,6 +72,7 @@ from .extraction import (
     scaled_coordinates,
     scaled_projection_error_px,
 )
+from .style_fidelity import axis_style_sizes
 from .figure_title import touching_extent, below_band, figure_title_artist, import_figure_title
 from .legends import legend_guide
 from .source import source_transaction
@@ -100,16 +104,21 @@ def _reject(message: str) -> Never:
     raise SemanticImportError(message)
 
 
-def _text(text: Any, context: str, *, rotation: float = 0, size_key: str | None = None) -> str:
-    """Guide text; ``size_key`` names the rcParam whose default size the theme draws."""
-    value = str(text.get_text()) if text.get_visible() else ""
-    if value and size_key is not None:
-        import matplotlib
-        from matplotlib.font_manager import FontProperties
+def _font_px(text: Any, size_key: str, dpi: float) -> float | None:
+    """Explicit guide font size in canvas px, or None at the rc default (native theme)."""
+    import matplotlib
+    from matplotlib.font_manager import FontProperties
 
-        default = FontProperties(size=matplotlib.rcParamsDefault[size_key]).get_size_in_points()
-        if abs(float(text.get_fontsize()) - default) > 1e-6:
-            _reject(f"{context}: font size differs from the native theme size")
+    if not (text.get_visible() and str(text.get_text())):
+        return None
+    default = FontProperties(size=matplotlib.rcParamsDefault[size_key]).get_size_in_points()
+    size = float(text.get_fontsize())
+    return None if abs(size - default) <= 1e-6 else size * float(dpi) / 72.0
+
+
+def _text(text: Any, context: str, *, rotation: float = 0, size_key: str | None = None) -> str:
+    """Guide text; explicit sizes travel separately (``_font_px``)."""
+    value = str(text.get_text()) if text.get_visible() else ""
     if value and (text.get_usetex() or "$" in value):
         _reject(f"{context}: TeX/math text is unsupported")
     if value and text.get_rotation() != rotation:
@@ -525,10 +534,6 @@ def _preflight(source: Any) -> None:
     if _labels_off_canvas(source, colorbars):
         # Matplotlib clips tick labels at the canvas; native reserves would show them.
         _reject("axes at the figure edge with tick labels outside the canvas are unsupported")
-    if _touching_axes(source, colorbars):
-        # Native guide reserves sit inside each panel, so panels that touch in
-        # Matplotlib (hspace/wspace=0, "ganged" plots) would be drawn apart (D16).
-        _reject("axes touching with no gap (hspace or wspace 0) are unsupported")
     suptitle = figure_title_artist(source)
     for child in source.get_children():
         if child is not source.patch and child not in source.axes and child is not suptitle:
@@ -725,14 +730,55 @@ def _view_box(ax: Any, context: str) -> dict[str, Any] | None:
     }
 
 
-def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
+ZERO_GAP_DIAGNOSTIC = "native-layout-zero-gap"
+
+
+def _aligned_grid(
+    source: Any,
+    snapshot: Any,
+    grid: _SourceGrid,
+    colorbars: dict[int, Any],
+    figure_title: Any,
+) -> AlignedPanelGridV1:
+    """GSP-VIEW-011 grid of the imported panels (track weights = source extents)."""
+    row_gap, col_gap = _grid_gaps_px(source, snapshot, grid, colorbars)
+    band = 0.0 if figure_title is None else figure_title.band_fraction
+    cells = tuple(
+        PanelGridCell(f"mpl:{axis_id}", r0, c0, r1 - r0 + 1, c1 - c0 + 1)
+        for axis_id, (r0, r1, c0, c1) in grid.cells.items()
+    )
+    return AlignedPanelGridV1(
+        rows=len(grid.row_tracks),
+        cols=len(grid.col_tracks),
+        cells=cells,
+        region=NormalizedRenderTargetRect(0.0, band, 1.0, touching_extent(band, 1.0)),
+        row_weights=tuple(float(end - start) for start, end in grid.row_tracks),
+        col_weights=tuple(float(end - start) for start, end in grid.col_tracks),
+        row_gap_px=row_gap,
+        col_gap_px=col_gap,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _SourceGrid:
+    """The source panel grid: tracks as top-left figure fractions and each axes' cells."""
+
+    col_tracks: tuple[tuple[float, float], ...]
+    row_tracks: tuple[tuple[float, float], ...]
+    cells: dict[str, tuple[int, int, int, int]]  # axes id -> first/last row, first/last col
+
+
+def _allocations(
+    snapshot: Any,
+) -> tuple[dict[str, tuple[float, float, float, float]], _SourceGrid | None]:
     axes = snapshot.axes
     for ax in axes:
         x, y, w, h = ax.bounds
         if min(x, y) < 0 or w <= 0 or h <= 0 or x + w > 1.000001 or y + h > 1.000001:
             _reject(f"{ax.id}: axes are outside the figure")
     if len(axes) == 1:
-        return {axes[0].id: (0.0, 0.0, 1.0, 1.0)}
+        return {axes[0].id: (0.0, 0.0, 1.0, 1.0)}, None
+    tracks: dict[int, list[tuple[float, float]]] = {}
 
     def partition(
         offset: int,
@@ -774,6 +820,7 @@ def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
         if np.any(np.diff(boundaries) <= 0):
             # A layout engine moved edges so that a cell ends after the next starts.
             _reject("axes must share a common grid-line partition; cells overlap after layout")
+        tracks[offset] = list(zip(starts, ends))
         return list(zip(boundaries, np.diff(boundaries))), assignments
 
     def from_grid() -> tuple[list, dict, list, dict] | None:
@@ -795,6 +842,8 @@ def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
         def cells(edges: tuple[tuple[float, float], ...]) -> list[tuple[float, float]]:
             lines = [0.0, *((a[1] + b[0]) / 2 for a, b in zip(edges, edges[1:])), 1.0]
             return list(zip(lines, np.diff(lines)))
+
+        tracks[0], tracks[1] = list(edges_x), list(edges_y)
 
         return (
             cells(edges_x),
@@ -831,7 +880,98 @@ def _allocations(snapshot: Any) -> dict[str, tuple[float, float, float, float]]:
         x, w = span(columns, *column[axis.id])
         y, h = span(rows, *row[axis.id])
         allocations[axis.id] = (x, y, w, h)
-    return allocations
+    grid = _SourceGrid(
+        tuple(tracks[0]),
+        tuple(tracks[1]),
+        {axis.id: (*row[axis.id], *column[axis.id]) for axis in axes},
+    )
+    return allocations, grid
+
+
+# Two Matplotlib constrained-layout pads (w_pad/h_pad, 3 pt each): the least space kept
+# between the guide bands of neighbouring aligned panels when the source has a gap.
+_GRID_MIN_SEPARATION_PT = 6.0
+
+
+def _decoration_box(ax: Any, renderer: Any, colorbar_axes: list[Any]) -> Any:
+    """Union of the axes box, its axis guides, titles and attached colorbars (display px)."""
+    from matplotlib.transforms import Bbox
+
+    boxes = [ax.bbox]
+    for axis in (ax.xaxis, ax.yaxis):
+        if axis.get_visible():
+            box = axis.get_tightbbox(renderer)
+            if box is not None:
+                boxes.append(box)
+    for title in (ax.title, getattr(ax, "_left_title"), getattr(ax, "_right_title")):
+        if title.get_visible() and title.get_text():
+            boxes.append(title.get_window_extent(renderer))
+    for cax in colorbar_axes:
+        box = cax.get_tightbbox(renderer)
+        if box is not None:
+            boxes.append(box)
+    return Bbox.union(boxes)
+
+
+def _grid_gaps_px(
+    source: Any, snapshot: Any, grid: _SourceGrid, colorbars: dict[int, Any]
+) -> tuple[float, float]:
+    """(row gap, column gap) in source px between neighbouring guide bands.
+
+    Matplotlib keeps plots one source gap apart and draws guide text inside it; native
+    aligned bands already hold the guide text, so the gutter is the source gap minus the
+    widest guide content across that boundary (never negative). A positive source gap
+    keeps at least two constrained-layout pads, a zero gap stays zero.
+    """
+    renderer = source.canvas.get_renderer()
+    width, height = snapshot.width_px, snapshot.height_px
+    attached: dict[int, list[Any]] = {}
+    for cax_id, colorbar in colorbars.items():
+        parent = getattr(colorbar.mappable, "axes", None)
+        cax = next((a for a in source.axes if id(a) == cax_id), None)
+        if parent is not None and cax is not None:
+            attached.setdefault(id(parent), []).append(cax)
+    # Overflow of each axes' decorations past its own box: left, right, top, bottom px.
+    overflow: dict[str, tuple[float, float, float, float]] = {}
+    for axis in snapshot.axes:
+        ax = source.axes[axis.source_index]
+        box, deco = ax.bbox, _decoration_box(ax, renderer, attached.get(id(ax), []))
+        overflow[axis.id] = (
+            max(0.0, box.x0 - deco.x0),
+            max(0.0, deco.x1 - box.x1),
+            max(0.0, deco.y1 - box.y1),
+            max(0.0, box.y0 - deco.y0),
+        )
+    floor_px = _GRID_MIN_SEPARATION_PT * snapshot.dpi / 72.0
+    return _row_col_gutters(grid, overflow, width, height, floor_px)
+
+
+def _row_col_gutters(
+    grid: _SourceGrid,
+    overflow: dict[str, tuple[float, float, float, float]],
+    width: float,
+    height: float,
+    floor_px: float,
+) -> tuple[float, float]:
+    def gutter(
+        tracks: tuple[tuple[float, float], ...], extent: float, first_key: int, lo: int, hi: int
+    ) -> float:
+        gaps, frees = [], []
+        for index in range(len(tracks) - 1):
+            gap = (tracks[index + 1][0] - tracks[index][1]) * extent
+            before = [overflow[i][hi] for i, c in grid.cells.items() if c[first_key + 1] == index]
+            after = [overflow[i][lo] for i, c in grid.cells.items() if c[first_key] == index + 1]
+            gaps.append(gap)
+            frees.append(gap - max(before, default=0.0) - max(after, default=0.0))
+        if not gaps:
+            return 0.0
+        smallest = max(0.0, min(gaps))
+        return float(min(smallest, max(min(frees), min(smallest, floor_px))))
+
+    # cells: (first row, last row, first col, last col); overflow: left, right, top, bottom.
+    row_gap = gutter(grid.row_tracks, height, 0, 2, 3)
+    col_gap = gutter(grid.col_tracks, width, 2, 0, 1)
+    return row_gap, col_gap
 
 
 _FILLED = ("bar", "patch")
@@ -1515,7 +1655,11 @@ def compile_figure(source: Any) -> CompiledFigure:
             _reject(f"unqualified compile-time draw: {reason}")
         startup = initial_draw(source, canvas)
         snapshot = extract_figure(source)
-        allocations = _allocations(snapshot)
+        allocations, source_grid = _allocations(snapshot)
+        from .colorbars import colorbar_axes
+
+        colorbars = colorbar_axes(source)
+        touching = _touching_axes(source, colorbars)
         figure_title = import_figure_title(source, snapshot.height_px, snapshot.dpi)
         if figure_title is not None:
             band = figure_title.band_fraction
@@ -1807,13 +1951,19 @@ def compile_figure(source: Any) -> CompiledFigure:
                 grid = [tick.gridline.get_visible() for tick in mpl_axis.get_major_ticks()]
                 if grid and any(grid) != all(grid):
                     _reject(f"{axis.id}:{name}: nonuniform grid visibility is unsupported")
-                guide_style = _guide_dashes(
-                    ax,
-                    mpl_axis,
-                    "bottom" if name == "x" else "left",
-                    f"{axis.id}:{name}",
-                    snapshot.dpi,
-                    bool(grid and all(grid)),
+                guide_style = replace(
+                    _guide_dashes(
+                        ax,
+                        mpl_axis,
+                        "bottom" if name == "x" else "left",
+                        f"{axis.id}:{name}",
+                        snapshot.dpi,
+                        bool(grid and all(grid)),
+                    ),
+                    **axis_style_sizes(ax, name, snapshot.dpi),
+                    axis_label_font_size_px=_font_px(
+                        mpl_axis.label, "axes.labelsize", snapshot.dpi
+                    ),
                 )
                 if (
                     name == "x"
@@ -1907,6 +2057,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                     if any(not line.strip() for line in title.split("\n")):
                         _reject(f"{axis.id}:title: blank multi-line title lines are unsupported")
                 if title:
+                    size_px = _font_px(artist, "axes.titlesize", snapshot.dpi)
                     titles.append(
                         PanelTextGuide(
                             f"mpl:title:{axis.source_index}{suffix}",
@@ -1914,6 +2065,11 @@ def compile_figure(source: Any) -> CompiledFigure:
                             PanelTextRole.TITLE,
                             title,
                             alignment=alignment,
+                            **(
+                                {}
+                                if size_px is None
+                                else {"style": PanelTextGuideStyle(title_font_size_px=size_px)}
+                            ),
                         )
                     )
         links = _view_links(source, view_ids)
@@ -1941,10 +2097,48 @@ def compile_figure(source: Any) -> CompiledFigure:
                     "figure",
                 )
             )
+        aligned_grids = ()
+        if source_grid is not None:
+            datalim = [
+                view.id
+                for view in views
+                if view.fixed_aspect and view.aspect_adjustable is AspectAdjustable.DATALIM
+            ]
+            if datalim:
+                if touching:
+                    _reject("axes touching with no gap (hspace or wspace 0) are unsupported")
+                report.append(
+                    SemanticDiagnostic(
+                        "native-layout-unaligned",
+                        "A datalim fixed aspect needs the solved plot rectangle, so the panels keep per-panel native reserves instead of an aligned grid: plot edges of neighbouring panels may not line up.",
+                        "figure",
+                    )
+                )
+            else:
+                aligned_grids = (
+                    _aligned_grid(source, snapshot, source_grid, colorbars, figure_title),
+                )
+                row_gap, col_gap = aligned_grids[0].row_gap_px, aligned_grids[0].col_gap_px
+                report.append(
+                    SemanticDiagnostic(
+                        "native-layout-aligned",
+                        "The panel grid became a GSP-VIEW-011 aligned grid: plots in one row share top and bottom edges, plots in one column share left and right edges and tracks keep the source width and height ratios, with measured native guide bands per boundary. "
+                        f"Gutters between neighbouring guide bands: {row_gap:.1f} px between rows and {col_gap:.1f} px between columns (the source gap minus its widest guide content, at least two constrained-layout pads where the source has a gap).",
+                        "figure",
+                    )
+                )
+                if touching:
+                    report.append(
+                        SemanticDiagnostic(
+                            ZERO_GAP_DIAGNOSTIC,
+                            "Axes with no gap (hspace or wspace 0) became aligned panels with a zero gutter: they touch where no spine or tick label sits on the shared edge; a shown spine keeps them one spine width apart and visible end tick labels add their overhang (Matplotlib lets them collide).",
+                            "figure",
+                        )
+                    )
         scene = Scene(
             "mpl:semantic-figure",
             tuple(panels),
-            ExplicitPanelLayoutV1(tuple(placements)),
+            ExplicitPanelLayoutV1(tuple(placements), aligned_grids=aligned_grids),
             visuals=tuple(visuals),
             views2d=tuple(views),
             attachments=tuple(attachments),

@@ -62,17 +62,10 @@ def _tick_reasons(ax: Any, name: str) -> list[str]:
     if mark.get_visible():
         if not _same_color(mark.get_color(), _default(f"{prefix}.color")):
             reasons.append(f"{name} tick colour")
-        if not _same_number(mark.get_markeredgewidth(), _default(f"{prefix}.major.width")):
-            reasons.append(f"{name} tick width")
-        if not _same_number(mark.get_markersize(), _default(f"{prefix}.major.size")):
-            reasons.append(f"{name} tick length")
     label = tick.label1
     if label.get_visible():
         if not _same_color(label.get_color(), _default(f"{prefix}.color")):
             reasons.append(f"{name} tick label colour")
-        default_size = _font_size_points(_default(f"{prefix}.labelsize"))
-        if not _same_number(label.get_fontsize(), default_size):
-            reasons.append(f"{name} tick label size")
         if label.get_fontweight() not in ("normal", "regular", 400):
             reasons.append(f"{name} tick label weight")
     gridline = tick.gridline
@@ -85,12 +78,41 @@ def _tick_reasons(ax: Any, name: str) -> list[str]:
             reasons.append(f"{name} grid line style")
         if not _same_color(gridline.get_color(), _default("grid.color")):
             reasons.append(f"{name} grid colour")
-        if not _same_number(gridline.get_linewidth(), _default("grid.linewidth")):
-            reasons.append(f"{name} grid width")
         alpha = gridline.get_alpha()
         if not _same_number(1.0 if alpha is None else alpha, _default("grid.alpha")):
             reasons.append(f"{name} grid alpha")
     return reasons
+
+
+def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, float]:
+    """``AxisGuideStyle`` sizes (canvas px) for non-default tick and grid sizes.
+
+    Matplotlib defaults map to the native theme; an explicit size the source sets
+    (``tick_params``, rcParams, style sheets) is carried in px (points x dpi / 72).
+    """
+    axis = ax.xaxis if name == "x" else ax.yaxis
+    ticks = axis.get_major_ticks() if axis.get_visible() else []
+    if not ticks:
+        return {}
+    tick, prefix, px = ticks[0], f"{name}tick", float(dpi) / 72.0
+    sizes: dict[str, float] = {}
+    mark = tick.tick1line
+    if mark.get_visible():
+        if not _same_number(mark.get_markeredgewidth(), _default(f"{prefix}.major.width")):
+            sizes["tick_width_px"] = float(mark.get_markeredgewidth()) * px
+        if not _same_number(mark.get_markersize(), _default(f"{prefix}.major.size")):
+            sizes["tick_length_px"] = float(mark.get_markersize()) * px
+    label = tick.label1
+    if label.get_visible():
+        default_size = _font_size_points(_default(f"{prefix}.labelsize"))
+        if not _same_number(label.get_fontsize(), default_size):
+            sizes["tick_label_font_size_px"] = float(label.get_fontsize()) * px
+    gridline = tick.gridline
+    if gridline.get_visible() and not _same_number(
+        gridline.get_linewidth(), _default("grid.linewidth")
+    ):
+        sizes["grid_width_px"] = float(gridline.get_linewidth()) * px
+    return sizes
 
 
 def _spine_reasons(ax: Any, side: str) -> list[str]:

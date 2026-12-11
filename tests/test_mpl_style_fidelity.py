@@ -20,8 +20,6 @@ def _compile(build, **figure_kw):
         (lambda f, ax: ax.plot([0, 1]), {"facecolor": "0.8"}, "figure facecolor"),
         (lambda f, ax: (ax.plot([0, 1]), ax.set_facecolor("gray")), {}, "axes facecolor"),
         (lambda f, ax: (ax.plot([0, 1]), ax.tick_params(colors="red")), {}, "x tick colour"),
-        (lambda f, ax: (ax.plot([0, 1]), ax.tick_params(width=3)), {}, "x tick width"),
-        (lambda f, ax: (ax.plot([0, 1]), ax.tick_params(labelsize=15)), {}, "x tick label size"),
         (
             lambda f, ax: (ax.plot([0, 1]), ax.grid(ls="--", dash_capstyle="round")),
             {},
@@ -84,31 +82,53 @@ def test_shared_hand_placed_colorbar_is_refused():
         _compile(build)
 
 
-def test_ganged_axes_without_gaps_are_refused():
+def test_ganged_axes_without_gaps_become_a_zero_gap_aligned_grid():
     from matplotlib.figure import Figure
     from vispy2.mpl_bridge import compile_figure
-    from vispy2.mpl_bridge.semantic import SemanticImportError
+    from vispy2.mpl_bridge.semantic import ZERO_GAP_DIAGNOSTIC
 
     figure = Figure(figsize=(6.4, 4.8), dpi=100)
     axes = figure.subplots(3, 1, sharex=True, gridspec_kw={"hspace": 0})
     for ax in axes:
         ax.plot([0, 1])
-    with pytest.raises(SemanticImportError, match="touching"):
-        compile_figure(figure)
+    compiled = compile_figure(figure)
+    (grid,) = compiled.scene.panel_layout.aligned_grids
+    assert (grid.rows, grid.cols, grid.row_gap_px) == (3, 1, 0.0)
+    assert [c.row for c in grid.cells] == [0, 1, 2]
+    assert any(item.code == ZERO_GAP_DIAGNOSTIC for item in compiled.report)
 
 
-@pytest.mark.parametrize(
-    ("build", "reason"),
-    [
-        (lambda f, ax: (ax.plot([0, 1]), ax.set_title("t", fontsize=14)), "title: font size"),
-        (lambda f, ax: (ax.plot([0, 1]), ax.set_xlabel("x", fontsize=12)), "label: font size"),
-    ],
-)
-def test_guide_text_sizes_other_than_the_theme_are_refused(build, reason):
-    from vispy2.mpl_bridge.semantic import SemanticImportError
+def test_explicit_tick_and_grid_sizes_travel_in_canvas_px():
+    def build(f, ax):
+        ax.plot([0, 1])
+        ax.tick_params(width=3, length=6, labelsize=15)
+        ax.grid(True, linewidth=2)
 
-    with pytest.raises(SemanticImportError, match=reason):
-        _compile(build)
+    compiled = _compile(build)
+    x = next(g for g in compiled.scene.axis_guides if g.dimension.value == "x")
+    px = 100 / 72
+    assert x.style.tick_width_px == pytest.approx(3 * px)
+    assert x.style.tick_length_px == pytest.approx(6 * px)
+    assert x.style.tick_label_font_size_px == pytest.approx(15 * px)
+    assert x.style.grid_width_px == pytest.approx(2 * px)
+    plain = _compile(lambda f, ax: ax.plot([0, 1]))
+    assert all(g.style.tick_label_font_size_px is None for g in plain.scene.axis_guides)
+
+
+def test_explicit_guide_text_sizes_travel_in_canvas_px():
+    def build(f, ax):
+        ax.plot([0, 1])
+        ax.set_title("t", fontsize=14)
+        ax.set_xlabel("x", fontsize=12)
+        ax.set_ylabel("y")
+
+    compiled = _compile(build)
+    px = 100 / 72
+    (title,) = compiled.scene.panel_text_guides
+    assert title.style.title_font_size_px == pytest.approx(14 * px)
+    guides = {g.dimension.value: g for g in compiled.scene.axis_guides}
+    assert guides["x"].style.axis_label_font_size_px == pytest.approx(12 * px)
+    assert guides["y"].style.axis_label_font_size_px is None  # rc default: native theme
 
 
 def test_axes_filling_the_figure_with_offcanvas_labels_are_refused():

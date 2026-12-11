@@ -286,6 +286,7 @@ class FigureCanvasNative(FigureCanvasBase):
             ) or not host.capabilities.supports_extension(RETAINED_2D_CAPABILITY):
                 raise RuntimeError("native pyplot requires GSP retained 2D value transactions")
             _require_paint_order(host, compiled.scene)
+            compiled = _layout_for_host(host, compiled)
             host.render(compiled.scene)
         except BaseException:
             session.close()
@@ -318,6 +319,7 @@ class FigureCanvasNative(FigureCanvasBase):
                     ),
                 )
             views.append(proposed)
+        compiled = _layout_for_host(self._session, compiled)
         scene = replace(compiled.scene, views2d=tuple(views))
         _require_paint_order(self._session, scene)
         self._session.update_scene_2d(
@@ -465,6 +467,36 @@ class FigureCanvasNative(FigureCanvasBase):
             self._range_requests.clear()
             _live.discard(self)
             self.callbacks.process("close_event", CloseEvent("close_event", self))
+
+
+def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
+    """Keep GSP-VIEW-011 aligned grids only on sessions that align them.
+
+    Without ``layout.aligned_reserves.v1`` the placements alone lay the panels out with
+    per-panel reserves (recorded in the report); zero-gap panels then refuse, because
+    per-panel reserves would draw them apart.
+    """
+    from gsp.protocol import LAYOUT_ALIGNED_RESERVES_CAPABILITY
+
+    from .mpl_bridge.semantic import ZERO_GAP_DIAGNOSTIC, SemanticDiagnostic
+
+    layout = compiled.scene.panel_layout
+    if not layout.aligned_grids or host.capabilities.supports_extension(
+        LAYOUT_ALIGNED_RESERVES_CAPABILITY
+    ):
+        return compiled
+    if any(item.code == ZERO_GAP_DIAGNOSTIC for item in compiled.report):
+        raise SemanticImportError(
+            "axes touching with no gap (hspace or wspace 0) are unsupported: the GSP session "
+            "does not advertise layout.aligned_reserves.v1"
+        )
+    scene = replace(compiled.scene, panel_layout=layout.without_aligned_grids())
+    note = SemanticDiagnostic(
+        "native-layout-unaligned",
+        "The GSP session does not align panel grids (layout.aligned_reserves.v1), so panels keep per-panel reserves.",
+        "figure",
+    )
+    return replace(compiled, scene=scene, report=(*compiled.report, note))
 
 
 def _require_paint_order(host: Any, scene: Any) -> None:

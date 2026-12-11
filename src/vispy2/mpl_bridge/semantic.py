@@ -62,9 +62,12 @@ from gsp.protocol import (
 
 from .extraction import (
     MAX_PROJECTION_ERROR_PX,
+    AxisScaleSnapshot,
     _frozen,
+    axis_scale,
     extract_figure,
-    float32_projection_error_px,
+    scaled_coordinates,
+    scaled_projection_error_px,
 )
 from .figure_title import touching_extent, below_band, figure_title_artist, import_figure_title
 from .legends import legend_guide
@@ -184,7 +187,9 @@ def _tick_label_rotation(axis: Any, source_id: str) -> float:
     return rotation
 
 
-def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickSpec:
+def _ticks(
+    axis: Any, source_id: str, report: list[SemanticDiagnostic], *, resolved: bool = True
+) -> TickSpec:
     from matplotlib.ticker import (
         AutoLocator,
         FixedFormatter,
@@ -226,9 +231,16 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
             for key, value in vars(component).items()
         ):
             _reject(f"{source_id}: instance-overridden locator/formatter behavior is unsupported")
-    if type(axis.get_minor_formatter()) not in (NullFormatter, ScalarFormatter):
+    scale = axis_scale(axis)
+    if scale is not None and not scale.linear:
+        log_spec = _log_ticks(axis, scale, source_id, report, resolved=resolved)
+        if log_spec is not None:
+            return log_spec
+        if type(locator) is AutoLocator:
+            _reject(f"{source_id}: automatic linear ticks on a log axis are unsupported")
+    elif type(axis.get_minor_formatter()) not in (NullFormatter, ScalarFormatter):
         _reject(f"{source_id}: unsupported minor formatter")
-    if type(axis.get_minor_locator()) is not NullLocator:
+    elif type(axis.get_minor_locator()) is not NullLocator:
         _reject(f"{source_id}: minor ticks are unsupported")
     if type(locator) is NullLocator or (type(locator) is FixedLocator and not len(locator.locs)):
         # Native axes without ticks currently drop the axis label too (engine request R3).
@@ -273,10 +285,13 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
     elif type(locator) is not AutoLocator or type(formatter) not in (
         ScalarFormatter,
         FixedFormatter,
+        NullFormatter,
     ):
         _reject(f"{source_id}: unsupported locator or formatter")
     if type(locator) is AutoLocator:
-        if type(formatter) is not ScalarFormatter:
+        # set_ticklabels([]) installs a NullFormatter: ticks stay, labels are blank,
+        # which the caller maps to tick_labels_visible=False.
+        if type(formatter) not in (ScalarFormatter, NullFormatter):
             _reject(f"{source_id}: automatic ticks require ScalarFormatter")
         report.append(
             SemanticDiagnostic(
@@ -313,6 +328,132 @@ def _ticks(axis: Any, source_id: str, report: list[SemanticDiagnostic]) -> TickS
         explicit_labels=labels,
         target_count=None,
     )
+
+
+def _blank_major_labels(axis: Any) -> bool:
+    """Automatic ticks whose labels ``set_ticklabels([])`` blanked (a NullFormatter)."""
+    from matplotlib.ticker import AutoLocator, LogLocator, NullFormatter
+
+    return type(axis.get_major_formatter()) is NullFormatter and type(axis.get_major_locator()) in (
+        AutoLocator,
+        LogLocator,
+    )
+
+
+def _in_view(values: Any, axis: Any, scale: AxisScaleSnapshot) -> tuple[float, ...]:
+    """Tick values Matplotlib draws: scaled position inside the view, rtol 1e-10."""
+    low, high = sorted(float(v) for v in scaled_coordinates(scale, axis.get_view_interval()))
+    tolerance = 1e-10 * max(high - low, 1e-300)
+    return tuple(
+        float(v)
+        for v, sv in zip(values, scaled_coordinates(scale, values))
+        if float(v) > 0.0 and low - tolerance <= float(sv) <= high + tolerance
+    )
+
+
+def _shown_minor_ticks(axis: Any, scale: AxisScaleSnapshot, source_id: str) -> tuple[float, ...]:
+    """Minor tick values Matplotlib draws with a visible bottom/left mark."""
+    values = _in_view(axis.get_minorticklocs(), axis, scale)
+    ticks = axis.get_minor_ticks(len(values)) if values else []
+    if any(t.gridline.get_visible() for t in ticks):
+        _reject(f"{source_id}: minor grid lines are unsupported")
+    if any(t.tick2line.get_visible() or t.label2.get_visible() for t in ticks):
+        _reject(f"{source_id}: top/right minor ticks are unsupported")
+    return values if any(t.tick1line.get_visible() for t in ticks) else ()
+
+
+def _log_ticks(
+    axis: Any,
+    scale: AxisScaleSnapshot,
+    source_id: str,
+    report: list[SemanticDiagnostic],
+    *,
+    resolved: bool = True,
+) -> TickSpec | None:
+    """GSP-SCENE-030 ``auto-log-v1`` ticks for a stock Matplotlib log axis, or None.
+
+    Returns None when the major locator is not the stock ``LogLocator`` (fixed ticks
+    are imported as explicit ticks by the caller). Refuses unless the GSP reference
+    resolver reproduces Matplotlib's in-view major and minor ticks exactly, every
+    major label is the decade label GSP renders in Unicode (``10⁻³`` for
+    ``$\\mathdefault{10^{-3}}$``, U-05) and no minor tick is labelled (version 1).
+    """
+    from gsp.protocol import AxisScale, resolve_ticks
+    from matplotlib.ticker import LogFormatterSciNotation, LogLocator, NullFormatter, NullLocator
+
+    locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
+    minor_locator, minor_formatter = axis.get_minor_locator(), axis.get_minor_formatter()
+    shown_minor = _shown_minor_ticks(axis, scale, source_id)
+    if type(locator) is not LogLocator:
+        if shown_minor:
+            _reject(f"{source_id}: log minor ticks with non-automatic major ticks are unsupported")
+        return None
+    blank = _blank_major_labels(axis)  # Labels hidden: their text is not imported.
+    if not blank and type(formatter) is not LogFormatterSciNotation:
+        _reject(f"{source_id}: automatic log ticks require LogFormatterSciNotation labels")
+    if not (
+        float(getattr(locator, "_base")) == scale.base
+        and list(getattr(locator, "_subs")) == [1.0]
+        and (blank or float(getattr(formatter, "_base")) == scale.base)
+    ):
+        _reject(f"{source_id}: log locator/formatter base or subs differ from the axis scale")
+    numticks = locator.numticks
+    if numticks != "auto" and not (isinstance(numticks, (int, np.integer)) and numticks > 0):
+        _reject(f"{source_id}: unsupported LogLocator numticks {numticks!r}")
+    minor_visible = bool(shown_minor)
+    if minor_visible:
+        if not (
+            type(minor_locator) is LogLocator
+            and isinstance(getattr(minor_locator, "_subs"), str)
+            and getattr(minor_locator, "_subs") == "auto"
+            and float(getattr(minor_locator, "_base")) == scale.base
+            and minor_locator.numticks == numticks
+        ):
+            _reject(f"{source_id}: only LogLocator(subs='auto') minor ticks are supported")
+        if type(minor_formatter) not in (LogFormatterSciNotation, NullFormatter):
+            _reject(f"{source_id}: unsupported minor tick formatter on a log axis")
+    elif type(minor_locator) not in (LogLocator, NullLocator):
+        _reject(f"{source_id}: unsupported minor locator on a log axis")
+    spec = TickSpec.auto_log(
+        numticks=None if numticks == "auto" else int(numticks), minor_visible=minor_visible
+    )
+    if not resolved:  # Preflight: class checks only; layout has not set the axis length.
+        return spec
+    resolved = resolve_ticks(
+        spec,
+        tuple(float(v) for v in axis.get_view_interval()),
+        scale=AxisScale.log(scale.base, scale.nonpositive),
+        tick_space=int(axis.get_tick_space()),
+    )
+    majors = _in_view(axis.get_majorticklocs(), axis, scale)
+    if resolved.values != majors:
+        _reject(
+            f"{source_id}: automatic log ticks differ from GSP-SCENE-030 "
+            f"({list(resolved.values)} vs Matplotlib {list(majors)})"
+        )
+    if minor_visible and resolved.minor_values != shown_minor:
+        _reject(
+            f"{source_id}: log minor ticks differ from GSP-SCENE-030 (Matplotlib AutoLocator minors?)"
+        )
+    base_text = "%d" % scale.base if scale.base % 1 == 0.0 else "%s" % scale.base
+    expected = [
+        "$\\mathdefault{%s^{%d}}$" % (base_text, round(math.log(v, scale.base))) for v in majors
+    ]
+    if not blank and list(formatter.format_ticks(list(majors))) != expected:
+        _reject(f"{source_id}: log tick labels other than plain decades are unsupported")
+    if minor_visible and type(minor_formatter) is not NullFormatter:
+        if any(str(label) for label in minor_formatter.format_ticks(list(shown_minor))):
+            _reject(f"{source_id}: labelled log minor ticks are unsupported (GSP-SCENE-030 v1)")
+    report.append(
+        SemanticDiagnostic(
+            "native-auto-log-ticks",
+            "Native automatic log ticks (GSP-SCENE-030) replace Matplotlib's LogLocator; "
+            "decade labels are drawn as Unicode superscripts instead of mathtext"
+            + (", with unlabelled minor ticks." if minor_visible else "."),
+            source_id,
+        )
+    )
+    return spec
 
 
 def _static_locator(ax: Any) -> bool:
@@ -402,8 +543,11 @@ def _preflight(source: Any) -> None:
             continue
         if type(ax) is not Axes or ax.name != "rectilinear":
             _reject(f"{context}: unsupported projection or custom axes")
-        if ax.get_xscale() != "linear" or ax.get_yscale() != "linear":
-            _reject(f"{context}: nonlinear scales are unsupported")
+        if axis_scale(ax.xaxis) is None or axis_scale(ax.yaxis) is None:
+            _reject(
+                f"{context}: nonlinear scales other than log are unsupported "
+                f"({ax.get_xscale()}/{ax.get_yscale()})"
+            )
         for reason in axes_style_reasons(ax):
             _reject(f"{context}: {reason}")
         aspect = _fixed_aspect(ax, context)  # Refuses unsupported aspect forms.
@@ -496,7 +640,7 @@ def _preflight(source: Any) -> None:
                     _reject(f"{context}: top/right ticks are unsupported")
             _tick_visibility(axis, context)  # Uniform per axis (GSP-SCENE-020).
             # Custom formatter/locator classes must fail before compile-time draw.
-            _ticks(axis, context, [])
+            _ticks(axis, context, [], resolved=False)
         if not all(type(t) is Text for t in (ax.title, ax.xaxis.label, ax.yaxis.label)):
             _reject(f"{context}: custom guide text is unsupported")
 
@@ -882,13 +1026,24 @@ def _touching_axes(figure: Any, colorbars: dict[int, Any]) -> bool:
     return False
 
 
+def _gsp_scale(scale: AxisScaleSnapshot) -> Any:
+    from gsp.protocol import AxisScale
+
+    assert scale.kind == "log", scale
+    return AxisScale.log(scale.base, scale.nonpositive)
+
+
+def _snapshot_axes_error_px(snapshot: Any, axis: Any, index: int, values: Any = ()) -> float:
+    """Projection error along ``index`` (0 x, 1 y) at the whole reference target size."""
+    if index == 0:
+        return scaled_projection_error_px(axis.x_scale, axis.xlim, snapshot.width_px, values)
+    return scaled_projection_error_px(axis.y_scale, axis.ylim, snapshot.height_px, values)
+
+
 def _check_precision(snapshot: Any, axis: Any, artist_id: str, positions: Any) -> None:
-    for index, limits, pixels in (
-        (0, axis.xlim, snapshot.width_px),
-        (1, axis.ylim, snapshot.height_px),
-    ):
+    for index in (0, 1):
         if (
-            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, index]))))
+            _snapshot_axes_error_px(snapshot, axis, index, positions[:, index])
             > MAX_PROJECTION_ERROR_PX
         ):
             _reject(f"{artist_id}: vertices exceed float32 precision at native allocation size")
@@ -1141,14 +1296,9 @@ def _compile_visuals(
         if artist.positions is None:
             return markers
         assert artist.colors is not None
-        for index, limits, pixels in (
-            (0, axis.xlim, snapshot.width_px),
-            (1, axis.ylim, snapshot.height_px),
-        ):
+        for index in (0, 1):
             if (
-                float32_projection_error_px(
-                    limits, pixels, float(np.max(np.abs(artist.positions[:, index])))
-                )
+                _snapshot_axes_error_px(snapshot, axis, index, artist.positions[:, index])
                 > MAX_PROJECTION_ERROR_PX
             ):
                 _reject(
@@ -1167,11 +1317,11 @@ def _compile_visuals(
         return (*strokes, *markers)
     else:
         assert artist.extent is not None
-        for limits, pixels, coordinates in (
-            (axis.xlim, snapshot.width_px, artist.extent[:2]),
-            (axis.ylim, snapshot.height_px, artist.extent[2:]),
-        ):
-            if float32_projection_error_px(limits, pixels, *coordinates) > MAX_PROJECTION_ERROR_PX:
+        for index, coordinates in ((0, artist.extent[:2]), (1, artist.extent[2:])):
+            if (
+                _snapshot_axes_error_px(snapshot, axis, index, coordinates)
+                > MAX_PROJECTION_ERROR_PX
+            ):
                 _reject(
                     f"{artist.id}: image extent exceeds float32 precision at native allocation size"
                 )
@@ -1424,8 +1574,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                 _reject(f"{axis.id}: data artists painted above axes text are unsupported")
             # The native plot may grow beyond the source inner rectangle. Bound
             # coordinate precision against the whole reference target instead.
-            for limits, pixels in ((axis.xlim, snapshot.width_px), (axis.ylim, snapshot.height_px)):
-                if float32_projection_error_px(limits, pixels) > MAX_PROJECTION_ERROR_PX:
+            for index in (0, 1):
+                if _snapshot_axes_error_px(snapshot, axis, index) > MAX_PROJECTION_ERROR_PX:
                     _reject(f"{axis.id}: limits exceed float32 precision at native allocation size")
             ax = source.axes[axis.source_index]
             panel_id, view_id = f"mpl:{axis.id}", f"mpl:view:{axis.source_index}"
@@ -1434,7 +1584,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                 PanelPlacement(panel_id, NormalizedRenderTargetRect(*allocations[axis.id]))
             )
             fields = _view_box(ax, axis.id)
-            views.append(View2D(view_id, panel_id, axis.xlim, axis.ylim, **(fields or {})))
+            scales = {
+                name: _gsp_scale(scale)
+                for name, scale in (("x_scale", axis.x_scale), ("y_scale", axis.y_scale))
+                if not scale.linear
+            }
+            views.append(
+                View2D(view_id, panel_id, axis.xlim, axis.ylim, **(fields or {}), **scales)
+            )
             view_ids[id(ax)] = view_id
             if ax.get_axes_locator() is not None:
                 report.append(
@@ -1686,7 +1843,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         grid_visible=bool(grid and all(grid)),
                         tick_spec=_ticks(mpl_axis, f"{axis.id}:{name}", report),
                         tick_marks_visible=tick_marks,
-                        tick_labels_visible=tick_labels,
+                        tick_labels_visible=tick_labels and not _blank_major_labels(mpl_axis),
                         tick_label_rotation_rad=(
                             _tick_label_rotation(mpl_axis, f"{axis.id}:{name}")
                             if name == "x"

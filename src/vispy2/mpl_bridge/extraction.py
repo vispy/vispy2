@@ -55,6 +55,111 @@ MAX_PROJECTION_ERROR_PX = 0.25
 MAX_IMAGE_SIDE = 4096
 
 
+@dataclass(frozen=True, slots=True)
+class AxisScaleSnapshot:
+    """A Matplotlib axis scale the importer represents (GSP-SCENE-029, contract C-SCALE).
+
+    ``kind`` is ``"linear"`` or ``"log"``. Positions, limits and ticks stay in DATA
+    units; the engine applies the scale (stage A) before the affine view mapping, so
+    the importer never pre-transforms data. Geometry that is not vertex-wise (curves,
+    fills, images) must be built in scaled space and is refused on log axes until it is.
+    """
+
+    kind: str = "linear"
+    base: float = 10.0
+    nonpositive: str = "clip"  # log only: "clip" (x <= 0 -> -1000) or "mask" (NaN)
+
+    @property
+    def linear(self) -> bool:
+        return self.kind == "linear"
+
+
+LINEAR_SCALE = AxisScaleSnapshot()
+# Matplotlib 3.11 LogTransform: x <= 0 maps to -1000 log-base units under "clip".
+_LOG_CLIP_SENTINEL = -1000.0
+
+
+def axis_scale(axis: Any) -> AxisScaleSnapshot | None:
+    """The represented scale of a Matplotlib ``Axis``, or None if it is unsupported.
+
+    Only stock ``LinearScale`` and ``LogScale`` (approved log support) are represented;
+    symlog, logit, asinh, function and custom scales stay refused.
+    """
+    from matplotlib.scale import LinearScale, LogScale, LogTransform
+
+    scale = getattr(axis, "_scale", None)
+    if type(scale) is LinearScale:
+        return LINEAR_SCALE
+    if type(scale) is LogScale and type(axis.get_transform()) is LogTransform:
+        transform = axis.get_transform()
+        base = float(transform.base)
+        if not (math.isfinite(base) and base > 1.0):
+            return None
+        return AxisScaleSnapshot("log", base, "clip" if transform._clip else "mask")
+    return None
+
+
+def scaled_coordinates(scale: AxisScaleSnapshot, values: Any) -> npt.NDArray[np.float64]:
+    """DATA values in scaled space (Matplotlib's LogTransform in log-``base`` units)."""
+    data = np.asarray(values, dtype=np.float64)
+    if scale.linear:
+        return data
+    with np.errstate(divide="ignore", invalid="ignore"):
+        exact = {math.e: np.log, 2.0: np.log2, 10.0: np.log10}.get(scale.base)
+        out = exact(data) if exact is not None else np.log(data) / math.log(scale.base)
+    nonpositive = data <= 0.0
+    return np.where(nonpositive, _LOG_CLIP_SENTINEL if scale.nonpositive == "clip" else np.nan, out)
+
+
+def unscaled_coordinates(scale: AxisScaleSnapshot, values: Any) -> npt.NDArray[np.float64]:
+    """Inverse of ``scaled_coordinates`` (the clip sentinel maps back to about 0)."""
+    data = np.asarray(values, dtype=np.float64)
+    if scale.linear:
+        return data
+    with np.errstate(over="ignore", under="ignore"):
+        return np.power(scale.base, data)
+
+
+def scaled_projection_error_px(
+    scale: AxisScaleSnapshot, limits: tuple[float, float], pixels: float, values: Any = ()
+) -> float:
+    """``float32_projection_error_px`` evaluated where the engine's float32 stage works.
+
+    On a log axis that is scaled space: the engine applies the scale in float64 and
+    the affine view mapping to scaled float32 values. Nonpositive values are excluded:
+    they map to the off-view clip sentinel or to NaN (mask), never to a visible point.
+    """
+    values = np.asarray(values, dtype=np.float64).ravel()
+    if scale.linear:
+        if not values.size:
+            return float32_projection_error_px(limits, pixels)
+        return float32_projection_error_px(limits, pixels, float(np.max(np.abs(values))))
+    if not all(float(v) > 0.0 and math.isfinite(float(v)) for v in limits):
+        return float("inf")
+    scaled_limits = tuple(float(v) for v in scaled_coordinates(scale, limits))
+    positive = values[values > 0.0]
+    extra = scaled_coordinates(scale, positive)
+    extra = extra[np.isfinite(extra)]
+    if extra.size < positive[np.isfinite(positive)].size:
+        return float("inf")
+    coordinates = (float(np.max(np.abs(extra))),) if extra.size else ()
+    return float32_projection_error_px(scaled_limits, pixels, *coordinates)
+
+
+def _scales(ax: Axes) -> tuple[AxisScaleSnapshot, AxisScaleSnapshot]:
+    x, y = axis_scale(ax.xaxis), axis_scale(ax.yaxis)
+    assert x is not None and y is not None, "unsupported scales are refused by _axes_reasons"
+    return x, y
+
+
+def _axis_error_px(ax: Axes, index: int, values: Any = ()) -> float:
+    """Projection error along axis ``index`` (0 x, 1 y) of ``ax`` for DATA ``values``."""
+    scale = _scales(ax)[index]
+    limits = ax.get_xlim() if index == 0 else ax.get_ylim()
+    pixels = ax.bbox.width if index == 0 else ax.bbox.height
+    return scaled_projection_error_px(scale, limits, pixels, values)
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class ArtistSnapshot:
     id: str
@@ -136,6 +241,9 @@ class AxesSnapshot:
     grid: tuple[Any, ...] | None = None
     # Stock axes legend as a ``guide.legend.v1`` record (see legends.py).
     legend: dict[str, Any] | None = None
+    # Represented per-axis scales; unsupported scales make the axes ineligible.
+    x_scale: AxisScaleSnapshot = LINEAR_SCALE
+    y_scale: AxisScaleSnapshot = LINEAR_SCALE
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -204,17 +312,35 @@ def _axes_reasons(fig: Figure, ax: Axes) -> list[str]:
         return [*reasons, f"unsupported projection: {ax.name}"]
     if type(ax.patch) is not Rectangle:
         reasons.append("non-rectangular axes patch")
-    if ax.get_xscale() != "linear" or ax.get_yscale() != "linear":
+    scales = (axis_scale(ax.xaxis), axis_scale(ax.yaxis))
+    if None in scales:
         return [*reasons, f"nonlinear scale: {ax.get_xscale()}/{ax.get_yscale()}"]
     reasons += _effect_reasons(ax) + _effect_reasons(fig)
 
     (x0, x1), (y0, y1), box = ax.get_xlim(), ax.get_ylim(), ax.bbox
-    mapped = ax.transData.transform([(x0, y0), (x1, y1), (x1, y0), (x0, y1)])
-    expected = [(box.x0, box.y0), (box.x1, box.y1), (box.x1, box.y0), (box.x0, box.y1)]
-    if not ax.transData.is_affine or not np.allclose(mapped, expected, rtol=0, atol=0.01):
+    if not all(s.linear or (a > 0 and b > 0) for s, (a, b) in zip(scales, ((x0, x1), (y0, y1)))):
+        return [*reasons, "log axis limits must be positive"]
+    # Corners pin the affine part; on a log axis the scaled midpoint must land on the
+    # box centre, which pins the per-axis function to the represented scale.
+    mx, my = (
+        float(unscaled_coordinates(s, np.mean(scaled_coordinates(s, lim))))
+        for s, lim in zip(scales, ((x0, x1), (y0, y1)))
+    )
+    mapped = ax.transData.transform([(x0, y0), (x1, y1), (x1, y0), (x0, y1), (mx, my)])
+    expected = [
+        (box.x0, box.y0),
+        (box.x1, box.y1),
+        (box.x1, box.y0),
+        (box.x0, box.y1),
+        ((box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0),
+    ]
+    linear = all(s.linear for s in scales)
+    if (linear and not ax.transData.is_affine) or not np.allclose(
+        mapped, expected, rtol=0, atol=0.01
+    ):
         reasons.append("non-standard data transform")
-    for name, limits, pixels in (("x", (x0, x1), box.width), ("y", (y0, y1), box.height)):
-        if float32_projection_error_px(limits, pixels) > MAX_PROJECTION_ERROR_PX:
+    for name, index in (("x", 0), ("y", 1)):
+        if _axis_error_px(ax, index) > MAX_PROJECTION_ERROR_PX:
             reasons.append(f"{name} limits exceed float32 precision")
     return reasons
 
@@ -700,14 +826,8 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     positions = np.concatenate(checked)
     if np.abs(positions).max() > np.finfo(np.float32).max:
         reasons.append("line positions overflow float32")
-    for i, limits, pixels in (
-        (0, ax.get_xlim(), ax.bbox.width),
-        (1, ax.get_ylim(), ax.bbox.height),
-    ):
-        if (
-            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
-            > MAX_PROJECTION_ERROR_PX
-        ):
+    for i in (0, 1):
+        if _axis_error_px(ax, i, positions[:, i]) > MAX_PROJECTION_ERROR_PX:
             reasons.append("line positions exceed float32 precision")
     if reasons:
         return reasons, {}
@@ -818,14 +938,8 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("segment widths must be finite and positive")
     if np.abs(positions).max() > np.finfo(np.float32).max:
         reasons.append("segment positions overflow float32")
-    for i, limits, pixels in (
-        (0, ax.get_xlim(), ax.bbox.width),
-        (1, ax.get_ylim(), ax.bbox.height),
-    ):
-        if (
-            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
-            > MAX_PROJECTION_ERROR_PX
-        ):
+    for i in (0, 1):
+        if _axis_error_px(ax, i, positions[:, i]) > MAX_PROJECTION_ERROR_PX:
             reasons.append("segment positions exceed float32 precision")
     # Collections without explicit styles use the renderer defaults: butt caps, round joins.
     cap = artist.get_capstyle() or "butt"
@@ -1108,14 +1222,8 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("stroked zero-size rectangles are unsupported")
     if not np.all(np.isfinite(corners)):
         return [*reasons, "nonfinite rectangle geometry"], {}
-    for i, limits, pixels in (
-        (0, ax.get_xlim(), ax.bbox.width),
-        (1, ax.get_ylim(), ax.bbox.height),
-    ):
-        if (
-            float32_projection_error_px(limits, pixels, float(np.max(np.abs(corners[:, i]))))
-            > MAX_PROJECTION_ERROR_PX
-        ):
+    for i in (0, 1):
+        if _axis_error_px(ax, i, corners[:, i]) > MAX_PROJECTION_ERROR_PX:
             reasons.append("rectangle corners exceed float32 precision")
     if reasons:
         return reasons, {}
@@ -1152,15 +1260,24 @@ def _edge_box(ax: Axes, points: Any, width: float, reach: float) -> tuple[float,
     a moderately smaller native plot rectangle still lies inside the box.
     """
     pixels = max(reach, 1.0) * width * ax.figure.dpi / 72.0 / 2.0 + 1.0
-    span_x = abs(float(np.subtract(*ax.get_xlim()))) / max(ax.bbox.width * 2.0 / 3.0, 1.0)
-    span_y = abs(float(np.subtract(*ax.get_ylim()))) / max(ax.bbox.height * 2.0 / 3.0, 1.0)
-    low, high = np.min(points, axis=0), np.max(points, axis=0)
-    return (
-        float(low[0] - pixels * span_x),
-        float(low[1] - pixels * span_y),
-        float(high[0] + pixels * span_x),
-        float(high[1] + pixels * span_y),
-    )
+    scales = _scales(ax)
+    box = []
+    # Widen in scaled space, where screen distances are uniform, then map back to DATA.
+    for index, (scale, limits, size) in enumerate(
+        zip(scales, (ax.get_xlim(), ax.get_ylim()), (ax.bbox.width, ax.bbox.height))
+    ):
+        span = abs(float(np.subtract(*scaled_coordinates(scale, limits))))
+        span /= max(size * 2.0 / 3.0, 1.0)
+        values = scaled_coordinates(scale, np.asarray(points, dtype=np.float64)[:, index])
+        low, high = float(np.min(values)), float(np.max(values))
+        box.append(
+            tuple(
+                float(v)
+                for v in unscaled_coordinates(scale, (low - pixels * span, high + pixels * span))
+            )
+        )
+    (x0, x1), (y0, y1) = box
+    return (x0, y0, x1, y1)
 
 
 _CAPS = {"butt": "butt", "projecting": "square", "round": "round"}
@@ -1245,14 +1362,8 @@ def _patch(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         data["cap"] = cap
         data["join"] = join
     every = np.concatenate([run for run, _ in subpaths])
-    for i, limits, pixels in (
-        (0, ax.get_xlim(), ax.bbox.width),
-        (1, ax.get_ylim(), ax.bbox.height),
-    ):
-        if (
-            float32_projection_error_px(limits, pixels, float(np.max(np.abs(every[:, i]))))
-            > MAX_PROJECTION_ERROR_PX
-        ):
+    for i in (0, 1):
+        if _axis_error_px(ax, i, every[:, i]) > MAX_PROJECTION_ERROR_PX:
             return ["patch vertices exceed float32 precision"], {}
     return [], data
 
@@ -1353,14 +1464,8 @@ def _outline(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not runs:
         return [*reasons, "outline has no visible segment"], {}
     positions = np.concatenate(runs)
-    for i, limits, pixels in (
-        (0, ax.get_xlim(), ax.bbox.width),
-        (1, ax.get_ylim(), ax.bbox.height),
-    ):
-        if (
-            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
-            > MAX_PROJECTION_ERROR_PX
-        ):
+    for i in (0, 1):
+        if _axis_error_px(ax, i, positions[:, i]) > MAX_PROJECTION_ERROR_PX:
             reasons.append("outline vertices exceed float32 precision")
     if reasons:
         return reasons, {}
@@ -1455,14 +1560,8 @@ def _filled_steps(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             positions = triangulate_band(ring, 1)
         if positions is None:
             return [*reasons, "filled step polygon is not a monotone staircase"], {}
-    for i, limits, pixels in (
-        (0, ax.get_xlim(), ax.bbox.width),
-        (1, ax.get_ylim(), ax.bbox.height),
-    ):
-        if (
-            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
-            > MAX_PROJECTION_ERROR_PX
-        ):
+    for i in (0, 1):
+        if _axis_error_px(ax, i, positions[:, i]) > MAX_PROJECTION_ERROR_PX:
             reasons.append("step fill vertices exceed float32 precision")
     if reasons:
         return reasons, {}
@@ -1539,14 +1638,8 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         triangles.append(found)
         colors.append(np.tile(face, (len(found), 1)))
     positions = np.concatenate(triangles)
-    for i, limits, pixels in (
-        (0, ax.get_xlim(), ax.bbox.width),
-        (1, ax.get_ylim(), ax.bbox.height),
-    ):
-        if (
-            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
-            > MAX_PROJECTION_ERROR_PX
-        ):
+    for i in (0, 1):
+        if _axis_error_px(ax, i, positions[:, i]) > MAX_PROJECTION_ERROR_PX:
             reasons.append("band vertices exceed float32 precision")
     if reasons:
         return reasons, {}
@@ -1626,14 +1719,8 @@ def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if stroked:
         found, outline = _face_coloured_outline(artist, corners, faces, edges, widths)
         reasons += found
-    for i, limits, pixels in (
-        (0, ax.get_xlim(), ax.bbox.width),
-        (1, ax.get_ylim(), ax.bbox.height),
-    ):
-        if positions.size and (
-            float32_projection_error_px(limits, pixels, float(np.max(np.abs(positions[:, i]))))
-            > MAX_PROJECTION_ERROR_PX
-        ):
+    for i in (0, 1):
+        if positions.size and _axis_error_px(ax, i, positions[:, i]) > MAX_PROJECTION_ERROR_PX:
             reasons.append("polygon vertices exceed float32 precision")
     if reasons:
         return reasons, {}
@@ -1789,14 +1876,8 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         visible = faces[:, 3] == 1
         if not visible.any():
             reasons.append("mesh has no opaque cells")
-    for i, limits, pixels in (
-        (0, ax.get_xlim(), ax.bbox.width),
-        (1, ax.get_ylim(), ax.bbox.height),
-    ):
-        if (
-            float32_projection_error_px(limits, pixels, float(np.max(np.abs(coordinates[..., i]))))
-            > MAX_PROJECTION_ERROR_PX
-        ):
+    for i in (0, 1):
+        if _axis_error_px(ax, i, coordinates[..., i]) > MAX_PROJECTION_ERROR_PX:
             reasons.append("mesh coordinates exceed float32 precision")
     if reasons:
         return reasons, {}
@@ -1937,14 +2018,8 @@ def _trimesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return [*reasons, "masked or nonfinite mesh colours are unsupported"], {}
     if np.any(faces[used, 3] != 1):
         reasons.append("translucent mesh vertices are unsupported")
-    for i, limits, pixels in (
-        (0, ax.get_xlim(), ax.bbox.width),
-        (1, ax.get_ylim(), ax.bbox.height),
-    ):
-        if (
-            float32_projection_error_px(limits, pixels, float(np.max(np.abs(vertices[used, i]))))
-            > MAX_PROJECTION_ERROR_PX
-        ):
+    for i in (0, 1):
+        if _axis_error_px(ax, i, vertices[used, i]) > MAX_PROJECTION_ERROR_PX:
             reasons.append("mesh coordinates exceed float32 precision")
     if reasons:
         return reasons, {}
@@ -2147,6 +2222,19 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
+# Artists whose DATA vertices map one by one to screen positions under a per-axis
+# scale, exactly as Matplotlib draws them: polylines, markers, scatter offsets,
+# segments, axis-aligned bars (rectangles stay rectangles) and anchored text.
+_VERTEXWISE_KINDS = frozenset({"scatter", "line", "segments", "bar", "text"})
+
+
+def _refuse_on_log_axis(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    return [
+        f"{type(artist).__name__} on a log axis is not imported yet: curves, fills, "
+        "meshes and images must be built in scaled space"
+    ], {}
+
+
 def _snapshot_axes(
     fig: Figure,
     ax: Axes,
@@ -2237,6 +2325,11 @@ def _snapshot_axes(
             extractor, success_kind = _text_item, "text"
         else:
             extractor = None
+        if not reasons and extractor is not None and not all(s.linear for s in _scales(ax)):
+            if success_kind == "bar":
+                extractor = _rectangle  # No general-patch fallback on a log axis.
+            elif success_kind not in _VERTEXWISE_KINDS:
+                extractor = _refuse_on_log_axis
         if reasons:
             own = ["axes is ineligible"]
         elif extractor is None:
@@ -2293,6 +2386,8 @@ def _snapshot_axes(
         ),
         xlim=(x0, x1),
         ylim=(y0, y1),
+        x_scale=axis_scale(ax.xaxis) or LINEAR_SCALE,
+        y_scale=axis_scale(ax.yaxis) or LINEAR_SCALE,
         artists=tuple(artists),
         eligible=not reasons,
         reasons=tuple(reasons),

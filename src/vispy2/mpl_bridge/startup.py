@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from time import perf_counter
 from typing import Any, Literal
 
+from .extraction import axis_scale
+
 # Exact types only: a subclass may override drawing or layout behavior.
 _ARTIST_TYPES = frozenset(
     f"matplotlib.{name}"
@@ -128,7 +130,8 @@ def _full_agg_reason(figure: Any, canvas: Any) -> str | None:
     for axes in figure.axes:
         if axes.name != "rectilinear":
             return f"unqualified projection: {axes.name}"
-        if axes.get_xscale() != "linear" or axes.get_yscale() != "linear":
+        # Stock log scales (GSP-SCENE-029) lay out like linear ones; others stay full Agg.
+        if axis_scale(axes.xaxis) is None or axis_scale(axes.yaxis) is None:
             return f"nonlinear scale: {axes.get_xscale()}/{axes.get_yscale()}"
         # Matplotlib draws these into a separate renderer that stays enabled.
         if axes.get_rasterization_zorder() is not None:

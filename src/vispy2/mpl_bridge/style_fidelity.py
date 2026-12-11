@@ -35,11 +35,35 @@ def _same_number(a: Any, b: Any) -> bool:
 
 def figure_style_reasons(figure: Any) -> list[str]:
     """Figure-level styling the native theme cannot show."""
-    if figure.patch.get_visible() and not _same_color(
-        figure.patch.get_facecolor(), _default("figure.facecolor")
-    ):
-        return ["figure facecolor differs from the native theme background"]
+    if figure.patch.get_visible() and figure_background_rgba(figure)[3] != 1.0:
+        return ["translucent figure facecolor is unsupported (GSP backgrounds are opaque)"]
     return []
+
+
+def figure_background_rgba(figure: Any) -> tuple[float, float, float, float]:
+    """GSP-SCENE-033 background: the shown figure face, white when the patch is hidden."""
+    from matplotlib.colors import to_rgba
+
+    if not figure.patch.get_visible():
+        return (1.0, 1.0, 1.0, 1.0)
+    return tuple(float(v) for v in to_rgba(figure.patch.get_facecolor()))  # type: ignore[return-value]
+
+
+def axes_face_rgba(ax: Any, background: tuple[float, ...]) -> tuple[float, ...] | None:
+    """Opaque plot-area colour Matplotlib shows over ``background``, or None when equal.
+
+    A translucent axes face is composited over the figure face here, so the NDC fill
+    that carries it is opaque and shows exactly Matplotlib's colour.
+    """
+    from matplotlib.colors import to_rgba
+
+    if not ax.patch.get_visible():
+        return None
+    face = np.asarray(to_rgba(ax.patch.get_facecolor()), dtype=np.float64)
+    shown = face[3] * face[:3] + (1.0 - face[3]) * np.asarray(background[:3], dtype=np.float64)
+    if np.allclose(shown, background[:3], atol=_COLOR_TOLERANCE):
+        return None
+    return (*(float(v) for v in shown), 1.0)
 
 
 def _font_size_points(value: Any) -> float:
@@ -164,10 +188,6 @@ def _spine_reasons(ax: Any, side: str) -> list[str]:
 def axes_style_reasons(ax: Any) -> list[str]:
     """Axes styling the native theme cannot show; empty when the defaults apply."""
     reasons = []
-    if ax.patch.get_visible() and not _same_color(
-        ax.patch.get_facecolor(), _default("axes.facecolor")
-    ):
-        reasons.append("axes facecolor")
     if ax.axison:
         for name in ("x", "y"):
             reasons += _tick_reasons(ax, name)

@@ -17,8 +17,6 @@ def _compile(build, **figure_kw):
 @pytest.mark.parametrize(
     ("build", "figure_kw", "reason"),
     [
-        (lambda f, ax: ax.plot([0, 1]), {"facecolor": "0.8"}, "figure facecolor"),
-        (lambda f, ax: (ax.plot([0, 1]), ax.set_facecolor("gray")), {}, "axes facecolor"),
         (lambda f, ax: (ax.plot([0, 1]), ax.tick_params(colors="red")), {}, "x tick colour"),
         (
             lambda f, ax: (ax.plot([0, 1]), ax.grid(ls="--", dash_capstyle="round")),
@@ -168,3 +166,52 @@ def test_default_ticks_point_outward():
     figure.subplots().plot([1, 2])
     guides = compile_figure(figure).scene.axis_guides
     assert {guide.style.tick_direction for guide in guides} == {TickDirection.OUT}
+
+
+def _faced_figure(figure_face, axes_face):
+    from matplotlib.figure import Figure
+
+    figure = Figure(facecolor=figure_face)
+    ax = figure.subplots()
+    ax.set_facecolor(axes_face)
+    ax.plot([0, 1], [0, 1])
+    return figure
+
+
+def test_figure_face_becomes_the_scene_background_and_axes_face_an_ndc_fill():
+    from gsp.protocol import CoordinateSpace
+
+    from vispy2.mpl_bridge import compile_figure
+
+    compiled = compile_figure(_faced_figure("0.8", "white"))
+    assert compiled.scene.background_rgba == pytest.approx((0.8, 0.8, 0.8, 1.0))
+    (face,) = [v for v in compiled.scene.visuals if v.id.startswith("mpl:face:")]
+    assert face.coordinate_space is CoordinateSpace.NDC
+    assert (face.colors == 255).all()
+    (attachment,) = [a for a in compiled.scene.attachments if a.visual_id == face.id]
+    assert attachment.view_id is None and attachment.z_order < 0
+    codes = {item.code for item in compiled.report}
+    assert {"native-figure-face", "native-axes-face"} <= codes
+
+
+def test_default_faces_add_nothing():
+    from vispy2.mpl_bridge import compile_figure
+
+    compiled = compile_figure(_faced_figure("white", "white"))
+    assert compiled.scene.background_rgba == (1.0, 1.0, 1.0, 1.0)
+    assert not any(v.id.startswith("mpl:face:") for v in compiled.scene.visuals)
+
+
+def test_translucent_axes_face_is_composited_over_the_figure_face():
+    from vispy2.mpl_bridge import compile_figure
+
+    compiled = compile_figure(_faced_figure("white", (0.0, 0.0, 1.0, 0.5)))
+    (face,) = [v for v in compiled.scene.visuals if v.id.startswith("mpl:face:")]
+    assert tuple(face.colors[0]) == (128, 128, 255, 255)
+
+
+def test_translucent_figure_face_is_refused():
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    with pytest.raises(SemanticImportError, match="translucent figure facecolor"):
+        compile_figure(_faced_figure((1.0, 0.0, 0.0, 0.5), "white"))

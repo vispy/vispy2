@@ -72,7 +72,12 @@ from .extraction import (
     scaled_coordinates,
     scaled_projection_error_px,
 )
-from .style_fidelity import axis_style_sizes, axis_tick_direction
+from .style_fidelity import (
+    axes_face_rgba,
+    axis_style_sizes,
+    axis_tick_direction,
+    figure_background_rgba,
+)
 from .figure_title import touching_extent, below_band, figure_title_artist, import_figure_title
 from .legends import legend_guide
 from .source import source_transaction
@@ -1655,6 +1660,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             _reject(f"unqualified compile-time draw: {reason}")
         startup = initial_draw(source, canvas)
         snapshot = extract_figure(source)
+        background = figure_background_rgba(source)
         allocations, source_grid = _allocations(snapshot)
         from .colorbars import colorbar_axes
 
@@ -1672,9 +1678,17 @@ def compile_figure(source: Any) -> CompiledFigure:
             ),
             SemanticDiagnostic(
                 "native-theme",
-                "Native backend theme adapts figure/axes backgrounds, guide colors, fonts, spines and grid styling; Matplotlib decoration pixels are not preserved.",
+                "Native backend theme adapts guide colors, fonts, spines and grid styling; Matplotlib decoration pixels are not preserved.",
             ),
         ]
+        if background != (1.0, 1.0, 1.0, 1.0):
+            report.append(
+                SemanticDiagnostic(
+                    "native-figure-face",
+                    "The figure facecolor became the GSP-SCENE-033 scene background behind every panel, guide and gap.",
+                    "figure",
+                )
+            )
         if figure_title is not None:
             report.append(
                 SemanticDiagnostic(
@@ -1917,6 +1931,28 @@ def compile_figure(source: Any) -> CompiledFigure:
                         axis.id,
                     )
                 )
+            face = axes_face_rgba(ax, background)
+            if face is not None:
+                # GSP-SCENE-033: panels have no face of their own; the axes face is an
+                # opaque viewless NDC fill (NDC spans the plot rectangle) below the data.
+                face_visual = PrimitiveVisual(
+                    f"mpl:face:{axis.source_index}",
+                    PrimitiveTopology.TRIANGLE_LIST,
+                    np.asarray(
+                        [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]], dtype=np.float64
+                    ),
+                    np.tile(np.round(np.asarray(face) * 255.0).astype(np.uint8), (6, 1)),
+                    coordinate_space=CoordinateSpace.NDC,
+                )
+                visuals.append(face_visual)
+                attachments.append(VisualAttachment(face_visual.id, panel_id, None, z_order=-1))
+                report.append(
+                    SemanticDiagnostic(
+                        "native-axes-face",
+                        "The axes face became an opaque plot-area fill (a viewless NDC triangle pair under the data); a translucent face is composited over the figure face first.",
+                        axis.id,
+                    )
+                )
             for order, visual in enumerate(compiled):
                 visuals.append(visual)
                 attachments.append(
@@ -2153,5 +2189,6 @@ def compile_figure(source: Any) -> CompiledFigure:
             canvas_size=CanvasSize.reference_px(
                 snapshot.width_px, snapshot.height_px, reference_dpi=snapshot.dpi
             ),
+            background_rgba=background,
         )
         return CompiledFigure(scene, tuple(report))

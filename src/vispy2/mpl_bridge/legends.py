@@ -97,6 +97,7 @@ def legend_record(
         reasons.append("legend entries do not trace back to this axes' labelled artists")
         return reasons, None
     entries = []
+    box_artists = _handle_box_artists(legend)
     for index, (label, drawn) in enumerate(zip(labels, legend.legend_handles, strict=True)):
         if traced:
             linked = _linked_artist_ids(handles[index], artist_ids)
@@ -107,6 +108,20 @@ def legend_record(
             # Explicit handles (proxy artists): the drawn handle is the whole entry,
             # with no link to plotted visuals (guide.legend.v1 allows unlinked rows).
             linked = []
+        # legend_handles keeps only the first artist a handler made. Tuple, compound and
+        # custom handlers draw more into the same box; importing the first alone would
+        # silently drop the rest of what the legend shows.
+        siblings = [
+            artist
+            for artist in box_artists.get(id(drawn), ())
+            if artist is not drawn and artist.get_visible()
+        ]
+        if siblings:
+            reasons.append(
+                f"legend entry {label!r}: handle drawn as {len(siblings) + 1} artists "
+                "(tuple, compound or custom legend handler) is unsupported"
+            )
+            continue
         handle = _handle(drawn, px, label, reasons)
         if handle is not None:
             entries.append({"label": label, "handle": handle, "artist_ids": tuple(linked)})
@@ -148,6 +163,22 @@ def _marker_first(legend: Any) -> bool:
     return all(
         isinstance(row, HPacker) and isinstance(row.get_children()[0], DrawingArea) for row in rows
     )
+
+
+def _handle_box_artists(legend: Any) -> dict[int, list[Any]]:
+    """Map each artist drawn in a legend handle box to every artist in that box."""
+    from matplotlib.offsetbox import DrawingArea
+
+    boxes: dict[int, list[Any]] = {}
+    for column in legend._legend_handle_box.get_children():
+        for row in column.get_children():
+            children = row.get_children()
+            if not children or not isinstance(children[0], DrawingArea):
+                continue  # _marker_first already refuses rows without a leading handle box
+            artists = list(children[0].get_children())
+            for artist in artists:
+                boxes[id(artist)] = artists
+    return boxes
 
 
 def _location(legend: Any, ax: Any, px: float, reasons: list[str]) -> str | None:

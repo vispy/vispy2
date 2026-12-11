@@ -221,3 +221,54 @@ def test_proxy_handles_become_unlinked_legend_entries():
     assert line.kind.value == "line"
     assert np.allclose(line.rgba[:3], (0.839, 0.153, 0.157), atol=2e-3)
     assert patch.kind.value == "patch"
+
+
+def _stacked_lines_legend(ax):
+    """legend_demo's custom handler: one stacked Line2D per LineCollection segment."""
+    from matplotlib.collections import LineCollection
+    from matplotlib.legend_handler import HandlerLineCollection
+    from matplotlib.lines import Line2D
+
+    class StackedLines(HandlerLineCollection):
+        def create_artists(self, legend, orig_handle, xdescent, ydescent, width, height, fs, trans):
+            xdata, _ = self.get_xdata(legend, xdescent, ydescent, width, height, fs)
+            count = len(orig_handle.get_segments())
+            lines = []
+            for i in range(count):
+                line = Line2D(xdata, np.full_like(xdata, height * (count - i) / (count + 1)))
+                self.update_prop(line, orig_handle, legend)
+                line.set_color(orig_handle.get_colors()[i])
+                line.set_transform(trans)
+                lines.append(line)
+            return lines
+
+    proxy = LineCollection(5 * [[(0, 0)]], colors=["C0", "C1", "C2", "C3", "C4"])
+    ax.legend([proxy], ["multi-line"], handler_map={LineCollection: StackedLines()})
+
+
+def _tuple_legend(ax):
+    from matplotlib.legend_handler import HandlerTuple
+
+    (red,) = ax.plot([0, 1], "r")
+    (blue,) = ax.plot([1, 0], "b")
+    ax.legend([(red, blue)], ["pair"], handler_map={tuple: HandlerTuple(ndivide=None)})
+
+
+def _errorbar_handle_legend(ax):
+    container = ax.errorbar([0, 1], [0, 1], yerr=0.1)
+    ax.legend([container], ["err"])
+
+
+@pytest.mark.parametrize(
+    ("build", "match"),
+    [
+        (_stacked_lines_legend, "'multi-line': handle drawn as 5 artists"),
+        (_tuple_legend, "'pair': handle drawn as 2 artists"),
+        (_errorbar_handle_legend, "'err': handle drawn as"),
+    ],
+)
+def test_multi_artist_legend_handles_are_refused_not_reduced_to_the_first(build, match):
+    from vispy2.mpl_bridge.semantic import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match=match):
+        _compile(_figure(build))

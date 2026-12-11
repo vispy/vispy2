@@ -36,9 +36,9 @@ def figure_title_artist(source: Any) -> Any | None:
 
 def import_figure_title(source: Any, height_px: int, dpi: float) -> ImportedFigureTitle | None:
     """Validate the suptitle and build its guide; ``None`` when nothing is drawn."""
-    from matplotlib import rcParams
+    from matplotlib import rcParams, rcParamsDefault
     from matplotlib.colors import to_rgba
-    from matplotlib.font_manager import FontProperties
+    from .style_fidelity import default_font_points
     from matplotlib.text import Text
 
     from .semantic import SemanticImportError
@@ -87,7 +87,7 @@ def import_figure_title(source: Any, height_px: int, dpi: float) -> ImportedFigu
         bold = weight >= 600
     color = to_rgba(title.get_color())
     font_size_px = float(title.get_fontsize()) * dpi / 72.0
-    default_pt = FontProperties(size=rcParams["figure.titlesize"]).get_size_in_points()
+    default_pt = default_font_points("figure.titlesize")
     margin_px = (1.0 - y) * height_px
     band = (LINE_BOX_EM * font_size_px + 2.0 * margin_px) / height_px
     if band > MAX_BAND_FRACTION:
@@ -100,7 +100,7 @@ def import_figure_title(source: Any, height_px: int, dpi: float) -> ImportedFigu
             # rc defaults map to the backend theme, as for panel titles.
             font_size_px=None if float(title.get_fontsize()) == default_pt else font_size_px,
             bold=bold,
-            color_rgba=None if color == to_rgba(rcParams["text.color"]) else color,
+            color_rgba=None if color == to_rgba(rcParamsDefault["text.color"]) else color,
         ),
     )
     return ImportedFigureTitle(guide, band)

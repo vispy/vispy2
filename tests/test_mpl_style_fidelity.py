@@ -283,3 +283,34 @@ def test_grid_over_a_coloured_axes_face_is_refused():
 
     with pytest.raises(SemanticImportError, match="grid lines over a coloured axes face"):
         _compile(build)
+
+
+def test_style_sheet_font_size_is_carried_not_taken_for_the_default():
+    """A style that raises font.size makes 'medium' tick labels explicit (fivethirtyeight)."""
+    import matplotlib
+
+    with matplotlib.rc_context({"font.size": 14.0}):
+        compiled = _compile(
+            lambda f, ax: (
+                ax.plot([0, 1]),
+                ax.set_xlabel("x"),
+                ax.set_title("t"),
+                f.suptitle("s"),
+            )
+        )
+    x = next(g for g in compiled.scene.axis_guides if g.dimension.value == "x")
+    px = 100 / 72
+    assert x.style.tick_label_font_size_px == pytest.approx(14 * px)
+    assert x.style.axis_label_font_size_px == pytest.approx(14 * px)
+    title = next(t for t in compiled.scene.panel_text_guides if t.text == "t")
+    assert title.style.title_font_size_px == pytest.approx(14 * 1.2 * px)
+    suptitle = compiled.scene.figure_title_guides[0]
+    assert suptitle.style.font_size_px == pytest.approx(14 * 1.2 * px)
+
+
+def test_style_sheet_text_colour_reaches_the_figure_title():
+    import matplotlib
+
+    with matplotlib.rc_context({"text.color": "#ff0000"}):
+        compiled = _compile(lambda f, ax: (ax.plot([0, 1]), f.suptitle("s")))
+    assert compiled.scene.figure_title_guides[0].style.color_rgba == (1.0, 0.0, 0.0, 1.0)

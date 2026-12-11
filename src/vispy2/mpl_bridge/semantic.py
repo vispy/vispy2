@@ -114,12 +114,11 @@ def _reject(message: str) -> Never:
 
 def _font_px(text: Any, size_key: str, dpi: float) -> float | None:
     """Explicit guide font size in canvas px, or None at the rc default (native theme)."""
-    import matplotlib
-    from matplotlib.font_manager import FontProperties
+    from .style_fidelity import default_font_points
 
     if not (text.get_visible() and str(text.get_text())):
         return None
-    default = FontProperties(size=matplotlib.rcParamsDefault[size_key]).get_size_in_points()
+    default = default_font_points(size_key)
     size = float(text.get_fontsize())
     return None if abs(size - default) <= 1e-6 else size * float(dpi) / 72.0
 

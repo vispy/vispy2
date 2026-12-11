@@ -67,10 +67,20 @@ def axes_face_rgba(ax: Any, background: tuple[float, ...]) -> tuple[float, ...] 
     return (*(float(v) for v in shown), 1.0)
 
 
-def _font_size_points(value: Any) -> float:
-    from matplotlib.font_manager import FontProperties
+def default_font_points(key: str) -> float:
+    """Matplotlib's built-in default size of ``key`` in points.
 
-    return float(FontProperties(size=value).get_size_in_points())
+    A relative default ('medium', 'large', ...) scales the built-in ``font.size``, not
+    the current one, so a style sheet or rc change to ``font.size`` counts as explicit.
+    """
+    import matplotlib
+    from matplotlib.font_manager import font_scalings
+
+    value = matplotlib.rcParamsDefault[key]
+    if isinstance(value, str):
+        base = float(matplotlib.rcParamsDefault["font.size"])
+        return base * float(font_scalings[value]) if value in font_scalings else float(value)
+    return float(value)
 
 
 def _tick_reasons(ax: Any, name: str) -> list[str]:
@@ -143,7 +153,7 @@ def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, Any]:
             sizes["minor_tick_rgba"] = _rgba(mark.get_color())
     label = tick.label1
     if label.get_visible():
-        default_size = _font_size_points(_default(f"{prefix}.labelsize"))
+        default_size = default_font_points(f"{prefix}.labelsize")
         if not _same_number(label.get_fontsize(), default_size):
             sizes["tick_label_font_size_px"] = float(label.get_fontsize()) * px
     gridline = tick.gridline

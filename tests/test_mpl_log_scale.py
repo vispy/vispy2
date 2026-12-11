@@ -131,7 +131,6 @@ def test_edge_box_widens_in_scaled_space():
 @pytest.mark.parametrize(
     ("build", "match"),
     [
-        (lambda ax: (ax.plot([1, 2], [1, 2]), ax.set_xscale("symlog")), "nonlinear scales"),
         (lambda ax: (ax.plot([1, 2], [1, 2]), ax.set_xscale("logit")), "nonlinear scales"),
         (
             lambda ax: (ax.fill_between([1, 10, 100], [1, 2, 3]), ax.set_xscale("log")),

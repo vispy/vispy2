@@ -56,6 +56,7 @@ from gsp.protocol import (
     TextAnchorX,
     TextAnchorY,
     TextVisual,
+    MinorTickSpec,
     TickSpec,
     TickSpecKind,
     View2D,
@@ -65,6 +66,7 @@ from gsp.protocol import (
 )
 
 from .extraction import (
+    LINEAR_SCALE,
     MAX_PROJECTION_ERROR_PX,
     AxisScaleSnapshot,
     _frozen,
@@ -247,7 +249,14 @@ def _ticks(
         ):
             _reject(f"{source_id}: instance-overridden locator/formatter behavior is unsupported")
     scale = axis_scale(axis)
-    if scale is not None and not scale.linear:
+    minor: MinorTickSpec | None = None
+    if scale is not None and scale.kind == "symlog":
+        symlog_spec = _symlog_ticks(axis, scale, source_id, report, resolved=resolved)
+        if symlog_spec is not None:
+            return symlog_spec
+        if type(locator) is AutoLocator:
+            _reject(f"{source_id}: automatic linear ticks on a symlog axis are unsupported")
+    elif scale is not None and not scale.linear:
         log_spec = _log_ticks(axis, scale, source_id, report, resolved=resolved)
         if log_spec is not None:
             return log_spec
@@ -255,9 +264,11 @@ def _ticks(
             _reject(f"{source_id}: automatic linear ticks on a log axis are unsupported")
     elif type(axis.get_minor_formatter()) not in (NullFormatter, ScalarFormatter):
         _reject(f"{source_id}: unsupported minor formatter")
-    elif type(axis.get_minor_locator()) is not NullLocator:
-        _reject(f"{source_id}: minor ticks are unsupported")
+    else:
+        minor = _linear_minor_ticks(axis, source_id, report)
     if type(locator) is NullLocator or (type(locator) is FixedLocator and not len(locator.locs)):
+        if minor is not None:
+            _reject(f"{source_id}: minor ticks without major ticks are unsupported")
         # Native axes without ticks currently drop the axis label too (engine request R3).
         if axis.label.get_visible() and axis.label.get_text():
             _reject(
@@ -293,6 +304,7 @@ def _ticks(
             explicit_values=values,
             explicit_labels=labels,
             target_count=None,
+            minor=minor,
         )
     if type(locator) is FixedLocator:
         if type(formatter) not in fixed_label_formatters:
@@ -315,7 +327,7 @@ def _ticks(
                 source_id,
             )
         )
-        return TickSpec()
+        return TickSpec(minor=minor)
     values = tuple(float(v) for v in locator.locs)
     if not values:
         _reject(f"{source_id}: empty explicit ticks are outside the initial semantic profile")
@@ -342,16 +354,223 @@ def _ticks(
         explicit_values=values,
         explicit_labels=labels,
         target_count=None,
+        minor=minor,
     )
+
+
+def _check_minor_labels(axis: Any, shown: tuple[float, ...], source_id: str) -> None:
+    """Minor ticks are unlabelled in GSP (GSP-SCENE-030/034)."""
+    from matplotlib.ticker import NullFormatter
+
+    formatter = axis.get_minor_formatter()
+    if type(formatter) is NullFormatter or not shown:
+        return
+    if any(str(label) for label in formatter.format_ticks(list(shown))):
+        _reject(f"{source_id}: labelled minor ticks are unsupported")
+
+
+def _linear_minor_ticks(
+    axis: Any, source_id: str, report: list[SemanticDiagnostic]
+) -> MinorTickSpec | None:
+    """GSP-SCENE-034 minor ticks for a linear axis, or None when none are drawn.
+
+    ``AutoMinorLocator(n)`` stays automatic (it regenerates under navigation and
+    subdivides the native major step), a ``FixedLocator`` keeps its static positions,
+    and ``MultipleLocator`` minor ticks become the fixed positions Matplotlib draws in
+    the imported view, with a diagnostic. Other minor locators are refused.
+    """
+    import matplotlib
+    from gsp.protocol import MAX_EXPLICIT_MINOR_TICKS, resolve_minor_ticks
+    from matplotlib.ticker import AutoMinorLocator, FixedLocator, MultipleLocator, NullLocator
+
+    locator = axis.get_minor_locator()
+    if type(locator) is NullLocator:
+        return None
+    shown = _shown_minor_ticks(axis, LINEAR_SCALE, source_id)
+    if not shown:
+        return None
+    _check_minor_labels(axis, shown, source_id)
+    if len(shown) > MAX_EXPLICIT_MINOR_TICKS:
+        _reject(
+            f"{source_id}: {len(shown)} minor ticks in view exceed the "
+            f"{MAX_EXPLICIT_MINOR_TICKS} a native axis draws"
+        )
+    view = tuple(float(v) for v in axis.get_view_interval())
+    if type(locator) is AutoMinorLocator:
+        ndivs = locator.ndivs
+        if ndivs is None:
+            ndivs = matplotlib.rcParams[f"{axis.axis_name}tick.minor.ndivs"]
+        if ndivs == "auto":
+            divisions = None
+        elif isinstance(ndivs, (int, np.integer)) and 1 <= int(ndivs) <= 100:
+            divisions = int(ndivs)
+        else:
+            _reject(f"{source_id}: AutoMinorLocator n={ndivs!r} is unsupported")
+        spec = MinorTickSpec.auto_linear(divisions)
+        majors = tuple(float(v) for v in axis.get_majorticklocs())
+        expected = resolve_minor_ticks(spec, majors, view)
+        if len(expected) != len(shown) or not np.allclose(
+            expected, shown, rtol=0, atol=1e-9 * abs(view[1] - view[0])
+        ):
+            _reject(f"{source_id}: AutoMinorLocator ticks differ from GSP-SCENE-034")
+        report.append(
+            SemanticDiagnostic(
+                "native-auto-minor-ticks",
+                "Native automatic minor ticks (GSP-SCENE-034) divide each native major "
+                f"step into {'4 or 5 (n=auto)' if divisions is None else divisions} parts "
+                "as AutoMinorLocator does, and regenerate under navigation.",
+                source_id,
+            )
+        )
+        return spec
+    if type(locator) is FixedLocator:
+        values = tuple(float(v) for v in locator.locs)
+        if not values or not np.all(np.isfinite(values)):
+            _reject(f"{source_id}: empty or nonfinite fixed minor ticks")
+        if len(values) > MAX_EXPLICIT_MINOR_TICKS:
+            _reject(f"{source_id}: more than {MAX_EXPLICIT_MINOR_TICKS} fixed minor ticks")
+        return MinorTickSpec.explicit(values)
+    if type(locator) is MultipleLocator:
+        # Every lattice position in the view, including those under Matplotlib's majors:
+        # the native axis removes the ones under its own (possibly different) majors.
+        lattice = _in_view(locator(), axis, LINEAR_SCALE)
+        if len(lattice) > MAX_EXPLICIT_MINOR_TICKS:
+            _reject(f"{source_id}: more than {MAX_EXPLICIT_MINOR_TICKS} minor ticks in view")
+        report.append(
+            SemanticDiagnostic(
+                "native-fixed-minor-ticks",
+                f"MultipleLocator minor ticks became the {len(lattice)} fixed DATA positions "
+                "of its lattice in the imported view (GSP-SCENE-034 explicit minor ticks, "
+                "minus those under a major tick); they do not extend beyond that view "
+                "under navigation.",
+                source_id,
+            )
+        )
+        return MinorTickSpec.explicit(lattice)
+    _reject(f"{source_id}: unsupported minor locator {type(locator).__name__}")
+
+
+def _symlog_ticks(
+    axis: Any,
+    scale: AxisScaleSnapshot,
+    source_id: str,
+    report: list[SemanticDiagnostic],
+    *,
+    resolved: bool = True,
+) -> TickSpec | None:
+    """GSP-SCENE-034 ``auto-symlog-v1`` ticks for a stock Matplotlib symlog axis, or None.
+
+    Returns None when the major locator is not the stock ``SymmetricalLogLocator``
+    (fixed ticks are imported as explicit ticks by the caller). Refuses unless the GSP
+    reference resolver reproduces Matplotlib's in-view major and minor ticks exactly and
+    every major label is ``0`` or a decade (``10²``, ``-10²`` for
+    ``$\\mathdefault{-10^{2}}$``).
+    """
+    from gsp.protocol import MAX_EXPLICIT_MINOR_TICKS, resolve_ticks
+    from matplotlib.ticker import (
+        FixedLocator,
+        LogFormatterSciNotation,
+        NullLocator,
+        SymmetricalLogLocator,
+    )
+
+    locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
+    minor_locator = axis.get_minor_locator()
+    shown_minor = _shown_minor_ticks(axis, scale, source_id)
+    if type(locator) is not SymmetricalLogLocator:
+        if shown_minor:
+            _reject(
+                f"{source_id}: symlog minor ticks with non-automatic major ticks are unsupported"
+            )
+        return None
+    blank = _blank_major_labels(axis)
+    if not blank and type(formatter) is not LogFormatterSciNotation:
+        _reject(f"{source_id}: automatic symlog ticks require LogFormatterSciNotation labels")
+
+    def same_transform(loc: Any) -> bool:
+        return (
+            float(getattr(loc, "_base")) == scale.base
+            and float(getattr(loc, "_linthresh")) == scale.linthresh
+            and loc.numticks == 15
+        )
+
+    if not same_transform(locator) or list(getattr(locator, "_subs")) != [1.0]:
+        _reject(
+            f"{source_id}: symlog locator base, linthresh, subs or numticks differ from the defaults"
+        )
+    if not blank and (
+        float(getattr(formatter, "_base")) != scale.base
+        or getattr(formatter, "_linthresh") not in (None, scale.linthresh)
+        or getattr(formatter, "labelOnlyBase")
+    ):
+        _reject(f"{source_id}: symlog tick formatter differs from the axis scale")
+    minor: MinorTickSpec | None = None
+    if shown_minor:
+        _check_minor_labels(axis, shown_minor, source_id)
+        if len(shown_minor) > MAX_EXPLICIT_MINOR_TICKS:
+            _reject(
+                f"{source_id}: {len(shown_minor)} minor ticks in view exceed the native capacity"
+            )
+        if type(minor_locator) is SymmetricalLogLocator and same_transform(minor_locator):
+            minor = MinorTickSpec.auto_symlog(
+                tuple(float(v) for v in getattr(minor_locator, "_subs"))
+            )
+        elif type(minor_locator) is FixedLocator:
+            minor = MinorTickSpec.explicit(tuple(float(v) for v in minor_locator.locs))
+        else:
+            _reject(f"{source_id}: unsupported minor locator on a symlog axis")
+    elif type(minor_locator) not in (SymmetricalLogLocator, NullLocator, FixedLocator):
+        _reject(f"{source_id}: unsupported minor locator on a symlog axis")
+    spec = TickSpec.auto_symlog(minor=minor)
+    if not resolved:
+        return spec
+    view = tuple(float(v) for v in axis.get_view_interval())
+    result = resolve_ticks(spec, view, scale=scale.gsp())
+    majors = _in_view(axis.get_majorticklocs(), axis, scale)
+    if len(result.values) != len(majors) or not np.allclose(result.values, majors, rtol=1e-12):
+        _reject(
+            f"{source_id}: automatic symlog ticks differ from GSP-SCENE-034 "
+            f"({list(result.values)} vs Matplotlib {list(majors)})"
+        )
+    if len(result.minor_values) != len(shown_minor) or not np.allclose(
+        result.minor_values, shown_minor, rtol=1e-12
+    ):
+        _reject(f"{source_id}: symlog minor ticks differ from GSP-SCENE-034")
+    if not blank:
+        base_text = "%d" % scale.base if scale.base % 1 == 0.0 else "%s" % scale.base
+
+        def decade(v: float) -> str:
+            if v == 0.0:
+                return "$\\mathdefault{0}$"
+            sign = "-" if v < 0 else ""
+            exponent = round(math.log(abs(v), scale.base))
+            return "$\\mathdefault{%s%s^{%d}}$" % (sign, base_text, exponent)
+
+        if list(formatter.format_ticks(list(majors))) != [decade(v) for v in majors]:
+            _reject(
+                f"{source_id}: symlog tick labels other than 0 and plain decades are unsupported"
+            )
+    report.append(
+        SemanticDiagnostic(
+            "native-auto-symlog-ticks",
+            "Native automatic symlog ticks (GSP-SCENE-034) replace Matplotlib's "
+            "SymmetricalLogLocator; decade labels are drawn as Unicode superscripts "
+            "instead of mathtext"
+            + (", with unlabelled minor ticks." if minor is not None else "."),
+            source_id,
+        )
+    )
+    return spec
 
 
 def _blank_major_labels(axis: Any) -> bool:
     """Automatic ticks whose labels ``set_ticklabels([])`` blanked (a NullFormatter)."""
-    from matplotlib.ticker import AutoLocator, LogLocator, NullFormatter
+    from matplotlib.ticker import AutoLocator, LogLocator, NullFormatter, SymmetricalLogLocator
 
     return type(axis.get_major_formatter()) is NullFormatter and type(axis.get_major_locator()) in (
         AutoLocator,
         LogLocator,
+        SymmetricalLogLocator,
     )
 
 
@@ -362,7 +581,8 @@ def _in_view(values: Any, axis: Any, scale: AxisScaleSnapshot) -> tuple[float, .
     return tuple(
         float(v)
         for v, sv in zip(values, scaled_coordinates(scale, values))
-        if float(v) > 0.0 and low - tolerance <= float(sv) <= high + tolerance
+        if (scale.kind != "log" or float(v) > 0.0)
+        and low - tolerance <= float(sv) <= high + tolerance
     )
 
 
@@ -556,7 +776,7 @@ def _preflight(source: Any) -> None:
             _reject(f"{context}: unsupported projection or custom axes")
         if axis_scale(ax.xaxis) is None or axis_scale(ax.yaxis) is None:
             _reject(
-                f"{context}: nonlinear scales other than log are unsupported "
+                f"{context}: nonlinear scales other than log and symlog are unsupported "
                 f"({ax.get_xscale()}/{ax.get_yscale()})"
             )
         for reason in axes_style_reasons(ax):
@@ -1225,10 +1445,8 @@ def _touching_axes(figure: Any, colorbars: dict[int, Any]) -> bool:
 
 
 def _gsp_scale(scale: AxisScaleSnapshot) -> Any:
-    from gsp.protocol import AxisScale
-
-    assert scale.kind == "log", scale
-    return AxisScale.log(scale.base, scale.nonpositive)
+    assert scale.kind in ("log", "symlog"), scale
+    return scale.gsp()
 
 
 def _snapshot_axes_error_px(snapshot: Any, axis: Any, index: int, values: Any = ()) -> float:

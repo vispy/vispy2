@@ -17,7 +17,11 @@ def _compile(build, **figure_kw):
 @pytest.mark.parametrize(
     ("build", "figure_kw", "reason"),
     [
-        (lambda f, ax: (ax.plot([0, 1]), ax.tick_params(colors="red")), {}, "x tick colour"),
+        (
+            lambda f, ax: (ax.plot([0, 1]), ax.tick_params(colors="red")),
+            {},
+            "x tick label colour",
+        ),
         (
             lambda f, ax: (ax.plot([0, 1]), ax.grid(ls="--", dash_capstyle="round")),
             {},
@@ -226,3 +230,24 @@ def test_axes_without_a_drawn_patch_show_the_figure_face(hide):
     ax.axis("off") if hide == "axis_off" else ax.set_frame_on(False)
     compiled = compile_figure(figure)
     assert not any(v.id.startswith("mpl:face:") for v in compiled.scene.visuals)
+
+
+def test_tick_mark_colours_and_minor_tick_style_are_carried():
+    """GSP-SCENE-035: explicit tick mark colours and minor tick sizes become guide style."""
+    from matplotlib.ticker import AutoMinorLocator
+
+    def build(f, ax):
+        ax.plot([0, 1])
+        ax.xaxis.set_minor_locator(AutoMinorLocator())
+        ax.tick_params(which="major", color="b")
+        ax.tick_params(which="minor", length=4, width=2, color="r")
+
+    compiled = _compile(build)
+    x = next(g for g in compiled.scene.axis_guides if g.dimension.value == "x")
+    y = next(g for g in compiled.scene.axis_guides if g.dimension.value == "y")
+    assert x.style.tick_rgba == (0.0, 0.0, 1.0, 1.0)
+    assert x.style.minor_tick_rgba == (1.0, 0.0, 0.0, 1.0)
+    assert x.style.minor_tick_length_px == pytest.approx(4 * 100 / 72)
+    assert x.style.minor_tick_width_px == pytest.approx(2 * 100 / 72)
+    # The y axis has no minor ticks: its (restyled) minor ticks are not drawn.
+    assert y.style.minor_tick_rgba is None and y.style.tick_rgba == (0.0, 0.0, 1.0, 1.0)

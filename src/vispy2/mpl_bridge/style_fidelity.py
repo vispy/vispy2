@@ -83,10 +83,7 @@ def _tick_reasons(ax: Any, name: str) -> list[str]:
     tick = ticks[0]
     reasons = []
     prefix = f"{name}tick"
-    mark = tick.tick1line
-    if mark.get_visible():
-        if not _same_color(mark.get_color(), _default(f"{prefix}.color")):
-            reasons.append(f"{name} tick colour")
+    # Tick mark colours are carried as GSP-SCENE-035 style (axis_style_sizes).
     label = tick.label1
     if label.get_visible():
         if not _same_color(label.get_color(), _default(f"{prefix}.color")):
@@ -109,24 +106,44 @@ def _tick_reasons(ax: Any, name: str) -> list[str]:
     return reasons
 
 
-def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, float]:
-    """``AxisGuideStyle`` sizes (canvas px) for non-default tick and grid sizes.
+def _rgba(color: Any) -> tuple[float, float, float, float]:
+    from matplotlib.colors import to_rgba
+
+    return tuple(float(c) for c in to_rgba(color))  # type: ignore[return-value]
+
+
+def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, Any]:
+    """``AxisGuideStyle`` fields for non-default tick, minor tick and grid styling.
 
     Matplotlib defaults map to the native theme; an explicit size the source sets
-    (``tick_params``, rcParams, style sheets) is carried in px (points x dpi / 72).
+    (``tick_params``, rcParams, style sheets) is carried in px (points x dpi / 72), and
+    an explicit tick mark colour as straight RGBA (GSP-SCENE-035). Minor tick styling is
+    read only from minor ticks Matplotlib draws.
     """
     axis = ax.xaxis if name == "x" else ax.yaxis
     ticks = axis.get_major_ticks() if axis.get_visible() else []
     if not ticks:
         return {}
     tick, prefix, px = ticks[0], f"{name}tick", float(dpi) / 72.0
-    sizes: dict[str, float] = {}
+    sizes: dict[str, Any] = {}
     mark = tick.tick1line
     if mark.get_visible():
         if not _same_number(mark.get_markeredgewidth(), _default(f"{prefix}.major.width")):
             sizes["tick_width_px"] = float(mark.get_markeredgewidth()) * px
         if not _same_number(mark.get_markersize(), _default(f"{prefix}.major.size")):
             sizes["tick_length_px"] = float(mark.get_markersize()) * px
+        if not _same_color(mark.get_color(), _default(f"{prefix}.color")):
+            sizes["tick_rgba"] = _rgba(mark.get_color())
+    minor_locs = axis.get_minorticklocs()
+    minor = [t for t in axis.get_minor_ticks(len(minor_locs)) if t.tick1line.get_visible()]
+    if len(minor_locs) and minor:
+        mark = minor[0].tick1line
+        if not _same_number(mark.get_markeredgewidth(), _default(f"{prefix}.minor.width")):
+            sizes["minor_tick_width_px"] = float(mark.get_markeredgewidth()) * px
+        if not _same_number(mark.get_markersize(), _default(f"{prefix}.minor.size")):
+            sizes["minor_tick_length_px"] = float(mark.get_markersize()) * px
+        if not _same_color(mark.get_color(), _default(f"{prefix}.color")):
+            sizes["minor_tick_rgba"] = _rgba(mark.get_color())
     label = tick.label1
     if label.get_visible():
         default_size = _font_size_points(_default(f"{prefix}.labelsize"))

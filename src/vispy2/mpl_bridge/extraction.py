@@ -68,10 +68,22 @@ class AxisScaleSnapshot:
     kind: str = "linear"
     base: float = 10.0
     nonpositive: str = "clip"  # log only: "clip" (x <= 0 -> -1000) or "mask" (NaN)
+    linthresh: float = 2.0  # symlog only
+    linscale: float = 1.0  # symlog only
 
     @property
     def linear(self) -> bool:
         return self.kind == "linear"
+
+    def gsp(self) -> Any:
+        """The GSP-SCENE-029 ``AxisScale``."""
+        from gsp.protocol import AxisScale
+
+        if self.kind == "log":
+            return AxisScale.log(self.base, self.nonpositive)
+        if self.kind == "symlog":
+            return AxisScale.symlog(self.base, self.linthresh, self.linscale)
+        return AxisScale()
 
 
 LINEAR_SCALE = AxisScaleSnapshot()
@@ -82,10 +94,17 @@ _LOG_CLIP_SENTINEL = -1000.0
 def axis_scale(axis: Any) -> AxisScaleSnapshot | None:
     """The represented scale of a Matplotlib ``Axis``, or None if it is unsupported.
 
-    Only stock ``LinearScale`` and ``LogScale`` (approved log support) are represented;
-    symlog, logit, asinh, function and custom scales stay refused.
+    Only stock ``LinearScale``, ``LogScale`` and ``SymmetricalLogScale`` (approved
+    log/symlog support) are represented; logit, asinh, function and custom scales stay
+    refused.
     """
-    from matplotlib.scale import LinearScale, LogScale, LogTransform
+    from matplotlib.scale import (
+        LinearScale,
+        LogScale,
+        LogTransform,
+        SymmetricalLogScale,
+        SymmetricalLogTransform,
+    )
 
     scale = getattr(axis, "_scale", None)
     if type(scale) is LinearScale:
@@ -96,6 +115,12 @@ def axis_scale(axis: Any) -> AxisScaleSnapshot | None:
         if not (math.isfinite(base) and base > 1.0):
             return None
         return AxisScaleSnapshot("log", base, "clip" if transform._clip else "mask")
+    if type(scale) is SymmetricalLogScale and type(axis.get_transform()) is SymmetricalLogTransform:
+        transform = axis.get_transform()
+        values = (float(transform.base), float(transform.linthresh), float(transform.linscale))
+        if not (all(math.isfinite(v) for v in values) and values[0] > 1.0 and min(values) > 0.0):
+            return None
+        return AxisScaleSnapshot("symlog", values[0], linthresh=values[1], linscale=values[2])
     return None
 
 
@@ -104,6 +129,8 @@ def scaled_coordinates(scale: AxisScaleSnapshot, values: Any) -> npt.NDArray[np.
     data = np.asarray(values, dtype=np.float64)
     if scale.linear:
         return data
+    if scale.kind == "symlog":
+        return np.asarray(scale.gsp().forward(data), dtype=np.float64)
     with np.errstate(divide="ignore", invalid="ignore"):
         exact = {math.e: np.log, 2.0: np.log2, 10.0: np.log10}.get(scale.base)
         out = exact(data) if exact is not None else np.log(data) / math.log(scale.base)
@@ -116,6 +143,8 @@ def unscaled_coordinates(scale: AxisScaleSnapshot, values: Any) -> npt.NDArray[n
     data = np.asarray(values, dtype=np.float64)
     if scale.linear:
         return data
+    if scale.kind == "symlog":
+        return np.asarray(scale.gsp().inverse(data), dtype=np.float64)
     with np.errstate(over="ignore", under="ignore"):
         return np.power(scale.base, data)
 
@@ -134,6 +163,12 @@ def scaled_projection_error_px(
         if not values.size:
             return float32_projection_error_px(limits, pixels)
         return float32_projection_error_px(limits, pixels, float(np.max(np.abs(values))))
+    if scale.kind == "symlog":  # Defined everywhere: no sentinel, no excluded values.
+        finite = values[np.isfinite(values)]
+        symlog_limits = tuple(float(v) for v in scaled_coordinates(scale, limits))
+        scaled = scaled_coordinates(scale, finite)
+        extent = (float(np.max(np.abs(scaled))),) if scaled.size else ()
+        return float32_projection_error_px(symlog_limits, pixels, *extent)
     if not all(float(v) > 0.0 and math.isfinite(float(v)) for v in limits):
         return float("inf")
     scaled_limits = tuple(float(v) for v in scaled_coordinates(scale, limits))
@@ -318,7 +353,9 @@ def _axes_reasons(fig: Figure, ax: Axes) -> list[str]:
     reasons += _effect_reasons(ax) + _effect_reasons(fig)
 
     (x0, x1), (y0, y1), box = ax.get_xlim(), ax.get_ylim(), ax.bbox
-    if not all(s.linear or (a > 0 and b > 0) for s, (a, b) in zip(scales, ((x0, x1), (y0, y1)))):
+    if not all(
+        s.kind != "log" or (a > 0 and b > 0) for s, (a, b) in zip(scales, ((x0, x1), (y0, y1)))
+    ):
         return [*reasons, "log axis limits must be positive"]
     # Corners pin the affine part; on a log axis the scaled midpoint must land on the
     # box centre, which pins the per-axis function to the represented scale.

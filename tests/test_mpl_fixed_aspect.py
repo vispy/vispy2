@@ -98,10 +98,20 @@ def test_box_aspect_with_a_box_adjustable_data_aspect_is_refused() -> None:
         compile_figure(figure)
 
 
-def test_fixed_aspect_with_symlog_scale_is_refused() -> None:
-    # Log scales are imported (test_mpl_log_scale.py); other nonlinear scales are not.
+def test_fixed_aspect_with_logit_scale_is_refused() -> None:
+    # Log and symlog scales are imported (test_mpl_log_scale.py, test_mpl_minor_ticks.py);
+    # other nonlinear scales are not.
+    figure, (ax,) = _figure()
+    ax.set_aspect("equal")
+    ax.set_xscale("logit")
+    with pytest.raises(SemanticImportError, match="nonlinear scales"):
+        compile_figure(figure)
+
+
+def test_fixed_aspect_with_symlog_scale_keeps_the_scale() -> None:
+    # GSP-SCENE-029: fixed data aspects work in scaled space, as in Matplotlib.
     figure, (ax,) = _figure()
     ax.set_aspect("equal")
     ax.set_xscale("symlog")
-    with pytest.raises(SemanticImportError, match="nonlinear scales"):
-        compile_figure(figure)
+    (view,) = compile_figure(figure).scene.views2d
+    assert view.x_scale.kind.value == "symlog" and view.fixed_aspect

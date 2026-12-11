@@ -26,6 +26,7 @@ from gsp.protocol import (
     ColorScale,
     CoordinateSpace,
     AlignedPanelGridV1,
+    GridPlotMargins,
     ExplicitPanelLayoutV1,
     PanelGridCell,
     PanelTextGuideStyle,
@@ -761,7 +762,51 @@ def _aligned_grid(
         col_weights=tuple(float(end - start) for start, end in grid.col_tracks),
         row_gap_px=row_gap,
         col_gap_px=col_gap,
+        min_plot_margins=_script_set_margins(source, grid),
     )
+
+
+def _margins_note(margins: GridPlotMargins | None) -> str:
+    if margins is None:
+        return ""
+    edges = ", ".join(
+        f"{name} {getattr(margins, name):.3f}"
+        for name in ("left", "right", "top", "bottom")
+        if getattr(margins, name) > 0.0
+    )
+    return (
+        f" Script-set margins ({edges} of the figure) became GSP-VIEW-012 lower bounds "
+        "for the outer plot edges; guide bands may move plots further in."
+    )
+
+
+def _script_set_margins(source: Any, grid: _SourceGrid) -> GridPlotMargins | None:
+    """GSP-VIEW-012 lower bounds for the outer plot edges the source chose explicitly.
+
+    An edge counts as script-set when the source grid's outer plot edge differs from
+    Matplotlib's built-in default margin (``subplots_adjust``, GridSpec margins or a
+    style's ``figure.subplot.*``). Default edges and figures placed by a layout engine
+    keep the native outer padding (no bound).
+    """
+    import matplotlib as mpl
+
+    if source.get_layout_engine() is not None:
+        return None
+    default = mpl.rcParamsDefault
+    left, right = grid.col_tracks[0][0], 1.0 - grid.col_tracks[-1][1]
+    top, bottom = grid.row_tracks[0][0], 1.0 - grid.row_tracks[-1][1]
+    margins = {
+        "left": (left, default["figure.subplot.left"]),
+        "right": (right, 1.0 - default["figure.subplot.right"]),
+        "top": (top, 1.0 - default["figure.subplot.top"]),
+        "bottom": (bottom, default["figure.subplot.bottom"]),
+    }
+    chosen = {
+        name: float(value)
+        for name, (value, built_in) in margins.items()
+        if abs(value - built_in) > 1e-6 and value > 0.0
+    }
+    return GridPlotMargins(**chosen) if chosen else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -2160,7 +2205,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                     SemanticDiagnostic(
                         "native-layout-aligned",
                         "The panel grid became a GSP-VIEW-011 aligned grid: plots in one row share top and bottom edges, plots in one column share left and right edges and tracks keep the source width and height ratios, with measured native guide bands per boundary. "
-                        f"Gutters between neighbouring guide bands: {row_gap:.1f} px between rows and {col_gap:.1f} px between columns (the source gap minus its widest guide content, at least two constrained-layout pads where the source has a gap).",
+                        f"Gutters between neighbouring guide bands: {row_gap:.1f} px between rows and {col_gap:.1f} px between columns (the source gap minus its widest guide content, at least two constrained-layout pads where the source has a gap)."
+                        + _margins_note(aligned_grids[0].min_plot_margins),
                         "figure",
                     )
                 )

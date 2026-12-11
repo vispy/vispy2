@@ -97,3 +97,36 @@ def test_hosts_without_the_extension_drop_the_grid_and_refuse_zero_gaps():
     ganged, _ = _figure(2, 1, sharex=True, gridspec_kw={"hspace": 0})
     with pytest.raises(SemanticImportError, match="no gap"):
         _layout_for_host(_host(False), compile_figure(ganged))
+
+
+def test_script_set_margins_become_lower_bounds_for_the_outer_plot_edges():
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, _ = _figure(2, 2)
+    figure.subplots_adjust(left=0.2, top=0.75, wspace=0.4)
+    compiled = compile_figure(figure)
+    (grid,) = compiled.scene.panel_layout.aligned_grids
+    margins = grid.min_plot_margins
+    assert margins.left == pytest.approx(0.2)
+    assert margins.top == pytest.approx(0.25)
+    # Edges the script left at Matplotlib's default margins stay unbounded.
+    assert (margins.right, margins.bottom) == (0.0, 0.0)
+    (note,) = [item.message for item in compiled.report if item.code == "native-layout-aligned"]
+    assert "left 0.200" in note and "top 0.250" in note and "GSP-VIEW-012" in note
+
+
+def test_default_margins_and_layout_engines_set_no_bound():
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, _ = _figure(1, 2)
+    (grid,) = compile_figure(figure).scene.panel_layout.aligned_grids
+    assert grid.min_plot_margins is None
+    figure, _ = _figure(2, 1, gridspec_kw={"left": 0.3, "right": 0.7})
+    (grid,) = compile_figure(figure).scene.panel_layout.aligned_grids
+    assert (grid.min_plot_margins.left, grid.min_plot_margins.right) == pytest.approx((0.3, 0.3))
+    figure, _ = _figure(1, 2)
+    figure.subplots_adjust(left=0.3)
+    figure.set_layout_engine("tight")
+    figure.canvas.draw()
+    for grid in compile_figure(figure).scene.panel_layout.aligned_grids:
+        assert grid.min_plot_margins is None

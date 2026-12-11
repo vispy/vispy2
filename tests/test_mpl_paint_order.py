@@ -106,3 +106,12 @@ def test_unstroked_translucent_scatter_is_imported():
     scene = _scene(lambda ax: ax.scatter([0, 1], [0, 1], alpha=0.5, edgecolors="none"))
     (points,) = scene.visuals
     assert isinstance(points, PointVisual)
+
+
+def test_multi_line_x_labels_are_refused_not_clipped():
+    from vispy2.mpl_bridge import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match="multi-line x-axis labels"):
+        _scene(lambda ax: (ax.bar([0, 1], [1, 2], alpha=0.3), ax.set_xlabel("two\nlines")))
+    # One-line x labels and multi-line y labels are unchanged.
+    _scene(lambda ax: (ax.bar([0, 1], [1, 2]), ax.set_ylabel("two\nlines")))

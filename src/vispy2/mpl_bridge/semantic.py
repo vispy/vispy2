@@ -1815,6 +1815,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                     snapshot.dpi,
                     bool(grid and all(grid)),
                 )
+                if (
+                    name == "x"
+                    and "\n" in str(mpl_axis.label.get_text())
+                    and (mpl_axis.label.get_visible())
+                ):
+                    # The native bottom reserve holds one label line: later lines are cut
+                    # off at the canvas edge (multiline#fig00) until reserves are measured.
+                    _reject(f"{axis.id}:x:label: multi-line x-axis labels are unsupported")
                 guides.append(
                     AxisGuide(
                         f"mpl:guide:{axis.source_index}:{name}",

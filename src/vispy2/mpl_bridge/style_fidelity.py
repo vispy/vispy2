@@ -57,7 +57,8 @@ def axes_face_rgba(ax: Any, background: tuple[float, ...]) -> tuple[float, ...] 
     """
     from matplotlib.colors import to_rgba
 
-    if not ax.patch.get_visible():
+    # Axes.draw paints its patch only with the axis on and the frame on.
+    if not (ax.patch.get_visible() and ax.axison and ax.get_frame_on()):
         return None
     face = np.asarray(to_rgba(ax.patch.get_facecolor()), dtype=np.float64)
     shown = face[3] * face[:3] + (1.0 - face[3]) * np.asarray(background[:3], dtype=np.float64)

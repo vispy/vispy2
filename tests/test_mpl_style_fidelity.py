@@ -215,3 +215,14 @@ def test_translucent_figure_face_is_refused():
 
     with pytest.raises(SemanticImportError, match="translucent figure facecolor"):
         compile_figure(_faced_figure((1.0, 0.0, 0.0, 0.5), "white"))
+
+
+@pytest.mark.parametrize("hide", ["axis_off", "frame_off"])
+def test_axes_without_a_drawn_patch_show_the_figure_face(hide):
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = _faced_figure("#eefade", "white")
+    ax = figure.axes[0]
+    ax.axis("off") if hide == "axis_off" else ax.set_frame_on(False)
+    compiled = compile_figure(figure)
+    assert not any(v.id.startswith("mpl:face:") for v in compiled.scene.visuals)

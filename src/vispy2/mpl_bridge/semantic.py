@@ -436,17 +436,33 @@ def _linear_minor_ticks(
         lattice = _in_view(locator(), axis, LINEAR_SCALE)
         if len(lattice) > MAX_EXPLICIT_MINOR_TICKS:
             _reject(f"{source_id}: more than {MAX_EXPLICIT_MINOR_TICKS} minor ticks in view")
+        # Extend the lattice past the view (up to one view span per side, within the
+        # native cap) so panning and zooming out keep showing Matplotlib's positions.
+        lo, hi = sorted(view)
+        step = float(locator._edge.step)  # noqa: SLF001 - MultipleLocator base
+        spare = (MAX_EXPLICIT_MINOR_TICKS - len(lattice)) // 2
+        pad = min(hi - lo, spare * step)
+        tolerance = 1e-10 * (hi - lo)
+        beyond = tuple(
+            float(v)
+            for v in locator.tick_values(lo - pad, hi + pad)
+            if np.isfinite(v) and (lo - pad <= v < lo - tolerance or hi + tolerance < v <= hi + pad)
+        )
+        # The source's own view positions stay as they are; the lattice beyond is added.
+        values = tuple(sorted((*lattice, *beyond)))
+        if len(values) > MAX_EXPLICIT_MINOR_TICKS:
+            values = lattice
         report.append(
             SemanticDiagnostic(
                 "native-fixed-minor-ticks",
-                f"MultipleLocator minor ticks became the {len(lattice)} fixed DATA positions "
-                "of its lattice in the imported view (GSP-SCENE-034 explicit minor ticks, "
-                "minus those under a major tick); they do not extend beyond that view "
-                "under navigation.",
+                f"MultipleLocator minor ticks became {len(values)} fixed DATA positions of "
+                f"its lattice ({len(lattice)} in the imported view, the rest up to one view "
+                "span beyond it; GSP-SCENE-034 explicit minor ticks, minus those under a "
+                "major tick); they do not extend further under navigation.",
                 source_id,
             )
         )
-        return MinorTickSpec.explicit(lattice)
+        return MinorTickSpec.explicit(values)
     _reject(f"{source_id}: unsupported minor locator {type(locator).__name__}")
 
 

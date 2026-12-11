@@ -63,8 +63,9 @@ def test_minorticks_on_and_fixed_minor_ticks():
     assert minor.kind is MinorTickKind.EXPLICIT and minor.values == (0.1, 0.3, 2.0)
 
 
-def test_multiple_locator_minors_keep_the_whole_lattice_in_view():
-    """Minor ticks under Matplotlib majors stay: native majors may sit elsewhere."""
+def test_multiple_locator_minors_keep_the_whole_lattice_and_one_view_span_beyond():
+    """Minor ticks under Matplotlib majors stay (native majors may sit elsewhere), and the
+    lattice continues one view span past each edge so panning keeps the source positions."""
     from gsp.protocol import MinorTickKind
     from matplotlib.ticker import MultipleLocator
 
@@ -77,8 +78,26 @@ def test_multiple_locator_minors_keep_the_whole_lattice_in_view():
     )
     minor = _guide(compiled, "y").tick_spec.minor
     assert minor.kind is MinorTickKind.EXPLICIT
-    assert minor.values == pytest.approx(np.arange(0.0, 7.01, 0.5))
+    assert minor.values == pytest.approx(np.arange(-7.0, 14.01, 0.5))
     assert "native-fixed-minor-ticks" in _codes(compiled)
+
+
+def test_multiple_locator_minor_extension_stays_within_the_native_cap():
+    from gsp.protocol import MAX_EXPLICIT_MINOR_TICKS
+    from matplotlib.ticker import MultipleLocator
+
+    compiled, ax = _compile(
+        lambda ax: (
+            ax.plot([0, 10]),
+            ax.set_xlim(0, 10),
+            ax.xaxis.set_minor_locator(MultipleLocator(0.1)),
+        )
+    )
+    values = _guide(compiled, "x").tick_spec.minor.values
+    assert len(values) <= MAX_EXPLICIT_MINOR_TICKS
+    assert min(values) < 0.0 and max(values) > 10.0
+    in_view = [v for v in values if -1e-9 <= v <= 10.0 + 1e-9]
+    assert in_view == pytest.approx(np.arange(0.0, 10.01, 0.1))
 
 
 @pytest.mark.parametrize(

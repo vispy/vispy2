@@ -127,7 +127,7 @@ def test_native_guides_preserve_inversion_labels_and_explicit_ticks():
     assert scene.panel_text_guides[0].text == "Native title"
 
 
-@pytest.mark.parametrize("unsupported", ["projection", "log", "function", "formatter", "painter"])
+@pytest.mark.parametrize("unsupported", ["projection", "log", "function", "formatter"])
 def test_unsupported_content_fails_without_raster_fallback(unsupported):
     from matplotlib.figure import Figure
     from matplotlib.ticker import FuncFormatter
@@ -142,8 +142,6 @@ def test_unsupported_content_fails_without_raster_fallback(unsupported):
         ax.set_xscale("function", functions=(lambda x: x, lambda x: x))
     elif unsupported == "formatter":
         ax.xaxis.set_major_formatter(FuncFormatter(lambda value, _: str(value)))
-    elif unsupported == "painter":
-        ax.imshow(np.zeros((2, 2, 4)), aspect="auto", zorder=3)
     with pytest.raises(SemanticImportError):
         compile_figure(figure)
 

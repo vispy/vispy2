@@ -113,7 +113,8 @@ def test_markers_interleave_with_other_artists_by_painter_order():
         ({"marker": "d"}, "no exact existing native"),
         ({"marker": "+"}, "unfilled"),
         ({"marker": "^"}, "stroked triangle"),
-        ({"marker": "o", "alpha": 0.5}, "translucent marker faces"),
+        # Line alpha also reaches the automatic edge, which Agg blends over the face.
+        ({"marker": "o", "alpha": 0.5}, "translucent marker edges"),
         ({"marker": "s", "markeredgecolor": (0, 0, 0, 0.5)}, "translucent marker edges"),
         ({"marker": "^", "markerfacecolor": "none"}, "stroked triangle"),
         ({"marker": "s", "markeredgecolor": "black", "markeredgewidth": 2}, None),

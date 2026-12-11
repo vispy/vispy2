@@ -473,8 +473,8 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     # Matplotlib cycles shorter (and truncates longer) property sequences.
     areas = np.resize(np.asarray(sizes.data, dtype=np.float64).ravel(), count)[valid] * factor**2
     faces = np.resize(faces, (count, 4))[valid]
-    if np.any(faces[:, 3] != 1.0):
-        reasons.append("transparent markers")
+    # GSP-SCENE-031: translucent faces composite in source order, marker by marker.
+    translucent = bool(np.any(faces[:, 3] != 1.0))
 
     edges = np.asarray(artist.get_edgecolor(), dtype=np.float64)
     widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
@@ -484,7 +484,10 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         stroked = (widths != 0) & (edges[:, 3] != 0)
         if stroked.any():
             # An opaque solid stroke in the face colour is exactly a larger disk.
-            if not np.all(np.isfinite(widths)) or np.any(widths < 0):
+            if translucent:
+                # Agg paints the edge over the face: its inner half is blended twice.
+                reasons.append("translucent markers with an edge stroke are unsupported")
+            elif not np.all(np.isfinite(widths)) or np.any(widths < 0):
                 reasons.append("invalid edge widths")
             elif not np.allclose(edges[stroked], faces[stroked], rtol=0, atol=1e-6):
                 reasons.append("edge stroke differs from face")
@@ -713,8 +716,8 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
     if not np.isfinite(size) or size <= 0:
         reasons.append("marker size must be finite and positive")
     face = np.asarray(to_rgba(artist.get_markerfacecolor(), artist.get_alpha()), dtype=np.float64)
-    if not np.all(np.isfinite(face)) or face[3] not in (0.0, 1.0):
-        reasons.append("translucent marker faces are unsupported")
+    if not np.all(np.isfinite(face)):
+        reasons.append("nonfinite marker face colour")
     extent = size * factor
     width = float(artist.get_markeredgewidth())
     edge = np.asarray(to_rgba(artist.get_markeredgecolor(), artist.get_alpha()), dtype=np.float64)
@@ -1204,8 +1207,8 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("forced pixel snapping")
     face = np.asarray(artist.get_facecolor(), dtype=np.float64)
     filled = bool(artist.get_fill()) and face.shape == (4,) and face[3] != 0
-    if filled and (not np.all(np.isfinite(face)) or face[3] != 1):
-        reasons.append("transparent rectangle faces are unsupported")
+    if filled and not np.all(np.isfinite(face)):
+        reasons.append("nonfinite rectangle face colour")
     found, edge, width = _patch_stroke(artist, dashes=True)
     reasons += found
     found, dash = _patch_dash(artist) if edge is not None else ([], None)
@@ -1309,8 +1312,8 @@ def _patch(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("forced pixel snapping")
     face = np.asarray(artist.get_facecolor(), dtype=np.float64)
     filled = bool(artist.get_fill()) and face.shape == (4,) and face[3] != 0
-    if filled and (not np.all(np.isfinite(face)) or face[3] != 1):
-        reasons.append("transparent patch faces are unsupported")
+    if filled and not np.all(np.isfinite(face)):
+        reasons.append("nonfinite patch face colour")
     found, edge, width = _patch_stroke(artist, dashes=True)
     reasons += found
     found, dash = _patch_dash(artist) if edge is not None else ([], None)
@@ -1509,8 +1512,8 @@ def _filled_steps(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if artist.get_snap():
         reasons.append("forced pixel snapping")
     face = np.asarray(artist.get_facecolor(), dtype=np.float64)
-    if not np.all(np.isfinite(face)) or face[3] != 1:
-        reasons.append("transparent step fills are unsupported")
+    if not np.all(np.isfinite(face)) or face[3] == 0:
+        reasons.append("nonfinite or invisible step fills are unsupported")
     found, edge, _ = _patch_stroke(artist)
     if found or edge is not None:
         reasons.append("edge strokes on filled steps are unsupported")
@@ -1607,8 +1610,8 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not faces.size:
         return [*reasons, "unfilled bands are unsupported"], {}
     faces = np.resize(faces, (len(paths), 4))
-    if not np.all(np.isfinite(faces)) or np.any(faces[:, 3] != 1):
-        reasons.append("transparent bands are unsupported")
+    if not np.all(np.isfinite(faces)):
+        reasons.append("nonfinite band colours")
     triangles, colors = [], []
     for path, face in zip(paths, faces):
         codes = None if path.codes is None else np.asarray(path.codes)
@@ -1661,8 +1664,9 @@ def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     a rectangle as two, with the path's resolved face colour (colour-mapped
     values are Matplotlib's RGBA; no colour scale).
     Masked triangles are already absent from the collection; fully transparent
-    (bad) faces paint nothing and are skipped, like empty mesh cells. Edges,
-    translucent faces, offsets and any other polygon are refused.
+    (bad) faces paint nothing and are skipped, like empty mesh cells. Translucent
+    faces composite in path order (GSP-SCENE-031). Edges other than an opaque
+    face-coloured rectangle outline, offsets and any other polygon are refused.
     """
     from matplotlib.path import Path
     from matplotlib.transforms import IdentityTransform
@@ -1707,11 +1711,12 @@ def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not faces.size:
         return [*reasons, "unfilled polygons are unsupported"], {}
     faces = np.resize(faces, (len(paths), 4))
-    if not np.all(np.isfinite(faces)) or np.any((faces[:, 3] != 0) & (faces[:, 3] != 1)):
-        reasons.append("translucent polygons are unsupported")
-    visible = faces[:, 3] == 1
+    if not np.all(np.isfinite(faces)):
+        reasons.append("nonfinite polygon colours")
+    # GSP-SCENE-031: translucent faces composite in path order (one triangle list).
+    visible = faces[:, 3] > 0
     if not visible.any():
-        return [*reasons, "no opaque polygon"], {}
+        return [*reasons, "no visible polygon"], {}
     kept = [(c, f) for c, f, v in zip(corners, faces, visible) if v]
     positions = np.concatenate([c for c, _ in kept]).reshape(-1, 2)
     colors = np.concatenate([np.tile(f, (3 * len(c), 1)) for c, f in kept])
@@ -1865,17 +1870,14 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         checked = faces
     if not np.all(np.isfinite(checked)):
         return [*reasons, "nonfinite mesh colours"], {}
-    if np.any((checked[:, 3] != 0) & (checked[:, 3] != 1)):
-        reasons.append("translucent mesh cells are unsupported")
+    # GSP-SCENE-031: translucent cells composite once each (cells do not overlap).
     if gouraud:
-        if np.any(corner_colors[..., 3] != 1):
-            reasons.append("translucent mesh vertices are unsupported")
         if not len(corner_colors):
-            reasons.append("mesh has no opaque cells")
+            reasons.append("mesh has no visible cells")
     else:
-        visible = faces[:, 3] == 1
+        visible = faces[:, 3] > 0
         if not visible.any():
-            reasons.append("mesh has no opaque cells")
+            reasons.append("mesh has no visible cells")
     for i in (0, 1):
         if _axis_error_px(ax, i, coordinates[..., i]) > MAX_PROJECTION_ERROR_PX:
             reasons.append("mesh coordinates exceed float32 precision")
@@ -1898,6 +1900,10 @@ def _quadmesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         "colors": _frozen(np.repeat(faces[visible], 6, axis=0), np.float64),
     }
     if stroke is not None:
+        if np.any(faces[visible, 3] != 1):
+            # Agg fills and strokes cell by cell: a later translucent cell tints
+            # the inner half of the edge before it.
+            return ["translucent pcolor cells with edges are unsupported"], {}
         found, edges = _mesh_edges(artist, coordinates, quads, drawn, stroke, stroke_width, ax)
         if found:
             return found, {}
@@ -2016,8 +2022,6 @@ def _trimesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return [*reasons, "nonfinite mesh coordinates"], {}
     if not np.all(np.isfinite(faces[used])) or np.ma.is_masked(artist.get_array()):
         return [*reasons, "masked or nonfinite mesh colours are unsupported"], {}
-    if np.any(faces[used, 3] != 1):
-        reasons.append("translucent mesh vertices are unsupported")
     for i in (0, 1):
         if _axis_error_px(ax, i, vertices[used, i]) > MAX_PROJECTION_ERROR_PX:
             reasons.append("mesh coordinates exceed float32 precision")

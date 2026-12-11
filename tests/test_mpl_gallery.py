@@ -174,7 +174,6 @@ def test_bar_painter_order_interleaves_with_lines():
 @pytest.mark.parametrize(
     "kwargs",
     [
-        {"alpha": 0.5, "edgecolor": "none"},
         {"edgecolor": (0, 0, 0, 0.5)},
         {"fill": False, "edgecolor": "none"},
         {"hatch": "//", "edgecolor": "none"},

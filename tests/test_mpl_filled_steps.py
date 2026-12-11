@@ -116,7 +116,6 @@ def test_stepfilled_vertex_count_is_fixed_by_bins():
 @pytest.mark.parametrize(
     ("build", "match"),
     [
-        (lambda ax: ax.stairs([1, 2], fill=True, alpha=0.5), "transparent"),
         (lambda ax: ax.stairs([1, 2], fill=True, edgecolor="black", linewidth=2), "edge strokes"),
         (lambda ax: ax.stairs([1, 2], fill=True, hatch="//"), "hatch"),
         # A stroked stepfilled polygon falls back to the general patch path, whose

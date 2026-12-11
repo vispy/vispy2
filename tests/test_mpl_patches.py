@@ -285,7 +285,6 @@ def test_unclipped_pie_wedges_inside_the_view_are_native():
     ("build", "match"),
     [
         (lambda ax, p: ax.add_patch(p.Circle((0, 0), 1, hatch="//")), "hatch"),
-        (lambda ax, p: ax.add_patch(p.Circle((0, 0), 1, alpha=0.5)), "transparent"),
         (lambda ax, p: ax.add_patch(p.Circle((0, 0), 1, ec=(0, 0, 0, 0.5))), "transparent"),
         (
             lambda ax, p: ax.add_patch(p.Circle((0.5, 0.5), 0.2, transform=ax.transAxes)),

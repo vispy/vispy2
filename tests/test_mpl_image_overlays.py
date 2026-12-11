@@ -60,36 +60,34 @@ def test_colour_scaled_image_with_contours_and_colorbar():
     assert len(scene.colorbar_guides) == 1
 
 
-@pytest.mark.parametrize(
-    ("image_kw", "reason"),
-    [
-        ({"alpha": 0.5}, "translucent or masked images"),
-        ({"cmap": "viridis", "vmin": 5, "vmax": 20}, None),
-    ],
-)
-def test_translucent_or_masked_images_with_other_artists_are_refused(image_kw, reason):
+@pytest.mark.parametrize("masked", [False, True])
+def test_translucent_or_masked_images_keep_painter_order(masked):
+    from gsp.protocol import ImageVisual, PathVisual
     from matplotlib.figure import Figure
     from vispy2.mpl_bridge import compile_figure
 
-    if reason is None:  # Masked texels resolve to the transparent bad colour.
+    if masked:  # Masked texels resolve to the transparent bad colour.
         figure = Figure()
         ax = figure.subplots()
         values = np.ma.masked_less(np.arange(12.0).reshape(3, 4), 3)
         ax.imshow(values, interpolation="nearest", aspect="auto")
         ax.plot([0, 3], [0, 2])
-        reason = "translucent or masked images"
     else:
-        figure = _figure(**image_kw)
-    with pytest.raises(Exception, match=reason):
-        compile_figure(figure)
+        figure = _figure(alpha=0.5)
+    scene = compile_figure(figure).scene
+    kinds = [type(v) for v in scene.visuals_for_panel(scene.panels[0].id)]
+    assert ImageVisual in kinds and PathVisual in kinds
+    assert kinds.index(ImageVisual) < kinds.index(PathVisual)
 
 
-def test_two_images_with_other_artists_are_refused():
+def test_two_images_with_other_artists_keep_painter_order():
+    from gsp.protocol import ImageVisual
     from vispy2.mpl_bridge import compile_figure
 
     figure = _figure()
     figure.axes[0].imshow(
         np.zeros((2, 2)), extent=(0, 1, 0, 1), interpolation="nearest", aspect="auto"
     )
-    with pytest.raises(Exception, match="more than one image"):
-        compile_figure(figure)
+    scene = compile_figure(figure).scene
+    visuals = scene.visuals_for_panel(scene.panels[0].id)
+    assert sum(isinstance(v, ImageVisual) for v in visuals) == 2

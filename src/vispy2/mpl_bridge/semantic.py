@@ -1553,17 +1553,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                         axis.id,
                     )
                 )
-            images = [a for a in drawn if a.kind == "image"]
-            if len(drawn) > 1 and images:
-                # Opaque images only: translucent ordering is an open engine gap (G08).
-                if len(images) > 1:
-                    _reject(f"{axis.id}: more than one image per axes with other artists")
-                if images[0].color_scale is None and (
-                    images[0].image is None or np.any(images[0].image[..., 3] != 255)
-                ):
-                    _reject(
-                        f"{axis.id}: translucent or masked images with other artists are unsupported"
-                    )
+            # Images, translucent or masked ones included, take their place in the
+            # GSP-SCENE-031 painter order like any other artist (G08 closed by it).
             for artist in axis.artists:
                 if not artist.eligible:
                     _reject(f"{artist.id}: {'; '.join(artist.reasons)}")

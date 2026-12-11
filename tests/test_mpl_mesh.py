@@ -64,12 +64,7 @@ def test_nearest_shading_resolves_to_centred_flat_cells():
 @pytest.mark.parametrize(
     ("build", "match"),
     [
-        (
-            lambda ax: ax.pcolormesh(np.ones((2, 2)), shading="gouraud", alpha=0.5),
-            "translucent",
-        ),
         (lambda ax: ax.pcolormesh(np.ones((2, 2)), edgecolors="k"), "edges"),
-        (lambda ax: ax.pcolormesh(np.ones((2, 2)), alpha=0.5), "translucent"),
         (
             # Cell 0 is the non-convex dart (0,0) (2,0) (0.5,0.5) (0,2).
             lambda ax: ax.pcolormesh(
@@ -77,7 +72,7 @@ def test_nearest_shading_resolves_to_centred_flat_cells():
             ),
             "non-convex",
         ),
-        (lambda ax: ax.pcolormesh(np.ma.masked_all((2, 2))), "no opaque cells"),
+        (lambda ax: ax.pcolormesh(np.ma.masked_all((2, 2))), "no visible cells"),
     ],
 )
 def test_unsupported_meshes_are_refused(build, match):
@@ -224,10 +219,12 @@ def test_gouraud_tripcolor_matches_trimesh_draw():
     )
 
 
-def test_translucent_tripcolor_is_refused():
+def test_translucent_tripcolor_composites_in_source_order():
     from matplotlib.tri import Triangulation
-    from vispy2.mpl_bridge import SemanticImportError
 
     tri = Triangulation([0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
-    with pytest.raises(SemanticImportError, match="translucent"):
-        _compile(lambda ax: ax.tripcolor(tri, [0.0, 1.0, 2.0], shading="gouraud", alpha=0.5))
+    scene = _compile(
+        lambda ax: ax.tripcolor(tri, [0.0, 1.0, 2.0], shading="gouraud", alpha=0.5)
+    ).scene
+    (visual,) = scene.visuals
+    assert set(np.asarray(visual.colors)[:, 3].tolist()) == {128}

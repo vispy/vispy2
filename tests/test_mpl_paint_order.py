@@ -1,0 +1,108 @@
+"""GSP-SCENE-031: translucent artists are imported in Matplotlib's paint order."""
+
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+
+def _scene(build):
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure()
+    build(figure.subplots())
+    return compile_figure(figure).scene
+
+
+def _host(advertised):
+    from gsp.protocol import SCENE_PAINT_ORDER_2D_CAPABILITY
+
+    extensions = {SCENE_PAINT_ORDER_2D_CAPABILITY} if advertised else set()
+    return SimpleNamespace(capabilities=SimpleNamespace(supports_extension=extensions.__contains__))
+
+
+def _band_under_line(ax):
+    ax.fill_between([0, 1, 2], [0, 1, 0], [1, 2, 1], alpha=0.4, zorder=1)
+    ax.plot([0, 2], [0.5, 1.5], color="black", zorder=2)
+
+
+@pytest.mark.parametrize(
+    ("build", "needed"),
+    [
+        (_band_under_line, True),
+        # Translucent last: any phased target draws it after the opaque line.
+        (
+            lambda ax: (
+                ax.plot([0, 1], [0, 1]),
+                ax.fill_between([0, 1], [0, 1], alpha=0.4, zorder=3),
+            ),
+            False,
+        ),
+        (lambda ax: (ax.fill_between([0, 1], [0, 1]), ax.plot([0, 1], [0, 1])), False),
+        (lambda ax: (ax.bar([0, 1], [1, 2], alpha=0.5), ax.plot([0, 1], [1, 2])), True),
+        (
+            lambda ax: (
+                ax.imshow(np.ma.masked_less(np.arange(4.0).reshape(2, 2), 1), aspect="auto"),
+                ax.plot([0, 1], [0, 1]),
+            ),
+            True,
+        ),
+    ],
+)
+def test_scenes_that_depend_on_paint_order_are_detected(build, needed):
+    from vispy2.mpl_bridge.paint_order import scene_needs_paint_order
+
+    assert scene_needs_paint_order(_scene(build)) is needed
+
+
+def test_translucent_artists_keep_their_matplotlib_order_and_alpha():
+    from gsp.protocol import PathVisual, PrimitiveVisual
+
+    scene = _scene(_band_under_line)
+    band, line = scene.visuals_for_panel(scene.panels[0].id)
+    assert isinstance(band, PrimitiveVisual) and isinstance(line, PathVisual)
+    assert set(np.asarray(band.colors)[:, 3].tolist()) == {102}
+
+
+def test_sessions_without_paint_order_refuse_with_a_code():
+    from vispy2.mpl_bridge import SemanticImportError
+    from vispy2.mpl_native import _require_paint_order
+
+    scene = _scene(_band_under_line)
+    _require_paint_order(_host(True), scene)
+    with pytest.raises(SemanticImportError, match="^GSP_VIEW2D_PAINT_ORDER_UNSUPPORTED"):
+        _require_paint_order(_host(False), scene)
+    opaque = _scene(lambda ax: ax.plot([0, 1], [0, 1]))
+    _require_paint_order(_host(False), opaque)  # no dependency, no refusal
+
+
+@pytest.mark.parametrize(
+    ("build", "match"),
+    [
+        # Agg blends the edge over the face, so a translucent stroke is painted twice.
+        (lambda ax: ax.scatter([0, 1], [0, 1], alpha=0.5), "translucent markers with an edge"),
+        (
+            lambda ax: ax.pcolor(
+                np.ones((2, 2)),
+                cmap=__import__("matplotlib.colors").colors.ListedColormap([(1, 0, 0, 0.5)]),
+                edgecolors="k",
+            ),
+            "translucent pcolor cells with edges",
+        ),
+        (lambda ax: ax.plot([0, 1], [0, 1], alpha=0.5), "transparent lines"),
+    ],
+)
+def test_translucent_strokes_stay_refused(build, match):
+    from vispy2.mpl_bridge import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match=match):
+        _scene(build)
+
+
+def test_unstroked_translucent_scatter_is_imported():
+    from gsp.protocol import PointVisual
+
+    scene = _scene(lambda ax: ax.scatter([0, 1], [0, 1], alpha=0.5, edgecolors="none"))
+    (points,) = scene.visuals
+    assert isinstance(points, PointVisual)

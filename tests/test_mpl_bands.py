@@ -87,7 +87,6 @@ def test_stackplot_layers_keep_order_and_colours():
 @pytest.mark.parametrize(
     ("kwargs", "match"),
     [
-        ({"alpha": 0.4}, "transparent"),
         ({"edgecolor": "black", "linewidth": 1}, "edge"),
         ({"hatch": "//"}, "hatch"),
     ],

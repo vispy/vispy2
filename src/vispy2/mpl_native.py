@@ -285,6 +285,7 @@ class FigureCanvasNative(FigureCanvasBase):
                 session, Retained2DSession
             ) or not host.capabilities.supports_extension(RETAINED_2D_CAPABILITY):
                 raise RuntimeError("native pyplot requires GSP retained 2D value transactions")
+            _require_paint_order(host, compiled.scene)
             host.render(compiled.scene)
         except BaseException:
             session.close()
@@ -318,6 +319,7 @@ class FigureCanvasNative(FigureCanvasBase):
                 )
             views.append(proposed)
         scene = replace(compiled.scene, views2d=tuple(views))
+        _require_paint_order(self._session, scene)
         self._session.update_scene_2d(
             scene, expected_revision=self._session.scene_revision(scene.id), scene_id=scene.id
         )
@@ -463,6 +465,21 @@ class FigureCanvasNative(FigureCanvasBase):
             self._range_requests.clear()
             _live.discard(self)
             self.callbacks.process("close_event", CloseEvent("close_event", self))
+
+
+def _require_paint_order(host: Any, scene: Any) -> None:
+    """Refuse a stacking the session cannot composite in Matplotlib's order."""
+    from gsp.protocol import SCENE_PAINT_ORDER_2D_CAPABILITY
+
+    from .mpl_bridge.paint_order import PAINT_ORDER_UNSUPPORTED, scene_needs_paint_order
+
+    if not host.capabilities.supports_extension(
+        SCENE_PAINT_ORDER_2D_CAPABILITY
+    ) and scene_needs_paint_order(scene):
+        raise SemanticImportError(
+            f"{PAINT_ORDER_UNSUPPORTED}: a translucent artist is painted below another "
+            "artist and the GSP session does not advertise scene.paint_order_2d.v1"
+        )
 
 
 def _managed(extra: FigureCanvasNative | None = None) -> list[FigureCanvasNative]:

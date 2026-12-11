@@ -77,6 +77,7 @@ from .extraction import (
 )
 from .style_fidelity import (
     axes_face_rgba,
+    axis_label_rgba,
     axis_style_sizes,
     axis_tick_direction,
     figure_background_rgba,
@@ -605,8 +606,11 @@ def _shown_minor_ticks(axis: Any, scale: AxisScaleSnapshot, source_id: str) -> t
     """Minor tick values Matplotlib draws with a visible bottom/left mark."""
     values = _in_view(axis.get_minorticklocs(), axis, scale)
     ticks = axis.get_minor_ticks(len(values)) if values else []
-    if any(t.gridline.get_visible() for t in ticks):
-        _reject(f"{source_id}: minor grid lines are unsupported")
+    if any(t.gridline.get_visible() for t in ticks) and not any(
+        t.tick1line.get_visible() for t in ticks
+    ):
+        # GSP-SCENE-036 minor grid lines follow drawn minor ticks.
+        _reject(f"{source_id}: minor grid lines without minor tick marks are unsupported")
     if any(t.tick2line.get_visible() or t.label2.get_visible() for t in ticks):
         _reject(f"{source_id}: top/right minor ticks are unsupported")
     return values if any(t.tick1line.get_visible() for t in ticks) else ()
@@ -1779,6 +1783,64 @@ def _compile_visuals(
     return (visual,)
 
 
+def _guide_line_dash(
+    pattern: Any, context: str, cap: str, width: float, dpi: float
+) -> StrokeDash | None:
+    """One guide line's resolved Matplotlib dash as a GSP-SCENE-028 butt-ended dash."""
+    from . import dashes
+
+    found, dash = dashes.resolve(*pattern)
+    if found:
+        _reject(f"{context}: {found[0]}")
+    if dash == dashes.INVISIBLE:
+        _reject(f"{context} with only zero-length dashes is unsupported")
+    if dash is not None and cap == "projecting":
+        # Guides are straight, so projecting ends fold exactly into butt dashes.
+        found, dash = dashes.project(dash, width)
+        if found:
+            _reject(f"{context}: {found[0]}")
+    return _stroke_dash(dash, dpi)
+
+
+def _minor_grid(mpl_axis: Any, context: str, dpi: float) -> dict[str, Any]:
+    """GSP-SCENE-036 minor grid fields of one Matplotlib axis ({} without a minor grid).
+
+    Colour (with alpha), width and dash are always carried: the native theme's minor
+    grid is not Matplotlib's.
+    """
+    from matplotlib.colors import to_rgba
+
+    ticks = mpl_axis.get_minor_ticks(len(mpl_axis.get_minorticklocs()))
+    shown = [t.gridline for t in ticks if t.gridline.get_visible()]
+    if not shown:
+        return {}
+    if len(shown) != len(ticks):
+        _reject(f"{context}: nonuniform minor grid visibility is unsupported")
+    first = shown[0]
+    keys = {
+        (
+            to_rgba(line.get_color(), line.get_alpha()),
+            float(line.get_linewidth()),
+            tuple(line._dash_pattern[1] or ()) + (line._dash_pattern[0],),  # noqa: SLF001
+        )
+        for line in shown
+    }
+    if len(keys) > 1:
+        _reject(f"{context}: minor grid lines with different styles are unsupported")
+    return {
+        "minor_grid_visible": True,
+        "minor_grid_rgba": tuple(float(v) for v in to_rgba(first.get_color(), first.get_alpha())),
+        "minor_grid_width_px": float(first.get_linewidth()) * float(dpi) / 72.0,
+        "minor_grid_dash": _guide_line_dash(
+            first._dash_pattern,  # noqa: SLF001 - resolved pattern
+            f"{context}: minor grid",
+            first.get_dash_capstyle(),
+            first.get_linewidth(),
+            dpi,
+        ),
+    }
+
+
 def _guide_dashes(
     ax: Any, mpl_axis: Any, side: str, context: str, dpi: float, grid_visible: bool
 ) -> AxisGuideStyle:
@@ -1789,20 +1851,9 @@ def _guide_dashes(
     the GSP-SCENE-028 subpath start. GSP guide dashes have butt ends; projecting
     ends (the Matplotlib spine default) are folded into the pattern.
     """
-    from . import dashes
 
     def one(pattern: Any, what: str, cap: str, width: float) -> StrokeDash | None:
-        found, dash = dashes.resolve(*pattern)
-        if found:
-            _reject(f"{context}: {what}: {found[0]}")
-        if dash == dashes.INVISIBLE:
-            _reject(f"{context}: {what} with only zero-length dashes is unsupported")
-        if dash is not None and cap == "projecting":
-            # Guides are straight, so projecting ends fold exactly into butt dashes.
-            found, dash = dashes.project(dash, width)
-            if found:
-                _reject(f"{context}: {what}: {found[0]}")
-        return _stroke_dash(dash, dpi)
+        return _guide_line_dash(pattern, f"{context}: {what}", cap, width, dpi)
 
     grid_dash = None
     if grid_visible:
@@ -2024,6 +2075,11 @@ def compile_figure(source: Any) -> CompiledFigure:
                 for name, scale in (("x_scale", axis.x_scale), ("y_scale", axis.y_scale))
                 if not scale.linear
             }
+            face = axes_face_rgba(ax, background)
+            if face is not None:
+                # GSP-VIEW-013: the axes face is the view's plot face, painted below the
+                # grid and the data as Matplotlib paints its patch.
+                scales["plot_background_rgba"] = face
             views.append(
                 View2D(view_id, panel_id, axis.xlim, axis.ylim, **(fields or {}), **scales)
             )
@@ -2217,36 +2273,11 @@ def compile_figure(source: Any) -> CompiledFigure:
                         axis.id,
                     )
                 )
-            face = axes_face_rgba(ax, background)
-            if face is not None and any(
-                mpl_axis.get_visible()
-                and any(tick.gridline.get_visible() for tick in mpl_axis.get_major_ticks())
-                for mpl_axis in (ax.xaxis, ax.yaxis)
-            ):
-                # Native paints grid lines below every data attachment, so the opaque
-                # face fill below would hide the grid Matplotlib draws over its face.
-                _reject(
-                    f"{axis.id}: grid lines over a coloured axes face are unsupported "
-                    "(the native grid is drawn below the face fill)"
-                )
-            if face is not None:
-                # GSP-SCENE-033: panels have no face of their own; the axes face is an
-                # opaque viewless NDC fill (NDC spans the plot rectangle) below the data.
-                face_visual = PrimitiveVisual(
-                    f"mpl:face:{axis.source_index}",
-                    PrimitiveTopology.TRIANGLE_LIST,
-                    np.asarray(
-                        [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]], dtype=np.float64
-                    ),
-                    np.tile(np.round(np.asarray(face) * 255.0).astype(np.uint8), (6, 1)),
-                    coordinate_space=CoordinateSpace.NDC,
-                )
-                visuals.append(face_visual)
-                attachments.append(VisualAttachment(face_visual.id, panel_id, None, z_order=-1))
+            if axes_face_rgba(ax, background) is not None:
                 report.append(
                     SemanticDiagnostic(
                         "native-axes-face",
-                        "The axes face became an opaque plot-area fill (a viewless NDC triangle pair under the data); a translucent face is composited over the figure face first.",
+                        "The axes face became the view's plot face (GSP-VIEW-013), painted below the grid and the data; a translucent face is composited over the figure face first.",
                         axis.id,
                     )
                 )
@@ -2298,7 +2329,12 @@ def compile_figure(source: Any) -> CompiledFigure:
                     axis_label_font_size_px=_font_px(
                         mpl_axis.label, "axes.labelsize", snapshot.dpi
                     ),
+                    axis_label_rgba=axis_label_rgba(mpl_axis.label),
                 )
+                minor_grid = _minor_grid(mpl_axis, f"{axis.id}:{name}", snapshot.dpi)
+                minor_grid_visible = minor_grid.pop("minor_grid_visible", False)
+                if minor_grid:
+                    guide_style = replace(guide_style, **minor_grid)
                 if (
                     name == "x"
                     and "\n" in str(mpl_axis.label.get_text())
@@ -2324,6 +2360,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         spine_visible=ax.get_frame_on()
                         and ax.spines["bottom" if name == "x" else "left"].get_visible(),
                         grid_visible=bool(grid and all(grid)),
+                        minor_grid_visible=minor_grid_visible,
                         tick_spec=_ticks(mpl_axis, f"{axis.id}:{name}", report),
                         tick_marks_visible=tick_marks,
                         tick_labels_visible=tick_labels and not _blank_major_labels(mpl_axis),

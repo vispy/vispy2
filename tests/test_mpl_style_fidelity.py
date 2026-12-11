@@ -1,6 +1,7 @@
 """Explicit styling the native theme cannot show is refused, not silently dropped."""
 
 import pytest
+from matplotlib.colors import to_rgb
 
 pytest.importorskip("matplotlib")
 
@@ -17,11 +18,6 @@ def _compile(build, **figure_kw):
 @pytest.mark.parametrize(
     ("build", "figure_kw", "reason"),
     [
-        (
-            lambda f, ax: (ax.plot([0, 1]), ax.tick_params(colors="red")),
-            {},
-            "x tick label colour",
-        ),
         (
             lambda f, ax: (ax.plot([0, 1]), ax.grid(ls="--", dash_capstyle="round")),
             {},
@@ -176,18 +172,14 @@ def _faced_figure(figure_face, axes_face):
     return figure
 
 
-def test_figure_face_becomes_the_scene_background_and_axes_face_an_ndc_fill():
-    from gsp.protocol import CoordinateSpace
-
+def test_figure_face_becomes_the_scene_background_and_axes_face_the_plot_face():
     from vispy2.mpl_bridge import compile_figure
 
     compiled = compile_figure(_faced_figure("0.8", "white"))
     assert compiled.scene.background_rgba == pytest.approx((0.8, 0.8, 0.8, 1.0))
-    (face,) = [v for v in compiled.scene.visuals if v.id.startswith("mpl:face:")]
-    assert face.coordinate_space is CoordinateSpace.NDC
-    assert (face.colors == 255).all()
-    (attachment,) = [a for a in compiled.scene.attachments if a.visual_id == face.id]
-    assert attachment.view_id is None and attachment.z_order < 0
+    (view,) = compiled.scene.views2d
+    assert view.plot_background_rgba == (1.0, 1.0, 1.0, 1.0)
+    assert not any(v.id.startswith("mpl:face:") for v in compiled.scene.visuals)
     codes = {item.code for item in compiled.report}
     assert {"native-figure-face", "native-axes-face"} <= codes
 
@@ -197,15 +189,14 @@ def test_default_faces_add_nothing():
 
     compiled = compile_figure(_faced_figure("white", "white"))
     assert compiled.scene.background_rgba == (1.0, 1.0, 1.0, 1.0)
-    assert not any(v.id.startswith("mpl:face:") for v in compiled.scene.visuals)
+    assert compiled.scene.views2d[0].plot_background_rgba is None
 
 
 def test_translucent_axes_face_is_composited_over_the_figure_face():
     from vispy2.mpl_bridge import compile_figure
 
     compiled = compile_figure(_faced_figure("white", (0.0, 0.0, 1.0, 0.5)))
-    (face,) = [v for v in compiled.scene.visuals if v.id.startswith("mpl:face:")]
-    assert tuple(face.colors[0]) == (128, 128, 255, 255)
+    assert compiled.scene.views2d[0].plot_background_rgba == pytest.approx((0.5, 0.5, 1.0, 1.0))
 
 
 def test_translucent_figure_face_is_refused():
@@ -223,7 +214,7 @@ def test_axes_without_a_drawn_patch_show_the_figure_face(hide):
     ax = figure.axes[0]
     ax.axis("off") if hide == "axis_off" else ax.set_frame_on(False)
     compiled = compile_figure(figure)
-    assert not any(v.id.startswith("mpl:face:") for v in compiled.scene.visuals)
+    assert compiled.scene.views2d[0].plot_background_rgba is None
 
 
 def test_tick_mark_colours_and_minor_tick_style_are_carried():
@@ -272,17 +263,50 @@ def test_default_grid_and_spines_carry_no_style():
         assert guide.style.spine_width_px is None
 
 
-def test_grid_over_a_coloured_axes_face_is_refused():
-    """Native grid lines sit below the face fill; dropping them silently is refused."""
-    from vispy2.mpl_bridge.semantic import SemanticImportError
+def test_grid_over_a_coloured_axes_face_is_carried():
+    """GSP-VIEW-013 paints the face below the grid, as Matplotlib does."""
 
     def build(f, ax):
         ax.plot([0, 1])
         ax.set_facecolor("0.9")
         ax.grid(True)
 
-    with pytest.raises(SemanticImportError, match="grid lines over a coloured axes face"):
-        _compile(build)
+    compiled = _compile(build)
+    assert compiled.scene.views2d[0].plot_background_rgba == pytest.approx((0.9, 0.9, 0.9, 1.0))
+    assert all(g.grid_visible for g in compiled.scene.axis_guides)
+
+
+def test_tick_label_and_axis_label_colours_are_carried():
+    """GSP-SCENE-036: explicit tick label and axis label colours become guide style."""
+
+    def build(f, ax):
+        ax.plot([0, 1])
+        ax.tick_params(axis="x", labelcolor="red")
+        ax.set_ylabel("volts", color="tab:blue")
+        ax.set_xlabel("time")
+
+    compiled = _compile(build)
+    x, y = sorted(compiled.scene.axis_guides, key=lambda g: g.dimension.value)
+    assert x.style.tick_label_rgba == (1.0, 0.0, 0.0, 1.0)
+    assert x.style.axis_label_rgba is None and y.style.tick_label_rgba is None
+    assert y.style.axis_label_rgba == pytest.approx((*to_rgb("tab:blue"), 1.0))
+
+
+def test_style_sheet_label_colours_are_carried():
+    import matplotlib
+
+    with matplotlib.rc_context({"xtick.color": "0.3", "axes.labelcolor": "0.2"}):
+        compiled = _compile(lambda f, ax: (ax.plot([0, 1]), ax.set_xlabel("x")))
+    x = next(g for g in compiled.scene.axis_guides if g.dimension.value == "x")
+    assert x.style.tick_label_rgba == pytest.approx((0.3, 0.3, 0.3, 1.0))
+    assert x.style.tick_rgba == pytest.approx((0.3, 0.3, 0.3, 1.0))
+    assert x.style.axis_label_rgba == pytest.approx((0.2, 0.2, 0.2, 1.0))
+
+
+def test_default_label_colours_carry_nothing():
+    compiled = _compile(lambda f, ax: (ax.plot([0, 1]), ax.set_xlabel("x")))
+    for guide in compiled.scene.axis_guides:
+        assert guide.style.tick_label_rgba is None and guide.style.axis_label_rgba is None
 
 
 def test_style_sheet_font_size_is_carried_not_taken_for_the_default():

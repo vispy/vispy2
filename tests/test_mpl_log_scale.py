@@ -155,10 +155,6 @@ def test_edge_box_widens_in_scaled_space():
             "labelled log minor ticks",
         ),
         (
-            lambda ax: (_loglog(ax), ax.grid(True, which="both")),
-            "minor grid lines are unsupported",
-        ),
-        (
             lambda ax: (_loglog(ax), ax.xaxis.set_major_formatter("{x:g}")),
             "LogFormatterSciNotation",
         ),

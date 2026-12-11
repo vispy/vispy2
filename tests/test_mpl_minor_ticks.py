@@ -107,9 +107,10 @@ def test_multiple_locator_minor_extension_stays_within_the_native_cap():
             lambda ax: (
                 ax.plot([0, 1]),
                 ax.minorticks_on(),
+                ax.tick_params(which="minor", bottom=False, left=False),
                 ax.grid(which="minor"),
             ),
-            "minor grid lines are unsupported",
+            "minor grid lines without minor tick marks",
         ),
         (
             lambda ax: (
@@ -213,3 +214,21 @@ def test_symlog_scene_renders_through_the_matplotlib_reference():
         plt.close(result.figure)
     finally:
         session.close()
+
+
+def test_minor_grid_is_carried_with_its_style():
+    """GSP-SCENE-036: minor grid lines follow the drawn minor ticks."""
+    from matplotlib.colors import to_rgba
+
+    compiled, _ = _compile(
+        lambda ax: (
+            ax.plot([0, 1]),
+            ax.minorticks_on(),
+            ax.grid(which="minor", color="0.5", alpha=0.3, linewidth=0.5, linestyle=":"),
+        )
+    )
+    for guide in compiled.scene.axis_guides:
+        assert guide.minor_grid_visible and not guide.grid_visible
+        assert guide.style.minor_grid_rgba == pytest.approx(to_rgba("0.5", 0.3))
+        assert guide.style.minor_grid_width_px == pytest.approx(0.5 * 100 / 72)
+        assert guide.style.minor_grid_dash is not None

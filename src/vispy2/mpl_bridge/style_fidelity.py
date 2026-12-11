@@ -92,12 +92,10 @@ def _tick_reasons(ax: Any, name: str) -> list[str]:
         return []
     tick = ticks[0]
     reasons = []
-    prefix = f"{name}tick"
-    # Tick mark colours are carried as GSP-SCENE-035 style (axis_style_sizes).
+    # Tick mark colours (GSP-SCENE-035) and tick label colours (GSP-SCENE-036) are
+    # carried as guide style (axis_style_sizes).
     label = tick.label1
     if label.get_visible():
-        if not _same_color(label.get_color(), _default(f"{prefix}.color")):
-            reasons.append(f"{name} tick label colour")
         if label.get_fontweight() not in ("normal", "regular", 400):
             reasons.append(f"{name} tick label weight")
     gridline = tick.gridline
@@ -116,6 +114,21 @@ def _rgba(color: Any, alpha: float | None = None) -> tuple[float, float, float, 
     from matplotlib.colors import to_rgba
 
     return tuple(float(c) for c in to_rgba(color, alpha))  # type: ignore[return-value]
+
+
+def _default_tick_label_color(prefix: str) -> Any:
+    color = _default(f"{prefix}.labelcolor")
+    return _default(f"{prefix}.color") if color == "inherit" else color
+
+
+def axis_label_rgba(label: Any) -> tuple[float, float, float, float] | None:
+    """GSP-SCENE-036 axis label colour, or None for Matplotlib's default."""
+    if not label.get_visible() or not label.get_text():
+        return None
+    color = _default("axes.labelcolor")
+    if _same_color(label.get_color(), _default("text.color") if color == "inherit" else color):
+        return None
+    return _rgba(label.get_color())
 
 
 def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, Any]:
@@ -156,6 +169,8 @@ def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, Any]:
         default_size = default_font_points(f"{prefix}.labelsize")
         if not _same_number(label.get_fontsize(), default_size):
             sizes["tick_label_font_size_px"] = float(label.get_fontsize()) * px
+        if not _same_color(label.get_color(), _default_tick_label_color(prefix)):
+            sizes["tick_label_rgba"] = _rgba(label.get_color())
     gridline = tick.gridline
     if gridline.get_visible():
         if not _same_number(gridline.get_linewidth(), _default("grid.linewidth")):

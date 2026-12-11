@@ -79,6 +79,7 @@ from .style_fidelity import (
     axes_face_rgba,
     axis_label_rgba,
     axis_style_sizes,
+    title_rgba,
     axis_tick_direction,
     figure_background_rgba,
 )
@@ -2429,6 +2430,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         _reject(f"{axis.id}:title: blank multi-line title lines are unsupported")
                 if title:
                     size_px = _font_px(artist, "axes.titlesize", snapshot.dpi)
+                    color = title_rgba(artist)
                     titles.append(
                         PanelTextGuide(
                             f"mpl:title:{axis.source_index}{suffix}",
@@ -2438,8 +2440,12 @@ def compile_figure(source: Any) -> CompiledFigure:
                             alignment=alignment,
                             **(
                                 {}
-                                if size_px is None
-                                else {"style": PanelTextGuideStyle(title_font_size_px=size_px)}
+                                if size_px is None and color is None
+                                else {
+                                    "style": PanelTextGuideStyle(
+                                        title_font_size_px=size_px, title_rgba=color
+                                    )
+                                }
                             ),
                         )
                     )

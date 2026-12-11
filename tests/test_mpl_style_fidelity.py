@@ -338,3 +338,15 @@ def test_style_sheet_text_colour_reaches_the_figure_title():
     with matplotlib.rc_context({"text.color": "#ff0000"}):
         compiled = _compile(lambda f, ax: (ax.plot([0, 1]), f.suptitle("s")))
     assert compiled.scene.figure_title_guides[0].style.color_rgba == (1.0, 0.0, 0.0, 1.0)
+
+
+def test_axes_title_colour_is_carried():
+    """GSP-SCENE-036: a dark style's white title stays readable."""
+    import matplotlib
+
+    with matplotlib.rc_context({"text.color": "white"}):
+        compiled = _compile(lambda f, ax: (ax.plot([0, 1]), ax.set_title("t")))
+    (title,) = compiled.scene.panel_text_guides
+    assert title.style.title_rgba == (1.0, 1.0, 1.0, 1.0)
+    compiled = _compile(lambda f, ax: (ax.plot([0, 1]), ax.set_title("t")))
+    assert compiled.scene.panel_text_guides[0].style.title_rgba is None

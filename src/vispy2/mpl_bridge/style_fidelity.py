@@ -131,6 +131,14 @@ def axis_label_rgba(label: Any) -> tuple[float, float, float, float] | None:
     return _rgba(label.get_color())
 
 
+def title_rgba(title: Any) -> tuple[float, float, float, float] | None:
+    """GSP-SCENE-036 axes title colour, or None for Matplotlib's default."""
+    color = _default("axes.titlecolor")
+    if _same_color(title.get_color(), _default("text.color") if color == "auto" else color):
+        return None
+    return _rgba(title.get_color())
+
+
 def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, Any]:
     """``AxisGuideStyle`` fields for non-default tick, minor tick, grid and spine styling.
 

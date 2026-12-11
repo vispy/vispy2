@@ -39,9 +39,7 @@ layout, as it does for the window backend; those pixels are never shown.
 
 The image size is the figure size in pixels at the figure's dpi, without the
 `bbox_inches="tight"` cropping that matplotlib-inline applies. The PNG metadata
-records the width and height. HiDPI (2×) output is not available yet: with the
-current native engine, a doubled framebuffer drops legends and leaves titles at
-their 1× size.
+records the logical width and height.
 
 ## Display rules
 
@@ -62,7 +60,7 @@ Options are set with `configure`, before creating figures:
 ```python
 from vispy2 import mpl_native_inline
 
-mpl_native_inline.configure(close_figures=False)
+mpl_native_inline.configure(close_figures=False, device_scale=2)
 ```
 
 With `close_figures=False`, figures stay open across cells and keep their
@@ -70,6 +68,10 @@ sessions until `plt.close()`. A later cell that changes a figure displays it
 again. Those changes follow the native backend's retained update rules, so an
 edit that the window backend refuses, such as a new title, raises the same error
 here. Close and recreate the figure in that case.
+
+`device_scale=2` renders twice as many pixels in each direction for HiDPI
+screens. The PNG metadata keeps the logical size, so notebooks show the image at
+the same size, only sharper. Only 1 and 2 are accepted.
 
 Sessions, the GSP backend and line rendering are configured with
 `vispy2.mpl_native.configure`, as for the window backend.

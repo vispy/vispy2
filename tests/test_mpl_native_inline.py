@@ -80,7 +80,8 @@ class Session:
     def capture(self, *, scene_id=None):
         assert not self.closed and scene_id == self.scene.id
         size = self.scene.canvas_size
-        data = png(round(size.width), round(size.height), self.revision)
+        scale = size.requested_device_scale or 1.0
+        data = png(round(size.width * scale), round(size.height * scale), self.revision)
         self.captures.append(data)
         return data
 
@@ -344,9 +345,20 @@ def test_later_figure_formatters_are_reclaimed_for_native_figures(inline):
     assert inline.outputs.images()[0][0] == inline.sessions[-1].captures[-1]
 
 
+def test_device_scale_doubles_framebuffer_and_keeps_logical_metadata(inline):
+    inline.module.configure(device_scale=2)
+    inline.run(plot())
+    ((data, meta),) = inline.outputs.images()
+    assert struct.unpack(">II", data[16:24]) == (800, 600)
+    assert meta == {"width": 400, "height": 300}
+    assert inline.sessions[0].scene.canvas_size.requested_device_scale == 2.0
+
+
 def test_configuration_is_validated(inline):
-    with pytest.raises(TypeError, match="device_scale"):
-        inline.module.configure(device_scale=2)
+    with pytest.raises(ValueError, match="1 or 2"):
+        inline.module.configure(device_scale=3)
+    with pytest.raises(ValueError, match="1 or 2"):
+        inline.module.configure(device_scale=2.0)
     with pytest.raises(TypeError, match="bool"):
         inline.module.configure(close_figures=1)
 

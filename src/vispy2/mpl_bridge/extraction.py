@@ -2576,8 +2576,8 @@ def _snapshot_axes(
         )
 
     box = ax.bbox
-    if ax.get_aspect() != "auto":
-        # A fixed aspect shrinks the drawn box; the panel allocation is the slot.
+    if ax.get_aspect() != "auto" or ax.get_box_aspect() is not None:
+        # A fixed data or box aspect shrinks the drawn box. Allocate the original slot.
         box = ax.get_position(original=True).transformed(ax.get_figure(root=True).transFigure)
     x0, x1 = (float(v) for v in ax.get_xlim())
     y0, y1 = (float(v) for v in ax.get_ylim())

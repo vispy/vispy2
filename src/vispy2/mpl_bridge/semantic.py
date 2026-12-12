@@ -972,13 +972,7 @@ def _preflight(source: Any) -> Any:
             # their host and are refused by the layout and right-axis checks.
             if aspect is not None:
                 _reject(f"{context}: shared axes with a fixed aspect are unsupported")
-            if ax.get_box_aspect() is not None:
-                # Native per-panel guide reserves size each box separately, so linked
-                # boxes would differ in size (decision request D16).
-                _reject(
-                    f"{context}: box aspect on shared axes is unsupported until plot "
-                    "reserves align across panels"
-                )
+            # A shared box aspect is checked against the resolved grid below.
             if any(id(s) in colorbars or s not in source.axes for s in siblings):
                 _reject(f"{context}: axes shared with a colorbar or foreign axes are unsupported")
         if ax.get_axes_locator() is not None and not _static_locator(ax):
@@ -1354,6 +1348,47 @@ def _view_box(ax: Any, context: str) -> dict[str, Any] | None:
         **(fields or {"aspect_anchor": _aspect_anchor(ax, context)}),
         "box_aspect": float(box),
     }
+
+
+SHARED_BOX_DIAGNOSTIC = "native-layout-shared-box"
+
+
+def _shared_box_pair(
+    views: list[View2D],
+    links: tuple[View2DLink, ...],
+    grids: tuple[_SourceGrid, ...],
+    aligned: tuple[AlignedPanelGridV1, ...],
+) -> bool:
+    """Check that fitting each box preserves both edges of the shared dimension.
+
+    A row has one top and bottom band across both plots. Equal column weights
+    divide the width left after *all* column bands, even with asymmetric labels.
+    The two boxes therefore shrink by the same amount at every size. Transpose
+    that argument for a column sharing X.
+    """
+    linked = {view_id for link in links for view_id in link.view_ids}
+    if not any(v.id in linked and v.box_aspect is not None for v in views):
+        return False
+    if (
+        len(links) == 1
+        and len(views) == 2
+        and len(grids) == len(aligned) == 1
+        and grids[0].from_gridspec
+        and grids[0].region is None
+        and not grids[0].spans
+        and views[0].box_aspect == views[1].box_aspect
+        and all(v.aspect_anchor == (0.5, 0.5) and not v.fixed_aspect for v in views)
+    ):
+        grid = aligned[0]
+        share_y = links[0].dimension is AxisDimension.Y
+        weights = grid.col_weights if share_y else grid.row_weights
+        shape = (1, 2) if share_y else (2, 1)
+        if (grid.rows, grid.cols) == shape and math.isclose(*weights, rel_tol=1e-12):
+            return True
+    _reject(
+        "box aspect on shared axes requires two identical centered boxes on equal "
+        "GridSpec tracks in one aligned row sharing Y or one aligned column sharing X"
+    )
 
 
 ZERO_GAP_DIAGNOSTIC = "native-layout-zero-gap"
@@ -3755,6 +3790,15 @@ def compile_figure(source: Any) -> CompiledFigure:
                         "figure",
                     )
                 )
+        if _shared_box_pair(views, links, source_grids, aligned_grids):
+            report.append(
+                SemanticDiagnostic(
+                    SHARED_BOX_DIAGNOSTIC,
+                    "Equal centered boxes share one aligned track in the linked dimension. "
+                    "The common guide bands preserve their linked plot edges on resize.",
+                    "figure",
+                )
+            )
         if len(panels) > 9:
             # Keep the original small-figure path unchanged. For larger layouts
             # charge the compiled visuals (after batching), extra axes and guide

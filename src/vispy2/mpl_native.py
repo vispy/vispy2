@@ -544,7 +544,7 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
         TextVisual,
     )
 
-    from .mpl_bridge.semantic import ZERO_GAP_DIAGNOSTIC, SemanticDiagnostic
+    from .mpl_bridge.semantic import SHARED_BOX_DIAGNOSTIC, ZERO_GAP_DIAGNOSTIC, SemanticDiagnostic
 
     scene = compiled.scene
     panel_visual_ids = {a.visual_id for a in scene.attachments if a.clip_scope is ClipScope.PANEL}
@@ -566,6 +566,11 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
         LAYOUT_ALIGNED_RESERVES_CAPABILITY
     ):
         return compiled
+    if any(item.code == SHARED_BOX_DIAGNOSTIC for item in compiled.report):
+        raise SemanticImportError(
+            "box aspect on shared axes requires layout.aligned_reserves.v1 "
+            "to preserve the linked plot edges"
+        )
     if any(item.code == ZERO_GAP_DIAGNOSTIC for item in compiled.report):
         raise SemanticImportError(
             "axes touching with no gap (hspace or wspace 0) are unsupported: the GSP session "

@@ -2827,7 +2827,9 @@ def compile_figure(source: Any) -> CompiledFigure:
         allocations, source_grids, outer_grid = _allocations(
             grid_snapshot,
             single_grid=any(
-                a.static is not None and a.static.curved_guides for a in grid_snapshot.axes
+                (a.static is not None and a.static.curved_guides)
+                or not source.axes[a.source_index].axison
+                for a in grid_snapshot.axes
             ),
         )
         if not source_grids and len(grid_snapshot.axes) == 1:

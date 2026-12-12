@@ -432,3 +432,25 @@ def test_single_axes_with_script_set_margins_becomes_a_bounded_grid():
     default = Figure()
     default.subplots().plot([0, 1])
     assert compile_figure(default).scene.panel_layout.aligned_grids == ()
+
+
+def test_single_axis_off_keeps_outer_padding_without_changing_data_limits():
+    """An axis-off bar's sticky lower edge must not reach the canvas edge."""
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure(figsize=(3.2, 2.4), dpi=100)
+    ax = figure.subplots()
+    ax.bar([0.0], [1.0], color="tab:cyan")
+    ax.set_axis_off()
+    ax.set_title("Colors")
+    before = (ax.get_xlim(), ax.get_ylim())
+    compiled = compile_figure(figure)
+    (grid,) = compiled.scene.panel_layout.aligned_grids
+    assert (grid.rows, grid.cols) == (1, 1)
+    assert grid.min_plot_margins is None  # native theme outer padding, no invented source margin
+    (view,) = compiled.scene.views2d
+    assert (view.x_range, view.y_range) == before
+    assert (ax.get_xlim(), ax.get_ylim()) == before
+    assert all(not guide.visible for guide in compiled.scene.axis_guides)
+    assert compiled.scene.panel_text_guides[0].text == "Colors"

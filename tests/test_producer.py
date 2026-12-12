@@ -49,7 +49,8 @@ def test_subplots_emits_backend_neutral_scene_records() -> None:
 
     assert isinstance(scene, gsp.Scene)
     assert scene.id == "scene:main"
-    assert tuple(field.name for field in fields(type(scene.panels[0]))) == ("id",)
+    assert tuple(field.name for field in fields(type(scene.panels[0]))) == ("id", "msaa_samples")
+    assert scene.panels[0].msaa_samples == 1
     assert scene.panel_layout.kind == "layout.panel.explicit_rects.v1"
     assert scene.panel_layout.placements[0].panel_id == scene.panels[0].id
     assert scene.panel_layout.placements[0].allocation_rect == (

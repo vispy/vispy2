@@ -112,13 +112,23 @@ def _px(plot, x, y, xlim, ylim, *, xlog=False, ylog=False, scale=1.0):
     )
 
 
-def _centroid(image, centre, channel, radius=14):
+def _centroid(image, centre, channel, radius=14, *, coverage_weighted=False):
     x0, y0 = int(centre[0]) - radius, int(centre[1]) - radius
     win = image[y0 : y0 + 2 * radius + 1, x0 : x0 + 2 * radius + 1, :3].astype(float)
     other = np.max(np.delete(win, channel, axis=2), axis=2)
     mask = (win[:, :, channel] - other) > 100
     if not mask.any():
         return None
+    if coverage_weighted:
+        # For a coloured glyph on white, chroma is its coverage. A hard threshold
+        # discards fractional edge pixels and moves the centroid with subpixel phase.
+        weights = np.maximum(win[:, :, channel] - other, 0.0)
+        ys, xs = np.indices(weights.shape)
+        total = weights.sum()
+        return (
+            x0 + float((weights * xs).sum() / total) + 0.5,
+            y0 + float((weights * ys).sum() / total) + 0.5,
+        )
     ys, xs = np.nonzero(mask)
     return (x0 + float(xs.mean()) + 0.5, y0 + float(ys.mean()) + 0.5)
 
@@ -170,8 +180,12 @@ def test_native_twin_markers_and_data_text_sit_in_twin_units(native):
     assert domain.range == twin.get_ylim()
     primary = _px(run.plot, 3.0, 2.0, ax.get_xlim(), ax.get_ylim())
     secondary = _px(run.plot, 6.0, 600.0, ax.get_xlim(), twin.get_ylim())
-    ink_primary = _centroid(run.image, (primary[0] + 4, primary[1] - 7), 1, radius=16)
-    ink_twin = _centroid(run.image, (secondary[0] + 4, secondary[1] - 7), 2, radius=16)
+    ink_primary = _centroid(
+        run.image, (primary[0] + 4, primary[1] - 7), 1, radius=16, coverage_weighted=True
+    )
+    ink_twin = _centroid(
+        run.image, (secondary[0] + 4, secondary[1] - 7), 2, radius=16, coverage_weighted=True
+    )
     assert ink_primary is not None and ink_twin is not None
     # Same glyph and size: the ink offset is the anchor offset (twin y in twin units).
     offset = (ink_twin[0] - ink_primary[0], ink_twin[1] - ink_primary[1])

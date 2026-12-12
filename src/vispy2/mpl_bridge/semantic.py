@@ -1102,6 +1102,35 @@ class _SourceGrid:
         return any(r0 != r1 or c0 != c1 for r0, r1, c0, c1 in self.cells.values())
 
 
+def _moved_tracks(
+    axes: Any, spans: list[tuple[int, int]], offset: int, count: int
+) -> tuple[tuple[float, float], ...] | None:
+    """Track extents (figure fractions) from the axes that occupy exactly one track.
+
+    None when a track has no single-track axes or its axes disagree (atol 1e-5).
+    """
+    tracks: list[tuple[float, float]] = []
+    for index in range(count):
+        extents = [
+            (axis.bounds[offset], axis.bounds[offset] + axis.bounds[offset + 2])
+            for axis, (first, last) in zip(axes, spans)
+            if first == last == index
+        ]
+        if not extents or not np.allclose(extents, extents[0], rtol=0, atol=1e-5):
+            return None
+        tracks.append((float(extents[0][0]), float(extents[0][1])))
+    return tuple(tracks)
+
+
+def _tracks_have_single_cells(grid: Any) -> bool:
+    """Every partition track is the exact extent of at least one single-track axes."""
+    for index, tracks in ((0, grid.row_tracks), (2, grid.col_tracks)):
+        for track in range(len(tracks)):
+            if not any(c[index] == c[index + 1] == track for c in grid.cells.values()):
+                return False
+    return True
+
+
 def _allocations(
     snapshot: Any,
 ) -> tuple[dict[str, tuple[float, float, float, float]], _SourceGrid | None]:
@@ -1163,15 +1192,27 @@ def _allocations(
         if any(g is None for g in grids) or len({(g[0], g[3], g[4]) for g in grids}) != 1:
             return None
         edges_x, edges_y = grids[0][3], grids[0][4]
-        for axis, (_, (r0, r1), (c0, c1), _, _) in zip(axes, grids):
-            expected = (
-                edges_x[c0][0],
-                edges_y[r0][0],
-                edges_x[c1][1] - edges_x[c0][0],
-                edges_y[r1][1] - edges_y[r0][0],
-            )
-            if not np.allclose(axis.bounds, expected, rtol=0, atol=1e-5):
-                return None  # Moved by a layout engine or colorbar: geometric check.
+
+        def matches(ex: Any, ey: Any) -> bool:
+            for axis, (_, (r0, r1), (c0, c1), _, _) in zip(axes, grids):
+                expected = (
+                    ex[c0][0],
+                    ey[r0][0],
+                    ex[c1][1] - ex[c0][0],
+                    ey[r1][1] - ey[r0][0],
+                )
+                if not np.allclose(axis.bounds, expected, rtol=0, atol=1e-5):
+                    return False
+            return True
+
+        if not matches(edges_x, edges_y):
+            # A layout engine moved the boxes: the GridSpec still names the cells, and
+            # each track takes the moved extent of its single-track axes.
+            moved_x = _moved_tracks(axes, [g[2] for g in grids], 0, len(edges_x))
+            moved_y = _moved_tracks(axes, [g[1] for g in grids], 1, len(edges_y))
+            if moved_x is None or moved_y is None or not matches(moved_x, moved_y):
+                return None  # Moved inconsistently (colorbar or manual): geometric check.
+            edges_x, edges_y = moved_x, moved_y
 
         def cells(edges: tuple[tuple[float, float], ...]) -> list[tuple[float, float]]:
             lines = [0.0, *((a[1] + b[0]) / 2 for a, b in zip(edges, edges[1:])), 1.0]
@@ -2037,6 +2078,13 @@ def compile_figure(source: Any) -> CompiledFigure:
         snapshot = extract_figure(source)
         background = figure_background_rgba(source)
         allocations, source_grid = _allocations(snapshot)
+        if source_grid is None and len(snapshot.axes) == 1:
+            # A single axes keeps the whole canvas as its panel; margins the script set
+            # (subplots_adjust) become a 1x1 aligned grid's lower bounds (named_colors).
+            x, y, w, h = snapshot.axes[0].bounds
+            single = _SourceGrid(((x, x + w),), ((y, y + h),), {snapshot.axes[0].id: (0, 0, 0, 0)})
+            if _script_set_margins(source, single) is not None:
+                source_grid = single
         from .colorbars import colorbar_axes
 
         colorbars = colorbar_axes(source)
@@ -2533,7 +2581,9 @@ def compile_figure(source: Any) -> CompiledFigure:
                 "A datalim fixed aspect needs the solved plot rectangle"
                 if datalim
                 else "The axes do not come from one shared GridSpec and some span several partition tracks"
-                if not source_grid.from_gridspec and source_grid.spans
+                if not source_grid.from_gridspec
+                and source_grid.spans
+                and not _tracks_have_single_cells(source_grid)
                 else None
             )
             if unaligned is not None:

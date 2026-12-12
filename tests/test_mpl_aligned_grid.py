@@ -166,3 +166,64 @@ def test_constrained_layout_regular_grid_stays_aligned():
     finally:
         plt.close(figure)
     assert (grid.rows, grid.cols) == (2, 2)
+
+
+def test_moved_mosaic_with_a_span_stays_one_aligned_grid():
+    """spectrum_demo: a constrained subplot_mosaic whose top row spans both columns."""
+    import matplotlib.pyplot as plt
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, axes = plt.subplot_mosaic([["s", "s"], ["a", "b"], ["c", "d"]], layout="constrained")
+    try:
+        for ax in axes.values():
+            ax.plot([0, 1])
+        figure.canvas.draw()
+        compiled = compile_figure(figure)
+    finally:
+        plt.close(figure)
+    (grid,) = compiled.scene.panel_layout.aligned_grids
+    assert sorted((c.row, c.col, c.row_span, c.col_span) for c in grid.cells)[0] == (0, 0, 1, 2)
+    assert not any(item.code == "native-layout-unaligned" for item in compiled.report)
+
+
+def test_regular_partition_from_separate_gridspecs_stays_aligned():
+    """demo_tight_layout#5: subplot(221), (223) and (122) with tight_layout."""
+    import matplotlib.pyplot as plt
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = plt.figure()
+    try:
+        for spec in (221, 223, 122):
+            plt.subplot(spec).plot([0, 1])
+        figure.tight_layout()
+        compiled = compile_figure(figure)
+    finally:
+        plt.close(figure)
+    (grid,) = compiled.scene.panel_layout.aligned_grids
+    assert sorted((c.row, c.col, c.row_span, c.col_span) for c in grid.cells) == [
+        (0, 0, 1, 1),
+        (0, 1, 2, 1),
+        (1, 0, 1, 1),
+    ]
+
+
+def test_single_axes_with_script_set_margins_becomes_a_bounded_grid():
+    """named_colors: subplots_adjust margins around one axis-off axes."""
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure(figsize=(6, 4), dpi=72)
+    ax = figure.subplots()
+    ax.plot([0, 1])
+    figure.subplots_adjust(left=0.02, right=0.98, top=0.97, bottom=0.03)
+    ax.set_axis_off()
+    compiled = compile_figure(figure)
+    (grid,) = compiled.scene.panel_layout.aligned_grids
+    margins = grid.min_plot_margins
+    assert (margins.left, margins.right, margins.top, margins.bottom) == pytest.approx(
+        (0.02, 0.02, 0.03, 0.03)
+    )
+    assert compiled.scene.panel_layout.placements[0].allocation_rect.width == 1.0
+    default = Figure()
+    default.subplots().plot([0, 1])
+    assert compile_figure(default).scene.panel_layout.aligned_grids == ()

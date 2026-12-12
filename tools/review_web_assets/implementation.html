@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Implementation · VisPy2 review</title><link rel="stylesheet" href="./implementation.css"></head><body><header><nav aria-label="Review sections"><a href="./#gallery">← Figure review</a><a href="./outreach.html">Outreach</a></nav><p class="eyebrow">Implementation walkthroughs</p><h1>From a Matplotlib plot to the GPU</h1><p class="intro">Where log scales, polar coordinates, other transforms and dashes are implemented—and what the shaders actually do.</p><p class="scope">Source review: Datoviz <code>005d142e6</code>, GSP <code>dc29e21</code>, VisPy2 <code>04b991d</code>. These describe the integration source. The figure gallery still uses its separately identified captured runtime.</p></header>
+<nav class="topics" aria-label="On this page"><a href="#log">Log &amp; symlog</a><a href="#polar">Polar</a><a href="#transforms">Other transforms</a><a href="#dashes">Dashes &amp; thin strokes</a><a href="#boundary">DRP2 &amp; browser</a></nav>
+<main><article id="log"><p class="eyebrow">01 · Nonlinear axes</p><h2>Log and symlog: scale geometry on the CPU, draw it on the GPU</h2><p>The bridge imports the axis scale into GSP’s typed <code>View2D</code>. The Datoviz adapter sets a <code>DvzAxisScaleDesc</code> through <code>dvz_panel_set_scale()</code>, before setting the data domains.</p><ol class="flow" aria-label="Processing stages"><li><span class="tag python">PYTHON</span><strong>Matplotlib → GSP</strong><span>Import axis scale, source data and tick policy.</span></li><li><span class="tag cpu">CPU</span><strong>Datoviz scale stage</strong><span>Evaluate the nonlinear formula and retain derived geometry.</span></li><li><span class="tag gpu">GPU</span><strong>View and rasterization</strong><span>Apply the affine view, then draw strokes, triangles and text.</span></li></ol>
+<p>Datoviz retains the source positions and creates a derived geometry variant for the attachment’s scales. Its native scale stage evaluates the formulas with double intermediates and stores float32 positions for rendering. This does not establish float64 precision throughout the entire upload pipeline. Linear attachments keep their source resources; matching nonlinear attachments can share a variant.</p><p>The GPU then applies the affine view and rasterizes that geometry. It does not evaluate a logarithm for every line vertex on every frame. Invalid or masked source values break finite runs, rather than joining a line across missing data.</p><h3>Ticks follow the view</h3><p>Automatic log ticks use a native locator policy. The bridge checks supported Matplotlib locator and formatter combinations and preserves the source tick-density budget after layout. Fixed ticks are a separate explicit-tick path. This avoids claiming that every custom Python formatter can run in a shader.</p><h3>Images take the inverse route</h3><p>An image cannot be handled by moving its corners and interpolating texture coordinates linearly. Its fragment shader converts each scaled coordinate back to data space and uses that value to sample the texture. Log and symlog inverse formulas therefore do run on the GPU for image sampling.</p><details><summary>Read the implementation: packages/gsp-datoviz/src/gsp_datoviz/_axis_scales.py</summary><p class="source">gsp-legend-integration · dc29e215f · lines 115–140</p><pre><code>def set_panel_scales(dvz: Any, panel: Any, view: View2D) -&gt; None:
+    &quot;&quot;&quot;Set both axis scales of ``panel`` before its DATA domains are applied.
+
+    Linear axes are set too when the runtime has scales, so a retained update that
+    returns an axis to linear takes effect. Without native scales, a nonlinear axis
+    is refused.
+    &quot;&quot;&quot;
+    ready = axis_scale_ready(dvz)
+    dims = (
+        (getattr(dvz, &quot;DVZ_DIM_X&quot;, 0), view.x_scale),
+        (getattr(dvz, &quot;DVZ_DIM_Y&quot;, 1), view.y_scale),
+    )
+    for dim, scale in dims:
+        if scale.kind is AxisScaleKind.LINEAR and not ready:
+            continue
+        if scale.kind is not AxisScaleKind.LINEAR and (
+            not ready or scale.capability not in advertised_view2d_scales(dvz)
+        ):
+            raise DatovizV04Unsupported(
+                f&quot;{_UNSUPPORTED}: the Datoviz runtime does not realize a {scale.kind.value} axis&quot;
+            )
+        desc = native_scale_desc(dvz, scale)
+        _require_datoviz_success(
+            dvz.dvz_panel_set_scale(panel, dim, desc),
+            f&quot;Datoviz rejected the {scale.kind.value} axis scale&quot;,
+        )</code></pre></details><details><summary>Read the implementation: src/scene/scene_emit/scale_stage.c</summary><p class="source">datoviz-rc4-scientific-3d · 005d142e6 · lines 276–306</p><pre><code>void _scaled_build_apply(
+    const DvzVisual* visual, const DvzAxisScaleDesc scales[2], const float* src, float* dst,
+    uint64_t count, uint32_t components)
+{
+    ASSERT(components == 2 || components == 3);
+    for (uint64_t i = 0; i &lt; count; i++)
+    {
+        double p[3] = {src[components * i + 0], src[components * i + 1], 0.0};
+        if (components == 3)
+            p[2] = src[components * i + 2];
+        if (visual-&gt;has_local_transform)
+        {
+            double q[4] = {0};
+            for (uint32_t r = 0; r &lt; 4; r++)
+                q[r] = (double)visual-&gt;local_transform[0][r] * p[0] +
+                       (double)visual-&gt;local_transform[1][r] * p[1] +
+                       (double)visual-&gt;local_transform[2][r] * p[2] +
+                       (double)visual-&gt;local_transform[3][r];
+            double w = q[3] != 0.0 ? q[3] : 1.0;
+            p[0] = q[0] / w;
+            p[1] = q[1] / w;
+            p[2] = q[2] / w;
+        }
+        dst[components * i + 0] = (float)_axis_scale_forward(&amp;scales[0], p[0]);
+        dst[components * i + 1] = (float)_axis_scale_forward(&amp;scales[1], p[1]);
+        if (components == 3)
+            dst[components * i + 2] = (float)p[2];
+    }
+}
+
+</code></pre></details><details><summary>Read the implementation: src/scene/shaders/glsl/image_scaled.frag</summary><p class="source">datoviz-rc4-scientific-3d · 005d142e6 · lines 18–38</p><pre><code>// Inverse axis scale: scaled value to DATA value (log: 10^s; symlog: Matplotlib&#x27;s inverse).
+float inverseScale(vec4 warp, float s)
+{
+    if (warp.x &lt; 1.5)
+        return pow(10.0, s);
+    float linthresh = warp.y;
+    float slope = warp.z;
+    float a = abs(s);
+    float x = a &lt;= linthresh * slope ? a / slope
+                                     : linthresh * pow(10.0, warp.w * (a / linthresh - slope));
+    return s &lt; 0.0 ? -x : x;
+}
+
+// Texture coordinate of one axis: linear in DATA across the item&#x27;s DATA rectangle.
+float axisUV(vec4 warp, float s, float d0, float d1, float u0, float u1, float linearUV)
+{
+    if (warp.x &lt; 0.5)
+        return linearUV;
+    float t = (inverseScale(warp, s) - d0) / (d1 - d0);
+    return mix(u0, u1, t);
+}</code></pre></details></article><article id="polar"><p class="eyebrow">02 · Polar coordinates</p><h2>A polar plot is a coordinate transform, not a circular screenshot</h2><p>The producer keeps the polar meaning in GSP: angle and radius, radial scale, angle direction and offset, and interpolation rules. The adapter supplies a <code>DvzCoordTransformDesc</code> to <code>dvz_panel_set_coord_transform()</code>.</p><ol class="flow" aria-label="Processing stages"><li><span class="tag python">PYTHON</span><strong>Polar semantics</strong><span>Keep θ and r, radial scale, angle direction and interpolation.</span></li><li><span class="tag cpu">CPU</span><strong>Projection and tessellation</strong><span>Map to a Cartesian plane; subdivide supported DATA paths and triangles.</span></li><li><span class="tag gpu">GPU</span><strong>Draw and sample</strong><span>Draw projected geometry; images recover θ and r per fragment.</span></li></ol>
+<p>The native CPU chain applies axis scales and maps the resulting angle and radius into Cartesian coordinates using sine and cosine. It also fits the projected plot bounds. Supported paths and triangle primitives with <code>DATA</code> interpolation are subdivided on the CPU so their edges follow the transform. A <code>CHORD</code> attachment explicitly asks for straight edges in the projected plane.</p><p>Subdividing a line matters: two endpoints alone cannot describe a curved arc. Tessellation has a vertex budget and error/depth limits; the adapter reports unsupported or incomplete attachments instead of silently substituting a chord.</p><p>The GPU rasterizes the projected geometry and applies polar clipping. For images, <code>image_projected.frag</code> uses radius and angle recovered from the fragment position to choose the texture sample. That inverse sampling is distinct from forward geometry projection.</p><p class="limit">The current GSP polar route refuses live navigation. Native transform and controller machinery does not establish that the producer/adapter exposes a qualified interactive polar backend.</p><details><summary>Read the implementation: packages/gsp-datoviz/src/gsp_datoviz/_xform.py</summary><p class="source">gsp-legend-integration · dc29e215f · lines 353–377</p><pre><code>    for candidate in views:
+        if isinstance(candidate, View2D) and candidate.kind is ViewKind.VIEW2D_PROJECTED:
+            raise DatovizV04Unsupported(
+                f&quot;{_FIELD}: live navigation of projected view {candidate.id!r} on panel &quot;
+                f&quot;{candidate.panel_id!r} is refused in v1&quot;
+            )
+
+
+# ---------------------------------------------------------------------------------------------
+# Lowering
+# ---------------------------------------------------------------------------------------------
+
+
+def apply_projection(dvz: Any, panel: Any, view: View2D) -&gt; None:
+    &quot;&quot;&quot;Set a projected view&#x27;s native coordinate transform (after scales and domains).&quot;&quot;&quot;
+    if view.kind is not ViewKind.VIEW2D_PROJECTED or view.projection is None:
+        return
+    projection = view.projection
+    desc = _native_desc(dvz, projection.kind, projection.native_params())
+    _require_datoviz_success(
+        dvz.dvz_panel_set_coord_transform(panel, ctypes.byref(desc)),
+        f&quot;{CoordTransformDiagnosticCode.TRANSFORM_NOT_SUPPORTED.value}: Datoviz refused the &quot;
+        f&quot;{projection.kind.value} projection of view {view.id!r}&quot;,
+    )
+</code></pre></details><details><summary>Read the implementation: src/scene/core/coord_transform.c</summary><p class="source">datoviz-rc4-scientific-3d · 005d142e6 · lines 155–177</p><pre><code>{
+    ANN(proj);
+    ANN(in);
+    ANN(out);
+    if (proj-&gt;kind != DVZ_COORD_TRANSFORM_POLAR)
+    {
+        const double x = in[0], y = in[1];
+        out[0] = x;
+        out[1] = y;
+        return;
+    }
+    const double theta = in[0];
+    const double rho = in[1] - proj-&gt;rho0;
+    if (!isfinite(theta) || !isfinite(rho) || fabs(theta) &gt; DVZ_COORD_POLAR_THETA_MAX ||
+        !(rho &gt;= 0.0))
+    {
+        out[0] = NAN;
+        out[1] = NAN;
+        return;
+    }
+    out[0] = rho * cos(theta);
+    out[1] = rho * sin(theta);
+}</code></pre></details><details><summary>Read the implementation: src/scene/shaders/glsl/image_projected.frag</summary><p class="source">datoviz-rc4-scientific-3d · 005d142e6 · lines 50–70</p><pre><code>
+void main()
+{
+    vec2 p = fragScaled;
+    // The projected position is an affine varying: its derivatives are smooth everywhere.
+    vec2 dp_dx = dFdx(p);
+    vec2 dp_dy = dFdy(p);
+    float rho = length(p);
+    // The pole has no angle: read it at the item start.
+    float angle = rho &gt; 0.0 ? atan(p.y, p.x) : fragPolar.y;
+    float d = angle - fragPolar.y;
+    d -= TWO_PI * floor(d / TWO_PI);
+    float extent = fragPolar.z;
+    float tx = d / abs(extent);
+    tx = extent &lt; 0.0 ? 1.0 - tx : tx;
+    float dtx_dangle = (extent &lt; 0.0 ? -1.0 : 1.0) / abs(extent);
+    float ty;
+    float dty_drho;
+    float rho_a = fragRadial.x;
+    float rho_b = fragRadial.y;
+    if (fragWarpR.x &lt; 0.5)</code></pre></details></article><article id="transforms"><p class="eyebrow">03 · Other transformations</p><h2>A named native transform and an arbitrary Python transform have different paths</h2><p>Log, symlog and the named polar projection have explicit protocol records and native implementations. They carry semantics across the producer, adapter and engine rather than transferring a Python callback to the GPU.</p><p>For supported function scales, non-polar projections and curvilinear axes outside that registry, the bridge has a declared static adaptation. It calls Matplotlib’s non-affine transform in Python using float64 geometry, including the transform’s own path interpolation, then produces a linear view of the transformed plane. Source rows remain available for identity.</p><p>Ticks and curved guides in that adaptation come from the imported Matplotlib drawing and do not regenerate as native nonlinear axes. Source-coordinate cursor readout is unsupported without Python. Navigation must satisfy the source axes’ pan/zoom permissions and the adapter’s navigation policy; “the projected picture draws” is not proof of general interactive projection support.</p><p>Public outcomes label this path <code>transform.producer_static.v1</code>. It must remain distinct from live native transform support in coverage reports and release claims.</p><details><summary>Read the implementation: src/vispy2/mpl_bridge/static_xform.py</summary><p class="source">vispy2-legend-integration · 04b991d92 · lines 1–34</p><pre><code>&quot;&quot;&quot;ARCH-XFORM-1 X5: static producer fallback for transforms outside the named registry.
+
+Provenance: independent implementation for the VisPy2 Matplotlib bridge, following
+ARCH-XFORM-1 section F, its X5 stage and the F-21 amendment.
+
+Applies to Matplotlib&#x27;s ``FuncScale`` (``function``) and ``FuncScaleLog`` (``functionlog``)
+scales on stock rectilinear axes, registered non-polar 2D projections (Matplotlib&#x27;s geo
+projections, user-registered projections, Cartopy axes when installed), ``axisartist`` axes
+with a ``GridHelperCurveLinear`` grid, and secondary axes whose functions are not a
+registry converter chain.
+
+Rules (each is tested):
+
+- **Geometry.** Data artists keep their source rows. Their DATA vertices go through
+  Matplotlib&#x27;s own ``ax.transData.transform_path_non_affine`` (points through
+  ``transform_non_affine``) in float64, which includes the transform&#x27;s own curve
+  interpolation. The panel becomes a plain linear ``View2D`` over that projected plane; its
+  ranges are where the remaining affine part (``transData.get_affine()``, required to be
+  axis-aligned) puts the axes box. Only declared artist families are mapped; others are
+  refused by name. This is the one place where the producer sends pre-transformed
+  positions, and the outcome record declares it.
+- **Ticks and grid.** Taken from Matplotlib&#x27;s drawn axis at import and sent as explicit
+  ticks (rectilinear axes) or as ordinary DATA paths and text recorded from Matplotlib&#x27;s
+  own draw (curved guides). They never regenerate.
+- **Navigation.** Only what ``ax.can_pan()`` / ``ax.can_zoom()`` allow, acting on the
+  projected plane, where Matplotlib&#x27;s own pan acts for such axes.
+- **Read-out.** Source coordinates under the cursor need Python: ``InverseStatus.UNSUPPORTED``.
+  Item ids stay exact (source rows).
+- **Label.** Outcome adaptation ``transform.producer_static.v1`` with the transform name;
+  never counted as live native support. Polar is its own named registry entry (P7,
+  ``polar``), never a static panel.
+
+Importing this module does not import Matplotlib.
+&quot;&quot;&quot;</code></pre></details></article><article id="dashes"><p class="eyebrow">04 · Strokes</p><h2>Data lines and guides share GPU dashing</h2><p>Matplotlib specifies dash lengths in points. The bridge converts them to logical pixels with <code>dpi / 72</code>; the adapter applies the canvas scale, fills <code>DvzStrokeDash</code> and calls <code>dvz_path_set_dash()</code>. Guide grid lines, spines and ticks use the same native path primitive.</p><ol class="flow" aria-label="Processing stages"><li><span class="tag python">PYTHON</span><strong>Dash semantics</strong><span>Convert Matplotlib points to logical pixels and pass StrokeDash.</span></li><li><span class="tag cpu">CPU</span><strong>Frame planning</strong><span>Upload the pattern and schedule shared compute and draw passes.</span></li><li><span class="tag gpu">GPU</span><strong>Arc length → dash mask</strong><span>Scan projected segment lengths, then shade the on intervals.</span></li></ol>
+<p>The native frame planner schedules three GPU compute passes: projected segment lengths and a segmented scan within tiles; a scan of tile carries; then resolution of the arc at each segment start. The scan resets at subpath starts and keeps distances modulo the dash period. Its cache key includes the geometry, view matrices, viewport and physical period.</p><p>The fragment shader combines the path’s edge coverage with the dash mask. Alpha is applied once. Dash ends and path joins participate in the same coverage model, so this is not CPU-generated short guide segments or a guide-only workaround.</p><h3>The thin-line correction</h3><p>Below one physical pixel, overlapping edge ramps used to produce periodic dark beads. The integrated fix uses a one-pixel ramp scaled by the authored width, with corresponding join, cap, pick and query changes. Widths of at least one pixel retain the previous rendering in the checked controls. Overlapping envelope instances and depth writes from antialiasing fringes remain separate limitations.</p><details><summary>Read the implementation: src/vispy2/mpl_bridge/semantic.py</summary><p class="source">vispy2-legend-integration · 04b991d92 · lines 1843–1851</p><pre><code>def _stroke_dash(dash: Any, dpi: float) -&gt; StrokeDash | None:
+    &quot;&quot;&quot;GSP-VIS-022 logical-pixel dash from Matplotlib points (``dpi / 72``, like widths).&quot;&quot;&quot;
+    if dash is None:
+        return None
+    offset, pattern = dash
+    scale = dpi / 72.0
+    return StrokeDash(tuple(length * scale for length in pattern), offset * scale)
+
+</code></pre></details><details><summary>Read the implementation: src/scene/scene_emit/path_dash.c</summary><p class="source">datoviz-rc4-scientific-3d · 005d142e6 · lines 407–435</p><pre><code>
+    // Pass 1: projected lengths and the segmented scan inside each tile.
+    b[0] = _dash_binding(0, keys[DASH_ROLE_PARAMS], false, DVZ_PATH_DASH_PARAMS_BYTES, 0);
+    b[1] = _dash_binding(1, meta-&gt;position_id, false, 12 * vertices, 0);
+    b[2] = _dash_binding(2, meta-&gt;position_end_id, false, 12 * vertices, 0);
+    b[3] = _dash_binding(3, meta-&gt;path_flags_id, false, 4 * vertices, 0);
+    b[4] = _dash_binding(4, keys[DASH_ROLE_SCRATCH], true, scratch_bytes, 0);
+    b[5] = _dash_binding(5, keys[DASH_ROLE_BLOCKS], true, block_bytes, 0);
+    if (!_dash_compute(plan, DVZ_PATH_DASH_PASS_SCAN, format, grid, b, 6))
+        return false;
+
+    // Pass 2: one workgroup scans the tile aggregates into carries.
+    const uint32_t one[3] = {1, 1, 1};
+    b[0] = _dash_binding(0, keys[DASH_ROLE_PARAMS], false, DVZ_PATH_DASH_PARAMS_BYTES, 0);
+    b[1] = _dash_binding(5, keys[DASH_ROLE_BLOCKS], true, block_bytes, 0);
+    if ((fault &amp; DVZ_PATH_DASH_FAULT_SKIP_CARRY) == 0 &amp;&amp;
+        !_dash_compute(plan, DVZ_PATH_DASH_PASS_CARRY, format, one, b, 2))
+        return false;
+
+    // Pass 3: arcs at segment starts, interleaved with the path flags for the draw.
+    b[0] = _dash_binding(0, keys[DASH_ROLE_PARAMS], false, DVZ_PATH_DASH_PARAMS_BYTES, 0);
+    b[1] = _dash_binding(3, meta-&gt;path_flags_id, false, 4 * vertices, 0);
+    b[2] = _dash_binding(4, keys[DASH_ROLE_SCRATCH], false, scratch_bytes, 0);
+    b[3] = _dash_binding(5, keys[DASH_ROLE_BLOCKS], false, block_bytes, 0);
+    b[4] = _dash_binding(
+        6, keys[DASH_ROLE_FLAGS_ARC], true, 8 * vertices, DVZ_DRP2_BUFFER_USAGE_VERTEX);
+    if (!_dash_compute(plan, DVZ_PATH_DASH_PASS_RESOLVE, format, grid, b, 5))
+        return false;
+    DvzFramePlanNode* last = &amp;plan-&gt;nodes[plan-&gt;count - 1];</code></pre></details><details><summary>Read the implementation: src/scene/shaders/glsl/path_dash.frag</summary><p class="source">datoviz-rc4-scientific-3d · 005d142e6 · lines 63–77</p><pre><code>// DVZ_PATH_DASH begin
+    // Solid coverage and joint ownership first, then the dash mask: alpha stays applied once.
+    bool ownedAway = false;
+    float opacity = 0.0;
+    float edge = dvz_path_coverage_edge(
+        pixel, fragPoints01, fragPoints23, fragNears, fragWidths, fragNextWidths, fragEnds,
+        material.params, ownedAway, opacity);
+    edge = max(edge, dvz_path_dash_mask(
+        material.pathDash, pixel, fragPoints01, fragPoints23, fragWidths, fragEnds, fragDashArc));
+    float alpha = 1.0 - smoothstep(-DVZ_STROKE_AA_HALF, DVZ_STROKE_AA_HALF, edge);
+    alpha = ownedAway ? -1.0 : opacity * alpha;
+// DVZ_PATH_DASH end
+    alpha *= dvz_path_endpoint_coverage(fragGapStart, fragGapEnd);
+    if (alpha &lt;= 0.0)
+        discard;</code></pre></details></article><article id="boundary"><p class="eyebrow">05 · Engine boundary</p><h2>DRP2 carries GPU work; browser support has its own boundary</h2><p>GSP’s native adapter constructs the Datoviz scene through the C API. Datoviz lowers that scene into a frame plan and DRP2 render packets containing resource uploads, shader/pipeline setup, compute dispatches and draws. The nonlinear CPU geometry work described above happens before those GPU commands execute.</p><p>The Vulkan route uses GLSL shaders; WebGPU uses mirrored WGSL shaders. Similar source and successful compilation are useful checks, but they do not prove equal rendered pixels or browser feature coverage. A scene-call recorder also has a separately approved call/schema boundary. Native support alone does not grant browser support.</p><p class="limit">No speed claim follows from these diagrams. Performance measurements, final combined-runtime qualification and the next gallery capture are separate evidence.</p></article></main><footer><p>Private engineering review · Source excerpts are expandable above. Feedback on figures and architecture decisions remains in the existing review sections.</p></footer></body></html>

@@ -52,6 +52,8 @@ ASSET_ROUTES = (
     "/outreach.js",
     "/outreach.css",
     "/outreach-nav.js",
+    "/implementation.html",
+    "/implementation.css",
 )
 VERDICTS = {"pending", "accept", "issue", "defer"}
 # Installed wheel payload roots, compared with the local checkouts for provenance.

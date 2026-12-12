@@ -97,8 +97,12 @@ class SourceState:
             figure.set_size_inches(self.size, forward=False)
             figure.subplotpars.update(**self.subplot_parameters)
             for ax, xlim, ylim, autox, autoy, original, active, in_layout in self.axes:
-                ax.set_xlim(xlim, emit=False, auto=autox)
-                ax.set_ylim(ylim, emit=False, auto=autoy)
+                # Unchanged limits are not re-set: geographic projections refuse any
+                # set_xlim/set_ylim call (static panels, ARCH-XFORM-1 X5).
+                if tuple(ax.get_xlim()) != tuple(xlim) or ax.get_autoscalex_on() != autox:
+                    ax.set_xlim(xlim, emit=False, auto=autox)
+                if tuple(ax.get_ylim()) != tuple(ylim) or ax.get_autoscaley_on() != autoy:
+                    ax.set_ylim(ylim, emit=False, auto=autoy)
                 ax.set_position(original, which="original")
                 ax.set_position(active, which="active")
                 ax.set_in_layout(in_layout)

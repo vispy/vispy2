@@ -60,6 +60,7 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
         reasons.append("colorbar titles and texts are unsupported")
     if cax.yaxis.get_offset_text().get_text():
         reasons.append("colorbar tick offsets/multipliers are unsupported")
+    reasons += _readings(colorbar)[0]
     mappable = colorbar.mappable
     parent = getattr(mappable, "axes", None)
     if parent is None or parent.figure is not cax.figure:
@@ -119,11 +120,15 @@ def scalar_values(artist: Any, count: int | None) -> tuple[list[str], Any]:
 
 
 def colorbar_record(colorbar: Any) -> dict[str, Any]:
-    """Ticks inside the colour range with Matplotlib's own labels, plus the axis label."""
+    """Ticks inside the colour range with Matplotlib's own labels, plus the axis label.
+
+    Labels are the strings Matplotlib draws (plain readings normalize ``\\$``); the source
+    artists are not changed.
+    """
     vmin, vmax = colorbar.norm.vmin, colorbar.norm.vmax
     axis = colorbar.ax.yaxis
     locations = axis.get_majorticklocs()
-    labels = [label.get_text() for label in axis.get_majorticklabels()]
+    _, labels, label, markup = _readings(colorbar)
     span = vmax - vmin
     pairs = [
         (float(t), text)
@@ -133,5 +138,27 @@ def colorbar_record(colorbar: Any) -> dict[str, Any]:
     return {
         "ticks": tuple(t for t, _ in pairs),
         "tick_labels": tuple(text for _, text in pairs),
-        "label": colorbar.ax.get_ylabel(),
+        "label": label,
+        "label_markup": markup,
     }
+
+
+def _readings(colorbar: Any) -> tuple[list[str], list[str], str, Any]:
+    """Refusals, drawn tick labels, label display string and GSP label markup (M5).
+
+    The label takes MATHTEXT as Matplotlib reads it; tick labels stay on the plain path.
+    A refused reading falls back to the source strings, which the refusal keeps unused.
+    """
+    from gsp.protocol import TextMarkup
+
+    from .mathtext import MathTextImportError, plain_tick_label, source_text
+
+    axis = colorbar.ax.yaxis
+    artists = axis.get_majorticklabels()
+    try:
+        ticks = [plain_tick_label(label, "colorbar tick label") for label in artists]
+        label, markup = source_text(axis.label, "colorbar label", colorbar.ax.get_ylabel())
+        return [], ticks, label, markup
+    except MathTextImportError as error:
+        raw = [label.get_text() for label in artists]
+        return [str(error)], raw, colorbar.ax.get_ylabel(), TextMarkup.PLAIN

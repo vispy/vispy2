@@ -36,7 +36,7 @@ Two cases stay refused until the native engine requests in GSP's `docs/datoviz-r
 - a labelled axis without ticks, because the native axis would drop the label (R3);
 - an independently hidden X or Y axis, because the remaining axis's end tick label would be clipped (R4).
 
-Hidden or partially hidden tick labels/marks and top/right ticks are rejected as well.
+Hidden or partially hidden tick labels/marks are rejected as well. Ticks on the top or right side are covered in [twin and secondary axes](#twin-and-secondary-axes).
 
 The source axes bounds describe inner plots, while GSP placements allocate outer panels including guides. This slice deliberately uses deterministic native panel allocation and guide reserves. Native fonts, colors, spines, tick placement, formatting and layout are adaptations, rather than a promise of Matplotlib pixel parity. The existing native translucent-grid composition issue remains an engine review item; the importer does not conceal it by changing grid opacity.
 
@@ -50,6 +50,107 @@ After import, source mutations have no effect on the detached scene. This first 
 APIs may also update the emitted visuals where the selected session advertises
 that capability; they do not reconnect the source artists. Use a separate session for each compiled figure in this slice. The caller owns the
 session and its lifetime.
+
+## Twin and secondary axes
+
+Twin axes, secondary axes and top/right axis sides follow ARCH-AXES-2 and the GSP `axes2` records:
+
+- **`twinx()`/`twiny()`.** The twin becomes an `AxisDomain` on its host's `View2D`, so the pair is one panel. The twin's artists bind to the domain through their attachment (`x_domain_id`/`y_domain_id`). Their positions, and DATA text, stay in the twin's own units and are never remapped onto the host range. The domain keeps the twin's limits and scale (log included), and its guide sits on the right or top.
+- **Draw order.** Axes zorder (including `delta_zorder`), then axes insertion, then artist order. Only the bottom-most axes of a twin group contributes its background patch, as in Matplotlib.
+- **`tick_right()`, `tick_top()`, `set_label_position()`.** These set the primary guide's side. Ticks on both sides, or a label on the other side from its ticks, are refused.
+- **`secondary_xaxis`/`secondary_yaxis` on `"top"`/`"bottom"`/`"left"`/`"right"`.** These are imported only when `(forward, inverse)` is recognised as a registry chain. Recognition samples 257 points over the parent's visible range, widened four times, in the parent's scaled space. It tries, in order:
+  1. affine;
+  2. reciprocal;
+  3. `log10` then affine;
+  4. affine then `exp10`;
+  5. affine, reciprocal, affine.
+
+  A candidate is accepted within 1e-9 for both the forward and the inverse, and must be strictly monotone on each defined interval of the visible range. A view crossing a reciprocal pole is therefore kept, and the guide shows its valid parts. The chosen chain is recorded as `mpl.axes.secondary.converter.recognised`. Anything else (`np.interp`, polynomials) becomes [static secondary ticks](#static-transform-fallback-x5).
+- **A secondary axis over a log parent** (GSP-SCENE-054). It is imported when the converted range is finite and positive and the secondary keeps Matplotlib's automatic base-10 `LogLocator` and `LogFormatterSciNotation`. GSP then ticks the decades of the converted range, as Matplotlib does. GSP converter guides have no minor ticks, so call `minorticks_off()` on the secondary axis.
+
+Planned refusals, each with its code in the `SemanticImportError` message:
+
+| Source | Code |
+|---|---|
+| Three or more axes on one dimension, or a twin plus a secondary axis | `mpl.axes.twin.count.unsupported` |
+| Two axes on one side | `mpl.axes.side.duplicate.unsupported` |
+| Ticks on both sides, or the label on the other side | `mpl.axes.side.mixed.unsupported` |
+| Numeric or transform secondary location | `mpl.axes.secondary.location.unsupported` |
+| Secondary axis over a symlog, logit or other nonlinear parent, or over a log parent whose converted range is not finite and positive | `mpl.axes.secondary.parent_scale.unsupported` |
+| Secondary axis on a twin | `mpl.axes.secondary.parent.unsupported` |
+| Offset spines | `mpl.axes.spine.offset.unsupported` |
+| `axes_grid1`/`axisartist` host and parasite axes | `mpl.axes.parasite.unsupported` |
+| Twin shared with a third axes | `mpl.axes.twin.link.unsupported` |
+| Twin on an equal-aspect host | `mpl.axes.twin.aspect.unsupported` |
+| Twin with its own anchor, drawn in a different box from its host | `mpl.axes.twin.position.unsupported` |
+| Secondary ticks that are neither automatic linear nor fixed, or not the automatic base-10 decades over a log parent | `mpl.axes.secondary.ticks.unsupported` |
+| A visible patch on an upper twin; a title, colorbar or shared axis drawn by a twin | `mpl.axes.twin.patch.unsupported`, `mpl.axes.twin.decoration.unsupported` |
+| Grid lines or minor ticks on a twin or secondary axis (call `minorticks_off()` on a log twin or on a secondary over a log parent) | `mpl.axes.extra_guide.grid.unsupported`, `mpl.axes.extra_guide.minor.unsupported` |
+
+Twin data painted above axes text in the group is refused, as for single axes. GSP axis styles have no tick-label or axis-label colour, so coloured labels (as in the `two_scales` gallery example) stay refused by the existing style rule.
+
+## Static transform fallback (X5)
+
+Some transforms are outside the named registry (ARCH-XFORM-1 section F, stage X5, F-21). For these, Matplotlib evaluates the transform once, at import. The panel then shows Matplotlib's projected plane as an ordinary linear `View2D`. This applies to:
+
+- `FuncScale` axes (`set_xscale("function", ...)`, `"functionlog"`) on stock rectilinear axes.
+- Registered projections other than polar, such as the stock `hammer`/`aitoff`/`mollweide`/`lambert` and custom ones from `register_projection`.
+- Cartopy `GeoAxes`, recognised only when Cartopy is already imported.
+- `axisartist` axes with a `GridHelperCurveLinear`.
+- Secondary axes whose functions are not a registry chain.
+
+Polar is not a static case. It is the named registry entry of the polar plan (P7) and is refused with `mpl.transform.polar.static.unsupported` until that entry exists.
+
+| Aspect | Behaviour |
+|---|---|
+| Geometry | Each artist path goes through Matplotlib's own `transData.transform_path_non_affine()` in float64, including its curve interpolation (Hammer lines arrive as Matplotlib's interpolated curves). The remaining affine part maps the projected plane onto the plot box, so geometry matches Matplotlib at import. Source artists, data and item ids (`mpl:artist:<axes>:<child>`, one item per source row) are unchanged. |
+| Families | Lines (with markers), segments, contour lines, scatter markers and DATA text. Bars and rectangles are included on function scales, where the axes stay separable and a rectangle stays a rectangle. Other families are refused (`mpl.transform.static.family.unsupported`). |
+| Ticks and grid | Function scales keep native axis guides with explicit ticks: Matplotlib's drawn positions, projected, with its labels and grid flags. Projections and curvilinear helpers have curved guides. Their boundary, grid, ticks and tick labels are recorded from Matplotlib's own draw as ordinary DATA paths, triangle fills and text in the projected plane, in Matplotlib's paint order. `\mathdefault` number labels become the plain text Matplotlib draws (U+2212 minus). Nothing regenerates after import. |
+| Layout | A panel with curved guides keeps Matplotlib's outer plot edges as GSP-VIEW-012 margins, because its recorded guides take no native band. |
+| Navigation | Pan and zoom act on the projected plane, and only when `ax.can_pan()` and `ax.can_zoom()` allow them. No Python runs during a gesture. |
+| Read-out | Source coordinates under the cursor need Matplotlib's inverse, so `canvas.source_readout(panel, view_xy)` reports `InverseStatus.UNSUPPORTED` with no coordinates. Picking still returns the exact source row. |
+| Labelling | `CompiledFigure.adaptations` holds one `transform.producer_static.v1` record per static panel, with the transform name (`y:scale:function`, `projection:hammer`, `axisartist:curvilinear`, `secondary:function`). The same message is in the report. A figure with such a record is never counted as live native support. |
+
+**Static secondary ticks (F-21).** A secondary axis with unrecognised functions keeps Matplotlib's drawn ticks. Each tick position goes through the secondary's own data transform and back through the parent's inverse into parent coordinates, and each tick keeps Matplotlib's label. GSP e92 has no converter-free extra guide, so the explicit positions use the identity converter: a tick `t` sits at parent value `t`, and the source function is never evaluated again. The parent panel stays a live linear panel and reads out exactly. Minor ticks stay refused, as for every extra guide.
+
+Refusals, each with its code in the `SemanticImportError` message:
+
+| Source | Code |
+|---|---|
+| Polar axes | `mpl.transform.polar.static.unsupported` |
+| `logit`, `asinh` and other scales with no approved static path | the existing nonlinear-scale refusal, naming the scale |
+| Affine part that rotates or shears the projected plane | `mpl.transform.static.affine.unsupported` |
+| Artist families without exact projected geometry (images, meshes, general patches, outline edges, and rectangles on non-separable transforms) | `mpl.transform.static.family.unsupported` |
+| Non-finite projected vertices, or projected coordinates beyond float32 precision | `mpl.transform.static.undefined.unsupported` |
+| Geometry reaching past a non-rectangular axes boundary that clips it | `mpl.transform.static.clip.unsupported` |
+| Recorded guide strokes past the plot box (outward or corner ticks), hatched or image guides, guides cut by a non-rectangular clip | `mpl.transform.static.guide.unsupported` |
+| Shared axes or a box aspect on a static panel | the shared-axes and box-aspect messages, naming the static transform |
+
+GSP-SCENE-026 grants the panel clip scope to DATA text only. Recorded guide strokes therefore keep the plot clip. A stroke on the plot-box edge loses any width past the box, and the report says how many strokes are affected. Outward ticks are refused until GSP allows the panel clip scope for paths.
+
+## Math text
+
+Matplotlib mathtext follows PLAN-MATH-1 stage M5 and the GSP `TextMarkup` records. For each visible source `Text`, VisPy2 reads the original string with its `usetex` and `parse_math` flags exactly as Matplotlib 3.11 draws it: `Text._preprocess_math` applied to each line. It then sends the string Matplotlib draws, with its markup:
+
+- Axis labels (including secondary axes), panel titles, `suptitle`, legend titles and entries, the colorbar label, axes `text`/`annotate`, and mplot3d axis labels and titles carry `MATHTEXT` when Matplotlib typesets them, that is, when a line has an even, positive count of unescaped `$` and `parse_math` is on. The string is sent **unchanged**. Mixed plain and math (`"time $t$ (s)"`) is one string.
+- Otherwise the text is `PLAIN`, and Matplotlib draws it with every `\$` shown as `$`. VisPy2 sends a **detached display copy** with exactly that normalization (`str.replace(r"\$", "$")`): `r"Price \$5 $"` is sent as `"Price $5 $"`. The copy is never re-read as math, even when it then holds two dollars, so price text needs no formula engine. Odd dollar counts, escape-only strings and lines that each hold one dollar are all plain this way.
+- `parse_math=False` sends the string verbatim, backslashes included, as Matplotlib draws it.
+- Source artists and strings are never modified; only the semantic copy of a plain reading differs from the source string.
+- Tick labels never take markup. They keep the plain path, including log decades (`10²`), get the same `\$` normalization (unless their `parse_math` is off), and other math tick labels stay refused.
+
+Formulas are checked by the renderer, never by VisPy2. For a figure containing MATHTEXT, a session without `text.markup.mathtext.v1` is refused before drawing. Plain-only figures do not require this capability. Other refusals carry these codes:
+
+| Source | Code |
+|---|---|
+| `usetex` | `mpl.text.usetex.unsupported` |
+| Session without `text.markup.mathtext.v1` (old runtimes, the native formula gate off) | `mpl.text.mathtext.capability.missing` |
+| Renderer refusal of one formula (deferred `\substack`, `\widehat`, `\widetilde`, `\widebar`; `matrix`, `cases`; unknown commands) | `mpl.text.mathtext.<construct>.unsupported`, with the GSP message, owner and byte offset |
+| DATA formula on a log, symlog or twin panel, where the renderer cannot anchor it | `mpl.text.mathtext.data_anchor.unsupported` |
+| Math on several lines (MC1): a math line in a multi-line string | `mpl.text.mathtext.multiline.unsupported` |
+| `math_fontfamily`/`mathtext.fontset` other than `dejavusans`, or `mathtext.default` other than `normal` | `mpl.text.mathtext.fontset.unsupported`, `mpl.text.mathtext.default_style.unsupported` |
+| Math colorbar tick labels | `mpl.text.mathtext.tick_label.unsupported` |
+
+Formulas Matplotlib itself cannot parse fail in the source figure first. There is no dummy glyph, raster or Unicode substitute. A formula `suptitle` reserves at least Matplotlib's measured extent. VisPy2's own plotting API (`vispy2.Figure`) still sends plain strings.
 
 ## Example and acceptance
 

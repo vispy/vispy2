@@ -79,9 +79,12 @@ def legend_record(
 
     texts = legend.get_texts()
     labels = [_plain(text, "legend label", reasons) for text in texts]
+    # Source labels trace entries to artists; the drawn (display) copies go to GSP.
+    readings = [_reading(text, "legend label", reasons) for text in texts]
     colors = {_rgba_key(text.get_color(), text.get_alpha()) for text in texts}
     title_text = legend.get_title()
     title = title_text.get_text() if title_text.get_visible() else ""
+    title, title_markup = _reading(title_text, "legend title", reasons) if title else ("", "plain")
     if title:
         _plain(title_text, "legend title", reasons)
         colors.add(_rgba_key(title_text.get_color(), title_text.get_alpha()))
@@ -124,7 +127,14 @@ def legend_record(
             continue
         handle = _handle(drawn, px, label, reasons)
         if handle is not None:
-            entries.append({"label": label, "handle": handle, "artist_ids": tuple(linked)})
+            entries.append(
+                {
+                    "label": readings[index][0],
+                    "markup": readings[index][1],
+                    "handle": handle,
+                    "artist_ids": tuple(linked),
+                }
+            )
     if not labels:
         # Entries that were refused already carry their own reasons.
         reasons.append("legend has no entries")
@@ -135,6 +145,7 @@ def legend_record(
     return [], {
         "location": location,
         "title": title or None,
+        "title_markup": title_markup,
         "text_rgba": colors.pop(),
         "entries": tuple(entries),
         "frame": frame,
@@ -207,11 +218,21 @@ def _plain(text: Any, what: str, reasons: list[str]) -> str:
     value = text.get_text()
     if "\n" in value:
         reasons.append(f"multi-line {what} is unsupported")
-    if text.get_usetex() or (value.count("$") >= 2 and "\\$" not in value):
-        reasons.append(f"mathtext or TeX in a {what} is unsupported")
     if text.get_rotation() != 0:
         reasons.append(f"rotated {what} is unsupported")
     return value
+
+
+def _reading(text: Any, what: str, reasons: list[str]) -> tuple[str, str]:
+    """Display string and GSP markup value of a legend text as Matplotlib draws it (M5)."""
+    from .mathtext import MathTextImportError, source_text
+
+    try:
+        display, markup = source_text(text, what)
+        return display, markup.value
+    except MathTextImportError as error:
+        reasons.append(str(error))
+        return str(text.get_text()), "plain"
 
 
 def _solid(style: Any) -> bool:
@@ -461,6 +482,7 @@ def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
     """
     from gsp.protocol import (
         LegendEntry,
+        TextMarkup,
         LegendFrame,
         LegendGuide,
         LegendHandle,
@@ -516,7 +538,9 @@ def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
                 if handle.get("dash") is None
                 else StrokeDash(handle["dash"][1], handle["dash"][0]),
             )
-        entries.append(LegendEntry(entry["label"], gsp_handle, linked))
+        entries.append(
+            LegendEntry(entry["label"], gsp_handle, linked, markup=TextMarkup(entry["markup"]))
+        )
     frame = record["frame"]
     return LegendGuide(
         f"mpl:legend:{axis.source_index}",
@@ -524,6 +548,7 @@ def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
         tuple(entries),
         location=LegendLocation(record["location"]),
         title=record["title"],
+        title_markup=TextMarkup(record["title_markup"]),
         text_rgba=record["text_rgba"],
         frame=LegendFrame(**frame) if frame["visible"] else LegendFrame(visible=False),
         layout=LegendLayout(**record["layout"]),

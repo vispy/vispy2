@@ -286,8 +286,12 @@ class FigureCanvasNative(FigureCanvasBase):
             ) or not host.capabilities.supports_extension(RETAINED_2D_CAPABILITY):
                 raise RuntimeError("native pyplot requires GSP retained 2D value transactions")
             _require_paint_order(host, compiled.scene)
+            _require_mplot3d(host, compiled.scene)
+            _require_axes2(host, compiled.scene)
+            _require_text_markup(host, compiled.scene)
             compiled = _layout_for_host(host, compiled)
-            host.render(compiled.scene)
+            with _text_markup_refusals():
+                host.render(compiled.scene)
         except BaseException:
             session.close()
             raise
@@ -296,6 +300,18 @@ class FigureCanvasNative(FigureCanvasBase):
 
     def _update(self, compiled: CompiledFigure) -> None:
         assert self._compiled is not None
+        if compiled.scene.views3d or self._compiled.scene.views3d:
+            # Native 3D scenes are compiled once; the 2D value-update path cannot carry them.
+            from .mpl_bridge.mplot3d import Mplot3DImportError
+
+            raise Mplot3DImportError(
+                "mpl.mplot3d.update.unsupported",
+                "authoring changes after a native 3D figure is shown are unsupported; "
+                "recreate the figure",
+            )
+        from .mpl_bridge.axes2 import refuse_axes2_update
+
+        refuse_axes2_update(self._compiled.scene, compiled.scene)
         native = {v.id: v for v in self.native_views}
         authored = {v.id: v for v in self._compiled.scene.views2d}
         views = []
@@ -320,11 +336,22 @@ class FigureCanvasNative(FigureCanvasBase):
                 )
             views.append(proposed)
         compiled = _layout_for_host(self._session, compiled)
-        scene = replace(compiled.scene, views2d=tuple(views))
-        _require_paint_order(self._session, scene)
-        self._session.update_scene_2d(
-            scene, expected_revision=self._session.scene_revision(scene.id), scene_id=scene.id
+        from .mpl_bridge.axes2 import navigated_domains
+
+        scene = replace(
+            compiled.scene,
+            views2d=tuple(views),
+            # Twin ranges follow their view's live navigation (F6), not the authored range.
+            axis_domains=navigated_domains(
+                compiled.scene.views2d, tuple(views), compiled.scene.axis_domains
+            ),
         )
+        _require_paint_order(self._session, scene)
+        _require_text_markup(self._session, scene)
+        with _text_markup_refusals():
+            self._session.update_scene_2d(
+                scene, expected_revision=self._session.scene_revision(scene.id), scene_id=scene.id
+            )
         # Keep authored ranges separate from native ranges for subsequent reconciliation.
         self._compiled = compiled
 
@@ -342,17 +369,50 @@ class FigureCanvasNative(FigureCanvasBase):
             return ()
         return tuple(d.message for d in self._compiled.report) + tuple(self._session.diagnostics)
 
+    @property
+    def adaptations(self) -> tuple[Any, ...]:
+        """Outcome adaptations of the compiled figure (``transform.producer_static.v1``).
+
+        A figure with any adaptation is never counted as live native support.
+        """
+        return () if self._compiled is None else self._compiled.adaptations
+
+    def source_readout(self, panel: int, view_xy: Any) -> Any:
+        """Source coordinates at a native View2D position of panel ``panel``.
+
+        Exact for linear panels; ``UNSUPPORTED`` with no coordinates for a static
+        (Matplotlib-projected) panel, whose inverse needs Python (ARCH-XFORM-1 F).
+        """
+        from .mpl_bridge.static_xform import static_readout
+
+        self._require_owner()
+        if self._compiled is None:
+            raise RuntimeError("draw the figure before reading source coordinates")
+        view_id = self._compiled.scene.views2d[panel].id
+        projected = [a for a in self.adaptations if a.view_id == view_id and a.projected]
+        return static_readout(projected[0] if projected else None, view_xy)
+
     def sync_native_limits(self) -> None:
         """Explicitly copy native limits into source axes, without callbacks.
 
         Source getters otherwise report authored limits. Synchronize before further
         authoring, not while a source update is pending, to avoid discarding edits.
+        A static panel's native limits live in Matplotlib's projected plane, which has
+        no source limits without Python; such figures refuse synchronization.
         """
         self._require_owner()
         if self._compiled is None or self._closed:
             raise RuntimeError("show the figure before synchronizing native limits")
         if self._pending_draw or self.figure.stale or self._range_requests:
             raise RuntimeError("draw pending authored changes before synchronizing native limits")
+        projected = [a.source_id for a in self.adaptations if a.projected]
+        if projected:
+            from .mpl_bridge.static_xform import STATIC_SYNC
+
+            raise SemanticImportError(
+                f"{STATIC_SYNC}: {', '.join(projected)} show Matplotlib's projected plane; "
+                "its native limits have no source limits without Python"
+            )
         views = self.native_views
         with _authoring(self.figure):
             for ax, view in zip(self._panel_axes(), views, strict=True):
@@ -375,6 +435,7 @@ class FigureCanvasNative(FigureCanvasBase):
             self.draw()
         if not self._shown and not self._closed:
             assert self._compiled is not None
+            _require_static_navigation(self._compiled)
             self._session.show(scene_id=self._compiled.scene.id)
             self._shown = True
 
@@ -497,6 +558,67 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
         "figure",
     )
     return replace(compiled, scene=scene, report=(*compiled.report, note))
+
+
+def _require_static_navigation(compiled: CompiledFigure) -> None:
+    """Refuse an interactive window the adapter cannot restrict (ARCH-XFORM-1 F).
+
+    A static panel navigates only as ``ax.can_pan()``/``ax.can_zoom()`` allow. GSP e92
+    has no per-View2D navigation policy and the Datoviz adapter enables pan and zoom on
+    every View2D at ``show()``, so a static panel that forbids either is refused here
+    rather than given a controller Matplotlib does not allow. Offscreen capture and
+    ``savefig`` stay available.
+    """
+    from .mpl_bridge.static_xform import NAVIGATION_POLICY_DEPENDENCY, STATIC_NAVIGATION
+
+    locked = [a for a in compiled.adaptations if a.projected and not (a.pan and a.zoom)]
+    if locked:
+        names = ", ".join(
+            f"{a.source_id} ({a.transform}: pan {'allowed' if a.pan else 'forbidden'}, "
+            f"zoom {'allowed' if a.zoom else 'forbidden'})"
+            for a in locked
+        )
+        raise SemanticImportError(
+            f"{STATIC_NAVIGATION}: {names}; an interactive window needs "
+            f"{NAVIGATION_POLICY_DEPENDENCY} (not in GSP e92). Offscreen capture and savefig "
+            "remain available."
+        )
+
+
+def _require_mplot3d(host: Any, scene: Any) -> None:
+    """Refuse native 3D scenes by name on sessions without the 3D box and guide."""
+    if scene.views3d:
+        from .mpl_bridge.mplot3d import require_mplot3d_capabilities
+
+        require_mplot3d_capabilities(host, scene)
+
+
+def _require_axes2(host: Any, scene: Any) -> None:
+    """Refuse twin/side/secondary scenes by GSP code on sessions without AXES-2 (F7)."""
+    from .mpl_bridge.axes2 import require_axes2_capabilities
+
+    require_axes2_capabilities(host, scene)
+
+
+def _require_text_markup(host: Any, scene: Any) -> None:
+    """Refuse MATHTEXT by capability name on sessions without text.markup.mathtext.v1."""
+    from .mpl_bridge.mathtext import require_text_markup
+
+    require_text_markup(host, scene)
+
+
+@contextmanager
+def _text_markup_refusals() -> Iterator[None]:
+    """Report a provider's GSP text-markup refusal (check or measure) in source terms."""
+    try:
+        yield
+    except Exception as error:
+        from .mpl_bridge.mathtext import provider_refusal
+
+        refusal = provider_refusal(error)
+        if refusal is None:
+            raise
+        raise refusal from error
 
 
 def _require_paint_order(host: Any, scene: Any) -> None:

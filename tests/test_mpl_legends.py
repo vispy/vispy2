@@ -86,9 +86,7 @@ def test_line_marker_and_scatter_entries_map_to_their_visuals():
     assert first.linked_visual_ids != second.linked_visual_ids
 
 
-def test_multi_column_legend_matches_matplotlib_column_geometry():
-    """GSP-SCENE-027: columns, column spacing and per-column widths follow Matplotlib."""
-    from gsp_datoviz.legends import _TextMetrics, resolve_legend_box
+def _multi_column_figure():
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
     def build(ax):
@@ -99,19 +97,35 @@ def test_multi_column_legend_matches_matplotlib_column_geometry():
 
     figure = _figure(build)
     FigureCanvasAgg(figure).draw()
+    return figure
+
+
+def test_multi_column_legend_records_matplotlib_columns():
+    """GSP-SCENE-027: the producer records Matplotlib's column count and spacing."""
+    (legend,) = _compile(_multi_column_figure()).scene.legend_guides
+    assert legend.layout.columns == 3
+    assert legend.layout.column_spacing_px == pytest.approx(1.5 * legend.layout.font_size_px)
+
+
+def test_multi_column_legend_matches_matplotlib_column_geometry():
+    """GSP-SCENE-027: the gsp-datoviz legend resolver places columns where Matplotlib does.
+
+    This checks the native adapter's layout of the producer's record, so it needs the
+    optional gsp-datoviz package; the producer half runs everywhere (test above).
+    """
+    legends = pytest.importorskip(
+        "gsp_datoviz.legends", reason="the legend layout resolver belongs to gsp-datoviz"
+    )
+    figure = _multi_column_figure()
     ax = figure.axes[0]
     drawn = ax.get_legend()
-    compiled = _compile(figure)
-    (legend,) = compiled.scene.legend_guides
-    layout = legend.layout
-    assert layout.columns == 3
-    assert layout.column_spacing_px == pytest.approx(1.5 * layout.font_size_px)
+    (legend,) = _compile(figure).scene.legend_guides
     # Lay the guide out with Matplotlib's own text widths: the handle boxes must
     # land where Matplotlib drew them (x exactly; rows are top-aligned per column).
     widths = tuple(t.get_window_extent().width for t in drawn.get_texts())
     height = figure.bbox.height
     plot = (ax.bbox.x0, height - ax.bbox.y1, ax.bbox.width, ax.bbox.height)
-    box = resolve_legend_box(legend, plot, _TextMetrics(widths, 0.0), 1.0)
+    box = legends.resolve_legend_box(legend, plot, legends._TextMetrics(widths, 0.0), 1.0)
     frame = drawn.get_window_extent()
     assert box.x == pytest.approx(frame.x0, abs=0.5)
     assert box.width == pytest.approx(frame.width, abs=1.0)
@@ -140,7 +154,13 @@ def test_multi_column_legend_matches_matplotlib_column_geometry():
             lambda ax: (ax.plot([0, 1], "--", gapcolor="r", label="a"), ax.legend()),
             "gap-coloured",
         ),
-        (lambda ax: (ax.plot([0, 1], label="$x^2$"), ax.legend()), "mathtext"),
+        (
+            lambda ax: (
+                ax.plot([0, 1], label="$x^2$"),
+                ax.legend().get_texts()[0].set_math_fontfamily("cm"),
+            ),
+            "fontset",
+        ),
         (lambda ax: (ax.plot([0, 1], label="a\nb"), ax.legend()), "multi-line"),
         (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(shadow=True)), "shadow"),
         (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(markerfirst=False)), "markerfirst"),

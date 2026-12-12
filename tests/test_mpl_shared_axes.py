@@ -83,14 +83,16 @@ def test_partially_hidden_tick_labels_are_refused():
         _compile(figure)
 
 
-def test_shared_fixed_aspect_and_twin_axes_stay_refused():
+def test_shared_fixed_aspect_and_twin_on_equal_aspect_stay_refused():
     figure, axes = _subplots(1, 2, sharey=True)
     axes[0].set_aspect("equal")
     with pytest.raises(SemanticImportError, match="fixed aspect"):
         _compile(figure)
+    # ARCH-AXES-2 imports twin axes (test_mpl_axes2.py); an equal-aspect host stays refused.
     figure, ax = _subplots()
+    ax.set_aspect("equal")
     ax.twinx().plot([0, 1], [0, 1])
-    with pytest.raises(SemanticImportError):
+    with pytest.raises(SemanticImportError, match="mpl.axes.twin.aspect.unsupported"):
         _compile(figure)
 
 

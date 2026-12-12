@@ -1,0 +1,595 @@
+"""ARCH-3D-1 stage 3D-6: native import of Matplotlib mplot3d figures.
+
+GPU-free tests check the camera against Matplotlib's own projection, the DATA box, the
+guide record, source immutability and every named refusal. Native tests (matched runtime
+with ``view3d.data_box.v1`` and ``guide.axes3d.v1``; run under the GPU lock) render
+offscreen and compare marker pixels with Matplotlib's projection.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import itertools
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pytest  # noqa: E402
+from gsp.protocol import (  # noqa: E402
+    DepthMode,
+    MarkerVisual,
+    MeshColorMode,
+    MeshShading,
+    MeshVisual,
+    OrthographicProjection3D,
+    PathVisual,
+    PerspectiveProjection3D,
+    PointVisual,
+    TextVisual,
+    TickSpecKind,
+    project_view3d_data_point,
+)
+from mpl_toolkits.mplot3d import proj3d  # noqa: E402
+
+from vispy2.mpl_bridge.mplot3d import Mplot3DImportError  # noqa: E402
+from vispy2.mpl_bridge.mplot3d_camera import (  # noqa: E402
+    axes_data_box,
+    axes_view3d,
+    principal_point_px,
+)
+from vispy2.mpl_bridge.semantic import SemanticImportError, compile_figure  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _close():
+    yield
+    plt.close("all")
+
+
+def _axes(**figure):
+    fig = plt.figure(**figure)
+    return fig, fig.add_subplot(projection="3d")
+
+
+def _panel_px(scene, panel_id, fig):
+    """Panel rectangle in display pixels (x0, y0, w, h), y up, from the scene placement."""
+    width, height = fig.bbox.width, fig.bbox.height
+    rect = next(p for p in scene.panel_layout.placements if p.panel_id == panel_id)
+    r = rect.allocation_rect
+    return (r.left * width, (1.0 - r.top - r.height) * height, r.width * width, r.height * height)
+
+
+def _gsp_px(view, rect, points):
+    x0, y0, w, h = rect
+    out = []
+    for point in points:
+        n = project_view3d_data_point(view, tuple(point), aspect_ratio=w / h)
+        out.append((x0 + (n[0] + 1) * 0.5 * w, y0 + (n[1] + 1) * 0.5 * h))
+    return np.asarray(out)
+
+
+def _mpl_px(ax, points):
+    # Matplotlib's own pipeline: projection matrix, then the axes data transform.
+    x, y, _ = proj3d.proj_transform(*np.asarray(points).T, ax.get_proj())
+    return ax.transData.transform(np.column_stack([x, y]))
+
+
+# ---------------------------------------------------------------------------------------
+# Camera projection oracle
+# ---------------------------------------------------------------------------------------
+
+VIEWS = [(30, -60, 0), (-45, 130, 0), (89, 10, 0), (120, 30, 0), (20, 40, 25), (0, 0, -30)]
+PROJECTIONS = [("ortho", None), ("persp", 1.0), ("persp", 0.5), ("persp", 3.0)]
+FIGURES = [((6.4, 4.8), 100), ((4.0, 6.0), 100), ((8.0, 3.0), 100), ((6.4, 4.8), 200)]
+OFFSETS = [(0.0, 0.0), (1.0e6, 5.0e7)]
+
+
+@pytest.mark.parametrize("figure", FIGURES, ids=lambda f: f"{f[0][0]}x{f[0][1]}@{f[1]}")
+@pytest.mark.parametrize("offset", OFFSETS, ids=lambda o: f"offset{o[0]:g}")
+def test_projection_matches_matplotlib_over_views_sizes_dpi_and_offsets(figure, offset):
+    """The native camera of the panel projects DATA points onto Matplotlib's pixels.
+
+    Orthographic is exact. GSP perspective has no lens shift, so the panel is centred on
+    Matplotlib's principal point and the camera looks along Matplotlib's view axis; the
+    only residual is the half-pixel snap of the panel edges (well under 0.05 px).
+    """
+    rng = np.random.default_rng(3)
+    worst = {"ortho": 0.0, "persp": 0.0}
+    for (elev, azim, roll), (kind, focal), box in itertools.product(
+        VIEWS, PROJECTIONS, (None, (2.0, 1.0, 0.6))
+    ):
+        fig, ax = _axes(figsize=figure[0], dpi=figure[1])
+        limits = ((-2 + offset[0], 5 + offset[0]), (10.0, 14.0), (-0.5 + offset[1], 30 + offset[1]))
+        points = np.column_stack([rng.uniform(lo, hi, 25) for lo, hi in limits])
+        ax.plot(*points[:2].T, color="k")
+        ax.set_xlim(*limits[0]), ax.set_ylim(*limits[1]), ax.set_zlim(*limits[2])
+        if box:
+            ax.set_box_aspect(box)
+        ax.view_init(elev, azim, roll)
+        ax.set_proj_type(kind, **({} if focal is None else {"focal_length": focal}))
+        scene = compile_figure(fig).scene
+        fig.canvas.draw()
+        view = scene.views3d[0]
+        expected = PerspectiveProjection3D if kind == "persp" else OrthographicProjection3D
+        assert isinstance(view.projection, expected)
+        rect = _panel_px(scene, view.panel_id, fig)
+        error = np.hypot(*(_gsp_px(view, rect, points) - _mpl_px(ax, points)).T).max()
+        worst[kind] = max(worst[kind], float(error))
+        plt.close(fig)
+    assert worst["ortho"] < 1e-5
+    assert worst["persp"] < 0.05
+
+
+@pytest.mark.parametrize("focal", [0.5, 1.0, 3.0])
+@pytest.mark.parametrize("box", [None, (2.0, 1.0, 0.6), (1.0, 1.0, 3.0)])
+@pytest.mark.parametrize("zoom", [0.7, 1.0, 1.3])
+def test_perspective_is_exact_on_the_view_axis_and_the_w3_aim_is_not(focal, box, zoom):
+    """Negative control: the earlier W3 camera (panel centred on the axes box, aimed at the
+    window centre) misses Matplotlib by up to about half a pixel; centring the same-size
+    panel on the principal point makes the projection exact."""
+    rng = np.random.default_rng(11)
+    exact = w3 = 0.0
+    for elev, azim, roll in VIEWS:
+        fig, ax = _axes(figsize=(6.4, 4.8), dpi=200)
+        ax.set_xlim(0, 1), ax.set_ylim(0, 1), ax.set_zlim(0, 1)
+        corners = np.array(list(itertools.product((0.0, 1.0), repeat=3)))
+        points = np.concatenate([corners, rng.uniform(0.0, 1.0, (30, 3))])
+        ax.plot(*points[:2].T, color="k")
+        ax.set_box_aspect(box, zoom=zoom)
+        ax.view_init(elev, azim, roll)
+        ax.set_proj_type("persp", focal_length=focal)
+        fig.canvas.draw()
+        b = ax.bbox
+        cx, cy = principal_point_px(ax)
+        on_axis = (cx - b.width / 2, cy - b.height / 2, b.width, b.height)
+        on_box = (b.x0, b.y0, b.width, b.height)
+        expected = _mpl_px(ax, points)
+        for rect, name in ((on_axis, "exact"), (on_box, "w3")):
+            view = axes_view3d(ax, "v", "p", axes_data_box(ax), rect)
+            error = np.hypot(*(_gsp_px(view, rect, points) - expected).T).max()
+            if name == "exact":
+                exact = max(exact, float(error))
+            else:
+                w3 = max(w3, float(error))
+        plt.close(fig)
+    assert exact < 1e-6
+    assert w3 > 1e-3
+    if focal == 0.5 and zoom == 1.3:
+        assert w3 > 0.5  # the old formula fails the 0.5 px acceptance here
+
+
+def test_perspective_panel_is_centred_on_the_principal_point_and_room_for_guides():
+    fig, axs = plt.subplots(2, 3, subplot_kw={"projection": "3d"}, figsize=(9, 6))
+    for ax in axs.flat:
+        ax.plot([0, 1], [0, 1], [0, 1])
+    axs.flat[1].set_proj_type("ortho")
+    compiled = compile_figure(fig)
+    scene = compiled.scene
+    fig.canvas.draw()
+    assert not [
+        d for d in compiled.report if d.code == "mpl.mplot3d.adapted" and "view axis" in d.message
+    ]
+    rects = [_panel_px(scene, f"mpl:panel:{i}", fig) for i in range(6)]
+    for ax, (x0, y0, w, h) in zip(axs.flat, rects):
+        box = ax.bbox
+        centre = (
+            ((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2)
+            if ax._focal_length == np.inf
+            else principal_point_px(ax)
+        )
+        # Edges are whole logical pixels, so the centre is within half a pixel.
+        assert abs(x0 + w / 2 - centre[0]) <= 0.5 + 1e-6
+        assert abs(y0 + h / 2 - centre[1]) <= 0.5 + 1e-6
+        for edge in (x0, x0 + w, y0, y0 + h):
+            assert abs(edge - round(edge)) < 1e-6
+        assert x0 <= box.x0 + 1e-6 and x0 + w >= box.x1 - 1e-6
+        assert y0 <= box.y0 + 1e-6 and y0 + h >= box.y1 - 1e-6
+    for a, b in itertools.combinations(rects, 2):
+        apart_x = a[0] + a[2] <= b[0] + 1e-6 or b[0] + b[2] <= a[0] + 1e-6
+        apart_y = a[1] + a[3] <= b[1] + 1e-6 or b[1] + b[3] <= a[1] + 1e-6
+        assert apart_x or apart_y
+
+
+def test_perspective_box_at_the_figure_edge_keeps_the_aimed_camera_and_reports_it():
+    """A box touching the figure cannot have a panel centred on the view axis that covers
+    it; the panel stays on the box centre, the camera aims (W3, sub-pixel) and the report
+    says so."""
+    fig = plt.figure(figsize=(6, 4))
+    ax = fig.add_axes((0, 0, 1, 1), projection="3d")
+    points = np.random.default_rng(5).uniform(0.0, 1.0, (30, 3))
+    ax.plot(*points[:2].T, color="k")
+    compiled = compile_figure(fig)
+    fig.canvas.draw()
+    notes = [
+        d for d in compiled.report if d.code == "mpl.mplot3d.adapted" and "view axis" in d.message
+    ]
+    assert [d.source_id for d in notes] == ["axes:0"]
+    view = compiled.scene.views3d[0]
+    rect = _panel_px(compiled.scene, view.panel_id, fig)
+    assert np.hypot(*(_gsp_px(view, rect, points) - _mpl_px(ax, points)).T).max() < 1.0
+
+
+# ---------------------------------------------------------------------------------------
+# DATA box, data and guides
+# ---------------------------------------------------------------------------------------
+
+
+def test_data_box_is_matplotlib_limits_with_margins_and_box_aspect():
+    fig, ax = _axes()
+    ax.plot([0, 3], [1, 2], [10, 40])
+    ax.set_box_aspect((3, 1, 2), zoom=1.3)
+    scene = compile_figure(fig).scene
+    box = scene.views3d[0].data_box
+    fig.canvas.draw()
+    assert box.limits == tuple(
+        (float(lo), float(hi)) for lo, hi in (ax.get_xlim(), ax.get_ylim(), ax.get_zlim())
+    )
+    assert box.limits[0][0] < 0.0 and box.limits[0][1] > 3.0  # Matplotlib's own margins
+    assert np.allclose(box.box_aspect, ax._box_aspect, rtol=0, atol=0)
+    assert scene.axes3d_guides[0].limits == box.limits
+
+
+def test_line_keeps_source_float64_vertices_colour_width_and_gaps():
+    fig, ax = _axes(dpi=100)
+    x = np.array([1e6 + 0.5, 1e6 + 1.25, np.nan, 1e6 + 2.0, 1e6 + 3.0, 1e6 + 3.5])
+    y = np.array([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+    z = np.array([5.0, 4.0, 3.0, 2.0, 1.0, 0.0])
+    before = x.copy(), y.copy(), z.copy()
+    ax.plot(x, y, z, color="#123456", linewidth=2.0)
+    scene = compile_figure(fig).scene
+    (path,) = [v for v in scene.visuals if isinstance(v, PathVisual)]
+    assert path.coordinate_space.value == "data"
+    assert path.positions.dtype == np.float64
+    assert path.path_lengths == (2, 3)
+    keep = np.isfinite(x)
+    assert np.array_equal(path.positions, np.column_stack([x, y, z])[keep])
+    assert tuple(path.colors[0]) == (0x12, 0x34, 0x56, 255)
+    assert path.widths == pytest.approx(2.0 * 100 / 72)
+    for original, now in zip(before, (x, y, z)):
+        assert np.array_equal(original, now, equal_nan=True)
+    assert not np.shares_memory(path.positions, x)
+
+
+def test_scatter_keeps_source_order_sizes_and_colours_not_depth_sorted():
+    fig, ax = _axes(dpi=72)
+    xyz = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [2.0, 0.5, -1.0], [-1.0, 2.0, 3.0]])
+    sizes = np.array([10.0, 40.0, 90.0, 160.0])
+    ax.scatter(*xyz.T, s=sizes, c=[0.0, 1.0, 2.0, 3.0], cmap="viridis", depthshade=False)
+    ax.view_init(10, 200)
+    fig.canvas.draw()  # Matplotlib's draw depth-sorts its private draw-time state.
+    scene = compile_figure(fig).scene
+    (points,) = [v for v in scene.visuals if isinstance(v, PointVisual)]
+    assert np.array_equal(points.positions, xyz)
+    expected = plt.get_cmap("viridis")(np.linspace(0, 1, 4))
+    assert np.array_equal(points.colors, np.rint(expected * 255).astype(np.uint8))
+    # Default scatter edges are face-coloured 1 pt strokes: an exactly larger disc.
+    assert np.allclose(points.sizes, np.sqrt(sizes) + 1.0)
+
+
+def test_scatter_marker_shapes_map_exactly_or_refuse():
+    fig, ax = _axes()
+    ax.scatter([0, 1], [0, 1], [0, 1], marker="s", linewidths=0, depthshade=False)
+    ax.scatter([0, 1], [1, 0], [0, 1], marker="D", linewidths=0, depthshade=False)
+    visuals = compile_figure(fig).scene.visuals
+    assert [v.shape.value for v in visuals if isinstance(v, MarkerVisual)] == [
+        "square",
+        "diamond",
+    ]
+    fig, ax = _axes()
+    ax.scatter([0, 1], [0, 1], [0, 1], marker="*", depthshade=False)
+    with pytest.raises(Mplot3DImportError, match=r"^mpl\.mplot3d\.marker\.unsupported"):
+        compile_figure(fig)
+
+
+def test_surface_becomes_an_unlit_depth_tested_mesh_with_source_vertices_and_colours():
+    fig, ax = _axes()
+    x, y = np.meshgrid(np.linspace(0.0, 1.0, 4), np.linspace(10.0, 12.0, 3))
+    z = x * y
+    surface = ax.plot_surface(x, y, z, cmap="viridis", linewidth=0, antialiased=False)
+    scene = compile_figure(fig).scene
+    (mesh,) = [v for v in scene.visuals if isinstance(v, MeshVisual)]
+    assert mesh.coordinate_space.value == "data" and mesh.positions.dtype == np.float64
+    assert mesh.shading is MeshShading.UNLIT_RGBA and mesh.color_mode is MeshColorMode.FACE
+    assert mesh.depth_test is DepthMode.ENABLED and mesh.depth_write is DepthMode.ENABLED
+    quads = surface._faces  # source polygons, in source order (not depth-sorted)
+    assert np.array_equal(mesh.positions, quads.reshape(-1, 3))
+    assert len(mesh.faces) == 2 * len(quads)
+    expected = np.rint(np.repeat(surface._facecolor3d, 2, axis=0) * 255).astype(np.uint8)
+    assert np.array_equal(mesh.color, expected)
+
+
+def test_sphere_pole_quads_drop_only_their_zero_area_triangles():
+    fig, ax = _axes()
+    u, v = np.linspace(0, 2 * np.pi, 12), np.linspace(0, np.pi, 8)
+    x, y = np.outer(np.cos(u), np.sin(v)), np.outer(np.sin(u), np.sin(v))
+    ax.plot_surface(x, y, np.outer(np.ones(12), np.cos(v)))
+    (mesh,) = [v for v in compile_figure(fig).scene.visuals if isinstance(v, MeshVisual)]
+    corners = mesh.positions[mesh.faces]
+    area = np.linalg.norm(
+        np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1
+    )
+    assert np.all(area > 0) and len(mesh.faces) < 2 * 11 * 7
+
+
+def test_wireframe_keeps_each_source_line_colour_and_width():
+    fig, ax = _axes(dpi=72)
+    x, y = np.meshgrid(np.linspace(0, 1, 5), np.linspace(0, 1, 5))
+    wire = ax.plot_wireframe(
+        x, y, x + y, rstride=2, cstride=2, colors=["r", "g"], linewidths=[1, 3]
+    )
+    (path,) = [v for v in compile_figure(fig).scene.visuals if isinstance(v, PathVisual)]
+    lines = [np.asarray(line) for line in wire._segments3d]
+    assert path.path_lengths == tuple(len(line) for line in lines)
+    assert np.array_equal(path.positions, np.concatenate(lines))
+    reds = np.array([255, 0, 0, 255], dtype=np.uint8)
+    assert np.array_equal(path.colors[0], reds) and path.colors[1][1] > 0
+    assert np.allclose(path.widths[:2], [1.0, 3.0])
+
+
+def test_guide_labels_ticks_panes_grid_and_title():
+    fig, ax = _axes()
+    ax.plot([0, 4], [0, 2], [0, 1])
+    ax.set_xlim(0, 4)
+    ax.set_xticks([0, 1.5, 4])
+    ax.set_xlabel("time"), ax.set_zlabel("height")
+    ax.xaxis.set_pane_color((1.0, 0.0, 0.0, 1.0))
+    ax.grid(False)
+    ax.set_title("A title")
+    scene = compile_figure(fig).scene
+    (guide,) = scene.axes3d_guides
+    x, y, z = guide.axes
+    assert (x.label_text, y.label_text, z.label_text) == ("time", None, "height")
+    assert x.tick_spec.kind is TickSpecKind.EXPLICIT
+    assert x.tick_spec.explicit_values == (0.0, 1.5, 4.0)
+    assert x.tick_spec.explicit_labels == ("0.0", "1.5", "4.0")
+    assert y.tick_spec.kind is TickSpecKind.AUTO_LINEAR_NICE_V0
+    assert z.tick_spec.kind is TickSpecKind.AUTO_LINEAR_NICE_V0
+    assert x.pane_color == (1.0, 0.0, 0.0, 1.0)
+    assert not any(axis.grid_visible for axis in guide.axes)
+    (title,) = [v for v in scene.visuals if isinstance(v, TextVisual)]
+    assert title.texts == ("A title",) and title.coordinate_space.value == "ndc"
+    assert scene.panel_text_guides == ()
+
+
+def test_axis_off_keeps_the_box_without_a_guide():
+    fig, ax = _axes()
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.set_axis_off()
+    compiled = compile_figure(fig)
+    assert compiled.scene.views3d[0].data_box is not None
+    assert compiled.scene.axes3d_guides == ()
+    assert any("axes switched off" in d.message for d in compiled.report)
+
+
+def test_auto_ticks_report_the_dropped_matplotlib_offset_text():
+    fig, ax = _axes()
+    ax.plot([1e5, 1e5 + 20], [0, 1], [0, 1])
+    compiled = compile_figure(fig)
+    x = compiled.scene.axes3d_guides[0].axes[0]
+    assert x.tick_spec.kind is TickSpecKind.AUTO_LINEAR_NICE_V0
+    (note,) = [d.message for d in compiled.report if "offset text" in d.message]
+    assert "x: +1e5" in note and "y:" not in note
+
+
+def test_compile_leaves_the_source_figure_unchanged():
+    fig, ax = _axes()
+    line = ax.plot([0, 1, 2], [0, 1, 0], [1, 2, 3])[0]
+    points = ax.scatter([0, 1], [2, 3], [4, 5], depthshade=False)
+    orders = [c.zorder for c in ax.get_children()]
+    view = (ax.elev, ax.azim, ax.roll, ax.get_xlim(), ax.get_zlim())
+    offsets = [np.array(v, copy=True) for v in points._offsets3d]
+    compile_figure(fig)
+    assert [c.zorder for c in ax.get_children()] == orders
+    assert (ax.elev, ax.azim, ax.roll, ax.get_xlim(), ax.get_zlim()) == view
+    assert all(np.array_equal(a, b) for a, b in zip(offsets, points._offsets3d))
+    assert np.array_equal(line.get_data_3d()[2], [1, 2, 3])
+
+
+def test_report_declares_native_depth_and_preblended_panes():
+    fig, ax = _axes()
+    ax.plot([0, 1], [0, 1], [0, 1])
+    codes = {d.code for d in compile_figure(fig).report}
+    assert {"mpl.mplot3d.depth.native", "mpl.mplot3d.adapted"} <= codes
+
+
+# ---------------------------------------------------------------------------------------
+# Refusals
+# ---------------------------------------------------------------------------------------
+
+
+def _scatter(ax, **kwargs):
+    return ax.scatter([0, 1], [0, 1], [0, 1], **kwargs)
+
+
+def _surface(ax, **kwargs):
+    x, y = np.meshgrid(np.linspace(0, 1, 4), np.linspace(0, 1, 4))
+    ax.plot_surface(x, y, x * y, **kwargs)
+
+
+REFUSALS = [
+    ("limits.reversed", lambda ax: (ax.plot([0, 1], [0, 1], [0, 1]), ax.invert_zaxis())),
+    (
+        "vertical_axis",
+        lambda ax: (ax.plot([0, 1], [0, 1], [0, 1]), ax.view_init(vertical_axis="y")),
+    ),
+    ("axlim_clip", lambda ax: ax.plot([0, 1], [0, 1], [0, 1], axlim_clip=True)),
+    ("scale", lambda ax: (ax.plot([1, 2], [1, 2], [1, 2]), ax.set_zscale("log"))),
+    (
+        "computed_zorder",
+        lambda ax: (ax.plot([0, 1], [0, 1], [0, 1]), setattr(ax, "computed_zorder", False)),
+    ),
+    ("depthshade", lambda ax: _scatter(ax)),
+    ("transparency", lambda ax: ax.plot([0, 1], [0, 1], [0, 1], alpha=0.5)),
+    ("transparency", lambda ax: _scatter(ax, alpha=0.4, depthshade=False)),
+    ("line", lambda ax: ax.plot([0, 1], [0, 1], [0, 1], "--")),
+    ("legend", lambda ax: (ax.plot([0, 1], [0, 1], [0, 1], label="a"), ax.legend())),
+    ("poly3d", lambda ax: _surface(ax, edgecolor="k", linewidth=0.5)),
+    ("transparency", lambda ax: _surface(ax, alpha=0.5)),
+    ("contour", lambda ax: ax.contour(*np.meshgrid([0, 1], [0, 1]), [[0, 1], [1, 2]])),
+    ("text", lambda ax: ax.text(0, 0, 0, "label")),
+    ("text", lambda ax: (ax.plot([0, 1], [0, 1], [0, 1]), ax.set_xticks([0, 1], ["$a$", "$b$"]))),
+    (
+        "ticks",
+        lambda ax: (
+            ax.plot([0, 1], [0, 1], [0, 1]),
+            ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(3)),
+        ),
+    ),
+    ("ticks", lambda ax: (ax.plot([0, 1], [0, 1], [0, 1]), ax.set_yticks([]))),
+    ("figure_title", lambda ax: (ax.plot([0, 1], [0, 1], [0, 1]), ax.figure.suptitle("S"))),
+]
+
+
+@pytest.mark.parametrize(
+    "code, author", REFUSALS, ids=[f"{c}-{i}" for i, (c, _) in enumerate(REFUSALS)]
+)
+def test_unsupported_semantics_are_refused_with_stable_codes(code, author):
+    fig, ax = _axes()
+    author(ax)
+    with pytest.raises(SemanticImportError) as caught:
+        compile_figure(fig)
+    assert isinstance(caught.value, Mplot3DImportError)
+    assert str(caught.value).startswith(f"mpl.mplot3d.{code}.") and caught.value.code.startswith(
+        f"mpl.mplot3d.{code}."
+    )
+
+
+def test_mixed_2d_and_3d_axes_are_refused():
+    fig = plt.figure()
+    fig.add_subplot(1, 2, 1).plot([0, 1])
+    fig.add_subplot(1, 2, 2, projection="3d").plot([0, 1], [0, 1], [0, 1])
+    with pytest.raises(Mplot3DImportError, match=r"^mpl\.mplot3d\.mixed_axes\.unsupported"):
+        compile_figure(fig)
+
+
+def test_untested_matplotlib_version_is_refused(monkeypatch):
+    fig, ax = _axes()
+    ax.plot([0, 1], [0, 1], [0, 1])
+    monkeypatch.setattr(matplotlib, "__version__", "3.99.0")
+    with pytest.raises(Mplot3DImportError, match=r"^mpl\.mplot3d\.version\.untested"):
+        compile_figure(fig)
+
+
+def test_two_dimensional_figures_never_enter_the_3d_importer(monkeypatch):
+    from vispy2.mpl_bridge import mplot3d
+
+    monkeypatch.setattr(
+        mplot3d, "compile_mplot3d_figure", lambda source: pytest.fail("3D path entered")
+    )
+    fig, ax = plt.subplots()
+    ax.plot([0, 1], [0, 1])
+    assert compile_figure(fig).scene.views2d
+
+
+class _Capabilities:
+    def __init__(self, names):
+        self.names = set(names)
+
+    def supports_view3d_capability(self, name):
+        return name in self.names
+
+
+@pytest.mark.parametrize(
+    "advertised, expected",
+    [((), "view3d_data_box_not_supported"), (("view3d.data_box.v1",), "axes3d_not_supported")],
+)
+def test_sessions_without_native_3d_capabilities_refuse_by_name(advertised, expected):
+    from types import SimpleNamespace
+
+    from vispy2.mpl_bridge.mplot3d import require_mplot3d_capabilities
+
+    fig, ax = _axes()
+    ax.plot([0, 1], [0, 1], [0, 1])
+    scene = compile_figure(fig).scene
+    host = SimpleNamespace(capabilities=_Capabilities(advertised))
+    with pytest.raises(Mplot3DImportError, match=rf"capability\.missing.*{expected}"):
+        require_mplot3d_capabilities(host, scene)
+    full = SimpleNamespace(capabilities=_Capabilities(("view3d.data_box.v1", "guide.axes3d.v1")))
+    require_mplot3d_capabilities(full, scene)
+
+
+# ---------------------------------------------------------------------------------------
+# Native (matched runtime, GPU lock)
+# ---------------------------------------------------------------------------------------
+
+
+def _native_3d_runtime() -> bool:
+    if importlib.util.find_spec("gsp_datoviz") is None:
+        return False
+    try:
+        import datoviz
+    except Exception:  # noqa: BLE001
+        return False
+    return hasattr(datoviz, "dvz_panel_axes3d") and hasattr(datoviz, "dvz_panel_set_data_box3d")
+
+
+native = pytest.mark.skipif(
+    not _native_3d_runtime(), reason="native 3D runtime (matched Datoviz wheel) not installed"
+)
+
+
+def _native_png(fig):
+    from vispy2.mpl_native import FigureCanvasNative
+
+    canvas = FigureCanvasNative(fig)
+    try:
+        return canvas.capture_png_bytes(), canvas
+    finally:
+        canvas.close()
+
+
+def _blob_centres(png, rgb, tolerance=40):
+    """Centroids (x, y-up) of connected pixel blobs close to ``rgb``."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    image = np.asarray(Image.open(BytesIO(png)).convert("RGB"), dtype=np.int32)
+    mask = np.abs(image - np.asarray(rgb)).sum(axis=2) < tolerance
+    labels = np.zeros(mask.shape, dtype=np.int32)
+    count = 0
+    for start in zip(*np.nonzero(mask)):
+        if labels[start]:
+            continue
+        count += 1
+        stack = [start]
+        labels[start] = count
+        while stack:
+            r, c = stack.pop()
+            for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                rr, cc = r + dr, c + dc
+                if 0 <= rr < mask.shape[0] and 0 <= cc < mask.shape[1]:
+                    if mask[rr, cc] and not labels[rr, cc]:
+                        labels[rr, cc] = count
+                        stack.append((rr, cc))
+    centres = []
+    for index in range(1, count + 1):
+        rows, cols = np.nonzero(labels == index)
+        centres.append((cols.mean() + 0.5, image.shape[0] - (rows.mean() + 0.5), len(rows)))
+    return centres
+
+
+@native
+@pytest.mark.parametrize("kind, focal", [("ortho", None), ("persp", 1.0), ("persp", 0.5)])
+@pytest.mark.parametrize("dpi, offset", [(100, 0.0), (200, 0.0), (100, 1.0e6)])
+def test_native_markers_land_on_matplotlib_pixels(kind, focal, dpi, offset):
+    """Isolated opaque markers: native centroids within 1 device px of Matplotlib's."""
+    fig, ax = _axes(figsize=(6.4, 4.8), dpi=dpi)
+    points = np.array(
+        [[0.2, 0.3, 0.2], [0.8, 0.2, 0.7], [0.5, 0.8, 0.5], [0.2, 0.7, 0.85], [0.75, 0.75, 0.15]]
+    )
+    points[:, 0] += offset
+    ax.scatter(*points.T, s=60, color="#ff00ff", linewidths=0, depthshade=False)
+    ax.set_xlim(offset, offset + 1), ax.set_ylim(0, 1), ax.set_zlim(0, 1)
+    ax.set_proj_type(kind, **({} if focal is None else {"focal_length": focal}))
+    ax.set_axis_off()  # no guide pixels near the markers
+    png, _ = _native_png(fig)
+    fig.canvas.draw()
+    expected = _mpl_px(ax, points)
+    found = [(x, y) for x, y, n in _blob_centres(png, (255, 0, 255)) if n > 10]
+    assert len(found) == len(points)
+    for target in expected:
+        assert min(np.hypot(*(np.asarray(found) - target).T)) < 1.0

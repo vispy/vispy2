@@ -91,6 +91,22 @@ def default_font_points(key: str) -> float:
     return float(value)
 
 
+def _shown_mark(tick: Any) -> Any:
+    """The tick mark Matplotlib draws: bottom/left, else top/right (tick_top/tick_right)."""
+    return (
+        tick.tick2line
+        if tick.tick2line.get_visible() and not tick.tick1line.get_visible()
+        else tick.tick1line
+    )
+
+
+def _shown_label(tick: Any) -> Any:
+    """The tick label Matplotlib draws: bottom/left, else top/right (tick_top/tick_right)."""
+    return (
+        tick.label2 if tick.label2.get_visible() and not tick.label1.get_visible() else tick.label1
+    )
+
+
 def _tick_reasons(ax: Any, name: str) -> list[str]:
     axis = ax.xaxis if name == "x" else ax.yaxis
     if not axis.get_visible():
@@ -102,7 +118,7 @@ def _tick_reasons(ax: Any, name: str) -> list[str]:
     reasons = []
     # Tick mark colours (GSP-SCENE-035) and tick label colours (GSP-SCENE-036) are
     # carried as guide style (axis_style_sizes).
-    label = tick.label1
+    label = _shown_label(tick)
     if label.get_visible():
         if label.get_fontweight() not in ("normal", "regular", 400):
             reasons.append(f"{name} tick label weight")
@@ -147,7 +163,7 @@ def title_rgba(title: Any) -> tuple[float, float, float, float] | None:
     return _rgba(title.get_color())
 
 
-def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, Any]:
+def axis_style_sizes(ax: Any, name: str, dpi: float, *, spine: str | None = None) -> dict[str, Any]:
     """``AxisGuideStyle`` fields for non-default tick, minor tick, grid and spine styling.
 
     Matplotlib defaults map to the native theme; an explicit size the source sets
@@ -162,7 +178,7 @@ def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, Any]:
         return {}
     tick, prefix, px = ticks[0], f"{name}tick", float(dpi) / 72.0
     sizes: dict[str, Any] = {}
-    mark = tick.tick1line
+    mark = _shown_mark(tick)
     if mark.get_visible():
         if not _same_number(mark.get_markeredgewidth(), _default(f"{prefix}.major.width")):
             sizes["tick_width_px"] = float(mark.get_markeredgewidth()) * px
@@ -171,16 +187,16 @@ def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, Any]:
         if not _same_color(mark.get_color(), _default(f"{prefix}.color")):
             sizes["tick_rgba"] = _rgba(mark.get_color())
     minor_locs = axis.get_minorticklocs()
-    minor = [t for t in axis.get_minor_ticks(len(minor_locs)) if t.tick1line.get_visible()]
+    minor = [t for t in axis.get_minor_ticks(len(minor_locs)) if _shown_mark(t).get_visible()]
     if len(minor_locs) and minor:
-        mark = minor[0].tick1line
+        mark = _shown_mark(minor[0])
         if not _same_number(mark.get_markeredgewidth(), _default(f"{prefix}.minor.width")):
             sizes["minor_tick_width_px"] = float(mark.get_markeredgewidth()) * px
         if not _same_number(mark.get_markersize(), _default(f"{prefix}.minor.size")):
             sizes["minor_tick_length_px"] = float(mark.get_markersize()) * px
         if not _same_color(mark.get_color(), _default(f"{prefix}.color")):
             sizes["minor_tick_rgba"] = _rgba(mark.get_color())
-    label = tick.label1
+    label = _shown_label(tick)
     if label.get_visible():
         default_size = default_font_points(f"{prefix}.labelsize")
         if not _same_number(label.get_fontsize(), default_size):
@@ -198,12 +214,12 @@ def axis_style_sizes(ax: Any, name: str, dpi: float) -> dict[str, Any]:
             and _same_number(default_alpha if alpha is None else alpha, default_alpha)
         ):
             sizes["grid_rgba"] = _rgba(gridline.get_color(), alpha)
-    spine = ax.spines["bottom" if name == "x" else "left"]
-    if spine.get_visible():
-        if not _same_color(spine.get_edgecolor(), _default("axes.edgecolor")):
-            sizes["spine_rgba"] = _rgba(spine.get_edgecolor())
-        if not _same_number(spine.get_linewidth(), _default("axes.linewidth")):
-            sizes["spine_width_px"] = float(spine.get_linewidth()) * px
+    drawn = ax.spines[spine or ("bottom" if name == "x" else "left")]
+    if drawn.get_visible():
+        if not _same_color(drawn.get_edgecolor(), _default("axes.edgecolor")):
+            sizes["spine_rgba"] = _rgba(drawn.get_edgecolor())
+        if not _same_number(drawn.get_linewidth(), _default("axes.linewidth")):
+            sizes["spine_width_px"] = float(drawn.get_linewidth()) * px
     return sizes
 
 
@@ -223,7 +239,7 @@ def axis_tick_direction(ax: Any, name: str, source_id: str) -> Any:
     minor = [
         tick.get_tickdir()
         for tick in axis.get_minor_ticks(len(axis.get_minorticklocs()))
-        if tick.tick1line.get_visible()
+        if _shown_mark(tick).get_visible()
     ]
     if any(value != direction for value in minor):
         raise SemanticImportError(

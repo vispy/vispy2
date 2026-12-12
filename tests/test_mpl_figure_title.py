@@ -100,7 +100,7 @@ def test_figures_without_title_are_unchanged():
 @pytest.mark.parametrize(
     ("kwargs", "text", "reason"),
     [
-        ({}, "$x^2$ title", "math"),
+        ({"math_fontfamily": "stix"}, "$x^2$ title", "fontset"),
         ({}, "two\nlines", "multi-line"),
         ({"rotation": 10}, "rotated", "rotated"),
         ({"x": 0.2}, "left", "centred"),

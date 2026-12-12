@@ -27,6 +27,7 @@ _ARTIST_TYPES = frozenset(
     f"matplotlib.{name}"
     for name in (
         "axes._axes.Axes",
+        "axes._secondary_axes.SecondaryAxis",  # ARCH-AXES-2 guides (qualified by plan_axes2)
         "axis.XAxis",
         "axis.XTick",
         "axis.YAxis",
@@ -89,8 +90,14 @@ def _type_name(value: object) -> str:
     return f"{type(value).__module__}.{type(value).__qualname__}"
 
 
-def _full_agg_reason(figure: Any, canvas: Any) -> str | None:
-    """Return why the figure is unqualified, or None if it qualifies."""
+def _full_agg_reason(figure: Any, canvas: Any, static_axes: tuple[Any, ...] = ()) -> str | None:
+    """Return why the figure is unqualified, or None if it qualifies.
+
+    ``static_axes`` (ARCH-XFORM-1 X5): the axes object itself and, for curved guides,
+    its guide artists are exempt from the stock-type checks. Their transforms and guides
+    are Python code that the static fallback evaluates by design, with a full Agg draw
+    (see ``compile_figure``). Data artists on those axes are still checked.
+    """
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
     if not callable(getattr(figure, "draw_without_rendering", None)):
@@ -109,7 +116,16 @@ def _full_agg_reason(figure: Any, canvas: Any) -> str | None:
     if engine is not None and _type_name(engine) not in _LAYOUT_ENGINE_TYPES:
         return f"unqualified layout engine: {_type_name(engine)}"
 
+    from .static_xform import _guide_artists, static_transform_name
+
+    exempt: set[int] = set()
+    for ax in static_axes:
+        exempt.add(id(ax))
+        if not (static_transform_name(ax) or "").startswith(("x:", "y:")):
+            exempt |= {id(a) for g in _guide_artists(ax, visible_only=False) for a in g.findobj()}
     for artist in figure.findobj():
+        if id(artist) in exempt:
+            continue
         name = _type_name(artist)
         if name not in _ARTIST_TYPES:
             return f"unqualified artist type: {name}"
@@ -128,6 +144,8 @@ def _full_agg_reason(figure: Any, canvas: Any) -> str | None:
             return f"agg filter on {name}"
 
     for axes in figure.axes:
+        if any(axes is ax for ax in static_axes):
+            continue
         if axes.name != "rectilinear":
             return f"unqualified projection: {axes.name}"
         # Stock log scales (GSP-SCENE-029) lay out like linear ones; others stay full Agg.

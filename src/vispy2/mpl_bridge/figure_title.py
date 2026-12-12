@@ -53,8 +53,12 @@ def import_figure_title(source: Any, height_px: int, dpi: float) -> ImportedFigu
 
     if type(title) is not Text:
         reject("custom text artists are unsupported")
-    if title.get_usetex() or "$" in text:
-        reject("TeX/math text is unsupported")
+    from gsp.protocol import TextMarkup
+
+    from .mathtext import source_text
+
+    # The drawn string: a plain reading is a detached copy with Matplotlib's \$ normalization.
+    text, markup = source_text(title, "figure title", text)
     if "\n" in text or "\r" in text:
         reject("multi-line text is unsupported")
     if title.get_rotation() != 0:
@@ -89,13 +93,21 @@ def import_figure_title(source: Any, height_px: int, dpi: float) -> ImportedFigu
     font_size_px = float(title.get_fontsize()) * dpi / 72.0
     default_pt = default_font_points("figure.titlesize")
     margin_px = (1.0 - y) * height_px
-    band = (LINE_BOX_EM * font_size_px + 2.0 * margin_px) / height_px
+    line_px = LINE_BOX_EM * font_size_px
+    if markup is TextMarkup.MATHTEXT:
+        # A formula can stand taller than a text line (fractions, limits): reserve at least
+        # Matplotlib's own measured extent of the source title.
+        renderer = source._get_renderer()  # noqa: SLF001 - any canvas, as Figure.tight_layout
+        measured = float(title.get_window_extent(renderer).height) * dpi / source.dpi
+        line_px = max(line_px, measured)
+    band = (line_px + 2.0 * margin_px) / height_px
     if band > MAX_BAND_FRACTION:
         reject("the title band would take more than 40% of the figure height")
     guide = FigureTitleGuide(
         "mpl:figure-title",
         text,
         NormalizedRenderTargetRect(0.0, 0.0, 1.0, band),
+        markup=markup,
         style=FigureTitleGuideStyle(
             # rc defaults map to the backend theme, as for panel titles.
             font_size_px=None if float(title.get_fontsize()) == default_pt else font_size_px,

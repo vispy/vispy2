@@ -78,10 +78,79 @@ transparent lines and translucent or masked images mixed with other artists are 
 Unsupported plots raise a diagnostic; there is no implicit raster fallback.
 
 Matplotlib mouse/key/draw/resize callbacks, axes limit callbacks, toolbar/history
-parity, picking, canvas timers, `FuncAnimation`, live notebook figures and 3D are not provided.
+parity, picking, canvas timers, `FuncAnimation` and live notebook figures are not provided;
+3D is limited to the [mplot3d profile](#mplot3d-native-3d) below.
 User canvas callback registration is rejected except for `close_event`. The
 ordinary Matplotlib backend remains the appropriate choice for callback-driven
 scripts. This backend does not patch Matplotlib artist classes globally.
+
+## mplot3d (native 3D)
+
+Figures whose axes are all `Axes3D` compile to native 3D panels with the same
+one-line backend entry. Each axes becomes one `View3D` with a `DataBox3D` and one
+`Axes3DGuide`. The data box is the axes limits, including Matplotlib's margins,
+together with `_box_aspect`. Source coordinates stay float64 and are never
+projected on the CPU. The camera ports Matplotlib's elevation, azimuth, roll,
+focal length and `dist` to an orthographic or perspective camera that matches
+Matplotlib's data projection. Native navigation then orbits that camera.
+
+The camera fills the whole native panel, which is larger than the axes box so
+that guide text fits. Panel edges are whole pixels. An orthographic camera is
+exact for any panel. GSP perspective has no lens shift, so a perspective panel is
+centred on the point where Matplotlib's view axis meets the screen. That point
+sits slightly off the box centre, because Matplotlib's projected window is not
+symmetric. The camera then looks along Matplotlib's view axis, and projected
+points land within 0.05 px of Matplotlib's. If an axes box touches the figure
+edge, no such panel can cover it. That panel stays centred on the box, the
+camera aims at the box centre (under 1 px), and the importer reports the
+adaptation.
+
+Both GSP backends project 3D data across the allocated plot viewport rather
+than adding Matplotlib's default subplot inset. A panel title reserves a band
+above that viewport; camera aspect and reference projection use the resulting
+plot rectangle. Native and reference title metrics can reserve different band
+heights, so compare projected points against each backend's actual plot rectangle.
+
+Supported:
+
+- `plot` lines with NaN gaps and disc/square/diamond markers;
+- `scatter` with per-point colour, size and face-coloured edge, kept in source order;
+- `plot_surface`, `plot_trisurf` and `plot_wireframe` with flat face colours
+  (including shaded colours).
+
+Faces and opaque data are depth-tested natively. Matplotlib's painter
+approximation is not emulated, so intersecting surfaces cut correctly.
+
+The native guide owns panes, grids, tick labels and axis labels. Labels follow
+their native placement rule: for example, Z ticks sit on the leftmost projected
+edge. Ticks are native camera-dependent auto ticks unless the script set them
+explicitly. Automatic tick labels show absolute values. Matplotlib's offset text
+(such as `+1e5`) is not drawn, and the importer reports that as an adaptation.
+Titles are native text at Matplotlib's title anchor. Each panel clips its guide
+text. In tightly packed multi-axes figures, a label that Matplotlib would let
+spill into the neighbouring axes can therefore be cut at the panel edge.
+
+Rejected with a stable `mpl.mplot3d.*.unsupported` code (there is no 2D or
+raster fallback):
+
+- reversed limits;
+- a non-Z vertical axis;
+- `axlim_clip`;
+- nonlinear scales;
+- `computed_zorder=False`;
+- `depthshade`;
+- translucent data (this needs native depth ordering);
+- dashed lines;
+- stroked polygon edges;
+- legends;
+- figure-level titles and artists;
+- `text`, `contour`, `bar3d`, `voxels` and `quiver`;
+- math tick labels and non-default tick locators (math axis labels and titles carry
+  GSP `MATHTEXT`; see [math text](matplotlib-semantic.md#math-text));
+- untested Matplotlib versions (`mpl.mplot3d.version.untested`).
+
+Old runtimes without `view3d.data_box.v1` and `guide.axes3d.v1` are refused
+with `mpl.mplot3d.capability.missing`. Authored updates of 3D figures are refused.
 
 `figure.savefig(...)` explicitly uses Matplotlib's CPU writers, including PNG,
 SVG and PDF. It does not open a native session and promises no pixel parity with
@@ -102,6 +171,20 @@ for required comparisons against ordinary Matplotlib, and the scoped existing
 Bar heights, positions and face colors update in place when the rectangle count and grouping stay fixed.
 
 See [the gallery adaptations](matplotlib-gallery.md) for ten runnable comparisons and the next compatibility increments. Shared axes, spanning/overlapping panels and incomplete grids remain unsupported.
+
+## Twin and secondary axes
+
+[Twin and secondary axes](matplotlib-semantic.md#twin-and-secondary-axes) and top/right sides need a session that advertises the three GSP capabilities: `view2d.multi_axis.v1`, `view2d.secondary_axis.v1` and `guide.axis.sides.v1`. A session without them refuses the figure at start with `mpl.axes.capability.missing`, naming the missing GSP codes. The importer never grants a capability itself. The current Datoviz runtime does not advertise them yet: the native AXES-2 audit items are still open.
+
+Once a session supports them, native navigation moves each twin range with its view, as GSP's `navigate_axis_domains` rule prescribes. An authored change to a twin range, an axis side or a secondary axis after the figure is shown is refused with `mpl.axes.update.unsupported`; recreate the figure instead.
+
+## Static transform panels
+
+[Static panels](matplotlib-semantic.md#static-transform-fallback-x5) are ordinary linear views over Matplotlib's projected plane. `figure.canvas.adaptations` lists their `transform.producer_static.v1` records. Such a figure is never counted as live native support.
+
+- **Navigation.** It follows `ax.can_pan()` and `ax.can_zoom()`. GSP e92 has no per-View2D navigation policy, and the Datoviz adapter enables pan and zoom on every view at `show()`. A window for a static panel that forbids either gesture is therefore refused with `mpl.transform.static.navigation.unsupported` (the Hammer and other geographic projections forbid both). Offscreen capture and `savefig` still work. Panels that allow both gestures pan and zoom the projected plane, and their ticks stay frozen.
+- **Read-out.** `figure.canvas.source_readout(panel, view_xy)` returns exact source coordinates for linear panels. A static panel gets `InverseStatus.UNSUPPORTED` and no coordinates.
+- **Limit sync.** `sync_native_limits()` is refused with `mpl.transform.static.sync.unsupported`, because projected limits are not source limits.
 
 ## Initial facade performance
 

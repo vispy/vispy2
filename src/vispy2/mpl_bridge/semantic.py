@@ -55,6 +55,7 @@ from gsp.protocol import (
     StrokeJoin,
     TextAnchorX,
     TextAnchorY,
+    TextMarkup,
     TextVisual,
     MinorTickSpec,
     TickSpec,
@@ -108,6 +109,8 @@ class CompiledFigure:
 
     scene: Scene
     report: tuple[SemanticDiagnostic, ...]
+    # ARCH-XFORM-1 X5: transform.producer_static.v1 outcome records (never live native).
+    adaptations: tuple[Any, ...] = ()
 
 
 def _reject(message: str) -> Never:
@@ -127,14 +130,28 @@ def _font_px(text: Any, size_key: str, dpi: float) -> float | None:
 
 def _text(text: Any, context: str, *, rotation: float = 0, size_key: str | None = None) -> str:
     """Guide text; explicit sizes travel separately (``_font_px``)."""
-    value = str(text.get_text()) if text.get_visible() else ""
-    if value and (text.get_usetex() or "$" in value):
-        _reject(f"{context}: TeX/math text is unsupported")
+    value = _reading(text, context)[0]
     if value and text.get_rotation() != rotation:
         _reject(f"{context}: rotated text is unsupported")
     if value:
         _check_guide_font(text, context)
     return value
+
+
+def _reading(text: Any, context: str) -> tuple[str, TextMarkup]:
+    """Display string and GSP markup of a guide ``Text`` as Matplotlib draws it (M5).
+
+    A plain reading is a detached copy with Matplotlib's ``\\$`` normalization; the source
+    artist is never changed.
+    """
+    from .mathtext import source_text
+
+    return source_text(text, context, str(text.get_text()) if text.get_visible() else "")
+
+
+def _markup(text: Any, context: str) -> TextMarkup:
+    """GSP markup of a guide ``Text`` as Matplotlib reads it (PLAN-MATH-1 M5)."""
+    return _reading(text, context)[1]
 
 
 _NORMAL_WEIGHTS = ("normal", "regular", "book", "medium", 400, 500)
@@ -159,6 +176,13 @@ def _is_math(label: str) -> bool:
     from matplotlib import cbook
 
     return bool(matplotlib.rcParams["text.usetex"] or cbook.is_math_text(label))
+
+
+def _plain_tick_labels(axis: Any, labels: tuple[str, ...], source_id: str) -> tuple[str, ...]:
+    """Explicit tick strings as Matplotlib's tick label artists draw them (plain path)."""
+    from .mathtext import plain_tick_labels
+
+    return plain_tick_labels(labels, axis.get_majorticklabels(), source_id)
 
 
 def _is_category_axis(axis: Any) -> bool:
@@ -233,10 +257,14 @@ def _ticks(
     locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
     # Native axis tick labels are horizontal and aligned by the axis itself; a rotated
     # or realigned Matplotlib tick label would be silently drawn differently.
-    default_ha = "center" if axis.axis_name == "x" else "right"
+    # Right-side y labels (label2: tick_right, twinx) are left-aligned by Matplotlib.
+    second = {id(tick.label2) for tick in axis.get_major_ticks()}
     for label in axis.get_majorticklabels():
         if not (label.get_visible() and label.get_text()):
             continue
+        default_ha = (
+            "center" if axis.axis_name == "x" else "left" if id(label) in second else "right"
+        )
         if float(label.get_rotation()) % 360.0:
             if axis.axis_name != "x":
                 _reject(f"{source_id}: rotated tick labels are unsupported")
@@ -293,6 +321,7 @@ def _ticks(
             _reject(f"{source_id}: empty or nonfinite category ticks")
         if any(_is_math(label) for label in labels):
             _reject(f"{source_id}: math tick labels are unsupported")
+        labels = _plain_tick_labels(axis, labels, source_id)
         report.append(
             SemanticDiagnostic(
                 "native-category-ticks",
@@ -339,6 +368,7 @@ def _ticks(
         _reject(f"{source_id}: math tick labels are unsupported")
     if any("\n" in label for label in labels):
         _reject(f"{source_id}: multi-line tick labels are unsupported")
+    labels = _plain_tick_labels(axis, labels, source_id)
     # ScalarFormatter offsets would make detached explicit labels misleading.
     if formatter.get_offset():
         _reject(f"{source_id}: offset/scientific explicit tick formatting is unsupported")
@@ -607,14 +637,14 @@ def _shown_minor_ticks(axis: Any, scale: AxisScaleSnapshot, source_id: str) -> t
     """Minor tick values Matplotlib draws with a visible bottom/left mark."""
     values = _in_view(axis.get_minorticklocs(), axis, scale)
     ticks = axis.get_minor_ticks(len(values)) if values else []
-    if any(t.gridline.get_visible() for t in ticks) and not any(
-        t.tick1line.get_visible() for t in ticks
-    ):
-        # GSP-SCENE-036 minor grid lines follow drawn minor ticks.
+    first = any(t.tick1line.get_visible() or t.label1.get_visible() for t in ticks)
+    second = any(t.tick2line.get_visible() or t.label2.get_visible() for t in ticks)
+    if first and second:
+        _reject(f"{source_id}: minor ticks on both sides are unsupported")
+    marks = any(t.tick1line.get_visible() or t.tick2line.get_visible() for t in ticks)
+    if any(t.gridline.get_visible() for t in ticks) and not marks:
         _reject(f"{source_id}: minor grid lines without minor tick marks are unsupported")
-    if any(t.tick2line.get_visible() or t.label2.get_visible() for t in ticks):
-        _reject(f"{source_id}: top/right minor ticks are unsupported")
-    return values if any(t.tick1line.get_visible() for t in ticks) else ()
+    return values if marks else ()
 
 
 def _log_ticks(
@@ -732,7 +762,7 @@ def _static_locator(ax: Any) -> bool:
     )
 
 
-def _preflight(source: Any) -> None:
+def _preflight(source: Any) -> Any:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
     from matplotlib.collections import (
@@ -770,7 +800,11 @@ def _preflight(source: Any) -> None:
     from .colorbars import colorbar_axes, colorbar_reasons
 
     colorbars = colorbar_axes(source)
-    panel_count = sum(id(ax) not in colorbars for ax in source.axes)
+    from .axes2 import plan_axes2, secondary_axis_ids
+
+    # ARCH-AXES-2: twin axes join their host's panel; secondary axes are guides.
+    axes2 = plan_axes2(source, colorbars)
+    panel_count = sum(id(ax) not in colorbars and not axes2.is_twin(ax) for ax in source.axes)
     if source.subfigs or not 1 <= panel_count <= 9:
         _reject("only regular rectilinear grids of one to nine axes are supported")
     from .style_fidelity import axes_style_reasons, figure_style_reasons
@@ -792,21 +826,41 @@ def _preflight(source: Any) -> None:
             if reasons:
                 _reject(f"{context}: colorbar: {'; '.join(reasons)}")
             continue
-        if type(ax) is not Axes or ax.name != "rectilinear":
+        from .static_xform import polar_refusal, static_transform_name
+
+        static = static_transform_name(ax)
+        # ARCH-XFORM-1 X5: function scales, registered non-polar projections and curvilinear
+        # axisartist grids are static panels; polar is its own registry entry (P7).
+        curved = static is not None and not static.startswith(("x:", "y:"))
+        polar = polar_refusal(ax)
+        if polar is not None:
+            _reject(f"{context}: {polar}")
+        if static is None and (type(ax) is not Axes or ax.name != "rectilinear"):
             _reject(f"{context}: unsupported projection or custom axes")
-        if axis_scale(ax.xaxis) is None or axis_scale(ax.yaxis) is None:
+        if static is None and (axis_scale(ax.xaxis) is None or axis_scale(ax.yaxis) is None):
             _reject(
-                f"{context}: nonlinear scales other than log and symlog are unsupported "
-                f"({ax.get_xscale()}/{ax.get_yscale()})"
+                f"{context}: nonlinear scales other than log, symlog and function scales are "
+                f"unsupported ({ax.get_xscale()}/{ax.get_yscale()})"
             )
-        for reason in axes_style_reasons(ax):
-            _reject(f"{context}: {reason}")
-        aspect = _fixed_aspect(ax, context)  # Refuses unsupported aspect forms.
-        _view_box(ax, context)  # Also refuses unsupported box-aspect combinations.
+        if not curved:
+            for reason in axes_style_reasons(ax):
+                _reject(f"{context}: {reason}")
+        if static is None:
+            aspect = _fixed_aspect(ax, context)  # Refuses unsupported aspect forms.
+            _view_box(ax, context)  # Also refuses unsupported box-aspect combinations.
+        else:
+            aspect = None if ax.get_aspect() == "auto" else {"static": True}
+            if ax.get_box_aspect() is not None:
+                _reject(f"{context}: a box aspect on a static ({static}) panel is unsupported")
         for group in (ax.get_shared_x_axes(), ax.get_shared_y_axes()):
-            siblings = group.get_siblings(ax)
+            siblings = axes2.panel_siblings(ax, group.get_siblings(ax))
             if len(siblings) < 2:
                 continue
+            if static is not None:
+                _reject(
+                    f"{context}: shared axes on a static ({static}) panel are unsupported: "
+                    "projected limits are per panel"
+                )
             # Shared grid axes become GSP-SCENE-021 view links; twin axes overlap
             # their host and are refused by the layout and right-axis checks.
             if aspect is not None:
@@ -824,7 +878,14 @@ def _preflight(source: Any) -> None:
             _reject(f"{context}: custom axes locator is unsupported")
         if not ax.get_visible():
             _reject(f"{context}: hidden axes are unsupported")
-        if ax.axison and not all(axis.get_visible() for axis in (ax.xaxis, ax.yaxis)):
+        if (
+            not curved
+            and ax.axison
+            and not all(
+                axis.get_visible() or axes2.hidden_axis_allowed(ax, axis)
+                for axis in (ax.xaxis, ax.yaxis)
+            )
+        ):
             # A hidden native axis drops its whole reserve and the other axis's end
             # tick label is clipped (engine request R4); axis("off") hides both.
             _reject(
@@ -835,6 +896,12 @@ def _preflight(source: Any) -> None:
             id(t) for t in (ax.title, getattr(ax, "_left_title"), getattr(ax, "_right_title"))
         }
         infrastructure.add(id(ax.get_legend()))  # Checked by legend_record at extraction.
+        infrastructure |= secondary_axis_ids(ax)  # Resolved by plan_axes2.
+        if curved:
+            from .static_xform import _guide_artists
+
+            # Recorded from Matplotlib's own draw at compile time (static_xform.record_guides).
+            infrastructure |= {id(a) for a in _guide_artists(ax, visible_only=False)}
         for child in ax.get_children():
             if id(child) not in infrastructure and type(child) not in (
                 PathCollection,
@@ -878,22 +945,142 @@ def _preflight(source: Any) -> None:
                 _reject(
                     f"{context}: left/right titles with a custom position or pad are unsupported"
                 )
-        if (
-            ax.xaxis.get_label_position() != "bottom"
-            or str(ax.yaxis.get_label_position()) != "left"
-        ):
-            _reject(f"{context}: only bottom/left axis labels are supported")
         for axis in (ax.xaxis, ax.yaxis):
             if axis.get_converter() is not None and not _is_category_axis(axis):
                 _reject(f"{context}: unit converters are unsupported")
-            for tick in axis.get_major_ticks():
-                if tick.tick2line.get_visible() or tick.label2.get_visible():
-                    _reject(f"{context}: top/right ticks are unsupported")
+            if curved:
+                continue  # Guides recorded from Matplotlib's draw (static_xform).
+            if not axes2.hidden_axis_allowed(ax, axis):
+                # One side per guide: bottom/left, or top/right (tick_top/tick_right).
+                _guide_side(axis, context)
             _tick_visibility(axis, context)  # Uniform per axis (GSP-SCENE-020).
-            # Custom formatter/locator classes must fail before compile-time draw.
-            _ticks(axis, context, [], resolved=False)
+            if static is None:
+                # Custom formatter/locator classes must fail before compile-time draw.
+                _ticks(axis, context, [], resolved=False)
         if not all(type(t) is Text for t in (ax.title, ax.xaxis.label, ax.yaxis.label)):
             _reject(f"{context}: custom guide text is unsupported")
+    from .axes2 import check_axes2_sides
+
+    check_axes2_sides(source, colorbars, axes2)
+    return axes2
+
+
+def _secondary_guide(
+    record: Any,
+    number: int,
+    view_id: str,
+    axis: Any,
+    report: list[SemanticDiagnostic],
+    *,
+    adaptations: list[Any] | None = None,
+) -> AxisGuide:
+    """A recognised secondary axis as a GSP converter guide (ARCH-AXES-2, GSP-SCENE-054)."""
+    from .axes2 import SECONDARY_TICKS, SIDE_MIXED, Axes2ImportError, spine_name
+
+    from .style_fidelity import axes_style_reasons
+
+    sec, side = record.sec, record.side
+    name = "x" if record.dimension is AxisDimension.X else "y"
+    source_id = f"{axis.id}:secondary:{number}"
+    for reason in axes_style_reasons(sec):
+        _reject(f"{source_id}: {reason}")
+    mpl_axis = sec.xaxis if name == "x" else sec.yaxis
+    drawn_side, tick_marks, tick_labels = _guide_side(mpl_axis, source_id)
+    if drawn_side is not side:
+        raise Axes2ImportError(
+            SIDE_MIXED,
+            f"{source_id}: ticks aligned to the {drawn_side.value} of a {side.value} secondary axis",
+        )
+    from .axes2 import secondary_log_ticks
+
+    converter = record.recognition.converter
+    if not record.recognition.recognised:
+        # ARCH-XFORM-1 X5, F-21: functions outside the converter registry. Matplotlib's
+        # drawn ticks are frozen at their parent positions with its labels. GSP e92 has no
+        # converter-less extra guide (adapters draw one primary guide per dimension), so
+        # the explicit positions ride on the identity converter: a tick t sits at parent
+        # value t, and the guide never evaluates the source function.
+        from .static_xform import (
+            STATIC_SECONDARY_CARRIER,
+            StaticTransformAdaptation,
+            static_secondary_ticks,
+        )
+
+        tick_spec = static_secondary_ticks(
+            record.parent, sec, record.dimension is AxisDimension.X, source_id
+        )
+        converter = STATIC_SECONDARY_CARRIER
+        parent = record.parent
+        adaptation = StaticTransformAdaptation(
+            source_id,
+            view_id,
+            "secondary:function",
+            bool(parent.can_pan()),
+            bool(parent.can_zoom()),
+            projected=False,
+        )
+        if adaptations is not None:
+            adaptations.append(adaptation)
+        report.append(SemanticDiagnostic(adaptation.adaptation, adaptation.message(), source_id))
+    else:
+        tick_spec = secondary_log_ticks(record, mpl_axis, source_id)
+    if tick_spec is None:
+        tick_spec = _ticks(mpl_axis, source_id, report)
+    if tick_spec.kind not in (
+        TickSpecKind.AUTO_LINEAR_NICE_V0,
+        TickSpecKind.EXPLICIT,
+        TickSpecKind.NONE,
+    ):
+        raise Axes2ImportError(SECONDARY_TICKS, f"{source_id}: {tick_spec.kind.value} ticks")
+    rotation = _tick_label_rotation(mpl_axis, source_id) if name == "x" else 0.0
+    if rotation and side is AxisSide.TOP:
+        _reject(f"{source_id}: rotated top tick labels are unsupported")
+    grid = [tick.gridline.get_visible() for tick in mpl_axis.get_major_ticks()]
+    spine, dpi = spine_name(side), float(sec.figure.dpi)
+    style = replace(
+        _guide_dashes(sec, mpl_axis, spine, source_id, dpi, any(grid)),
+        **axis_style_sizes(sec, name, dpi, spine=spine),
+        tick_direction=axis_tick_direction(sec, name, source_id),
+        axis_label_font_size_px=_font_px(mpl_axis.label, "axes.labelsize", dpi),
+    )
+    return AxisGuide(
+        f"mpl:guide:{axis.source_index}:secondary:{number}",
+        view_id,
+        record.dimension,
+        side,
+        visible=bool(sec.get_visible() and sec.axison and mpl_axis.get_visible()),
+        label_text=_text(
+            mpl_axis.label,
+            f"{source_id}:label",
+            rotation=0 if name == "x" else 90,
+            size_key="axes.labelsize",
+        )
+        or None,
+        label_markup=_markup(mpl_axis.label, f"{source_id}:label"),
+        spine_visible=sec.get_frame_on() and sec.spines[spine].get_visible(),
+        grid_visible=any(grid),
+        tick_spec=tick_spec,
+        tick_marks_visible=tick_marks,
+        tick_labels_visible=tick_labels and not _blank_major_labels(mpl_axis),
+        tick_label_rotation_rad=rotation,
+        style=style,
+        converter=converter,
+    )
+
+
+def _no_rotation(axis: Any, source_id: str) -> float:
+    """Top and side tick labels stay horizontal/upright (rotation is a bottom-x contract)."""
+    if axis.axis_name == "x" and _tick_label_rotation(axis, source_id):
+        _reject(f"{source_id}: rotated top tick labels are unsupported")
+    return 0.0
+
+
+def _guide_side(axis: Any, context: str) -> tuple[AxisSide, bool, bool]:
+    """(side, tick marks visible, tick labels visible) of one axis guide (ARCH-AXES-2)."""
+    from .axes2 import axis_side
+
+    dimension = AxisDimension.X if axis.axis_name == "x" else AxisDimension.Y
+    return axis_side(axis, dimension, f"{context}:{axis.axis_name}")
 
 
 def _tick_visibility(axis: Any, context: str) -> tuple[bool, bool]:
@@ -965,6 +1152,10 @@ def _view_links(source: Any, view_ids: dict[int, str]) -> tuple[View2DLink, ...]
             ordered = [v for k, v in view_ids.items() if k in members]
             if len(ordered) != len(members):
                 _reject(f"{ordered[0]}: shared axes outside the imported panels are unsupported")
+            # A twin shares its host's View2D: drop repeated views (ARCH-AXES-2).
+            ordered = list(dict.fromkeys(ordered))
+            if len(ordered) < 2:
+                continue
             links.append(
                 View2DLink(f"mpl:link:{dimension.value}:{len(links)}", tuple(ordered), dimension)
             )
@@ -1022,9 +1213,16 @@ def _aligned_grid(
     grid: _SourceGrid,
     colorbars: dict[int, Any],
     figure_title: Any,
+    axes2: Any = None,
+    *,
+    exact_margins: bool = False,
 ) -> AlignedPanelGridV1:
-    """GSP-VIEW-011 grid of the imported panels (track weights = source extents)."""
-    row_gap, col_gap = _grid_gaps_px(source, snapshot, grid, colorbars)
+    """GSP-VIEW-011 grid of the imported panels (track weights = source extents).
+
+    ``exact_margins``: a static panel whose guides are recorded paths and text has no
+    native guide band, so every outer plot edge keeps Matplotlib's (ARCH-XFORM-1 X5).
+    """
+    row_gap, col_gap = _grid_gaps_px(source, snapshot, grid, colorbars, axes2)
     band = 0.0 if figure_title is None else figure_title.band_fraction
     cells = tuple(
         PanelGridCell(f"mpl:{axis_id}", r0, c0, r1 - r0 + 1, c1 - c0 + 1)
@@ -1039,7 +1237,7 @@ def _aligned_grid(
         col_weights=tuple(float(end - start) for start, end in grid.col_tracks),
         row_gap_px=row_gap,
         col_gap_px=col_gap,
-        min_plot_margins=_script_set_margins(source, grid),
+        min_plot_margins=_script_set_margins(source, grid, exact=exact_margins),
     )
 
 
@@ -1057,7 +1255,9 @@ def _margins_note(margins: GridPlotMargins | None) -> str:
     )
 
 
-def _script_set_margins(source: Any, grid: _SourceGrid) -> GridPlotMargins | None:
+def _script_set_margins(
+    source: Any, grid: _SourceGrid, *, exact: bool = False
+) -> GridPlotMargins | None:
     """GSP-VIEW-012 lower bounds for the outer plot edges the source chose explicitly.
 
     An edge counts as script-set when the source grid's outer plot edge differs from
@@ -1067,7 +1267,7 @@ def _script_set_margins(source: Any, grid: _SourceGrid) -> GridPlotMargins | Non
     """
     import matplotlib as mpl
 
-    if source.get_layout_engine() is not None:
+    if source.get_layout_engine() is not None and not exact:
         return None
     default = mpl.rcParamsDefault
     left, right = grid.col_tracks[0][0], 1.0 - grid.col_tracks[-1][1]
@@ -1081,7 +1281,7 @@ def _script_set_margins(source: Any, grid: _SourceGrid) -> GridPlotMargins | Non
     chosen = {
         name: float(value)
         for name, (value, built_in) in margins.items()
-        if abs(value - built_in) > 1e-6 and value > 0.0
+        if (exact or abs(value - built_in) > 1e-6) and value > 0.0
     }
     return GridPlotMargins(**chosen) if chosen else None
 
@@ -1132,14 +1332,16 @@ def _tracks_have_single_cells(grid: Any) -> bool:
 
 
 def _allocations(
-    snapshot: Any,
+    snapshot: Any, *, single_grid: bool = False
 ) -> tuple[dict[str, tuple[float, float, float, float]], _SourceGrid | None]:
+    """Panel allocations and the source grid (``single_grid``: also for one axes, so a
+    static panel with recorded guides keeps Matplotlib's outer plot edges)."""
     axes = snapshot.axes
     for ax in axes:
         x, y, w, h = ax.bounds
         if min(x, y) < 0 or w <= 0 or h <= 0 or x + w > 1.000001 or y + h > 1.000001:
             _reject(f"{ax.id}: axes are outside the figure")
-    if len(axes) == 1:
+    if len(axes) == 1 and not single_grid:
         return {axes[0].id: (0.0, 0.0, 1.0, 1.0)}, None
     tracks: dict[int, list[tuple[float, float]]] = {}
 
@@ -1269,12 +1471,14 @@ def _allocations(
 _GRID_MIN_SEPARATION_PT = 6.0
 
 
-def _decoration_box(ax: Any, renderer: Any, colorbar_axes: list[Any]) -> Any:
+def _decoration_box(ax: Any, renderer: Any, colorbar_axes: list[Any], axes2: Any = None) -> Any:
     """Union of the axes box, its axis guides, titles and attached colorbars (display px)."""
     from matplotlib.transforms import Bbox
 
+    from .axes2 import guide_axes
+
     boxes = [ax.bbox]
-    for axis in (ax.xaxis, ax.yaxis):
+    for axis in guide_axes(ax, axes2):
         if axis.get_visible():
             box = axis.get_tightbbox(renderer)
             if box is not None:
@@ -1290,7 +1494,7 @@ def _decoration_box(ax: Any, renderer: Any, colorbar_axes: list[Any]) -> Any:
 
 
 def _grid_gaps_px(
-    source: Any, snapshot: Any, grid: _SourceGrid, colorbars: dict[int, Any]
+    source: Any, snapshot: Any, grid: _SourceGrid, colorbars: dict[int, Any], axes2: Any = None
 ) -> tuple[float, float]:
     """(row gap, column gap) in source px between neighbouring guide bands.
 
@@ -1311,7 +1515,7 @@ def _grid_gaps_px(
     overflow: dict[str, tuple[float, float, float, float]] = {}
     for axis in snapshot.axes:
         ax = source.axes[axis.source_index]
-        box, deco = ax.bbox, _decoration_box(ax, renderer, attached.get(id(ax), []))
+        box, deco = ax.bbox, _decoration_box(ax, renderer, attached.get(id(ax), []), axes2)
         overflow[axis.id] = (
             max(0.0, box.x0 - deco.x0),
             max(0.0, deco.x1 - box.x1),
@@ -1518,10 +1722,18 @@ def _labels_off_canvas(figure: Any, colorbars: dict[int, Any]) -> bool:
         if id(ax) in colorbars or not ax.get_visible() or not ax.axison:
             continue
         box = _located_box(ax)
-        for axis, edge in ((ax.xaxis, box.y0), (ax.yaxis, box.x0)):
-            labels = [t for t in axis.get_majorticklabels() if t.get_visible() and t.get_text()]
-            if axis.get_visible() and labels and edge < eps:
-                return True
+        for axis, near, far in ((ax.xaxis, box.y0, box.y1), (ax.yaxis, box.x0, box.x1)):
+            if not axis.get_visible():
+                continue
+            # get_majorticklabels() resolves the label texts (bottom/left and top/right).
+            shown = {id(t) for t in axis.get_majorticklabels() if t.get_visible() and t.get_text()}
+            ticks = axis.get_major_ticks()
+            for edge, labels in (
+                (near, [t.label1 for t in ticks]),
+                (1.0 - far, [t.label2 for t in ticks]),  # top/right labels (ARCH-AXES-2)
+            ):
+                if any(id(t) in shown for t in labels) and edge < eps:
+                    return True
     return False
 
 
@@ -1649,6 +1861,7 @@ def _compile_text(snapshot: Any, axis: Any, artist: Any) -> TextVisual:
         anchor_y=TextAnchorY(item["anchor_y"]),
         rotation_rad=float(np.deg2rad(item["rotation_deg"])),
         font_role=FontRole(item["font_role"]),
+        markup=TextMarkup(item.get("markup", TextMarkup.PLAIN)),
         offset_px=None
         if all(offset == (0.0, 0.0) for offset in offsets)
         else _frozen(offsets, np.float64),
@@ -2084,6 +2297,150 @@ def _color_scale(axis: Any, artist: Any) -> ColorScale:
     )
 
 
+def _static_view_fields(ax: Any, axis: Any) -> dict[str, Any] | None:
+    """View2D aspect of a static panel: the projected plane keeps Matplotlib's drawn ratio."""
+    frame = axis.static
+    if frame.fixed_aspect is None:
+        return None
+    return {
+        "aspect_policy": AspectPolicy.EQUAL,
+        "data_aspect": float(frame.fixed_aspect),
+        "aspect_adjustable": AspectAdjustable.BOX,
+        "aspect_anchor": _aspect_anchor(ax, axis.id),
+    }
+
+
+_STATIC_CAPS = {"butt": StrokeCap.BUTT, "projecting": StrokeCap.SQUARE, "round": StrokeCap.ROUND}
+
+
+def _static_guide_visuals(
+    ax: Any, axis: Any, dpi: float, report: list[SemanticDiagnostic]
+) -> tuple[tuple[float, Any, ClipScope], ...]:
+    """Curved guides recorded from Matplotlib's own draw, with their painter zorder."""
+    from .patches import fill_triangles
+    from .static_xform import STATIC_GUIDE, GuidePath, GuideText, record_guides
+
+    frame = axis.static
+    items, reasons = record_guides(ax, frame, dpi)
+    if reasons:
+        _reject(f"{STATIC_GUIDE}: {axis.id}: {'; '.join(reasons)}")
+    out: list[tuple[float, Any, ClipScope]] = []
+    counts = {"paths": 0, "fills": 0, "texts": 0}
+    for index, (zorder, item) in enumerate(items):
+        base = f"mpl:static:{axis.source_index}:{index}"
+        if isinstance(item, GuideText):
+            counts["texts"] += 1
+            rgba = _frozen(np.rint(np.clip([item.rgba], 0, 1) * 255), np.uint8)
+            out.append(
+                (
+                    zorder,
+                    TextVisual(
+                        base,
+                        (item.text,),
+                        _frozen(np.asarray([item.position]), np.float64),
+                        CoordinateSpace.DATA,
+                        rgba=rgba,
+                        font_size_px=item.size_pt * dpi / 72.0,
+                        anchor_x=TextAnchorX.LEFT,
+                        anchor_y=TextAnchorY.BASELINE,
+                        rotation_rad=float(np.deg2rad(item.rotation_deg)),
+                        font_role=FontRole.DEFAULT,
+                        markup=TextMarkup.MATHTEXT if item.math else TextMarkup.PLAIN,
+                    ),
+                    ClipScope.PLOT if item.inside_plot else ClipScope.PANEL,
+                )
+            )
+            continue
+        assert isinstance(item, GuidePath)
+        clip = ClipScope.PLOT if item.clip_plot else ClipScope.PANEL
+        if item.fill_rgba is not None:
+            closed = [r for r, c in zip(item.rings, item.closed) if len(r) >= 3]
+            found, triangles = fill_triangles(list(closed))
+            if found:
+                _reject(f"{STATIC_GUIDE}: {axis.id}: guide fill: {'; '.join(found)}")
+            if len(triangles):
+                counts["fills"] += 1
+                color = np.rint(np.clip(item.fill_rgba, 0, 1) * 255).astype(np.uint8)
+                out.append(
+                    (
+                        zorder,
+                        PrimitiveVisual(
+                            f"{base}:fill",
+                            PrimitiveTopology.TRIANGLE_LIST,
+                            _frozen(triangles, np.float64),
+                            _frozen(np.tile(color, (len(triangles), 1)), np.uint8),
+                            coordinate_space=CoordinateSpace.DATA,
+                        ),
+                        clip,
+                    )
+                )
+        if item.stroke_rgba is not None and item.rings:
+            counts["paths"] += 1
+            runs = [np.vstack([r, r[:1]]) if c else r for r, c in zip(item.rings, item.closed)]
+            color = np.rint(np.clip(item.stroke_rgba, 0, 1) * 255).astype(np.uint8)
+            width = item.width_pt * dpi / 72.0
+            join = StrokeJoin(item.join)
+            out.append(
+                (
+                    zorder,
+                    PathVisual(
+                        f"{base}:stroke",
+                        _frozen(np.concatenate(runs), np.float64),
+                        tuple(len(r) for r in runs),
+                        _frozen(np.tile(color, (len(runs), 1)), np.uint8),
+                        width,
+                        cap=_STATIC_CAPS[item.cap],
+                        join=join,
+                        miter_limit=_agg_miter_limit(np.array([width]), join),
+                        coordinate_space=CoordinateSpace.DATA,
+                        dash=_stroke_dash(item.dash, dpi),
+                    ),
+                    clip,
+                )
+            )
+    edges = sum(1 for _, item in items if isinstance(item, GuidePath) and item.edge_clipped)
+    report.append(
+        SemanticDiagnostic(
+            "native-static-guides",
+            f"The {frame.transform} guides (axes boundary, grid, ticks and tick labels) were "
+            f"recorded from Matplotlib's own draw at import: {counts['paths']} stroked paths, "
+            f"{counts['fills']} fills and {counts['texts']} text lines in the projected plane "
+            "(DATA geometry; text anchored at Matplotlib's baseline-left point). They are frozen: "
+            "nothing regenerates, and tick marks are DATA segments that scale with zoom."
+            + (
+                f" {edges} strokes touch the plot-box edge; the plot clip removes any part of "
+                "their line width past the box, which Matplotlib draws unclipped (GSP-SCENE-026 "
+                "grants the panel clip scope to DATA text only)."
+                if edges
+                else ""
+            ),
+            axis.id,
+        )
+    )
+    return tuple(out)
+
+
+def _static_paint_order(
+    compiled: list[Any], drawn: list[Any], guides: tuple[tuple[float, Any, ClipScope], ...]
+) -> list[tuple[Any, ClipScope | None]]:
+    """Merge recorded guides into the data painter order as Matplotlib sorts them.
+
+    Axes.draw sorts its children by zorder, stably, with data artists before the axis
+    artists that draw guides; the background patch (zorder -inf here) comes first.
+    """
+    zorders = {f"mpl:{a.id}": float(a.zorder) for a in drawn}
+
+    def data_z(visual: Any) -> float:
+        for prefix, z in zorders.items():
+            if visual.id == prefix or visual.id.startswith(prefix + ":"):
+                return z
+        return math.inf  # pragma: no cover - every compiled visual comes from a drawn artist
+
+    entries = [((data_z(v), 0, i), v, None) for i, v in enumerate(compiled)]
+    entries += [((z, 1, i), v, clip) for i, (z, v, clip) in enumerate(guides)]
+    return [(v, clip) for _, v, clip in sorted(entries, key=lambda e: e[0])]
+
+
 def compile_figure(source: Any) -> CompiledFigure:
     """Compile one stock linear line/scatter/image figure without retaining its source.
 
@@ -2099,20 +2456,39 @@ def compile_figure(source: Any) -> CompiledFigure:
 
     if type(source) is not Figure:
         _reject("compile_figure requires a stock top-level matplotlib Figure")
+    from .mplot3d import compile_mplot3d_figure, is_mplot3d_figure
+
+    if is_mplot3d_figure(source):
+        # ARCH-3D-1 stage 3D-6: native View3D/DataBox3D/Axes3DGuide import (leaf module).
+        return compile_mplot3d_figure(source)
     with source_transaction(source) as canvas:
-        _preflight(source)
-        reason = _full_agg_reason(source, canvas)
+        axes2 = _preflight(source)
+        from .static_xform import static_transform_name
+
+        statics = tuple(ax for ax in source.axes if static_transform_name(ax) is not None)
+        reason = _full_agg_reason(source, canvas, statics)
         if reason is not None:
             _reject(f"unqualified compile-time draw: {reason}")
-        startup = initial_draw(source, canvas)
+        # ARCH-XFORM-1 X5: static panels evaluate Matplotlib's Python transforms with a
+        # full Agg draw (never the layout-only fast path).
+        startup = initial_draw(source, canvas, fast_layout=not statics)
         snapshot = extract_figure(source)
         background = figure_background_rgba(source)
-        allocations, source_grid = _allocations(snapshot)
-        if source_grid is None and len(snapshot.axes) == 1:
+        # Twins share the host allocation, including script-set single-panel margins.
+        grid_snapshot = axes2.snapshot_without_twins(snapshot)
+        allocations, source_grid = _allocations(
+            grid_snapshot,
+            single_grid=any(
+                a.static is not None and a.static.curved_guides for a in grid_snapshot.axes
+            ),
+        )
+        if source_grid is None and len(grid_snapshot.axes) == 1:
             # A single axes keeps the whole canvas as its panel; margins the script set
             # (subplots_adjust) become a 1x1 aligned grid's lower bounds (named_colors).
-            x, y, w, h = snapshot.axes[0].bounds
-            single = _SourceGrid(((x, x + w),), ((y, y + h),), {snapshot.axes[0].id: (0, 0, 0, 0)})
+            x, y, w, h = grid_snapshot.axes[0].bounds
+            single = _SourceGrid(
+                ((x, x + w),), ((y, y + h),), {grid_snapshot.axes[0].id: (0, 0, 0, 0)}
+            )
             if _script_set_margins(source, single) is not None:
                 source_grid = single
         from .colorbars import colorbar_axes
@@ -2123,6 +2499,7 @@ def compile_figure(source: Any) -> CompiledFigure:
         if figure_title is not None:
             band = figure_title.band_fraction
             allocations = {key: below_band(value, band) for key, value in allocations.items()}
+        adaptations: list[Any] = []
         report = [
             SemanticDiagnostic("startup", f"{startup.strategy}: {startup.reason}"),
             SemanticDiagnostic(
@@ -2152,6 +2529,9 @@ def compile_figure(source: Any) -> CompiledFigure:
         panels, placements, views, visuals, attachments, guides, titles = [], [], [], [], [], [], []
         color_scales, colorbar_guides, legend_guides = [], [], []
         view_ids: dict[int, str] = {}
+        from .axes2 import TwinBinder, spine_name
+
+        twins = TwinBinder(axes2, snapshot.dpi)
         for axis in snapshot.axes:
             if not axis.eligible:
                 _reject(f"{axis.id}: {'; '.join(axis.reasons)}")
@@ -2180,27 +2560,48 @@ def compile_figure(source: Any) -> CompiledFigure:
                 if _snapshot_axes_error_px(snapshot, axis, index) > MAX_PROJECTION_ERROR_PX:
                     _reject(f"{axis.id}: limits exceed float32 precision at native allocation size")
             ax = source.axes[axis.source_index]
-            panel_id, view_id = f"mpl:{axis.id}", f"mpl:view:{axis.source_index}"
-            panels.append(Panel(panel_id))
-            placements.append(
-                PanelPlacement(panel_id, NormalizedRenderTargetRect(*allocations[axis.id]))
-            )
-            fields = _view_box(ax, axis.id)
+            twin = twins.member(ax)
+            if twin is not None:
+                # A twin draws into its host's panel and View2D through an AxisDomain.
+                panel_id, view_id, allocation = twins.host_ids(ax)
+                twins.add_domain(axis, ax, view_id)
+                twins.check_drawn(ax, drawn)
+                report.append(twins.diagnostic(ax, axis))
+            else:
+                panel_id, view_id = f"mpl:{axis.id}", f"mpl:view:{axis.source_index}"
+                allocation = allocations[axis.id]
+                twins.register_host(ax, panel_id, view_id, allocation)
+                twins.check_drawn(ax, drawn)
+            view_ids[id(ax)] = view_id
+            if twin is None:
+                panels.append(Panel(panel_id))
+                placements.append(PanelPlacement(panel_id, NormalizedRenderTargetRect(*allocation)))
+            fields = _static_view_fields(ax, axis) if axis.static else _view_box(ax, axis.id)
+            if axis.static is not None:
+                from .static_xform import StaticTransformAdaptation
+
+                adaptation = StaticTransformAdaptation(
+                    axis.id, view_id, axis.static.transform, axis.static.pan, axis.static.zoom
+                )
+                adaptations.append(adaptation)
+                report.append(
+                    SemanticDiagnostic(adaptation.adaptation, adaptation.message(), axis.id)
+                )
             scales = {
                 name: _gsp_scale(scale)
                 for name, scale in (("x_scale", axis.x_scale), ("y_scale", axis.y_scale))
                 if not scale.linear
             }
-            face = axes_face_rgba(ax, background)
-            if face is not None:
-                # GSP-VIEW-013: the axes face is the view's plot face, painted below the
-                # grid and the data as Matplotlib paints its patch.
-                scales["plot_background_rgba"] = face
-            views.append(
-                View2D(view_id, panel_id, axis.xlim, axis.ylim, **(fields or {}), **scales)
-            )
-            view_ids[id(ax)] = view_id
-            if ax.get_axes_locator() is not None:
+            if twin is None:
+                # A shared panel takes its plot face from the bottom-most source Axes.
+                curved = axis.static is not None and axis.static.curved_guides
+                face = None if curved else axes_face_rgba(twins.plan.bottom(ax), background)
+                if face is not None:
+                    scales["plot_background_rgba"] = face
+                views.append(
+                    View2D(view_id, panel_id, axis.xlim, axis.ylim, **(fields or {}), **scales)
+                )
+            if ax.get_axes_locator() is not None and twin is None:
                 report.append(
                     SemanticDiagnostic(
                         "native-divider-locator",
@@ -2384,7 +2785,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                                     group[0].id,
                                 )
                             )
-            panel_clipped = _panel_clipped_texts(snapshot, axis, allocations[axis.id])
+            panel_clipped = _panel_clipped_texts(snapshot, axis, allocation)
             if panel_clipped:
                 report.append(
                     SemanticDiagnostic(
@@ -2393,7 +2794,16 @@ def compile_figure(source: Any) -> CompiledFigure:
                         axis.id,
                     )
                 )
-            if axes_face_rgba(ax, background) is not None:
+            curved = axis.static is not None and axis.static.curved_guides
+            if (
+                ax.axison
+                and ax.get_frame_on()
+                and ax.patch.get_visible()
+                and float(ax.patch.get_facecolor()[3]) > 0.0
+            ):
+                # The shared plot face cannot cover artists from an earlier Axes.
+                twins.check_face(ax)
+            if not curved and axes_face_rgba(ax, background) is not None:
                 report.append(
                     SemanticDiagnostic(
                         "native-axes-face",
@@ -2401,8 +2811,19 @@ def compile_figure(source: Any) -> CompiledFigure:
                         axis.id,
                     )
                 )
-            for order, visual in enumerate(compiled):
+            painted: list[tuple[Any, ClipScope | None]] = [(v, None) for v in compiled]
+            if curved:
+                guides_z = _static_guide_visuals(ax, axis, snapshot.dpi, report)
+                painted = _static_paint_order(compiled, drawn, guides_z)
+            for order, (visual, guide_clip) in enumerate(painted):
                 visuals.append(visual)
+                if guide_clip is not None:
+                    attachments.append(
+                        VisualAttachment(
+                            visual.id, panel_id, view_id, z_order=order, clip_scope=guide_clip
+                        )
+                    )
+                    continue
                 attachments.append(
                     VisualAttachment(
                         visual.id,
@@ -2412,13 +2833,21 @@ def compile_figure(source: Any) -> CompiledFigure:
                         clip_scope=ClipScope.PANEL
                         if visual.id in panel_clipped
                         else ClipScope.PLOT,
+                        **twins.binding(ax, visual),
                     )
                 )
+                twins.order(ax, len(attachments) - 1, order)
             for name, mpl_axis, dimension, side in (
                 ("x", ax.xaxis, AxisDimension.X, AxisSide.BOTTOM),
                 ("y", ax.yaxis, AxisDimension.Y, AxisSide.LEFT),
             ):
-                if not ax.axison:  # axis("off"): no spine, ticks, labels or grid.
+                if twin is not None and not twins.owns(ax, dimension):
+                    continue  # The host draws the shared axis.
+                if ax.axison and not curved:
+                    side, tick_marks, tick_labels = _guide_side(mpl_axis, axis.id)
+                elif twin is not None:
+                    side = twins.default_side(ax)
+                if not ax.axison or curved:  # axis("off"), or guides recorded (static_xform).
                     guides.append(
                         AxisGuide(
                             f"mpl:guide:{axis.source_index}:{name}",
@@ -2428,11 +2857,15 @@ def compile_figure(source: Any) -> CompiledFigure:
                             visible=False,
                             spine_visible=False,
                             tick_spec=TickSpec(kind=TickSpecKind.NONE, target_count=None),
+                            **twins.guide_domain(ax),
                         )
                     )
                     continue
-                tick_marks, tick_labels = _tick_visibility(mpl_axis, f"{axis.id}:{name}")
-                if tick_marks and _marks_under_later_face(ax, name):
+                if (
+                    tick_marks
+                    and side in (AxisSide.BOTTOM, AxisSide.LEFT)
+                    and _marks_under_later_face(ax, name)
+                ):
                     tick_marks = False
                     report.append(
                         SemanticDiagnostic(
@@ -2444,16 +2877,17 @@ def compile_figure(source: Any) -> CompiledFigure:
                 grid = [tick.gridline.get_visible() for tick in mpl_axis.get_major_ticks()]
                 if grid and any(grid) != all(grid):
                     _reject(f"{axis.id}:{name}: nonuniform grid visibility is unsupported")
+                spine = spine_name(side)
                 guide_style = replace(
                     _guide_dashes(
                         ax,
                         mpl_axis,
-                        "bottom" if name == "x" else "left",
+                        spine,
                         f"{axis.id}:{name}",
                         snapshot.dpi,
                         bool(grid and all(grid)),
                     ),
-                    **axis_style_sizes(ax, name, snapshot.dpi),
+                    **axis_style_sizes(ax, name, snapshot.dpi, spine=spine),
                     tick_direction=axis_tick_direction(ax, name, f"{axis.id}:{name}"),
                     axis_label_font_size_px=_font_px(
                         mpl_axis.label, "axes.labelsize", snapshot.dpi
@@ -2465,7 +2899,11 @@ def compile_figure(source: Any) -> CompiledFigure:
                 if minor_grid:
                     guide_style = replace(guide_style, **minor_grid)
                 grid_z_order = _grid_z_order(
-                    axis, name, draw_spans, bool(grid and all(grid)), f"{axis.id}:{name}"
+                    axis,
+                    name,
+                    draw_spans,
+                    bool(grid and all(grid)) or minor_grid_visible,
+                    f"{axis.id}:{name}",
                 )
                 if grid_z_order is not None:
                     report.append(
@@ -2483,6 +2921,29 @@ def compile_figure(source: Any) -> CompiledFigure:
                     # The native bottom reserve holds one label line: later lines are cut
                     # off at the canvas edge (multiline#fig00) until reserves are measured.
                     _reject(f"{axis.id}:x:label: multi-line x-axis labels are unsupported")
+                if axis.static is not None:
+                    from .static_xform import static_tick_spec
+
+                    tick_spec, decades = static_tick_spec(ax, mpl_axis, f"{axis.id}:{name}")
+                    report.append(
+                        SemanticDiagnostic(
+                            "native-static-ticks",
+                            f"{len(tick_spec.explicit_values)} major ticks Matplotlib drew on the "
+                            f"{axis.static.transform} panel became explicit ticks at their "
+                            "projected positions with Matplotlib's labels"
+                            + (
+                                f" ({decades} decades as Unicode superscripts, U-05)"
+                                if decades
+                                else ""
+                            )
+                            + "; frozen at import, they never regenerate under navigation.",
+                            f"{axis.id}:{name}",
+                        )
+                    )
+                else:
+                    tick_spec = _ticks(mpl_axis, f"{axis.id}:{name}", report)
+                if twin is not None:
+                    twins.check_extra_guide(ax, bool(grid and all(grid)), tick_spec, guide_style)
                 guides.append(
                     AxisGuide(
                         f"mpl:guide:{axis.source_index}:{name}",
@@ -2497,22 +2958,37 @@ def compile_figure(source: Any) -> CompiledFigure:
                             size_key="axes.labelsize",
                         )
                         or None,
-                        spine_visible=ax.get_frame_on()
-                        and ax.spines["bottom" if name == "x" else "left"].get_visible(),
+                        label_markup=_markup(mpl_axis.label, f"{axis.id}:{name}:label"),
+                        spine_visible=ax.get_frame_on() and ax.spines[spine].get_visible(),
                         grid_visible=bool(grid and all(grid)),
                         minor_grid_visible=minor_grid_visible,
                         grid_z_order=grid_z_order,
-                        tick_spec=_ticks(mpl_axis, f"{axis.id}:{name}", report),
+                        tick_spec=tick_spec,
                         tick_marks_visible=tick_marks,
                         tick_labels_visible=tick_labels and not _blank_major_labels(mpl_axis),
                         tick_label_rotation_rad=(
                             _tick_label_rotation(mpl_axis, f"{axis.id}:{name}")
-                            if name == "x"
-                            else 0.0
+                            if name == "x" and side is AxisSide.BOTTOM
+                            else _no_rotation(mpl_axis, f"{axis.id}:{name}")
                         ),
                         style=guide_style,
+                        **twins.guide_domain(ax),
                     )
                 )
+                twins.order_guide(ax, guides[-1])
+            if twin is None:
+                guides += twins.secondary_guides(
+                    ax,
+                    view_id,
+                    axis,
+                    report,
+                    lambda *args: _secondary_guide(*args, adaptations=adaptations),
+                )
+            elif axis.colorbar is not None or any(
+                _text(t, f"{axis.id}:title")
+                for t in (ax.title, ax._left_title, ax._right_title)  # noqa: SLF001
+            ):
+                twins.refuse_decoration(ax, "a colorbar or title on a twin axes")
             if axis.colorbar is not None:
                 linked = [a for a in axis.artists if a.id == axis.colorbar["artist_id"]]
                 if len(linked) != 1 or linked[0].color_scale is None:
@@ -2525,6 +3001,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         _scale_id(axis),
                         linked_visual_ids=(f"mpl:{linked[0].id}",),
                         label=axis.colorbar["label"],
+                        label_markup=axis.colorbar["label_markup"],
                         ticks=axis.colorbar["ticks"],
                         tick_labels=axis.colorbar["tick_labels"],
                     )
@@ -2578,6 +3055,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                             PanelTextRole.TITLE,
                             title,
                             alignment=alignment,
+                            markup=_markup(artist, f"{axis.id}:title{suffix}"),
                             **(
                                 {}
                                 if size_px is None and color is None
@@ -2589,6 +3067,20 @@ def compile_figure(source: Any) -> CompiledFigure:
                             ),
                         )
                     )
+        attachments = twins.finish(attachments)
+        ordered_guides = twins.finish_guides(guides)
+        for before, after in zip(guides, ordered_guides):
+            if before.grid_z_order != after.grid_z_order:
+                report.append(
+                    SemanticDiagnostic(
+                        "native-grid-order-twin",
+                        f"The grid of {after.id} follows the complete twin-Axes draw order: "
+                        f"grid_z_order={after.grid_z_order}, including earlier Axes' data "
+                        "(GRID-ORDER-1 section 5.3).",
+                        after.id,
+                    )
+                )
+        guides = ordered_guides
         links = _view_links(source, view_ids)
         hidden = [
             g.id
@@ -2644,7 +3136,17 @@ def compile_figure(source: Any) -> CompiledFigure:
                 )
             else:
                 aligned_grids = (
-                    _aligned_grid(source, snapshot, source_grid, colorbars, figure_title),
+                    _aligned_grid(
+                        source,
+                        axes2.snapshot_without_twins(snapshot),
+                        source_grid,
+                        colorbars,
+                        figure_title,
+                        axes2,
+                        exact_margins=any(
+                            a.static is not None and a.static.curved_guides for a in snapshot.axes
+                        ),
+                    ),
                 )
                 row_gap, col_gap = aligned_grids[0].row_gap_px, aligned_grids[0].col_gap_px
                 report.append(
@@ -2675,6 +3177,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             panel_text_guides=tuple(titles),
             figure_title_guides=() if figure_title is None else (figure_title.guide,),
             view2d_links=links,
+            axis_domains=twins.domains(),
             color_scales=tuple(color_scales),
             colorbar_guides=tuple(colorbar_guides),
             legend_guides=tuple(legend_guides),
@@ -2683,4 +3186,4 @@ def compile_figure(source: Any) -> CompiledFigure:
             ),
             background_rgba=background,
         )
-        return CompiledFigure(scene, tuple(report))
+        return CompiledFigure(scene, tuple(report), tuple(adaptations))

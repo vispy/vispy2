@@ -182,6 +182,12 @@ def scaled_projection_error_px(
 
 
 def _scales(ax: Axes) -> tuple[AxisScaleSnapshot, AxisScaleSnapshot]:
+    from .static_xform import static_transform_name
+
+    if static_transform_name(ax) is not None:
+        # ARCH-XFORM-1 X5: positions are mapped into the projected plane, where the
+        # panel's View2D is linear (see static_xform.project_snapshot).
+        return LINEAR_SCALE, LINEAR_SCALE
     x, y = axis_scale(ax.xaxis), axis_scale(ax.yaxis)
     assert x is not None and y is not None, "unsupported scales are refused by _axes_reasons"
     return x, y
@@ -282,6 +288,8 @@ class AxesSnapshot:
     # ``draw_index`` ranks of the x and y axes (their grid lines draw with them) and of
     # the axes legend when there is one, in the same sort as the artists.
     guide_draw_index: dict[str, int] | None = None
+    # ARCH-XFORM-1 X5: detached static frame; limits and positions are then projected.
+    static: Any = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -346,6 +354,12 @@ def _axes_reasons(fig: Figure, ax: Axes) -> list[str]:
         reasons.append("invisible axes")
     if ax.figure is not fig:
         reasons.append("SubFigure axes")
+    from .static_xform import static_transform_name
+
+    if static_transform_name(ax) is not None:
+        # ARCH-XFORM-1 X5: a static panel; its frame and families are checked in
+        # _snapshot_axes (static_xform.static_frame / project_snapshot).
+        return reasons + _effect_reasons(ax) + _effect_reasons(fig)
     if ax.name != "rectilinear":
         return [*reasons, f"unsupported projection: {ax.name}"]
     if type(ax.patch) is not Rectangle:
@@ -2136,8 +2150,18 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not string:
         return [], {"invisible": True}
     reasons = []
-    if artist.get_usetex() or artist._preprocess_math(string)[1]:
-        reasons.append("TeX/math text")
+    from gsp.protocol import TextMarkup
+
+    from .mathtext import MathTextImportError, plain_display, source_text
+
+    try:
+        markup = source_text(artist, "text", string)[1]
+    except MathTextImportError as error:
+        reasons.append(str(error))
+    else:
+        # Matplotlib draws each plain line with \$ shown as $ (unless parse_math=False);
+        # the emitted lines are detached copies, the artist keeps its string.
+        drawn_plain = markup is TextMarkup.PLAIN and artist.get_parse_math()
     if "\r" in string:
         reasons.append("carriage return in text")
     if artist.get_bbox_patch() is not None:
@@ -2243,7 +2267,7 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             # baseline is nonzero (up to rounding); dropping the rest keeps exact zeros.
             rise = -np.sin(theta) * dx + np.cos(theta) * dy
             dx, dy = -np.sin(theta) * rise, np.cos(theta) * rise
-        strings.append(line)
+        strings.append(plain_display(line) if drawn_plain else line)
         offsets.append((offset[0] + dx, offset[1] + dy))
     if not strings:
         return [], {"invisible": True}
@@ -2260,6 +2284,7 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             "anchor_y": "baseline",
             "rotation_deg": rotation,
             "font_role": role,
+            "markup": markup.value,
             "coordinate_space": space,
             "unclipped_box_px": unclipped_box,
         },
@@ -2316,14 +2341,30 @@ def _snapshot_axes(
     from matplotlib.text import Text
 
     reasons = _axes_reasons(fig, ax)
+    from .static_xform import StaticTransformError, _guide_artists, _patch_clipped
+    from .static_xform import project_snapshot, static_frame
+
+    frame = None
+    if not reasons:
+        try:
+            frame = static_frame(ax)
+        except StaticTransformError as error:
+            reasons = [str(error)]
     children = ax.get_children()
     # get_children() builds a new list; identity comparisons keep source objects.
     infrastructure = {id(a) for a in (ax.patch, ax.xaxis, ax.yaxis, *ax.spines.values())}
     # The axes legend becomes a guide record (extract_figure), not a data artist.
     infrastructure.add(id(ax.get_legend()))
     infrastructure.add(id(getattr(ax, "zaxis", None)))  # 3D axes only
+    from .axes2 import secondary_axis_ids
+
+    infrastructure |= secondary_axis_ids(ax)  # Guides (ARCH-AXES-2), not data artists.
     user_texts = {id(a) for a in ax.texts}
     infrastructure |= {id(a) for a in children if isinstance(a, Text) and id(a) not in user_texts}
+    if frame is not None and frame.curved_guides:
+        # Curved guides (geo spines, axisartist axis lines and grid) are recorded from
+        # Matplotlib's own draw at compile time, not imported as data artists.
+        infrastructure |= {id(a) for a in _guide_artists(ax, visible_only=False)}
     ordered = sorted((a for a in children if a is not ax.patch), key=lambda a: a.get_zorder())
     draw_rank = {id(a): rank for rank, a in enumerate(ordered)}
 
@@ -2381,13 +2422,23 @@ def _snapshot_axes(
         else:
             own = _effect_reasons(artist)
             if extractor is not _text_item:  # Text is checked to lie inside the axes.
-                own += _clip_reasons(artist, ax)
+                clip = _clip_reasons(artist, ax)
+                if (
+                    frame is not None
+                    and clip == ["custom clip path"]
+                    and _patch_clipped(artist, ax)
+                ):
+                    clip = []  # Non-rectangular axes boundary: containment checked below.
+                own += clip
             try:
                 found, data = extractor(artist, ax)
             except Exception as error:  # Fail closed: the compiler rejects this artist.
                 found, data = [f"extraction failed: {type(error).__name__}: {error}"], {}
             own += found
             success_kind = data.pop("_kind", success_kind)
+            if frame is not None and not own:
+                found, data = project_snapshot(ax, frame, artist, success_kind, data)
+                own += found
             if success_kind == "patch" and own == ["clipping disabled"] and _inside_view(ax, data):
                 own = []  # Unclipped but wholly inside the view: clipping changes nothing.
             if own:
@@ -2418,6 +2469,8 @@ def _snapshot_axes(
         box = ax.get_position(original=True).transformed(ax.get_figure(root=True).transFigure)
     x0, x1 = (float(v) for v in ax.get_xlim())
     y0, y1 = (float(v) for v in ax.get_ylim())
+    if frame is not None:
+        (x0, x1), (y0, y1) = frame.x_range, frame.y_range
     return AxesSnapshot(
         id=f"axes:{index}",
         source_index=index,
@@ -2430,8 +2483,9 @@ def _snapshot_axes(
         ),
         xlim=(x0, x1),
         ylim=(y0, y1),
-        x_scale=axis_scale(ax.xaxis) or LINEAR_SCALE,
-        y_scale=axis_scale(ax.yaxis) or LINEAR_SCALE,
+        x_scale=LINEAR_SCALE if frame is not None else axis_scale(ax.xaxis) or LINEAR_SCALE,
+        y_scale=LINEAR_SCALE if frame is not None else axis_scale(ax.yaxis) or LINEAR_SCALE,
+        static=frame,
         artists=tuple(artists),
         eligible=not reasons,
         reasons=tuple(reasons),

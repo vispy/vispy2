@@ -1,4 +1,4 @@
-"""Opaque fill_between bands: exact monotone decomposition, gaps and refusals."""
+"""Solid fill_between bands, verified simple rings, gaps and refusals."""
 
 import numpy as np
 import pytest
@@ -104,3 +104,113 @@ def test_non_band_polygons_are_rejected_by_the_decomposition():
     spiral = np.array([[0, 0], [4, 0], [4, 4], [1, 4], [1, 1], [3, 1], [3, 3], [2, 3], [2, 2]])
     assert triangulate_band(spiral, 0) is None and triangulate_band(spiral, 1) is None
     assert triangulate_band(np.array([[0, 0], [1, 1], [np.nan, 0]]), 0) is None
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+def test_nonmonotone_regions_keep_coverage_alpha_and_path_order(vertical):
+    from vispy2.mpl_bridge.bands import band_area, triangulate_band
+    from vispy2.mpl_bridge.patches import signed_area
+
+    # Both chains double back. Each ring is simple, and the two separate
+    # paths overlap, so the second paint must still blend over the first.
+    t = np.array([0, 5, 4, 8])
+    a, b = np.array([9, 4, 6, 1]), np.array([10, 8, 11, 2])
+
+    def build(ax):
+        fill = ax.fill_betweenx if vertical else ax.fill_between
+        return fill(
+            np.r_[t, np.nan, t[::-1]],
+            np.r_[a, np.nan, a[::-1] + 0.125],
+            np.r_[b, np.nan, b[::-1] + 0.125],
+            facecolor=[(1, 0, 0, 0.4), (0, 0, 1, 0.8)],
+        )
+
+    compiled, band = _compile(build)
+    (visual,) = compiled.scene.visuals
+    assert len(band.get_paths()) == 2
+    bounds = ((-0.123, 8.31), (0.32, 11.47))
+    for path, vertices, colors, rgba in zip(
+        band.get_paths(),
+        np.split(visual.positions, 2),
+        np.split(visual.colors, 2),
+        [(255, 0, 0, 102), (0, 0, 255, 204)],
+        strict=True,
+    ):
+        ring = path.vertices[:-1]
+        assert all(triangulate_band(ring, dim) is None for dim in (0, 1))
+        assert _membership([path], vertices, bounds[::-1] if vertical else bounds) == 0
+        assert band_area(vertices) == pytest.approx(abs(signed_area(ring)))
+        np.testing.assert_array_equal(np.unique(vertices, axis=0), np.unique(ring, axis=0))
+        np.testing.assert_array_equal(colors, np.tile(rgba, (len(vertices), 1)))
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+@pytest.mark.parametrize("coincident", [False, True])
+def test_isolated_where_sample_has_no_ink_and_does_not_shift_colours(vertical, coincident):
+    from vispy2.mpl_bridge.bands import band_area
+
+    def build(ax):
+        fill = ax.fill_betweenx if vertical else ax.fill_between
+        return fill(
+            np.arange(7),
+            [1, 1, 1, 0 if coincident else 2, 1, 1, 1],
+            where=[True, True, False, True, False, True, True],
+            facecolor=["red", "green", "blue"],
+            alpha=0.5,
+        )
+
+    compiled, band = _compile(build)
+    (visual,) = compiled.scene.visuals
+    assert len(band.get_paths()) == 3
+    assert band_area(visual.positions) == pytest.approx(2)
+    single = visual.positions[6:-6]
+    assert band_area(single) == 0
+    np.testing.assert_array_equal(
+        np.unique(single, axis=0), np.unique(band.get_paths()[1].vertices, axis=0)
+    )
+    np.testing.assert_array_equal(visual.colors[[0, -1]], [[255, 0, 0, 128], [0, 0, 255, 128]])
+
+
+@pytest.mark.parametrize("case", ["crossing", "compound", "stroke", "budget", "offsets"])
+def test_nonmonotone_bands_fail_closed(case, monkeypatch):
+    from matplotlib.path import Path
+    from vispy2.mpl_bridge import SemanticImportError, patches
+
+    def build(ax):
+        band = ax.fill_between([0, 5, 4, 8], [9, 4, 6, 1], [10, 8, 11, 2], alpha=0.5)
+        (path,) = band.get_paths()
+        if case == "crossing":
+            path.vertices[2, 1] = 9
+        elif case == "compound":
+            band.get_paths()[0] = Path.make_compound_path(path, path)
+        elif case == "stroke":
+            band.set_edgecolor("black")
+        elif case == "budget":
+            monkeypatch.setattr(patches, "MAX_VERTICES", 7)
+        else:
+            band.set_offsets([[0, 0], [0, 0]])
+        return band
+
+    reason = {
+        "crossing": "self-intersecting",
+        "compound": "single closed",
+        "stroke": "edge strokes",
+        "budget": "exceed 7 vertices",
+        "offsets": "band offsets",
+    }[case]
+    with pytest.raises(SemanticImportError, match=reason):
+        _compile(build)
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+def test_interpolated_single_sample_keeps_both_intersections(vertical):
+    from vispy2.mpl_bridge.bands import band_area
+
+    def build(ax):
+        fill = ax.fill_betweenx if vertical else ax.fill_between
+        return fill([0, 1, 3], [-1, 1, -3], where=[False, True, False], interpolate=True)
+
+    compiled, _ = _compile(build)
+    (visual,) = compiled.scene.visuals
+    assert band_area(visual.positions) == pytest.approx(0.5)
+    np.testing.assert_array_equal(np.unique(visual.positions[:, int(vertical)]), [0.5, 1, 1.5])

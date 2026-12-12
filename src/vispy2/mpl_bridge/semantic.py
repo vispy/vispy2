@@ -3237,7 +3237,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         report.append(
                             SemanticDiagnostic(
                                 "native-bands",
-                                "Opaque fill_between/stackplot polygons were verified as monotone bands and split exactly into DATA triangles (crossings split at the intersection; gaps and separate regions kept). Native triangles are not edge-antialiased.",
+                                "Solid fill_between/stackplot paths became DATA triangles in source order with resolved RGBA. Monotone strips split at crossings, simple nonmonotone rings use verified patch tessellation and isolated samples have zero area. Native triangles are not edge-antialiased.",
                                 group[0].id,
                             )
                         )

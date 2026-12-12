@@ -1715,24 +1715,27 @@ def _filled_steps(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
 
 
 def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """Extract an opaque ``fill_between``/``fill_betweenx``/``stackplot`` collection.
+    """Extract solid fill_between, fill_betweenx and stackplot paths in paint order.
 
-    Each closed polygon must be a monotone band (see ``bands``); it is split
-    exactly into DATA triangles. Polygons keep source order. Edges, hatching,
-    colour mapping, transparency and non-band polygons are refused; nothing is
-    approximated and no hole or gap is filled.
+    Each path is a separate paint operation, even when two rings overlap.
+    Keep the crossing-aware strip decomposition for monotone bands. Only
+    simple rings qualify for the general patch tessellator.
     """
     from matplotlib.path import Path
     from matplotlib.transforms import IdentityTransform
 
     from .bands import triangulate_band
+    from .patches import MAX_VERTICES, fill_triangles
 
     reasons = []
     if artist.get_transform() is not ax.transData:
         reasons.append("band is not in data coordinates")
+    paths = artist.get_paths()
     offsets = np.asarray(artist.get_offsets(), dtype=np.float64)
-    if (offsets.size and np.any(offsets != 0)) or not isinstance(
-        artist.get_offset_transform(), IdentityTransform
+    if (
+        len(offsets) > max(1, len(paths))
+        or np.any(offsets != 0)
+        or not isinstance(artist.get_offset_transform(), IdentityTransform)
     ):
         reasons.append("band offsets are unsupported")
     if artist.get_array() is not None:
@@ -1743,7 +1746,6 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
     if edges.size and np.any(edges[:, 3] != 0) and np.any(widths != 0):
         reasons.append("band edge strokes are unsupported")
-    paths = artist.get_paths()
     faces = np.asarray(artist.get_facecolor(), dtype=np.float64).reshape(-1, 4)
     if not paths:
         return [*reasons, "empty band"], {}
@@ -1752,32 +1754,48 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     faces = np.resize(faces, (len(paths), 4))
     if not np.all(np.isfinite(faces)):
         reasons.append("nonfinite band colours")
+    if reasons:
+        return reasons, {}
     triangles, colors = [], []
+    fallback_vertices = 0
     for path, face in zip(paths, faces):
         codes = None if path.codes is None else np.asarray(path.codes)
         vertices = np.asarray(path.vertices, dtype=np.float64)
         if (
             codes is None
+            or len(codes) < 4
             or codes[0] != Path.MOVETO
             or codes[-1] != Path.CLOSEPOLY
             or np.any(codes[1:-1] != Path.LINETO)
         ):
-            return [*reasons, "band polygons must be single closed straight rings"], {}
+            return ["band polygons must be single closed straight rings"], {}
         ring = vertices[:-1]
         if not np.all(np.isfinite(ring)):
-            return [*reasons, "masked or nonfinite band vertices"], {}
+            return ["masked or nonfinite band vertices"], {}
         keep = np.r_[True, np.any(ring[1:] != ring[:-1], axis=1)]
         ring = ring[keep]
         if len(ring) > 1 and np.array_equal(ring[0], ring[-1]):
             ring = ring[:-1]
-        found = triangulate_band(ring, 0)
-        if found is None:
-            found = triangulate_band(ring, 1)
-        if found is None:
-            return [
-                *reasons,
-                "polygon is not a monotone fill_between band (general polygons and holes are unsupported)",
-            ], {}
+        if len(ring) < 3:
+            # An isolated True in where= can leave just the two endpoints
+            # at one sample (or one coincident point). With no stroke this
+            # path paints nothing. Preserve the endpoints and its colour slot.
+            found = ring[[0, -1, 0]]
+        else:
+            found = triangulate_band(ring, 0)
+            if found is None:
+                found = triangulate_band(ring, 1)
+            if found is None:
+                fallback_vertices += len(ring)
+                if fallback_vertices > MAX_VERTICES:
+                    return [f"nonmonotone bands exceed {MAX_VERTICES} vertices"], {}
+                # Pass a single ring. Feeding multiple paths together would
+                # turn nested, separately blended regions into one winding fill.
+                errors, found = fill_triangles([ring])
+                if errors:
+                    return errors, {}
+                if not len(found):
+                    return ["nonmonotone band has no verified triangles"], {}
         triangles.append(found)
         colors.append(np.tile(face, (len(found), 1)))
     positions = np.concatenate(triangles)

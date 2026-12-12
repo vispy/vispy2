@@ -139,9 +139,9 @@ Scatter values update in place with the same limits. Colour-scaled image values 
 
 Stock string categories (`StrCategoryConverter` with its own locator and formatter) place categories at 0..n−1 in data space, and the category locator always returns every category. They therefore become an explicit native `TickSpec` with Matplotlib's labels, reported as `native-category-ticks`. Adding categories later changes the guides and requires recreating the figure. Custom category formatters, dates and other unit converters are refused.
 
-### Opaque images with other artists
+### Images with other artists
 
-One image per axes may share the axes with other opaque artists if every resolved texel is opaque. That means an RGBA image with alpha 255 everywhere, or a colour-scaled scalar image from the colorbar subset. The image keeps its source painter order relative to lines, scatters, bars and contours, below or above them. A native GPU probe confirmed that Datoviz paints an opaque image and opaque strokes and fills in attachment order in both directions, and the visible fractions of covered lines and bars match Agg (`resume-20261209/gallery/Q07/probe-out`). Translucent or masked images with other artists stay refused, because translucent ordering across visuals is a confirmed engine gap (G08 request R1), as do several images in one axes with other artists.
+Images retain their source painter order relative to other images, lines, scatters, bars and contours. The bridge can also resolve [per-pixel alpha on nearest images](matplotlib-semantic.md#bounded-contract). The earlier native GPU probe covered opaque images with strokes and fills in both orders, including the visible fractions of covered lines and bars (`resume-20261209/gallery/Q07/probe-out`). Per-pixel transparency needs separate native visual review.
 
 ## Next increments before RC4 freeze
 

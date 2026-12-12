@@ -77,6 +77,7 @@ from .extraction import (
     _frozen,
     axis_scale,
     extract_figure,
+    image_alpha_refusal,
     scaled_coordinates,
     scaled_projection_error_px,
 )
@@ -1001,6 +1002,9 @@ def _preflight(source: Any) -> Any:
             # Recorded from Matplotlib's own draw at compile time (static_xform.record_guides).
             infrastructure |= {id(a) for a in _guide_artists(ax, visible_only=False)}
         for child in ax.get_children():
+            if type(child) is AxesImage and child.get_visible():
+                if reason := image_alpha_refusal(child):
+                    _reject(f"{context}: {reason}")
             if id(child) not in infrastructure and type(child) not in (
                 PathCollection,
                 AxesImage,
@@ -2941,8 +2945,8 @@ def compile_figure(source: Any) -> CompiledFigure:
 
     Supports nonoverlapping grids (regular, GridSpec spans, subplot_mosaic) within layout budgets,
     solid/step lines, exact disc/square/diamond/thin diamond/triangle
-    markers on scatters and lines, bars and segments, or one
-    nearest image per axes, native automatic or explicit major ticks, grids and
+    markers on scatters and lines, bars and segments,
+    nearest images with per-texel opacity, native automatic or explicit major ticks, grids and
     plain titles/labels. Unsupported semantics raise ``SemanticImportError``.
     Call on the source's owning thread. Compilation temporarily resolves layout
     inside a compile-time source transaction; it installs no event subscriptions.

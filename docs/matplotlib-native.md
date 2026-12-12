@@ -71,10 +71,10 @@ Native resize does not rewrite the authored Figure size.
 The supported artists, layout, ticks and adaptations are exactly the bounded
 [semantic import contract](matplotlib-semantic.md#bounded-contract): qualified
 opaque solid lines, scatters and line markers with exact disc/square/diamond/thin diamond/triangle shapes, bars/bar histograms with optional opaque mitred edges, unfilled step histograms/stairs, flat rectilinear pcolormesh, [solid area fills](matplotlib-gallery.md#bands-and-stacked-areas) including translucent `fill_between`, `fill_betweenx` and `stackplot` bands, unlabelled line contours and tricontours, flat tripcolor triangles, colour-scaled scatters/images with vertical colorbars and uncapped segment collections (error bars, hlines/vlines) (including multiple artists per axes), or
-one nearest image per axes, regular or spanning (GridSpec/`subplot_mosaic`) nonoverlapping grids within the [layout limits](matplotlib-semantic.md#bounded-contract), linear/inverted
+nearest images with scalar or per-pixel alpha, regular or spanning (GridSpec/`subplot_mosaic`) nonoverlapping grids within the [layout limits](matplotlib-semantic.md#bounded-contract), linear/inverted
 views, native labels and guides. Lines preserve finite runs separated by NaN/masked
 gaps, widths, solid caps and joins. Step plots support pre, post and mid placement through expanded native path geometry. Dashed lines, other marker shapes,
-transparent lines and translucent or masked images mixed with other artists are rejected (one opaque image per axes may share it with other opaque artists).
+transparent lines and translucent bilinear or Hanning images are rejected.
 Unsupported plots raise a diagnostic; there is no implicit raster fallback.
 
 Matplotlib mouse/key/draw/resize callbacks, axes limit callbacks, toolbar/history

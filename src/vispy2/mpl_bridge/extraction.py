@@ -630,6 +630,97 @@ def _resolved_auto_interpolation(artist: Any) -> str:
     return "hanning"
 
 
+def image_alpha_refusal(artist: Any) -> str | None:
+    """Fail before Matplotlib tries to combine or resample invalid alpha arrays."""
+    import matplotlib
+
+    alpha = artist.get_alpha()
+    if alpha is None or np.ndim(alpha) == 0:
+        return None
+    data = artist.get_array()
+    if data is None or alpha.shape != data.shape[:2]:
+        return "per-pixel alpha must match the image rows and columns"
+    if (
+        np.ma.is_masked(alpha)
+        or alpha.dtype.kind not in "buif"
+        or not np.isfinite(alpha).all()
+        or np.any((alpha < 0) | (alpha > 1))
+    ):
+        return "per-pixel alpha must be finite and unmasked in [0, 1]"
+    # In 3.10, and for scalar data-stage images, Matplotlib passes alpha
+    # directly to the image sampler. Other array dtypes can fail at draw time.
+    separate = matplotlib.__version_info__[:2] < (3, 11) or (
+        data.ndim == 2 and artist.get_interpolation_stage() != "rgba"
+    )
+    if separate and alpha.dtype not in (
+        np.uint8,
+        np.int8,
+        np.uint16,
+        np.int16,
+        np.float32,
+        np.float64,
+    ):
+        return "unsupported per-pixel alpha dtype for separate alpha sampling"
+    return None
+
+
+def _texel_scale(artist: Any, data: Any) -> float:
+    """Minimum display pixels per source texel, as in Matplotlib's auto stage."""
+    rows, columns = data.shape[:2]
+    left, right, bottom, top = artist.get_extent()
+    disp = artist.get_transform().transform(np.array([[left, bottom], [right, top]]))
+    return min(abs(disp[1, 0] - disp[0, 0]) / columns, abs(disp[1, 1] - disp[0, 1]) / rows)
+
+
+def _data_stage(artist: Any, data: Any) -> bool:
+    if data.ndim != 2:
+        return False
+    stage = artist.get_interpolation_stage()
+    if stage in ("auto", "antialiased"):
+        return _texel_scale(artist, data) >= 3
+    return stage == "data"
+
+
+def _data_stage_texels(artist: Any, data: Any) -> Any:
+    """Match the scalar sampler's input precision without resampling the grid."""
+    from matplotlib.colors import NoNorm
+
+    if data.dtype.kind == "f":
+        double = data.dtype.itemsize > 4
+    else:
+        double = not np.ma.getmaskarray(data).all() and (
+            float(data.max()) - float(data.min()) > 1e8
+        )
+    values = data.astype(np.float64 if double else np.float32, copy=False)
+    return values.astype(data.dtype) if isinstance(artist.norm, NoNorm) else values
+
+
+def _rgba_array_alpha(values: Any, alpha: Any) -> Any:
+    """Apply array alpha to source texels using _ImageBase._make_image semantics."""
+    import matplotlib
+
+    if matplotlib.__version_info__[:2] < (3, 11):
+        # Matplotlib 3.10 assigns the replacement channel in the RGB dtype,
+        # including the direct float-to-byte cast for uint8 RGB(A).
+        result = np.empty((*values.shape[:2], 4), dtype=values.dtype)
+        result[..., :3] = values[..., :3]
+        result[..., 3] = alpha
+        return result if result.dtype == np.uint8 else (result * 255).astype(np.uint8)
+
+    if values.dtype == np.uint8:
+        values = np.divide(values, 255, dtype=np.float32)
+    if values.shape[2] == 4:
+        alpha = values[..., 3] * alpha
+    result = np.dstack((values[..., :3], alpha))
+    # Nearest sampling preserves each texel. Follow 3.11's premultiplied
+    # round trip, including zero RGB at zero opacity and byte rounding.
+    opacity = result[..., 3:]
+    result[..., :3] *= opacity
+    np.divide(result[..., :3], opacity, out=result[..., :3], where=opacity != 0)
+    result *= 255
+    return result.astype(np.uint8)
+
+
 def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     from matplotlib.colors import Colormap
 
@@ -665,8 +756,9 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if max(data.shape[:2]) > MAX_IMAGE_SIDE:
         return [*reasons, f"image side exceeds {MAX_IMAGE_SIDE}"], {}
     alpha = artist.get_alpha()
-    if alpha is not None and np.ndim(alpha) != 0:
-        return [*reasons, "per-pixel alpha array"], {}
+    array_alpha = alpha is not None and np.ndim(alpha) != 0
+    if array_alpha and (reason := image_alpha_refusal(artist)):
+        return [*reasons, reason], {}
     if reasons:
         return reasons, {}
 
@@ -675,9 +767,15 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             return ["unsupported colormap type"], {}
         if artist.norm.vmin is None or artist.norm.vmax is None:
             return ["norm limits are unresolved"], {}  # to_rgba would autoscale the source.
-        rgba = np.array(artist.to_rgba(data, bytes=True, norm=True), dtype=np.uint8)
-        if alpha is not None:
-            rgba[..., 3] = (rgba[..., 3].astype(np.float32) * alpha).astype(np.uint8)
+        if array_alpha and not _data_stage(artist, data):
+            rgba = _rgba_array_alpha(artist.to_rgba(data), alpha)
+        else:
+            values = _data_stage_texels(artist, data) if array_alpha else data
+            rgba = np.array(artist.to_rgba(values, bytes=True, norm=True), dtype=np.uint8)
+            if alpha is not None:
+                # The data stage scales the colormap's *byte* alpha via a float32 mask.
+                opacity = alpha.astype(np.float32) if array_alpha else alpha
+                rgba[..., 3] = (rgba[..., 3].astype(np.float32) * opacity).astype(np.uint8)
     elif data.ndim == 3 and data.shape[2] in (3, 4):
         values = np.ma.getdata(data)
         if np.ma.is_masked(data) or not np.all(np.isfinite(values)):
@@ -688,14 +786,17 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             unit = values
         else:
             return ["unsupported RGB(A) dtype or range"], {}
-        rgba = np.full((*values.shape[:2], 4), 255, dtype=np.uint8)
-        rgba[..., : values.shape[2]] = values if unit is None else (unit * 255).astype(np.uint8)
-        if alpha is not None:
-            # Scalar alpha replaces missing alpha and multiplies an existing channel.
-            base: Any = 1.0
-            if values.shape[2] == 4:
-                base = values[..., 3] / 255.0 if unit is None else unit[..., 3]
-            rgba[..., 3] = (base * alpha * 255).astype(np.uint8)
+        if array_alpha:
+            rgba = _rgba_array_alpha(values, alpha)
+        else:
+            rgba = np.full((*values.shape[:2], 4), 255, dtype=np.uint8)
+            rgba[..., : values.shape[2]] = values if unit is None else (unit * 255).astype(np.uint8)
+            if alpha is not None:
+                # Scalar alpha replaces missing alpha and multiplies an existing channel.
+                base: Any = 1.0
+                if values.shape[2] == 4:
+                    base = values[..., 3] / 255.0 if unit is None else unit[..., 3]
+                rgba[..., 3] = (base * alpha * 255).astype(np.uint8)
     else:
         return ["unsupported image shape"], {}
     if bilinear:
@@ -729,17 +830,9 @@ def _hanning_refusal(artist: Any, data: Any, rgba: Any) -> str | None:
     """
     if np.any(rgba[..., 3] != 255):
         return "Hanning sampling of translucent images is unsupported"
-    rows, columns = data.shape[:2]
-    left, right, bottom, top = (float(v) for v in artist.get_extent())
-    disp = artist.get_transform().transform(np.array([[left, bottom], [right, top]]))
-    texel_x = float(np.abs(np.diff(disp[:, 0]))[0]) / columns
-    texel_y = float(np.abs(np.diff(disp[:, 1]))[0]) / rows
-    if min(texel_x, texel_y) < MIN_HANNING_PIXELS_PER_TEXEL:
+    if _texel_scale(artist, data) < MIN_HANNING_PIXELS_PER_TEXEL:
         return "Hanning images downsampled more than 4x are unsupported"
-    stage = artist.get_interpolation_stage()
-    if stage in ("auto", "antialiased"):
-        stage = "rgba" if min(texel_x, texel_y) < 3 else "data"
-    if data.ndim == 2 and stage == "data":
+    if _data_stage(artist, data):
         return (
             "Hanning interpolation of scalar data before colour mapping "
             "(interpolation_stage 'data') is unsupported"
@@ -759,17 +852,9 @@ def _bilinear_refusal(artist: Any, data: Any, rgba: Any) -> str | None:
     """
     if np.any(rgba[..., 3] != 255):
         return "bilinear sampling of translucent images is unsupported"
-    rows, columns = data.shape[:2]
-    left, right, bottom, top = (float(v) for v in artist.get_extent())
-    disp = artist.get_transform().transform(np.array([[left, bottom], [right, top]]))
-    texel_x = float(np.abs(np.diff(disp[:, 0]))[0]) / columns
-    texel_y = float(np.abs(np.diff(disp[:, 1]))[0]) / rows
-    if min(texel_x, texel_y) < 1:
+    if _texel_scale(artist, data) < 1:
         return "bilinear images must be upsampled (each texel at least 1 display pixel)"
-    stage = artist.get_interpolation_stage()
-    if stage in ("auto", "antialiased"):
-        stage = "rgba" if min(texel_x, texel_y) < 3 else "data"
-    if data.ndim == 2 and stage == "data":
+    if _data_stage(artist, data):
         return (
             "bilinear interpolation of scalar data before colour mapping "
             "(interpolation_stage 'data') is unsupported"

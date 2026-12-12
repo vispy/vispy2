@@ -574,6 +574,33 @@ def test_figure_title_guide_is_recorded_with_its_band():
         plt.close(fig)
 
 
+def test_recording_api_preserves_ctypes_call_metadata_and_results():
+    import ctypes
+
+    native = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int)(lambda value: value + 1)
+    observed = []
+    recorder = SimpleNamespace(observe=lambda *args: observed.append(args))
+    api = an._RecordingApi(SimpleNamespace(dvz_increment=native), recorder)
+    call = api.dvz_increment
+    assert call.argtypes is native.argtypes
+    assert call.restype is native.restype
+    assert call.__wrapped__ is native
+    assert call(4) == 5
+    assert observed == [("dvz_increment", (4,), 5)]
+    call.errcheck = lambda result, function, args: result + 10
+    assert native.errcheck is call.errcheck
+    assert call(4) == 15
+
+
+def test_recording_api_preserves_real_formula_capability_diagnostics():
+    markup = pytest.importorskip("gsp_datoviz._text_markup")
+    native = pytest.importorskip("datoviz")
+    observed = an._RecordingApi(native, an.DatovizRecorder())
+    assert markup.datoviz_text_markup_diagnostics(observed) == (
+        markup.datoviz_text_markup_diagnostics(native)
+    )
+
+
 def test_composed_guides_are_attributed_to_their_guide_id(monkeypatch):
     session = pytest.importorskip("gsp_datoviz.session")
     import gsp_datoviz.protocol_renderer as renderer_module

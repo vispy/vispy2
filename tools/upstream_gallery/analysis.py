@@ -814,6 +814,35 @@ def gsp_record(compiled: Any, snapshot: Any | None) -> dict[str, Any]:
 # Datoviz adapter side --------------------------------------------------------------
 
 
+class _RecordingCall:
+    """Observe calls while forwarding native function metadata, including ctypes ABI fields."""
+
+    __slots__ = ("_function", "_name", "_recorder")
+
+    def __init__(self, function: Any, name: str, recorder: DatovizRecorder) -> None:
+        object.__setattr__(self, "_function", function)
+        object.__setattr__(self, "_name", name)
+        object.__setattr__(self, "_recorder", recorder)
+
+    @property
+    def __wrapped__(self) -> Any:
+        return self._function
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._function, name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        setattr(self._function, name, value)
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        result = self._function(*args, **kwargs)
+        try:
+            self._recorder.observe(self._name, args, result)
+        except Exception:  # noqa: BLE001 - observation never affects lowering
+            pass
+        return result
+
+
 class _RecordingApi:
     """Call-through proxy for the adapter's Datoviz API object."""
 
@@ -825,17 +854,7 @@ class _RecordingApi:
         value = getattr(self._real, name)
         if not name.startswith("dvz_") or not callable(value):
             return value
-        recorder = self._recorder
-
-        def call(*args: Any, **kwargs: Any) -> Any:
-            result = value(*args, **kwargs)
-            try:
-                recorder.observe(name, args, result)
-            except Exception:  # noqa: BLE001 - observation never affects lowering
-                pass
-            return result
-
-        return call
+        return _RecordingCall(value, name, self._recorder)
 
     def __setattr__(self, name: str, value: Any) -> None:
         setattr(self._real, name, value)

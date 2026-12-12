@@ -748,8 +748,18 @@ def test_provider_messages_map_generically_and_others_pass_through():
 # ---------------------------------------------------------------------------------------------
 
 
+@pytest.fixture
+def native_without_formulas(monkeypatch):
+    from gsp_datoviz import _text_markup
+
+    # The installed native runtime may now qualify; explicitly exercise the refusal gate.
+    monkeypatch.setattr(_text_markup, "NATIVE_MATHTEXT_QUALIFIED", False)
+
+
 @pytest.mark.skipif(not HAS_DATOVIZ, reason="gsp-datoviz not installed")
-def test_native_runtime_without_qualified_formulas_refuses_before_drawing(backend):
+def test_native_runtime_without_qualified_formulas_refuses_before_drawing(
+    backend, native_without_formulas
+):
     from vispy2.session import require_session
 
     sessions = []
@@ -773,7 +783,7 @@ def test_native_runtime_without_qualified_formulas_refuses_before_drawing(backen
 
 
 @pytest.mark.skipif(not HAS_DATOVIZ, reason="gsp-datoviz not installed")
-def test_native_runtime_without_formulas_draws_plain_escaped_text(backend):
+def test_native_runtime_without_formulas_draws_plain_escaped_text(backend, native_without_formulas):
     from vispy2.session import require_session
 
     sessions = []

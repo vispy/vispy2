@@ -15,8 +15,9 @@ A figure whose axes are all stock ``Axes3D`` becomes one GSP ``View3D`` panel pe
   transparency, labels on top (ARCH-3D-1 section D), and the report says overlaps are
   approximate (``mpl.mplot3d.transparency.wboit_adapted``).
 
-Anything without an exact native equivalent is refused with a stable code
-``mpl.mplot3d.<what>.unsupported``; nothing is flattened, rasterised or approximated.
+Other unsupported features are refused with a stable code
+``mpl.mplot3d.<what>.unsupported``. Data stays as geometry; the transparency adaptation
+above is reported explicitly.
 """
 
 from __future__ import annotations

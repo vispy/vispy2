@@ -2213,17 +2213,15 @@ def _stock_bar_label_centre(artist: Any, ax: Axes) -> tuple[float, float] | None
 
 
 def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """One plain axes Text or arrowless Annotation anchored in DATA.
+    """One plain axes Text or arrowless Annotation anchored in DATA or AXES.
 
     Multi-line text becomes one anchored string per line: Matplotlib's own layout
     gives each line's baseline offset and its multialignment point (left, centre or
     right of the line), which is kept as the native horizontal anchor.
 
-    Text uses ``transData``. An annotation's point uses ``xycoords="data"`` and its
-    text is placed in data or at an ``"offset points"``/``"offset pixels"`` offset,
-    which becomes a display-plane pixel offset (GSP ``textvisual.pixel_offset.v1``).
-    The resolved text box must lie inside the axes rectangle: Matplotlib does not clip
-    axes text while GSP visuals are clipped to the plot.
+    Text and annotations keep data or axes-fraction coordinates. Point and pixel
+    offsets become display-plane pixel offsets. For unclipped text crossing the
+    plot edge, retain the display box for the panel containment check.
     """
     from pathlib import Path
 
@@ -2320,16 +2318,10 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return ["nonfinite text position"], {}
     box, axes_box = artist.get_window_extent(renderer), ax.bbox
     unclipped_box = None
-    if (
-        box.x0 < axes_box.x0 - 1
-        or box.x1 > axes_box.x1 + 1
-        or box.y0 < axes_box.y0 - 1
-        or box.y1 > axes_box.y1 + 1
-    ):
-        if artist.get_clip_on() or space != "data":
-            return ["text extends outside the axes rectangle (Matplotlib does not clip it)"], {}
-        # GSP-SCENE-026: unclipped DATA text keeps its glyphs outside the plot; the
-        # importer checks this display box against the native panel allocation.
+    if not axes_box.contains(box.x0, box.y0) or not axes_box.contains(box.x1, box.y1):
+        if artist.get_clip_on():
+            return ["clipped text extends outside the axes rectangle"], {}
+        # Check the full display extent against the panel after grid allocation.
         unclipped_box = (float(box.x0), float(box.y0), float(box.x1), float(box.y1))
     # Normalise the vertical alignment to the baseline: Matplotlib's own layout gives
     # each line's (left, baseline) display offset from the anchor, rotated with the

@@ -2205,7 +2205,7 @@ def _compile_markers(
 def _panel_clipped_texts(
     snapshot: Any, axis: Any, allocation: tuple[float, float, float, float]
 ) -> frozenset[str]:
-    """Visual ids of unclipped DATA texts past the plot; refuse ones past the panel."""
+    """Visual ids of unclipped texts past the plot; refuse ones past the panel."""
     x, y, w, h = allocation  # normalized, top-left origin
     width, height = float(snapshot.width_px), float(snapshot.height_px)
     clipped = set()
@@ -2216,8 +2216,10 @@ def _panel_clipped_texts(
         x0, y0, x1, y1 = box  # display pixels, bottom-left origin
         left, right = x0 / width, x1 / width
         top, bottom = 1.0 - y1 / height, 1.0 - y0 / height
-        eps = 1.0 / max(width, height)
-        if left < x - eps or right > x + w + eps or top < y - eps or bottom > y + h + eps:
+        eps = 1e-12  # Only allow roundoff in normalized coordinates.
+        if not (
+            x - eps <= left <= right <= x + w + eps and y - eps <= top <= bottom <= y + h + eps
+        ):
             _reject(f"{artist.id}: text extends outside its native panel allocation")
         clipped.add(f"mpl:{artist.id}")
     return frozenset(clipped)
@@ -3290,7 +3292,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                 report.append(
                     SemanticDiagnostic(
                         "native-unclipped-text",
-                        f"{len(panel_clipped)} unclipped axes text artist(s) extending past the plot became DATA TextVisuals with ClipScope.PANEL (GSP-SCENE-026): glyphs may cover the guide reserves and are clipped at the panel allocation, which contains their Matplotlib extent.",
+                        f"{len(panel_clipped)} unclipped axes text artist(s) extending past the plot became TextVisuals in their original coordinate space with ClipScope.PANEL (GSP-SCENE-026): glyphs may cover the guide reserves and are clipped at the panel allocation, which contains their Matplotlib extent.",
                         axis.id,
                     )
                 )

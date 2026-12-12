@@ -132,7 +132,7 @@ Refusals, each with its code in the `SemanticImportError` message:
 | Recorded guide strokes past the plot box (outward or corner ticks), hatched or image guides, guides cut by a non-rectangular clip | `mpl.transform.static.guide.unsupported` |
 | Shared axes or a box aspect on a static panel | the shared-axes and box-aspect messages, naming the static transform |
 
-GSP-SCENE-026 grants the panel clip scope to DATA text only. Recorded guide strokes therefore keep the plot clip. A stroke on the plot-box edge loses any width past the box, and the report says how many strokes are affected. Outward ticks are refused until GSP allows the panel clip scope for paths.
+GSP-SCENE-026 grants the panel clip scope to DATA and AXES text. Recorded guide strokes therefore keep the plot clip. A stroke on the plot-box edge loses any width past the box, and the report says how many strokes are affected. Outward ticks are refused until GSP allows the panel clip scope for paths.
 
 ## Polar axes (P7)
 
@@ -164,6 +164,27 @@ Refusals, each with its code in the `SemanticImportError` message:
 | Axis labels on a polar axes | named in the message |
 
 `axisartist` polar helpers stay refused as parasite axes (`mpl.axes.parasite.unsupported`).
+
+## Text outside the plot
+
+For unclipped `ax.text(..., transform=ax.transAxes)` and axes-fraction annotations,
+the importer checks the entire Matplotlib text box, including offsets and all lines.
+A box crossing the plot edge must fit inside the panel allocation. The attachment
+then uses `ClipScope.PANEL`, as for DATA text. Text inside the plot keeps
+`ClipScope.PLOT`. Clipped text crossing the plot edge and text crossing the panel
+edge are refused.
+
+`CoordinateSpace.AXES` keeps the anchor relative to the current plot rectangle
+through navigation and resize. Line offsets stay in display pixels. Labels may
+overlap guides. They reserve no extra space and cannot paint beyond the panel.
+The fit check uses the source size and font metrics. A smaller runtime panel or
+different font metrics can bring glyphs up against the panel clip.
+
+Native sessions must advertise `LayoutCapability.panel_clip_axes_text` for these
+PANEL attachments. Missing or false support raises
+`mpl.text.panel_clip_axes_text.capability.missing`. If falling back to an
+unaligned grid would discard explicit plot margins, the importer refuses with
+`mpl.text.panel_clip_axes_text.margins.unsupported`.
 
 ## Math text
 

@@ -537,11 +537,31 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
     per-panel reserves (recorded in the report); zero-gap panels then refuse, because
     per-panel reserves would draw them apart.
     """
-    from gsp.protocol import LAYOUT_ALIGNED_RESERVES_CAPABILITY
+    from gsp.protocol import (
+        LAYOUT_ALIGNED_RESERVES_CAPABILITY,
+        ClipScope,
+        CoordinateSpace,
+        TextVisual,
+    )
 
     from .mpl_bridge.semantic import ZERO_GAP_DIAGNOSTIC, SemanticDiagnostic
 
-    layout = compiled.scene.panel_layout
+    scene = compiled.scene
+    panel_visual_ids = {a.visual_id for a in scene.attachments if a.clip_scope is ClipScope.PANEL}
+    panel_axes_text = any(
+        isinstance(v, TextVisual)
+        and v.coordinate_space is CoordinateSpace.AXES
+        and v.id in panel_visual_ids
+        for v in scene.visuals
+    )
+    if panel_axes_text:
+        capability = getattr(host.capabilities, "layout_capability", None)
+        if getattr(capability, "panel_clip_axes_text", False) is not True:
+            raise SemanticImportError(
+                "mpl.text.panel_clip_axes_text.capability.missing: unclipped axes-fraction "
+                "text requires LayoutCapability.panel_clip_axes_text"
+            )
+    layout = scene.panel_layout
     if not layout.aligned_grids or host.capabilities.supports_extension(
         LAYOUT_ALIGNED_RESERVES_CAPABILITY
     ):
@@ -551,7 +571,12 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
             "axes touching with no gap (hspace or wspace 0) are unsupported: the GSP session "
             "does not advertise layout.aligned_reserves.v1"
         )
-    scene = replace(compiled.scene, panel_layout=layout.without_aligned_grids())
+    if panel_axes_text and any(grid.min_plot_margins for grid in layout.aligned_grids):
+        raise SemanticImportError(
+            "mpl.text.panel_clip_axes_text.margins.unsupported: preserving explicit plot "
+            "margins requires layout.aligned_reserves.v1"
+        )
+    scene = replace(scene, panel_layout=layout.without_aligned_grids())
     note = SemanticDiagnostic(
         "native-layout-unaligned",
         "The GSP session does not align panel grids (layout.aligned_reserves.v1), so panels keep per-panel reserves.",

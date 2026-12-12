@@ -24,12 +24,14 @@ class SourceState:
     subplot_parameters: dict[str, Any]
     visible: list[Any]
     axes: list[Any]
+    axis_labels: list[tuple[Any, Any]]
     mappables: list[Any]
     norms: dict[int, Any]
     collections: list[Any]
 
     @classmethod
     def capture(cls, figure: Any) -> SourceState:
+        from matplotlib.axis import Axis
         from matplotlib.cm import ScalarMappable
         from matplotlib.collections import Collection
 
@@ -58,6 +60,7 @@ class SourceState:
                 )
                 for ax in figure.axes
             ],
+            [(a.label, a.label.get_position()) for a in artists if isinstance(a, Axis)],
             mappables,
             {id(a.norm): (a.norm, a.norm.vmin, a.norm.vmax) for a in mappables},
             [
@@ -106,6 +109,11 @@ class SourceState:
                 ax.set_position(original, which="original")
                 ax.set_position(active, which="active")
                 ax.set_in_layout(in_layout)
+            # A layout draw rewrites the perpendicular component of axis and
+            # colorbar label positions. Leave the caller's original values intact.
+            for label, position in self.axis_labels:
+                if label.get_position() != position:
+                    label.set_position(position)
             figure.set_layout_engine(self.engine)
             for artist, visibility, stale in self.visible:
                 artist.set_visible(visibility)

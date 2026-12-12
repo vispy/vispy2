@@ -117,8 +117,6 @@ def test_custom_extremes_masked_values_and_square_markers_are_refused():
 @pytest.mark.parametrize(
     ("colorbar_kw", "reason"),
     [
-        ({"orientation": "horizontal"}, "vertical right-hand"),
-        ({"location": "left"}, "vertical right-hand"),
         ({"extend": "both"}, "extensions"),
         ({"drawedges": True}, "edges"),
     ],
@@ -152,3 +150,94 @@ def test_colorbar_offsets_and_unsupported_mappables_are_refused():
 
     with pytest.raises(Exception, match="colorbars for mesh artists"):
         compile_figure(_figure(mesh))
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "orientation", "side"),
+    [
+        ({"orientation": "horizontal"}, "horizontal", "bottom"),
+        ({"location": "top"}, "horizontal", "top"),
+        ({"location": "left"}, "vertical", "left"),
+        ({}, "vertical", "right"),
+    ],
+)
+def test_colorbar_side_and_long_axis_readings(kwargs, orientation, side):
+    from gsp.protocol import ColorbarOrientation, ColorbarPlacement, TextMarkup
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure()
+    ax = figure.subplots()
+    image = ax.imshow([[0, 1], [2, 3]], cmap="viridis", interpolation="nearest")
+    bar = figure.colorbar(image, ax=ax, label=r"$T^2$", **kwargs)
+    bar.set_ticks([-1, 0, 2, 3], labels=["outside", "low", "middle", "high"])
+
+    scene = compile_figure(figure).scene
+    (guide,) = scene.colorbar_guides
+    (visual,) = scene.visuals
+    (scale,) = scene.color_scales
+    assert guide.orientation is ColorbarOrientation(orientation)
+    assert guide.placement is ColorbarPlacement(side)
+    assert guide.ticks == (0, 2, 3)
+    assert guide.tick_labels == ("low", "middle", "high")
+    assert guide.label == r"$T^2$" and guide.label_markup is TextMarkup.MATHTEXT
+    assert guide.linked_visual_ids == (visual.id,)
+    assert guide.color_scale_id == visual.color_scale_id == scale.id
+    np.testing.assert_array_equal(visual.image, image.get_array())
+
+
+@pytest.mark.parametrize("side", ["bottom", "left"])
+@pytest.mark.parametrize("shared", [True, False])
+def test_colorbar_must_belong_only_to_its_mappable_axes(side, shared):
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+    from vispy2.mpl_bridge.semantic import SemanticImportError
+
+    figure = Figure()
+    axes = figure.subplots(2, 1) if side == "bottom" else figure.subplots(1, 2)
+    points = axes[1].scatter([0, 1], [0, 1], c=[0, 1], cmap="viridis")
+    figure.colorbar(points, ax=axes if shared else axes[0], location=side)
+    with pytest.raises(SemanticImportError, match="shared colorbar" if shared else "host differs"):
+        compile_figure(figure)
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [
+        (lambda bar: bar.ax.set_xscale("symlog"), "linear Normalize"),
+        (lambda bar: bar.minorticks_on(), "minor ticks"),
+        (lambda bar: bar.ax.set_ylabel("other"), "titles and texts"),
+        (lambda bar: bar.ax.xaxis.tick_top(), "placement side"),
+        (lambda bar: bar.ax.invert_xaxis(), "inverted colorbars"),
+    ],
+)
+def test_horizontal_colorbar_refusals(change, reason):
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+    from vispy2.mpl_bridge.semantic import SemanticImportError
+
+    figure = Figure()
+    ax = figure.subplots()
+    points = ax.scatter([0, 1], [0, 1], c=[0, 1], cmap="viridis")
+    change(figure.colorbar(points, ax=ax, orientation="horizontal"))
+    with pytest.raises(SemanticImportError, match=reason):
+        compile_figure(figure)
+
+
+def test_horizontal_scatter_default_ticks_and_linkage():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure()
+    ax = figure.subplots()
+    points = ax.scatter([0, 1], [0, 1], c=[0, 9], cmap="plasma")
+    bar = figure.colorbar(points, ax=ax, orientation="horizontal", label="Depth (m)")
+    scene = compile_figure(figure).scene
+    (guide,) = scene.colorbar_guides
+    (visual,) = scene.visuals
+    expected = tuple(t for t in bar.ax.get_xticks() if 0 <= t <= 9)
+    assert guide.ticks == expected and len(expected) >= 3
+    assert guide.label == "Depth (m)"
+    assert guide.linked_visual_ids == (visual.id,)
+    assert guide.color_scale_id == visual.color_encoding.color_scale_id
+    np.testing.assert_array_equal(visual.color_encoding.values, points.get_array())

@@ -1,7 +1,7 @@
 """Matplotlib colorbars as existing GSP color scales and colorbar guides.
 
-Only a bounded, exactly representable subset is accepted: a vertical
-right-hand colorbar for one opaque scatter (disc markers) or scalar image,
+Only a bounded, exactly representable subset is accepted: an outward-facing
+single-panel colorbar for one opaque scatter (disc markers) or scalar image,
 a stock named colormap that GSP also defines (``ColorMapId``) without custom
 under/over/bad colours, a plain linear ``Normalize`` and finite unmasked
 values. GSP's canonical LUT sampling (256 entries, ``floor(x * 256)``
@@ -15,6 +15,8 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+
+from .label_position import guide_label_position
 
 # Children of a stock colorbar axes; anything else (lines, texts) is refused.
 _COLORBAR_CHILD_TYPES = frozenset(
@@ -42,8 +44,16 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
         return ["custom colorbar type"]
     reasons = []
     cax = colorbar.ax
-    if colorbar.orientation != "vertical" or colorbar.ticklocation != "right":
-        reasons.append("only vertical right-hand colorbars are supported")
+    axis = colorbar.long_axis
+    side = colorbar.ticklocation
+    vertical = colorbar.orientation == "vertical"
+    short_axis = cax.xaxis if vertical else cax.yaxis
+    if axis.get_ticks_position() != side or axis.get_label_position() != side:
+        reasons.append("colorbar ticks and label must face the placement side")
+    if axis.get_scale() != "linear":
+        reasons.append("only linear Normalize colorbars are supported")
+    if axis.get_inverted():
+        reasons.append("inverted colorbars are unsupported")
     if colorbar.extend != "neither":
         reasons.append("colorbar extensions are unsupported")
     if colorbar.boundaries is not None or colorbar.values is not None:
@@ -52,24 +62,49 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
         reasons.append("colorbar edges and added lines are unsupported")
     if colorbar.spacing != "uniform" or colorbar.alpha is not None:
         reasons.append("non-uniform or translucent colorbars are unsupported")
-    if not cax.get_visible() or not isinstance(cax.yaxis.get_minor_locator(), NullLocator):
+    if not cax.get_visible() or not isinstance(axis.get_minor_locator(), NullLocator):
         reasons.append("hidden colorbar or colorbar minor ticks are unsupported")
     if any(type(child).__name__ not in _COLORBAR_CHILD_TYPES for child in cax.get_children()):
         reasons.append("extra artists on the colorbar axes are unsupported")
-    if cax.texts or cax.get_title() or cax.get_xlabel():
+    if cax.texts or cax.get_title() or short_axis.label.get_text():
         reasons.append("colorbar titles and texts are unsupported")
-    if cax.yaxis.get_offset_text().get_text():
+    if axis.get_offset_text().get_text():
         reasons.append("colorbar tick offsets/multipliers are unsupported")
+    try:
+        guide_label_position(axis)
+    except ValueError as error:
+        reasons.append(str(error))
+    if axis.label.get_text() and not axis.label.get_visible():
+        reasons.append("hidden colorbar labels are unsupported")
     reasons += _readings(colorbar)[0]
     mappable = colorbar.mappable
     parent = getattr(mappable, "axes", None)
     if parent is None or parent.figure is not cax.figure:
         return [*reasons, "colorbar mappable is not in a figure axes"]
+    # Matplotlib records the axes that donated space only for automatic placement.
+    # Geometry alone cannot distinguish adjacent hosts or a shared row/column.
+    info = getattr(cax, "_colorbar_info", None)
+    if info is not None:
+        if len(info["parents"]) != 1:
+            reasons.append("shared colorbars are unsupported")
+        elif info["parents"][0] is not parent:
+            reasons.append("colorbar host differs from its mappable's axes")
     box, host = cax.get_position(), parent.get_position()
-    if box.x0 < host.x1:
-        reasons.append("colorbar is not to the right of its axes")
-    tolerance = 0.01 * host.height
-    if box.y0 < host.y0 - tolerance or box.y1 > host.y1 + tolerance:
+    outside = {
+        "left": box.x1 <= host.x0,
+        "right": box.x0 >= host.x1,
+        "bottom": box.y1 <= host.y0,
+        "top": box.y0 >= host.y1,
+    }
+    if not outside.get(side, False):
+        reasons.append("colorbar is not outside its axes on the tick side")
+    # A fixed-aspect image may occupy only part of its allocated subplot.
+    if info is not None:
+        host = parent.get_position(original=True)
+    lo, hi = box.intervaly if vertical else box.intervalx
+    start, end = host.intervaly if vertical else host.intervalx
+    tolerance = 0.01 * (end - start)
+    if lo < start - tolerance or hi > end + tolerance:
         # The native colorbar guide belongs to its mappable's panel; a colorbar axes
         # spanning other panels (a shared, hand-placed cax) would shrink silently.
         reasons.append("colorbar axes extends beyond its mappable's axes (shared colorbar)")
@@ -126,7 +161,7 @@ def colorbar_record(colorbar: Any) -> dict[str, Any]:
     artists are not changed.
     """
     vmin, vmax = colorbar.norm.vmin, colorbar.norm.vmax
-    axis = colorbar.ax.yaxis
+    axis = colorbar.long_axis
     locations = axis.get_majorticklocs()
     _, labels, label, markup = _readings(colorbar)
     span = vmax - vmin
@@ -136,9 +171,12 @@ def colorbar_record(colorbar: Any) -> dict[str, Any]:
         if vmin - 1e-9 * span <= t <= vmax + 1e-9 * span
     ]
     return {
+        "orientation": colorbar.orientation,
+        "placement": colorbar.ticklocation,
         "ticks": tuple(t for t, _ in pairs),
         "tick_labels": tuple(text for _, text in pairs),
         "label": label,
+        "label_position": guide_label_position(axis),
         "label_markup": markup,
     }
 
@@ -153,12 +191,12 @@ def _readings(colorbar: Any) -> tuple[list[str], list[str], str, Any]:
 
     from .mathtext import MathTextImportError, plain_tick_label, source_text
 
-    axis = colorbar.ax.yaxis
+    axis = colorbar.long_axis
     artists = axis.get_majorticklabels()
     try:
         ticks = [plain_tick_label(label, "colorbar tick label") for label in artists]
-        label, markup = source_text(axis.label, "colorbar label", colorbar.ax.get_ylabel())
+        label, markup = source_text(axis.label, "colorbar label", axis.label.get_text())
         return [], ticks, label, markup
     except MathTextImportError as error:
         raw = [label.get_text() for label in artists]
-        return [str(error)], raw, colorbar.ax.get_ylabel(), TextMarkup.PLAIN
+        return [str(error)], raw, axis.label.get_text(), TextMarkup.PLAIN

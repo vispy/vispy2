@@ -1,0 +1,217 @@
+"""Authored controls for fixed calendar ticks on navigable Cartesian views."""
+
+import datetime as dt
+
+import numpy as np
+import pytest
+
+from gsp.protocol import TickSpecKind
+from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+dates = pytest.importorskip("matplotlib.dates")
+ticker = pytest.importorskip("matplotlib.ticker")
+Figure = pytest.importorskip("matplotlib.figure").Figure
+
+
+def _line():
+    figure = Figure()
+    ax = figure.subplots()
+    days = np.arange("2024-02-01", "2024-03-01", 7, dtype="datetime64[D]")
+    ax.plot(days, np.arange(len(days)))
+    return figure, ax, days
+
+
+@pytest.mark.parametrize("dimension", ["x", "y"])
+def test_temporal_limits_and_converted_coordinates(dimension):
+    figure = Figure()
+    ax = figure.subplots()
+    zone = dt.timezone(dt.timedelta(hours=5, minutes=30))
+    days = [dt.datetime(2024, 1, d, 2, tzinfo=zone) for d in (1, 11, 21)]
+    coords = (days, [1, 3, 2])
+    (line,) = ax.plot(*(coords if dimension == "x" else coords[::-1]))
+    axis = getattr(ax, dimension + "axis")
+    axis.set_ticks(days)
+    axis.set_major_formatter(dates.DateFormatter("%Y-%m-%d %H:%M %z", tz=zone))
+    getattr(ax, f"set_{dimension}lim")(days[-1], days[0])
+    original = line.get_xydata().copy()
+    canvas = figure.canvas
+    result = compile_figure(figure)
+    guide = next(g for g in result.scene.axis_guides if g.id.endswith(":" + dimension))
+    assert guide.tick_spec.kind is TickSpecKind.EXPLICIT
+    assert guide.tick_spec.explicit_values == tuple(dates.date2num(days))
+    assert guide.tick_spec.explicit_labels == tuple(d.strftime("%Y-%m-%d %H:%M %z") for d in days)
+    limits = tuple(dates.date2num(days[::-2]))
+    assert getattr(result.scene.views2d[0], dimension + "_range") == limits
+    assert tuple(axis.get_view_interval()) == limits
+    assert figure.canvas is canvas
+    np.testing.assert_array_equal(line.get_xydata(), original)
+    np.testing.assert_array_equal(result.scene.visuals[0].positions, original)
+    assert any(d.code == "native-fixed-date-ticks" for d in result.report)
+
+
+@pytest.mark.parametrize("year", [1970, 2024])
+def test_microseconds_require_representable_epoch_days(year):
+    figure = Figure()
+    ax = figure.subplots()
+    times = [dt.datetime(year, 1, 1, microsecond=i) for i in (0, 10, 20)]
+    ax.plot(times, [1, 2, 1])
+    ax.set_xticks(times)
+    ax.xaxis.set_major_formatter(dates.DateFormatter("%S.%f"))
+    if year == 2024:
+        with pytest.raises(SemanticImportError, match="float32 precision"):
+            compile_figure(figure)
+        return
+    result = compile_figure(figure)
+    spec = result.scene.axis_guides[0].tick_spec
+    assert spec.explicit_labels == ("00.000000", "00.000010", "00.000020")
+    np.testing.assert_array_equal(result.scene.visuals[0].positions[:, 0], dates.date2num(times))
+
+
+@pytest.mark.parametrize("offset", [True, False])
+def test_concise_fixed_subset_and_source_restoration(offset):
+    figure, ax, days = _line()
+    locator = ticker.FixedLocator(dates.date2num(days), nbins=3)
+    ax.xaxis.set_major_locator(locator)
+    fmt = dates.ConciseDateFormatter(locator, show_offset=offset)
+    ax.xaxis.set_major_formatter(fmt)
+    before = vars(fmt).copy()
+    limits = ax.get_xlim()
+    if offset:
+        with pytest.raises(SemanticImportError, match="offset"):
+            compile_figure(figure)
+    else:
+        result = compile_figure(figure)
+        spec = result.scene.axis_guides[0].tick_spec
+        assert spec.explicit_values == tuple(locator())
+        assert spec.explicit_labels == ("Feb", "15", "29")
+    assert vars(fmt) == before
+    assert ax.xaxis.get_major_formatter() is fmt
+    assert ax.xaxis.get_major_locator() is locator
+    assert ax.get_xlim() == limits
+
+
+def test_translucent_fill_between_with_fixed_dates():
+    figure = Figure()
+    ax = figure.subplots()
+    days = [dt.date(2023, 1, d) for d in (1, 11, 21)]
+    band = ax.fill_between(days, [1, 2, 1], alpha=0.5)
+    ax.set_xticks(days)
+    ax.xaxis.set_major_formatter(dates.AutoDateFormatter(ax.xaxis.get_major_locator()))
+    result = compile_figure(figure)
+    (visual,) = result.scene.visuals
+    np.testing.assert_array_equal(np.unique(visual.positions[:, 0]), dates.date2num(days))
+    assert result.scene.axis_guides[0].tick_spec.explicit_labels == tuple(map(str, days))
+    assert band.get_alpha() == 0.5
+    assert np.all(visual.colors[..., 3] == 128)
+
+
+@pytest.mark.parametrize("concise", [False, True])
+def test_automatic_calendar_navigation_cannot_be_frozen(concise):
+    figure, ax, days = _line()
+    if concise:
+        ax.xaxis.set_major_formatter(dates.ConciseDateFormatter(ax.xaxis.get_major_locator()))
+    before = tuple(ax.get_xticks())
+    ax.set_xlim(days[0], days[1])
+    assert tuple(ax.get_xticks()) != before
+    with pytest.raises(SemanticImportError, match="navigation"):
+        compile_figure(figure)
+
+
+def test_fixed_dates_keep_offscreen_ticks_during_navigation():
+    figure, ax, days = _line()
+    ax.set_xticks(days)
+    ax.xaxis.set_major_formatter(dates.DateFormatter("%Y-%m-%d"))
+    full = compile_figure(figure).scene.axis_guides[0].tick_spec
+    ax.set_xlim(days[0], days[1])
+    zoomed = compile_figure(figure).scene.axis_guides[0].tick_spec
+    assert zoomed == full
+    assert zoomed.explicit_labels == tuple(map(str, days))
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf, 4e6])
+def test_invalid_date_ticks(value):
+    figure, ax, _ = _line()
+    ax.xaxis.set_major_locator(ticker.FixedLocator([0, value]))
+    ax.xaxis.set_major_formatter(dates.DateFormatter("%Y"))
+    with pytest.raises(SemanticImportError, match="finite|calendar range"):
+        compile_figure(figure)
+
+
+@pytest.mark.parametrize(
+    "case", ["converter", "formatter", "scaled", "nested", "added", "minor", "override", "locator"]
+)
+def test_refuse_before_callbacks(case, monkeypatch):
+    figure, ax, days = _line()
+    axis = ax.xaxis
+    axis.set_ticks(days)
+    locator = axis.get_major_locator()
+    fmt = dates.DateFormatter("%Y")
+    calls = []
+
+    def poison(*args, **kwargs):
+        calls.append(True)
+        raise AssertionError("unexpected dispatch")
+
+    class CustomDateFormatter(dates.DateFormatter):
+        __call__ = poison
+
+    class CustomLocator(ticker.FixedLocator):
+        __call__ = poison
+        _get_unit = poison
+
+    if case == "converter":
+        monkeypatch.setattr(axis.get_converter(), "convert", poison)
+    elif case == "formatter":
+        fmt = CustomDateFormatter("%Y")
+    elif case == "scaled":
+        fmt = dates.AutoDateFormatter(locator)
+        fmt.scaled[1] = poison
+    elif case == "nested":
+        fmt = dates.AutoDateFormatter(CustomLocator([1]))
+    elif case == "added":
+        locator._get_unit = poison
+        fmt = dates.AutoDateFormatter(locator)
+    elif case == "minor":
+        axis.set_minor_formatter(ticker.FuncFormatter(poison))
+    elif case == "override":
+        fmt.format_ticks = poison
+    else:
+        axis.set_major_locator(CustomLocator([1]))
+    axis.set_major_formatter(fmt)
+    with pytest.raises(SemanticImportError):
+        compile_figure(figure)
+    assert not calls
+
+
+def test_out_of_calendar_limits():
+    figure, ax, days = _line()
+    ax.set_xticks(days)
+    ax.xaxis.set_major_formatter(dates.DateFormatter("%Y"))
+    ax.set_xlim(0, 4e6)
+    with pytest.raises(SemanticImportError, match="calendar range"):
+        compile_figure(figure)
+
+
+@pytest.mark.parametrize("case", ["datetime", "tzinfo"])
+def test_pending_conversion_never_calls_custom_datetime_behavior(case):
+    calls = []
+
+    class CustomDate(dt.datetime):
+        def astimezone(self, *args, **kwargs):
+            calls.append("astimezone")
+            return super().astimezone(*args, **kwargs)
+
+    class CustomZone(dt.tzinfo):
+        def utcoffset(self, value):
+            calls.append("utcoffset")
+            return dt.timedelta(0)
+
+    figure, ax, days = _line()
+    ax.set_xticks(days)
+    ax.xaxis.set_major_formatter(dates.DateFormatter("%Y-%m-%d"))
+    cls = CustomDate if case == "datetime" else dt.datetime
+    zone = CustomZone() if case == "tzinfo" else dt.timezone.utc
+    ax.lines[0].set_xdata([cls(2024, 2, i + 1, tzinfo=zone) for i in range(len(days))])
+    with pytest.raises(SemanticImportError, match="unsupported date"):
+        compile_figure(figure)
+    assert not calls

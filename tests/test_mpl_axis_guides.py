@@ -64,7 +64,6 @@ def test_hidden_spines():
     [
         (lambda ax: ax.xaxis.set_visible(False), "R4"),
         (lambda ax: ax.yaxis.set_visible(False), "R4"),
-        (lambda ax: (ax.set_xticks([]), ax.set_xlabel("time")), "R3"),
         (lambda ax: ax.set_visible(False), "hidden axes"),
     ],
 )
@@ -107,3 +106,19 @@ def test_math_fixed_tick_labels_stay_refused():
     ax.set_xticks([0, 1], labels=[r"$\alpha$", "b"])
     with pytest.raises(SemanticImportError, match="math tick labels"):
         compile_figure(figure)
+
+
+@pytest.mark.parametrize("dimension", ["x", "y"])
+def test_endpoint_label_without_ticks(dimension):
+    from gsp.protocol import GuideLabelPosition, TickSpecKind
+
+    def build(ax):
+        getattr(ax, f"set_{dimension}ticks")([])
+        getattr(ax, f"set_{dimension}label")("Time", loc="right" if dimension == "x" else "top")
+
+    guides, _ = _guides(build)
+    guide = guides[dimension]
+    assert guide.tick_spec.kind is TickSpecKind.NONE
+    assert guide.label_text == "Time"
+    assert guide.label_position is GuideLabelPosition.END
+    assert guide.visible and guide.spine_visible and not guide.grid_visible

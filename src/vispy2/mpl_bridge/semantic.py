@@ -21,12 +21,15 @@ from gsp.protocol import (
     AxisSide,
     CanvasSize,
     ColorbarGuide,
+    ColorbarOrientation,
+    ColorbarPlacement,
     ColorMapId,
     ColorMapRef,
     ColorScale,
     CoordinateSpace,
     AlignedPanelGridV1,
     GridPlotMargins,
+    GuideLabelPosition,
     ExplicitPanelLayoutV1,
     PanelGridCell,
     PanelTextGuideStyle,
@@ -116,6 +119,15 @@ class CompiledFigure:
 
 def _reject(message: str) -> Never:
     raise SemanticImportError(message)
+
+
+def _label_position(axis: Any, context: str) -> GuideLabelPosition:
+    from .label_position import guide_label_position
+
+    try:
+        return guide_label_position(axis)
+    except ValueError as error:
+        _reject(f"{context}: {error}")
 
 
 def _font_px(text: Any, size_key: str, dpi: float) -> float | None:
@@ -237,6 +249,11 @@ def _check_tick_callbacks(axis: Any, source_id: str) -> None:
     from matplotlib import ticker
     from matplotlib.axis import Axis
 
+    from .date_ticks import check_date_axis, is_date_axis
+
+    if is_date_axis(axis):
+        check_date_axis(axis, source_id)
+        return
     locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
     category = _is_category_axis(axis)
     if axis.get_converter() is not None and not category:
@@ -292,6 +309,12 @@ def _ticks(
         StrMethodFormatter,
     )
 
+    from .date_ticks import check_date_range, is_date_axis
+
+    date = is_date_axis(axis)
+    if date:
+        check_date_range(axis.get_view_interval(), source_id)
+
     # Freeze view-dependent precision at import, only for fixed positions.
     fixed_label_formatters = (
         EngFormatter,
@@ -341,11 +364,6 @@ def _ticks(
     if type(locator) is NullLocator or (type(locator) is FixedLocator and not len(locator.locs)):
         if minor is not None:
             _reject(f"{source_id}: minor ticks without major ticks are unsupported")
-        # Native axes without ticks currently drop the axis label too (engine request R3).
-        if axis.label.get_visible() and axis.label.get_text():
-            _reject(
-                f"{source_id}: labelled axes without ticks are unsupported until the native axis keeps its label (engine request R3)"
-            )
         report.append(
             SemanticDiagnostic(
                 "native-no-ticks",
@@ -354,7 +372,7 @@ def _ticks(
             )
         )
         return TickSpec(kind=TickSpecKind.NONE, target_count=None)
-    if axis.get_converter() is not None:
+    if axis.get_converter() is not None and not date:
         if not _is_category_axis(axis):
             _reject(f"{source_id}: unit converters are unsupported")
         # Categories sit at 0..n-1 in data space; every category is a fixed tick.
@@ -380,7 +398,7 @@ def _ticks(
             minor=minor,
         )
     if type(locator) is FixedLocator:
-        if type(formatter) not in fixed_label_formatters:
+        if not date and type(formatter) not in fixed_label_formatters:
             _reject(f"{source_id}: unsupported formatter for fixed ticks")
     elif type(locator) is not AutoLocator or type(formatter) not in (
         ScalarFormatter,
@@ -418,7 +436,17 @@ def _ticks(
     # Separate offsets would make detached explicit labels misleading.
     if formatter.get_offset():
         _reject(f"{source_id}: offset/scientific explicit tick formatting is unsupported")
-    if type(formatter) not in (ScalarFormatter, FixedFormatter):
+    if date:
+        report.append(
+            SemanticDiagnostic(
+                "native-fixed-date-ticks",
+                f"{len(values)} fixed ticks retain Matplotlib epoch days and "
+                f"{type(formatter).__name__} labels. Navigation keeps these positions "
+                "and strings fixed. The scene has no calendar or timezone metadata.",
+                source_id,
+            )
+        )
+    elif type(formatter) not in (ScalarFormatter, FixedFormatter):
         report.append(
             SemanticDiagnostic(
                 "native-fixed-tick-labels",
@@ -865,6 +893,7 @@ def _preflight(source: Any) -> Any:
     if source.subfigs:
         _reject("Matplotlib subfigures are unsupported")
     from .colorbars import colorbar_axes, colorbar_reasons
+    from .date_ticks import is_date_axis
 
     colorbars = colorbar_axes(source)
     from .polar import polar_link_reasons
@@ -1024,7 +1053,9 @@ def _preflight(source: Any) -> Any:
                     f"{context}: left/right titles with a custom position or pad are unsupported"
                 )
         for axis in (ax.xaxis, ax.yaxis):
-            if axis.get_converter() is not None and not _is_category_axis(axis):
+            if axis.get_converter() is not None and not (
+                _is_category_axis(axis) or (static is None and is_date_axis(axis))
+            ):
                 _reject(f"{context}: unit converters are unsupported")
             if curved:
                 continue  # Guides recorded from Matplotlib's draw (static_xform).
@@ -1180,6 +1211,7 @@ def _secondary_guide(
         )
         or None,
         label_markup=_markup(mpl_axis.label, f"{source_id}:label"),
+        label_position=_label_position(mpl_axis, f"{source_id}:label"),
         spine_visible=sec.get_frame_on() and sec.spines[spine].get_visible(),
         grid_visible=any(grid),
         tick_spec=tick_spec,
@@ -2895,7 +2927,9 @@ def compile_figure(source: Any) -> CompiledFigure:
 
     from .axes2 import secondary_axis_ids
     from .colorbars import colorbar_axes
+    from .date_ticks import is_date_axis, preserve_date_formatters
 
+    date_formatters = []
     colorbars = colorbar_axes(source)
     for index, ax in enumerate(source.axes):
         if type(ax) is not Axes or id(ax) in colorbars:
@@ -2904,7 +2938,9 @@ def compile_figure(source: Any) -> CompiledFigure:
         for owner in [ax, *(child for child in ax.child_axes if id(child) in secondary)]:
             for axis in (owner.xaxis, owner.yaxis):
                 _check_tick_callbacks(axis, f"axes:{index}:{axis.axis_name}")
-    with source_transaction(source) as canvas:
+                if is_date_axis(axis):
+                    date_formatters.append(axis.get_major_formatter())
+    with preserve_date_formatters(date_formatters), source_transaction(source) as canvas:
         axes2 = _preflight(source)
         from .static_xform import static_transform_name
 
@@ -3452,6 +3488,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         )
                         or None,
                         label_markup=_markup(mpl_axis.label, f"{axis.id}:{name}:label"),
+                        label_position=_label_position(mpl_axis, f"{axis.id}:{name}:label"),
                         spine_visible=ax.get_frame_on() and ax.spines[spine].get_visible(),
                         grid_visible=bool(grid and all(grid)),
                         minor_grid_visible=minor_grid_visible,
@@ -3497,7 +3534,10 @@ def compile_figure(source: Any) -> CompiledFigure:
                         panel_id,
                         _scale_id(axis),
                         linked_visual_ids=(f"mpl:{linked[0].id}",),
+                        orientation=ColorbarOrientation(axis.colorbar["orientation"]),
+                        placement=ColorbarPlacement(axis.colorbar["placement"]),
                         label=axis.colorbar["label"],
+                        label_position=axis.colorbar["label_position"],
                         label_markup=axis.colorbar["label_markup"],
                         ticks=axis.colorbar["ticks"],
                         tick_labels=axis.colorbar["tick_labels"],

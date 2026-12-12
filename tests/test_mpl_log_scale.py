@@ -54,7 +54,9 @@ def test_loglog_line_maps_to_log_view_scales_with_data_positions():
     for dimension in ("x", "y"):
         spec = _guide(compiled, dimension).tick_spec
         assert spec.kind is TickSpecKind.AUTO_LOG_V1
-        assert spec.minor_visible and spec.target_count is None
+        assert spec.minor_visible
+        source_axis = ax.xaxis if dimension == "x" else ax.yaxis
+        assert spec.target_count == min(9, max(2, int(source_axis.get_tick_space())))
     assert "native-auto-log-ticks" in {d.code for d in compiled.report}
 
 
@@ -72,6 +74,40 @@ def test_imported_auto_log_ticks_resolve_to_matplotlibs_ticks():
     lo, hi = ax.get_xlim()
     assert resolved.values == tuple(v for v in ax.xaxis.get_majorticklocs() if lo <= v <= hi)
     assert resolved.labels[0] == "10⁰"
+
+
+@pytest.mark.parametrize("width", [1.5, 2.4, 6.4])
+def test_auto_log_tick_budget_preserves_source_density_across_backend_fonts(width):
+    from gsp.protocol import resolve_ticks
+
+    compiled, ax = _compile(
+        lambda ax: (ax.semilogx([0.01, 0.1, 1, 10], [0, 1, 2, 3]), ax.grid(which="both")),
+        figsize=(width, 2.4),
+    )
+    spec = _guide(compiled, "x").tick_spec
+    assert spec.target_count == min(9, max(2, int(ax.xaxis.get_tick_space())))
+    view = compiled.scene.views2d[0]
+    # A backend with a different role font can estimate a smaller tick space. The
+    # imported budget must still reproduce the source's major and minor grids.
+    resolved = resolve_ticks(spec, view.x_range, scale=view.x_scale, tick_space=2)
+    lo, hi = ax.get_xlim()
+    assert resolved.values == tuple(v for v in ax.xaxis.get_majorticklocs() if lo <= v <= hi)
+    if spec.minor_visible:
+        assert resolved.minor_values == tuple(
+            v for v in ax.xaxis.get_minorticklocs() if lo <= v <= hi
+        )
+
+
+def test_explicit_log_tick_budget_is_preserved():
+    from matplotlib.ticker import LogLocator
+
+    def build(ax):
+        ax.semilogx([0.01, 10], [0, 1])
+        ax.xaxis.set_major_locator(LogLocator(numticks=3))
+        ax.xaxis.set_minor_locator(LogLocator(subs="auto", numticks=3))
+
+    compiled, _ = _compile(build)
+    assert _guide(compiled, "x").tick_spec.target_count == 3
 
 
 def test_base_two_log_axis_is_imported():

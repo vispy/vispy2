@@ -700,9 +700,13 @@ def _log_ticks(
             _reject(f"{source_id}: unsupported minor tick formatter on a log axis")
     elif type(minor_locator) not in (LogLocator, NullLocator):
         _reject(f"{source_id}: unsupported minor locator on a log axis")
-    spec = TickSpec.auto_log(
-        numticks=None if numticks == "auto" else int(numticks), minor_visible=minor_visible
-    )
+    # Preserve the source density after layout: a backend role font can otherwise
+    # estimate fewer slots and omit entire decades and their minor grid lines.
+    # Keep automatic preflight layout-independent; explicit source budgets survive.
+    budget = None if numticks == "auto" else int(numticks)
+    if numticks == "auto" and resolved:
+        budget = min(9, max(2, int(axis.get_tick_space())))
+    spec = TickSpec.auto_log(numticks=budget, minor_visible=minor_visible)
     if not resolved:  # Preflight: class checks only; layout has not set the axis length.
         return spec
     resolved = resolve_ticks(
@@ -734,7 +738,8 @@ def _log_ticks(
         SemanticDiagnostic(
             "native-auto-log-ticks",
             "Native automatic log ticks (GSP-SCENE-030) replace Matplotlib's LogLocator; "
-            "decade labels are drawn as Unicode superscripts instead of mathtext"
+            "the source tick budget is retained and decade labels are drawn as Unicode "
+            "superscripts instead of mathtext"
             + (", with unlabelled minor ticks." if minor_visible else "."),
             source_id,
         )

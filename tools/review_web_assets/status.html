@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark"><title>Status &amp; coverage · VisPy2 review</title>
+  <link rel="stylesheet" href="./status.css"><script defer src="./status.js"></script>
+</head>
+<body>
+<header><nav aria-label="Review sections"><a href="./#gallery">← Figures</a><a href="./status.html" aria-current="page">Status &amp; coverage</a><a href="./implementation.html">Implementation</a><a href="./outreach.html">Outreach</a></nav></header>
+<main id="main">
+  <div class="heading"><div><p class="eyebrow">VisPy2 · Matplotlib gallery</p><h1>Gallery progress and remaining work</h1></div><button id="refresh" type="button">Refresh status</button></div>
+  <p class="intro">The main GPU foundations—3D, polar coordinates, log scales and supported transforms—are in place. Completing a Matplotlib figure also means supporting its layout, artists, labels and their combinations.</p>
+  <p id="freshness" class="muted" role="status">Loading the served gallery and work summary…</p>
+  <nav class="topics" aria-label="On this page"><a href="#coverage">Coverage</a><a href="#missing">Missing features</a><a href="#work">Current work &amp; ETA</a><a href="#examples">Example failures</a></nav>
+  <section id="coverage"><h2>Gallery coverage</h2><div id="metrics" class="metrics"></div><div id="coverage-bar"></div><p id="denominator" class="muted"></p><details><summary>Figures, examples and the full gallery: what do these numbers mean?</summary><div id="scope"></div></details></section>
+  <section id="missing"><h2>What each library still needs</h2><p>A polar plot can still need unsupported error bars or a legend. A 3D surface can still need correctly drawn outlines. Those extra requirements explain why many figures remain blocked.</p><div id="libraries" class="libraries"></div><h3>Work areas that affect multiple figures</h3><p class="muted">Each unsupported figure appears once, under the first category matching its reported refusal. Fixing that refusal may expose another blocker. They show where work could help, rather than guaranteed coverage gains.</p><div id="blockers" class="table-wrap"></div></section>
+  <section id="work"><h2>Current work &amp; ETA</h2><p id="work-asof" class="muted"></p><div id="jobs" class="jobs"></div><p class="muted">Broader coverage work is still being sized. Estimates need representative captures and tests because one figure may have several blockers. A new review batch opens after its capture, replay and website checks pass.</p></section>
+  <section id="examples"><h2>What the gaps look like</h2><p class="muted">These are images from the currently served batch. Open a figure to see its source, full-size comparisons and saved notes.</p><div id="failure-examples" class="examples"></div></section>
+  <footer>Private workstream status. Rendering support, visual approval, interactive testing and release readiness are tracked separately.</footer>
+</main>
+</body></html>

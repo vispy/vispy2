@@ -1,0 +1,205 @@
+{
+  "updated_at": "2026-12-12T21:48:09.642139+00:00",
+  "matplotlib_version": "3.11.2",
+  "inventory_pages": 507,
+  "plotting_examples": 416,
+  "core_sections": [
+    "images_contours_and_fields",
+    "lines_bars_and_markers",
+    "mplot3d",
+    "pie_and_polar_charts",
+    "shapes_and_collections",
+    "specialty_plots",
+    "statistics"
+  ],
+  "libraries": [
+    {
+      "name": "Datoviz",
+      "role": "The native GPU renderer",
+      "missing": [
+        "Correct depth-tested outlines on 3D surfaces and voxels.",
+        "Some guide/text capabilities, including mathematical 3D axis labels.",
+        "Remaining quality corrections: sharp joins, depth/transparency artifacts and crowded labels."
+      ]
+    },
+    {
+      "name": "GSP",
+      "role": "The portable description of the plot",
+      "missing": [
+        "Richer colorbars: extensions, explicit color bands and more arrangements.",
+        "Guide details such as mathematical tick labels and the new label-position field.",
+        "A portable description of additional 3D outline/depth behavior."
+      ]
+    },
+    {
+      "name": "VisPy2",
+      "role": "Translating the complete Matplotlib figure",
+      "missing": [
+        "More subplot layouts, inset/overlapping axes and specialized axes toolkits.",
+        "Unit converters, more tick formatters, and additional scales/projections.",
+        "More artists and combinations: quiver, arrows, annotations, legends and figure-level text."
+      ]
+    }
+  ],
+  "blockers": [
+    {
+      "name": "More layouts",
+      "pattern": "regular rectilinear grids|common grid-line partition|custom axes locator|shared axes with a fixed aspect",
+      "explanation": "The importer still restricts grids, locators, overlaps and shared aspect. Native/GSP panel layouts already go beyond this whitelist.",
+      "layer": "Mostly VisPy2",
+      "status": "Pending compatibility work"
+    },
+    {
+      "name": "Off-centre figure titles",
+      "pattern": "figure title: only horizontally centred",
+      "explanation": "The current figure-title guide accepts only centred titles.",
+      "layer": "GSP + VisPy2",
+      "status": "Pending"
+    },
+    {
+      "name": "Units and tick formatting",
+      "pattern": "unit converters|unsupported locator or formatter",
+      "explanation": "Common unit/date converters and more Matplotlib tick policies need translation.",
+      "layer": "Mostly VisPy2",
+      "status": "Pending"
+    },
+    {
+      "name": "Special axes / projections",
+      "pattern": "unsupported projection or custom axes",
+      "explanation": "Specialized axes are more than a coordinate transform: their guides and layout need support too.",
+      "layer": "VisPy2 + GSP; some native work",
+      "status": "Pending"
+    },
+    {
+      "name": "3D polygon outlines",
+      "pattern": "stroked polygon edges are not supported",
+      "explanation": "Filled surfaces work; depth-correct edge strokes still need a solution.",
+      "layer": "Datoviz + GSP + VisPy2",
+      "status": "Prototype did not pass visual checks"
+    },
+    {
+      "name": "Richer colorbars",
+      "pattern": "colorbar extensions are unsupported|explicit colorbar boundaries/values",
+      "explanation": "Extensions and explicitly bounded color bands exceed the current guide contract.",
+      "layer": "GSP + adapters + VisPy2",
+      "status": "Pending"
+    },
+    {
+      "name": "Arrows and quiver",
+      "pattern": "unsupported artist type (FancyArrowPatch|Quiver)",
+      "explanation": "These Matplotlib artists still need a faithful translation to supported visuals.",
+      "layer": "VisPy2; adapter work as needed",
+      "status": "Pending"
+    },
+    {
+      "name": "Figure-level artists",
+      "pattern": "figure-level artists are unsupported",
+      "explanation": "Text, legends and other objects attached to the whole figure need more importer support.",
+      "layer": "Mostly VisPy2",
+      "status": "Pending"
+    },
+    {
+      "name": "Marker styles",
+      "pattern": "marker shape|unfilled or partially filled markers|markevery|triangle markers|marker is not|marker path",
+      "explanation": "Some symbols, partial fills and rules for skipping markers need translation.",
+      "layer": "VisPy2 + Datoviz",
+      "status": "Needs assessment"
+    },
+    {
+      "name": "Transparency and edges",
+      "pattern": "transparent|translucent|alpha blending",
+      "explanation": "Some combinations of fills and outlines blend incorrectly.",
+      "layer": "VisPy2 + Datoviz",
+      "status": "Needs assessment"
+    },
+    {
+      "name": "Text and annotations",
+      "pattern": "font family|text extends|annotation|text rotation|mathtext|text alignment|text transform|text position",
+      "explanation": "Text can use special fonts, positions or clipping outside the plot.",
+      "layer": "All three libraries",
+      "status": "Needs assessment"
+    },
+    {
+      "name": "Axis guides",
+      "pattern": "ticks on both|independently hidden|tick label|tick position|spine|grid line|axis label|axisartist",
+      "explanation": "Side selection, hidden axes and custom guide styling need more support.",
+      "layer": "VisPy2 + GSP",
+      "status": "Needs assessment"
+    },
+    {
+      "name": "Scales and coordinate systems",
+      "pattern": "not in data coordinates|nonlinear scales|transform|blended coordinates",
+      "explanation": "Artists can combine data, axes and screen coordinates in a single plot.",
+      "layer": "VisPy2 + GSP",
+      "status": "Needs assessment"
+    },
+    {
+      "name": "Other 3D combinations",
+      "pattern": "Mplot3DImportError",
+      "explanation": "Some 3D artists and figures mixing 2D and 3D panels still fail.",
+      "layer": "All three libraries",
+      "status": "Needs assessment"
+    },
+    {
+      "name": "Legend options",
+      "pattern": "legend",
+      "explanation": "Matplotlib supports extra effects and arrangements such as shadows.",
+      "layer": "VisPy2 + GSP",
+      "status": "Needs assessment"
+    },
+    {
+      "name": "Contours and filled regions",
+      "pattern": "contour|patch rings|hatch|polygon|pathpatch",
+      "explanation": "Complex fills, holes and contour styles need more translation and drawing support.",
+      "layer": "VisPy2 + Datoviz",
+      "status": "Needs assessment"
+    },
+    {
+      "name": "User callbacks",
+      "pattern": "user axes limit callbacks",
+      "explanation": "Changing the view can trigger user code that changes the plot.",
+      "layer": "VisPy2",
+      "status": "Needs assessment"
+    }
+  ],
+  "work": [
+    {
+      "name": "Next figure review batch",
+      "status": "118 updated title/layout comparisons have passed capture and replay verification. Website staging and desktop/phone checks are next. Coverage remains 239 native figures in this batch.",
+      "eta": "Ready for staging; review opens after website checks pass."
+    },
+    {
+      "name": "Axis and colorbar labels",
+      "status": "Start/centre/end placement is implemented in Datoviz and its native tests are passing. GSP and VisPy2 integration, fresh installed packages and the original example comparison remain.",
+      "eta": "Active implementation; no reliable completion time yet."
+    },
+    {
+      "name": "Coverage expansion",
+      "status": "The table above identifies shared blockers in the served gallery. Further fixes will be qualified as focused groups of examples.",
+      "eta": "Not yet sized; first-blocker counts are not guaranteed gains."
+    },
+    {
+      "name": "Outreach video",
+      "status": "Exploring real gallery datasets and matched Matplotlib/VisPy2 scenes. The final concept and measured speed claims have not been selected.",
+      "eta": "Depends on choosing a convincing use case; see Outreach."
+    }
+  ],
+  "examples": [
+    {
+      "id": "subplots_axes_and_figures/axis_labels_demo#fig00",
+      "title": "Label placement needs integration",
+      "explanation": "The source puts labels at the top; the current native capture centres them. The native engine change is being integrated into GSP and VisPy2.",
+      "nativeIssue": true
+    },
+    {
+      "id": "mplot3d/voxels#fig00",
+      "title": "A 3D mesh is not the whole voxel plot",
+      "explanation": "This example needs filled faces with correctly depth-tested outlines. The native importer currently refuses those edge strokes."
+    },
+    {
+      "id": "images_contours_and_fields/quiver_demo#fig00",
+      "title": "Another artist needs a translator",
+      "explanation": "The renderer has vector/path ingredients, but this Matplotlib quiver artist is not yet imported faithfully."
+    }
+  ]
+}

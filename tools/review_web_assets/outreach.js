@@ -430,7 +430,7 @@
     const facts = el('section', 'or-panel'); add(facts, el('h2', '', 'Current release facts (not headlines)'));
     const factList = el('ul', 'or-list'); plan.release_facts.forEach(f => factList.append(el('li', '', f))); facts.append(factList);
 
-    const sources = el('section', 'or-panel'); add(sources, el('h2', '', 'Source credits'), el('p', 'or-small', 'Future candidates only. No data has been retrieved; private datasets and images stay out.'));
+    const sources = el('section', 'or-panel'); add(sources, el('h2', '', 'Source credits'), el('p', 'or-small', 'Each source lists the data used and any work still pending.'));
     plan.sources.forEach(src => { const links = el('p', 'or-links'); src.links.forEach(l => links.append(externalLink(l.label, l.url))); add(sources, el('h3', '', src.name), el('p', 'or-small', src.used_for), el('p', '', src.credit), links); });
 
     const check = el('details', 'or-panel or-details'); check.append(el('summary', '', 'How we’ll check it'));

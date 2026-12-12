@@ -2903,7 +2903,7 @@ def compile_figure(source: Any) -> CompiledFigure:
     """Compile one stock linear line/scatter/image figure without retaining its source.
 
     Supports nonoverlapping grids (regular, GridSpec spans, subplot_mosaic) within layout budgets,
-    solid/step lines, exact disc/square/diamond/triangle
+    solid/step lines, exact disc/square/diamond/thin diamond/triangle
     markers on scatters and lines, bars and segments, or one
     nearest image per axes, native automatic or explicit major ticks, grids and
     plain titles/labels. Unsupported semantics raise ``SemanticImportError``.

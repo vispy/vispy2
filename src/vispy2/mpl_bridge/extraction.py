@@ -19,11 +19,11 @@ Conventions of the returned records:
 * ``colors`` is ``(N, 4)`` straight RGBA float64 in [0, 1]. ``image`` is
   ``(H, W, 4)`` straight RGBA uint8 with cmap, norm and alpha already applied.
 * ``sizes`` is the squared painted marker extent in points^2: the painted
-  diameter (disc), side (square, triangle) or diagonal (diamond) in points is
+  diameter (disc), side (square, triangle) or vertical diagonal (both diamonds) is
   ``sqrt(sizes)``. It includes an opaque same-colour edge stroke when that
   stroke is exactly a larger marker of the same shape.
 * ``marker`` is ``None`` for the qualified disc, otherwise one of the existing
-  GSP shapes ``"square"``, ``"triangle"`` or ``"diamond"``, matched exactly
+  GSP shapes ``"square"``, ``"triangle"``, ``"diamond"`` or ``"thin_diamond"``, matched exactly
   from the source marker path. ``marker_angle`` is counter-clockwise radians on
   screen. Line2D markers use ``marker_positions``/``marker_colors``/``marker_sizes``
   with the same conventions; their line part, if any, uses ``positions``.
@@ -425,6 +425,7 @@ def _axes_reasons(fig: Figure, ax: Axes) -> list[str]:
     return reasons
 
 
+_THIN_DIAMOND_RATIO = 0.6
 _SQUARE = np.array([(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)])
 _TRIANGLE_UP = np.array([(0.0, 0.5), (-0.5, -0.5), (0.5, -0.5)])
 
@@ -472,10 +473,17 @@ def _marker_geometry(path: Any) -> tuple[str | None, float, float] | str:
     polygon = vertices[:-1]
     if _same_points(polygon, _SQUARE):
         return "square", 0.0, 1.0
-    radius = float(np.max(np.abs(polygon))) if polygon.size else 0.0
-    diamond = radius * np.array([(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)])
-    if radius > 0 and _same_points(polygon, diamond):
-        return "diamond", 0.0, 2.0 * radius
+    if polygon.shape == (4, 2):
+        radius = float(np.max(np.abs(polygon)))
+        if np.isfinite(radius) and radius > 0:
+            # Opposite corners must be antipodal. Matching just the vertex set
+            # would also accept a self-intersecting path with the same corners.
+            unit = polygon / radius
+            if np.allclose(unit[:2], -unit[2:], rtol=0, atol=1e-9):
+                for shape, ratio in (("diamond", 1.0), ("thin_diamond", _THIN_DIAMOND_RATIO)):
+                    diamond = np.array([(0, -1), (ratio, 0), (0, 1), (-ratio, 0)])
+                    if _same_points(unit, diamond):
+                        return shape, 0.0, 2.0 * radius
     for quarter in range(4):
         angle = quarter * np.pi / 2
         c, s = round(np.cos(angle)), round(np.sin(angle))
@@ -488,8 +496,9 @@ def _stroke_extent(shape: str | None, extent: Any, width: Any, joinstyle: str) -
     """Return the painted extent of an opaque same-colour stroke, or a reason.
 
     A centred stroke of width ``w`` grows a disc by ``w`` and, with mitred
-    corners, a square by ``w`` and a diamond diagonal by ``w * sqrt(2)``. A
-    stroked triangle grows about its incentre, which moves its centre.
+    corners, a square by ``w``. At a diamond tip the half-angle has tangent
+    width/height, so the vertical diagonal grows by ``w / sin(half_angle)``.
+    A stroked triangle grows about its incentre, which moves its centre.
     """
     if shape is None:
         return extent + width
@@ -497,7 +506,10 @@ def _stroke_extent(shape: str | None, extent: Any, width: Any, joinstyle: str) -
         return "stroked triangle markers move the painted centre; set the edge width to 0"
     if joinstyle != "miter":
         return f"{joinstyle}-joined marker edge strokes round the corners; set the edge width to 0"
-    return extent + (width if shape == "square" else np.sqrt(2.0) * width)
+    if shape == "square":
+        return extent + width
+    ratio = _THIN_DIAMOND_RATIO if shape == "thin_diamond" else 1.0
+    return extent + np.hypot(1.0, 1.0 / ratio) * width
 
 
 def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:

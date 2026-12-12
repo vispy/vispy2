@@ -162,6 +162,14 @@ def test_multi_column_legend_matches_matplotlib_column_geometry():
             "fontset",
         ),
         (lambda ax: (ax.plot([0, 1], label="a\nb"), ax.legend()), "multi-line"),
+        (
+            lambda ax: (ax.plot([0, 1], "d", label="a"), ax.legend()),
+            "thin diamond legend markers",
+        ),
+        (
+            lambda ax: (ax.scatter([0], [1], marker="d", linewidths=0, label="a"), ax.legend()),
+            "thin diamond legend markers",
+        ),
         (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(shadow=True)), "shadow"),
         (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(markerfirst=False)), "markerfirst"),
         (lambda ax: (ax.bar([0], [1], hatch="//", label="a"), ax.legend()), "hatch"),

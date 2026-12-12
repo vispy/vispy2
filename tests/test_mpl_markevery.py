@@ -118,7 +118,7 @@ def test_display_distance_cannot_be_frozen_into_data_indices(every):
 @pytest.mark.parametrize(
     ("options", "reason"),
     [
-        ({"marker": "d"}, "no exact existing native"),
+        ({"marker": "p"}, "no exact existing native"),
         ({"marker": "o", "alpha": 0.5}, "translucent marker edges"),
         ({"marker": "o", "drawstyle": "steps-post"}, "step drawstyles"),
     ],

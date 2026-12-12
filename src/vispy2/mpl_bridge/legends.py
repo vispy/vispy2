@@ -371,6 +371,9 @@ def _marker(drawn: Any, px: float, where: str, reasons: list[str]) -> Any:
         reasons.append(f"{where}: {geometry}")
         return "refused"
     shape, angle, factor = geometry
+    if shape == "thin_diamond":
+        reasons.append(f"{where}: thin diamond legend markers are unsupported")
+        return "refused"
     if angle != 0.0:
         reasons.append(f"{where}: rotated legend markers are unsupported")
         return "refused"
@@ -413,6 +416,9 @@ def _scatter_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> di
         reasons.append(f"{where}: {geometry}")
         return None
     shape, angle, factor = geometry
+    if shape == "thin_diamond":
+        reasons.append(f"{where}: thin diamond legend markers are unsupported")
+        return None
     if angle != 0.0:
         reasons.append(f"{where}: rotated legend markers are unsupported")
         return None

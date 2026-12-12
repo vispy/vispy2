@@ -20,6 +20,7 @@ def _compile(build, dpi=72):
     [
         ("s", "square", 0.0, 1.0),
         ("D", "diamond", 0.0, np.sqrt(2.0)),
+        ("d", "thin_diamond", 0.0, np.sqrt(2.0)),
         ("^", "triangle", 0.0, 1.0),
         ("<", "triangle", np.pi / 2, 1.0),
         ("v", "triangle", np.pi, 1.0),
@@ -110,7 +111,6 @@ def test_markers_interleave_with_other_artists_by_painter_order():
     [
         ({"marker": "*"}, "no exact existing native"),
         ({"marker": "P"}, "no exact existing native"),
-        ({"marker": "d"}, "no exact existing native"),
         ({"marker": "+"}, "unfilled"),
         ({"marker": "^"}, "stroked triangle"),
         # Line alpha also reaches the automatic edge, which Agg blends over the face.
@@ -135,7 +135,12 @@ def test_unsupported_line_markers_are_refused(options, match):
 
 @pytest.mark.parametrize(
     ("marker", "shape", "extent", "growth"),
-    [("o", "disc", 1.0, 1.0), ("s", "square", 1.0, 1.0), ("D", "diamond", np.sqrt(2), np.sqrt(2))],
+    [
+        ("o", "disc", 1.0, 1.0),
+        ("s", "square", 1.0, 1.0),
+        ("D", "diamond", np.sqrt(2), np.sqrt(2)),
+        ("d", "thin_diamond", np.sqrt(2), np.sqrt(34) / 3),
+    ],
 )
 def test_hollow_and_edged_line_markers_use_an_inset_stroke(marker, shape, extent, growth):
     """Agg centres the edge; GSP-VIS-008 insets it, so outer extent = size + growth * width."""
@@ -220,3 +225,55 @@ def test_scatter_with_no_finite_point_is_refused():
 
     with pytest.raises(SemanticImportError, match="no finite positions"):
         _compile(lambda ax: ax.scatter(np.ma.masked_all(3), [0, 1, 2]))
+
+
+def test_thin_diamond_miters_offset_each_authored_edge_by_half_the_linewidth():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge.extraction import _line, _scatter
+
+    ax = Figure().subplots()
+    (line,) = ax.plot([0, 1], [1, 0], marker="d", markersize=9, markeredgewidth=2)
+    scatter = ax.scatter([0, 1], [1, 0], marker="d", s=[81, 64], linewidths=[2, 1])
+    scatter.set_joinstyle("miter")
+    reasons, line_data = _line(line, ax)
+    assert not reasons
+    reasons, scatter_data = _scatter(scatter, ax)
+    assert not reasons
+    assert line_data["marker"] == scatter_data["marker"] == "thin_diamond"
+    assert line_data["marker_stroke_width"] == 0  # same-colour edge folded into the shape
+    np.testing.assert_allclose(line_data["marker_sizes"], scatter_data["sizes"][0])
+
+    # Compare perpendicular distances to Matplotlib's edges, independently
+    # of the angle formula used by the importer.
+    path = scatter.get_paths()[0].vertices[:-1]
+    outer_unit = np.array([(0, -0.5), (0.3, 0), (0, 0.5), (-0.3, 0)])
+    for size, width, extent in zip([9, 8], [2, 1], np.sqrt(scatter_data["sizes"]), strict=True):
+        inner = size * path
+        edges = np.roll(inner, -1, axis=0) - inner
+        normals = edges[:, [1, 0]] * [1, -1] / np.linalg.norm(edges, axis=1)[:, None]
+        offsets = (outer_unit * extent - inner) * normals
+        np.testing.assert_allclose(offsets.sum(axis=1), width / 2, atol=1e-12)
+
+
+@pytest.mark.parametrize("change", ["ratio", "shift", "crossed", "horizontal", "round"])
+def test_thin_diamond_near_misses_are_refused(change):
+    from matplotlib.path import Path
+    from vispy2.mpl_bridge import SemanticImportError
+
+    def build(ax):
+        scatter = ax.scatter([0], [1], marker="d", linewidths=1 if change == "round" else 0)
+        source = scatter.get_paths()[0]
+        vertices = source.vertices.copy()
+        if change == "ratio":
+            vertices[:, 0] *= 1.0001
+        elif change == "shift":
+            vertices[:, 1] += 0.0001
+        elif change == "crossed":
+            vertices[[1, 2]] = vertices[[2, 1]]
+        elif change == "horizontal":
+            vertices = vertices[:, ::-1]
+        scatter.set_paths([Path(vertices, source.codes)])
+
+    reason = "round-joined" if change == "round" else "no exact existing native"
+    with pytest.raises(SemanticImportError, match=reason):
+        _compile(build)

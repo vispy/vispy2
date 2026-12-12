@@ -241,6 +241,7 @@ def test_trisurf_default_edges_remain_unstroked_and_seams_are_reported(antialias
     )
     compiled = compile_figure(fig)
     assert np.asarray(source._edgecolor3d).size == 0
+    assert compiled.scene.panels[0].msaa_samples == 4
     assert len(compiled.scene.visuals) == 1
     assert isinstance(compiled.scene.visuals[0], MeshVisual)
     notes = [d for d in compiled.report if d.code == "mpl.mplot3d.antialiased_polygon_seams"]

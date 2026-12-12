@@ -1001,7 +1001,7 @@ def _compile_axes(
             )
         )
     panel = _Panel3D(
-        Panel(panel_id),
+        Panel(panel_id, msaa_samples=4),
         _placement(rect, *size, panel_id),
         view,
         guide,

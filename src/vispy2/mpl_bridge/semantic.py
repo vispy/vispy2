@@ -230,24 +230,72 @@ def _tick_label_rotation(axis: Any, source_id: str) -> float:
     return rotation
 
 
+def _check_tick_callbacks(axis: Any, source_id: str) -> None:
+    """Check before source capture, which can resolve locators via Figure.findobj()."""
+    from functools import partial
+
+    from matplotlib import ticker
+    from matplotlib.axis import Axis
+
+    locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
+    category = _is_category_axis(axis)
+    if axis.get_converter() is not None and not category:
+        _reject(f"{source_id}: unit converters are unsupported")
+    for component in (locator, formatter, axis.get_minor_locator(), axis.get_minor_formatter()):
+        if any(
+            callable(value) and callable(getattr(type(component), key, None))
+            for key, value in vars(component).items()
+        ):
+            _reject(f"{source_id}: instance-overridden locator/formatter behavior is unsupported")
+        # Leave scale-specific qualification to _ticks, but never call a custom
+        # ticker to discover its positions or labels during layout.
+        cls = type(component)
+        if category and (component is locator or component is formatter):
+            continue
+        if getattr(ticker, cls.__name__, None) is not cls:
+            _reject(f"{source_id}: unsupported locator or formatter")
+        if cls is ticker.FuncFormatter:
+            # set_ticks(labels=...) installs a dictionary lookup, not a user function.
+            func = component.func
+            if not (
+                component is formatter
+                and type(locator) is ticker.FixedLocator
+                and type(func) is partial
+                and func.func is Axis._format_with_dict  # noqa: SLF001
+                and len(func.args) == 1
+                and type(func.args[0]) is dict
+                and not func.keywords
+            ):
+                _reject(f"{source_id}: unsupported formatter callback")
+    if type(formatter) is ticker.PercentFormatter and (
+        not math.isfinite(formatter.xmax) or formatter.xmax == 0
+    ):
+        _reject(f"{source_id}: percent formatter requires a finite, nonzero xmax")
+    if type(locator) is ticker.FixedLocator and not np.all(np.isfinite(locator.locs)):
+        _reject(f"{source_id}: nonfinite explicit ticks")
+
+
 def _ticks(
     axis: Any, source_id: str, report: list[SemanticDiagnostic], *, resolved: bool = True
 ) -> TickSpec:
     from matplotlib.ticker import (
         AutoLocator,
+        EngFormatter,
         FixedFormatter,
         FixedLocator,
         FormatStrFormatter,
         FuncFormatter,
         NullFormatter,
         NullLocator,
+        PercentFormatter,
         ScalarFormatter,
         StrMethodFormatter,
     )
 
-    # Fixed positions never move under navigation, so any stock formatter's labels
-    # for them are fixed too (Matplotlib 3.11 set_ticks(labels=...) uses FuncFormatter).
+    # Freeze view-dependent precision at import, only for fixed positions.
     fixed_label_formatters = (
+        EngFormatter,
+        PercentFormatter,
         ScalarFormatter,
         FixedFormatter,
         FuncFormatter,
@@ -272,12 +320,6 @@ def _ticks(
             continue  # Rotated x labels: qualified by _tick_label_rotation.
         if label.get_horizontalalignment() != default_ha:
             _reject(f"{source_id}: realigned tick labels are unsupported")
-    for component in (locator, formatter, axis.get_minor_locator(), axis.get_minor_formatter()):
-        if any(
-            callable(value) and callable(getattr(type(component), key, None))
-            for key, value in vars(component).items()
-        ):
-            _reject(f"{source_id}: instance-overridden locator/formatter behavior is unsupported")
     scale = axis_scale(axis)
     minor: MinorTickSpec | None = None
     if scale is not None and scale.kind == "symlog":
@@ -359,18 +401,21 @@ def _ticks(
             )
         )
         return TickSpec(minor=minor)
-    values = tuple(float(v) for v in locator.locs)
+    # FixedLocator(nbins=...) subsamples its candidates. Format the same array
+    # Matplotlib passes to the formatter, including integer dtype and positional index.
+    locations = axis.get_majorticklocs()
+    values = tuple(float(v) for v in locations)
     if not values:
         _reject(f"{source_id}: empty explicit ticks are outside the initial semantic profile")
     if not np.all(np.isfinite(values)):
         _reject(f"{source_id}: nonfinite explicit ticks")
-    labels = tuple(str(v) for v in formatter.format_ticks(values))
+    labels = tuple(str(v) for v in formatter.format_ticks(locations))
     if any(_is_math(label) for label in labels):
         _reject(f"{source_id}: math tick labels are unsupported")
     if any("\n" in label for label in labels):
         _reject(f"{source_id}: multi-line tick labels are unsupported")
     labels = _plain_tick_labels(axis, labels, source_id)
-    # ScalarFormatter offsets would make detached explicit labels misleading.
+    # Separate offsets would make detached explicit labels misleading.
     if formatter.get_offset():
         _reject(f"{source_id}: offset/scientific explicit tick formatting is unsupported")
     if type(formatter) not in (ScalarFormatter, FixedFormatter):
@@ -2846,6 +2891,19 @@ def compile_figure(source: Any) -> CompiledFigure:
     if is_mplot3d_figure(source):
         # ARCH-3D-1 stage 3D-6: native View3D/DataBox3D/Axes3DGuide import (leaf module).
         return compile_mplot3d_figure(source)
+    from matplotlib.axes import Axes
+
+    from .axes2 import secondary_axis_ids
+    from .colorbars import colorbar_axes
+
+    colorbars = colorbar_axes(source)
+    for index, ax in enumerate(source.axes):
+        if type(ax) is not Axes or id(ax) in colorbars:
+            continue
+        secondary = secondary_axis_ids(ax)
+        for owner in [ax, *(child for child in ax.child_axes if id(child) in secondary)]:
+            for axis in (owner.xaxis, owner.yaxis):
+                _check_tick_callbacks(axis, f"axes:{index}:{axis.axis_name}")
     with source_transaction(source) as canvas:
         axes2 = _preflight(source)
         from .static_xform import static_transform_name
@@ -2878,9 +2936,6 @@ def compile_figure(source: Any) -> CompiledFigure:
             )
             if _script_set_margins(source, single) is not None:
                 source_grids = (single,)
-        from .colorbars import colorbar_axes
-
-        colorbars = colorbar_axes(source)
         touching = _touching_axes(source, colorbars)
         figure_title = import_figure_title(source, snapshot.height_px, snapshot.dpi)
         if figure_title is not None:

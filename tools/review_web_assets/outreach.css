@@ -86,6 +86,7 @@
 .or-group legend { padding-right:72px; }
 #or-choices, #or-story-title, #or-story { scroll-margin-top:72px; }
 .or-radios legend { font-weight:600; padding:0; margin-bottom:4px; width:100%; }
+.or-radios legend.or-sr { width:1px; min-width:0; max-width:1px; padding:0; margin:0; }
 .or-radios > p { width:100%; }
 .or-radio { display:inline-flex; align-items:center; gap:6px; cursor:pointer; min-height:32px; }
 .or-radio input { width:18px; height:18px; accent-color:var(--teal); }

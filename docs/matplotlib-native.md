@@ -186,6 +186,14 @@ Once a session supports them, native navigation moves each twin range with its v
 - **Read-out.** `figure.canvas.source_readout(panel, view_xy)` returns exact source coordinates for linear panels. A static panel gets `InverseStatus.UNSUPPORTED` and no coordinates.
 - **Limit sync.** `sync_native_limits()` is refused with `mpl.transform.static.sync.unsupported`, because projected limits are not source limits.
 
+## Polar axes
+
+[Polar axes](matplotlib-semantic.md#polar-axes-p7) need a session that advertises `transform.polar.v1` and `guide.polar.v1`. The panel draws live projected geometry from DATA `(theta, r)` positions, and `figure.canvas.adaptations` stays empty.
+
+- **Navigation.** GSP v1 turns native polar navigation off and skips projected views when it enables pan and zoom, so a polar panel does not respond to gestures. VisPy2 does not emulate them.
+- **Query.** A DATA-scope query reports the source row and the exact float64 `(theta, r)` under the cursor. Points in the hole or outside a sector miss.
+- **Authored updates.** GSP refuses retained range updates on fixed-aspect views (`GSP_VIEW2D_ASPECT_UNSUPPORTED`), so changing a polar axes after the figure is shown is refused; recreate the figure instead.
+
 ## Initial facade performance
 
 A 2026-12-08 Linux/NVIDIA qualification used one million opaque points with varied

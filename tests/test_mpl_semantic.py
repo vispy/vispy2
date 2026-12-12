@@ -137,6 +137,8 @@ def test_unsupported_content_fails_without_raster_fallback(unsupported):
     figure = Figure()
     ax = figure.add_subplot(projection="polar" if unsupported == "projection" else None)
     ax.scatter([1, 2], [1, 2], edgecolors="none")
+    if unsupported == "projection":
+        ax.set_rlim(3, 0)  # A reversed radius stays outside the polar registry entry (P7).
     if unsupported == "log":
         ax.set_xscale("log")
     elif unsupported == "formatter":

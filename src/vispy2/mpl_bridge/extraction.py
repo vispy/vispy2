@@ -182,8 +182,12 @@ def scaled_projection_error_px(
 
 
 def _scales(ax: Axes) -> tuple[AxisScaleSnapshot, AxisScaleSnapshot]:
+    from .polar import is_polar
     from .static_xform import static_transform_name
 
+    if is_polar(ax):
+        # ARCH-POLAR-1 P7: a linear angle and the represented radius scale.
+        return LINEAR_SCALE, axis_scale(ax.yaxis) or LINEAR_SCALE
     if static_transform_name(ax) is not None:
         # ARCH-XFORM-1 X5: positions are mapped into the projected plane, where the
         # panel's View2D is linear (see static_xform.project_snapshot).
@@ -195,6 +199,14 @@ def _scales(ax: Axes) -> tuple[AxisScaleSnapshot, AxisScaleSnapshot]:
 
 def _axis_error_px(ax: Axes, index: int, values: Any = ()) -> float:
     """Projection error along axis ``index`` (0 x, 1 y) of ``ax`` for DATA ``values``."""
+    from .polar import PolarImportError, is_polar, polar_frame, precision_error_px
+
+    if is_polar(ax):
+        try:
+            frame = polar_frame(ax)
+        except PolarImportError:
+            return float("inf")
+        return precision_error_px(frame, **{"theta" if index == 0 else "r": values})
     scale = _scales(ax)[index]
     limits = ax.get_xlim() if index == 0 else ax.get_ylim()
     pixels = ax.bbox.width if index == 0 else ax.bbox.height
@@ -254,6 +266,9 @@ class ArtistSnapshot:
     run_gap_dashes: tuple[Any, ...] = ()
     # Line2D with neither line style nor markers: Matplotlib paints nothing.
     invisible: bool = False
+    # ARCH-POLAR-1 P7: Matplotlib's ``_interpolation_steps`` of the drawn path (> 1: the
+    # strokes follow the projection, attached with ``interpolation=DATA``).
+    interpolation_steps: int = 1
     # Colour-mapped segments: Matplotlib's resolved RGBA, no live colour scale.
     baked_scalar: bool = False
     # Colorbar-linked scatter/image/segments: scalar values (per point, texel or
@@ -294,6 +309,8 @@ class AxesSnapshot:
     guide_draw_index: dict[str, int] | None = None
     # ARCH-XFORM-1 X5: detached static frame; limits and positions are then projected.
     static: Any = None
+    # ARCH-POLAR-1 P7: detached polar frame (``polar.PolarFrame``); positions stay DATA.
+    polar: Any = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -358,8 +375,12 @@ def _axes_reasons(fig: Figure, ax: Axes) -> list[str]:
         reasons.append("invisible axes")
     if ax.figure is not fig:
         reasons.append("SubFigure axes")
+    from .polar import is_polar, polar_axes_reasons
     from .static_xform import static_transform_name
 
+    if is_polar(ax):
+        # ARCH-POLAR-1 P7: a polar projected view; artists are checked in _snapshot_axes.
+        return reasons + polar_axes_reasons(ax) + _effect_reasons(ax) + _effect_reasons(fig)
     if static_transform_name(ax) is not None:
         # ARCH-XFORM-1 X5: a static panel; its frame and families are checked in
         # _snapshot_axes (static_xform.static_frame / project_snapshot).
@@ -2354,6 +2375,9 @@ def _snapshot_axes(
             frame = static_frame(ax)
         except StaticTransformError as error:
             reasons = [str(error)]
+    from . import polar as _polar
+
+    polar = _polar.polar_frame(ax) if not reasons and _polar.is_polar(ax) else None
     children = ax.get_children()
     # get_children() builds a new list; identity comparisons keep source objects.
     infrastructure = {id(a) for a in (ax.patch, ax.xaxis, ax.yaxis, *ax.spines.values())}
@@ -2414,6 +2438,12 @@ def _snapshot_axes(
             extractor, success_kind = _text_item, "text"
         else:
             extractor = None
+        if polar is not None and extractor is not None:
+            # ARCH-POLAR-1 P7: lines, scatters, bars and plain text keep their DATA rows.
+            if type(artist) is Rectangle:
+                extractor = _rectangle
+            elif success_kind not in ("scatter", "line", "text"):
+                extractor = None
         if not reasons and extractor is not None and not all(s.linear for s in _scales(ax)):
             if success_kind == "bar":
                 extractor = _rectangle  # No general-patch fallback on a log axis.
@@ -2421,11 +2451,15 @@ def _snapshot_axes(
                 extractor = _refuse_on_log_axis
         if reasons:
             own = ["axes is ineligible"]
+        elif extractor is None and polar is not None:
+            own = [f"{_polar.POLAR_FAMILY}: {kind} on a polar axes is unsupported"]
         elif extractor is None:
             own = [f"unsupported artist type: {kind}"]
         else:
             own = _effect_reasons(artist)
-            if extractor is not _text_item:  # Text is checked to lie inside the axes.
+            if polar is not None and extractor is not _text_item:
+                own += _polar.clip_reasons(artist, ax)
+            elif extractor is not _text_item:  # Text is checked to lie inside the axes.
                 clip = _clip_reasons(artist, ax)
                 if (
                     frame is not None
@@ -2442,6 +2476,9 @@ def _snapshot_axes(
             success_kind = data.pop("_kind", success_kind)
             if frame is not None and not own:
                 found, data = project_snapshot(ax, frame, artist, success_kind, data)
+                own += found
+            if polar is not None and not own:
+                found, data = _polar_artist(ax, polar, artist, success_kind, data)
                 own += found
             if success_kind == "patch" and own == ["clipping disabled"] and _inside_view(ax, data):
                 own = []  # Unclipped but wholly inside the view: clipping changes nothing.
@@ -2490,6 +2527,7 @@ def _snapshot_axes(
         x_scale=LINEAR_SCALE if frame is not None else axis_scale(ax.xaxis) or LINEAR_SCALE,
         y_scale=LINEAR_SCALE if frame is not None else axis_scale(ax.yaxis) or LINEAR_SCALE,
         static=frame,
+        polar=polar,
         artists=tuple(artists),
         eligible=not reasons,
         reasons=tuple(reasons),
@@ -2501,6 +2539,51 @@ def _snapshot_axes(
             if artist is not None and id(artist) in draw_rank
         },
     )
+
+
+def _polar_artist(
+    ax: Axes, frame: Any, artist: Any, kind: str, data: dict[str, Any]
+) -> tuple[list[str], dict[str, Any]]:
+    """ARCH-POLAR-1 P7: polar checks and the curved-fill subdivision of one artist.
+
+    Positions stay in DATA ``(theta, r)``. A bar whose path Matplotlib curves
+    (``_interpolation_steps > 1``) gets its fill subdivided along the angle (``CHORD``
+    triangles) and keeps its corner loop as the edge (attached ``DATA``).
+    """
+    from . import polar as _polar
+
+    if data.get("invisible"):
+        return [], data
+    steps = _polar.interpolation_steps(artist) if kind in ("line", "bar") else 1
+    data = {**data, "interpolation_steps": steps}
+    origin = frame.r_range[0] if frame.r_origin is None else frame.r_origin
+    if kind == "bar":
+        corners = None
+        if data.get("positions") is not None:
+            corners = np.asarray(data["positions"], dtype=np.float64)[[0, 1, 2, 5]]
+        elif data.get("outline") is not None:
+            corners = np.asarray(data["outline"], dtype=np.float64)
+        if corners is not None and np.any(corners[:, 1] < origin):
+            # Matplotlib turns such vertices into NaN and drops part of the patch.
+            return [f"{_polar.POLAR_FAMILY}: a bar reaching below the radius origin"], {}
+        if steps > 1 and data.get("positions") is not None:
+            triangles = _polar.subdivided_strip(np.asarray(corners, dtype=np.float64))
+            colour = np.asarray(data["colors"], dtype=np.float64)[0]
+            data["positions"] = _frozen(triangles, np.float64)
+            data["colors"] = _frozen(np.tile(colour, (len(triangles), 1)), np.float64)
+        if data.get("outline") is not None:
+            data["outline_extent"] = _polar.UNBOUNDED_EXTENT
+    if kind == "text":
+        if data["text"].get("unclipped_box_px") is not None:
+            return [f"{_polar.POLAR_CLIP}: text extends outside the polar axes box"], {}
+        box = artist.get_window_extent(ax.figure.canvas.get_renderer())
+        corners = ax.transData.inverted().transform(
+            [(box.x0, box.y0), (box.x1, box.y0), (box.x1, box.y1), (box.x0, box.y1)]
+        )
+        if not np.all(_polar.region_contains(frame, corners[:, 0], corners[:, 1])):
+            # GSP clips polar text to the drawn region; Matplotlib does not clip it.
+            return [f"{_polar.POLAR_CLIP}: text extends outside the polar region"], {}
+    return [], data
 
 
 def _grid_cell(ax: Axes) -> tuple[Any, ...] | None:

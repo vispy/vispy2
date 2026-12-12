@@ -61,6 +61,12 @@ _ARTIST_TYPES = frozenset(
         "patches.RegularPolygon",
         "patches.StepPatch",
         "patches.Wedge",
+        # ARCH-POLAR-1 P7: stock polar axes, axes and ticks (qualified by polar.polar_frame).
+        "projections.polar.PolarAxes",
+        "projections.polar.RadialAxis",
+        "projections.polar.RadialTick",
+        "projections.polar.ThetaAxis",
+        "projections.polar.ThetaTick",
         "spines.Spine",
         "text.Annotation",
         "text.Text",
@@ -146,7 +152,10 @@ def _full_agg_reason(figure: Any, canvas: Any, static_axes: tuple[Any, ...] = ()
     for axes in figure.axes:
         if any(axes is ax for ax in static_axes):
             continue
-        if axes.name != "rectilinear":
+        if (
+            axes.name != "rectilinear"
+            and _type_name(axes) != "matplotlib.projections.polar.PolarAxes"
+        ):
             return f"unqualified projection: {axes.name}"
         # Stock log scales (GSP-SCENE-029) lay out like linear ones; others stay full Agg.
         if axis_scale(axes.xaxis) is None or axis_scale(axes.yaxis) is None:

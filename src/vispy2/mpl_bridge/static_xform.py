@@ -27,7 +27,8 @@ Rules (each is tested):
 - **Read-out.** Source coordinates under the cursor need Python: ``InverseStatus.UNSUPPORTED``.
   Item ids stay exact (source rows).
 - **Label.** Outcome adaptation ``transform.producer_static.v1`` with the transform name;
-  never counted as live native support. Polar stays its own named registry entry (P7).
+  never counted as live native support. Polar is its own named registry entry (P7,
+  ``polar``), never a static panel.
 
 Importing this module does not import Matplotlib.
 """
@@ -51,7 +52,6 @@ STATIC_UNDEFINED = "mpl.transform.static.undefined.unsupported"
 STATIC_GUIDE = "mpl.transform.static.guide.unsupported"
 STATIC_NAVIGATION = "mpl.transform.static.navigation.unsupported"
 STATIC_SYNC = "mpl.transform.static.sync.unsupported"
-STATIC_POLAR = "mpl.transform.polar.static.unsupported"
 
 # The GSP contract the native host would need to honour a static panel's navigation rule
 # (no controller, or pan without zoom); reported as a dependency, never emulated.
@@ -227,15 +227,6 @@ def static_transform_name(ax: Any) -> str | None:
         return cartopy
     if type(ax) is not Axes and ax.name in get_projection_names() and ax.name != "rectilinear":
         return f"projection:{ax.name}"
-    return None
-
-
-def polar_refusal(ax: Any) -> str | None:
-    if ax.name == "polar":
-        return (
-            f"{STATIC_POLAR}: polar axes are the named registry entry of the polar plan (P7), "
-            "not a static fallback"
-        )
     return None
 
 
@@ -920,7 +911,6 @@ __all__ = [
     "STATIC_FAMILY",
     "STATIC_GUIDE",
     "STATIC_NAVIGATION",
-    "STATIC_POLAR",
     "STATIC_SYNC",
     "STATIC_UNDEFINED",
     "SourceReadout",
@@ -928,7 +918,6 @@ __all__ = [
     "StaticTransformAdaptation",
     "StaticTransformError",
     "drawn_ticks",
-    "polar_refusal",
     "project_points",
     "project_runs",
     "project_snapshot",

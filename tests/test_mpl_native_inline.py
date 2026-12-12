@@ -297,22 +297,24 @@ def test_refusal_is_an_error_output_without_any_image(inline):
 
     inline.shell.showtraceback = record
     try:
-        inline.run("fig = plt.figure()\nfig.add_subplot(projection='polar').plot([0, 1], [1, 2])")
+        inline.run(
+            "fig = plt.figure()\nfig.add_subplot(projection='polar').plot([0, 1], [1, 2]); plt.gca().set_rlim(3, 0)"
+        )
     finally:
         del inline.shell.showtraceback
     assert not inline.outputs.images()
-    assert len(shown) == 1 and "unsupported projection" in str(shown[0])
+    assert len(shown) == 1 and "mpl.polar.r.reversed.unsupported" in str(shown[0])
     assert not inline.sessions and not inline.plt.get_fignums()
 
 
 def test_show_raises_refusal_after_displaying_supported_figures(inline):
     result = inline.run(
         plot("good")
-        + "bad = plt.figure()\nbad.add_subplot(projection='polar').plot([0, 1], [1, 2])\n"
+        + "bad = plt.figure()\nbad.add_subplot(projection='polar').plot([0, 1], [1, 2]); plt.gca().set_rlim(3, 0)\n"
         + "plt.show()"
     )
     assert isinstance(result.error_in_exec, ValueError)
-    assert "unsupported projection" in str(result.error_in_exec)
+    assert "mpl.polar.r.reversed.unsupported" in str(result.error_in_exec)
     assert len(inline.outputs.images()) == 1
     assert len(inline.sessions) == 1 and inline.sessions[0].closed
     assert not inline.plt.get_fignums()
@@ -324,7 +326,7 @@ def test_persistent_refused_figure_is_not_retried_every_cell(inline):
     error = inline.shell.showtraceback
     inline.shell.showtraceback = lambda *a, **k: shown.append(sys.exc_info()[1])
     try:
-        inline.run("bad = plt.figure()\nbad.add_subplot(projection='polar')")
+        inline.run("bad = plt.figure()\nbad.add_subplot(projection='polar').set_rlim(3, 0)")
         inline.run("pass")
     finally:
         inline.shell.showtraceback = error

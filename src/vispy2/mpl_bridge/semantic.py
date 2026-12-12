@@ -32,6 +32,7 @@ from gsp.protocol import (
     PanelTextGuideStyle,
     FontRole,
     ImageInterpolation,
+    Interpolation,
     ImageOrigin,
     ImageVisual,
     LinearNormalize,
@@ -800,6 +801,11 @@ def _preflight(source: Any) -> Any:
     from .colorbars import colorbar_axes, colorbar_reasons
 
     colorbars = colorbar_axes(source)
+    from .polar import polar_link_reasons
+
+    for reason in polar_link_reasons(source):
+        # ARCH-POLAR-1 P7, F-20: twin, shared and secondary axes on a polar axes.
+        _reject(reason)
     from .axes2 import plan_axes2, secondary_axis_ids
 
     # ARCH-AXES-2: twin axes join their host's panel; secondary axes are guides.
@@ -826,15 +832,19 @@ def _preflight(source: Any) -> Any:
             if reasons:
                 _reject(f"{context}: colorbar: {'; '.join(reasons)}")
             continue
-        from .static_xform import polar_refusal, static_transform_name
+        from .polar import is_polar, polar_axes_reasons
+        from .static_xform import static_transform_name
 
         static = static_transform_name(ax)
         # ARCH-XFORM-1 X5: function scales, registered non-polar projections and curvilinear
         # axisartist grids are static panels; polar is its own registry entry (P7).
         curved = static is not None and not static.startswith(("x:", "y:"))
-        polar = polar_refusal(ax)
-        if polar is not None:
-            _reject(f"{context}: {polar}")
+        if is_polar(ax):
+            # ARCH-POLAR-1 P7: a live polar projected view with a PolarAxisGuide.
+            for reason in polar_axes_reasons(ax):
+                _reject(f"{context}: {reason}")
+            _preflight_polar(ax, context)
+            continue
         if static is None and (type(ax) is not Axes or ax.name != "rectilinear"):
             _reject(f"{context}: unsupported projection or custom axes")
         if static is None and (axis_scale(ax.xaxis) is None or axis_scale(ax.yaxis) is None):
@@ -963,6 +973,51 @@ def _preflight(source: Any) -> Any:
 
     check_axes2_sides(source, colorbars, axes2)
     return axes2
+
+
+def _preflight_polar(ax: Any, context: str) -> None:
+    """Class checks of one polar axes before the compile-time draw (ARCH-POLAR-1 P7)."""
+    from matplotlib.collections import PathCollection
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Rectangle
+    from matplotlib.text import Annotation, Text
+
+    from .polar import POLAR_FAMILY
+
+    if ax.get_axes_locator() is not None:
+        _reject(f"{context}: custom axes locator is unsupported")
+    if not ax.get_visible():
+        _reject(f"{context}: hidden axes are unsupported")
+    if ax.get_box_aspect() is not None:
+        _reject(f"{context}: a box aspect on a polar axes is unsupported")
+    infrastructure = {id(a) for a in (ax.patch, ax.xaxis, ax.yaxis, *ax.spines.values())}
+    infrastructure |= {
+        id(t) for t in (ax.title, getattr(ax, "_left_title"), getattr(ax, "_right_title"))
+    }
+    infrastructure.add(id(ax.get_legend()))  # Checked by legend_record at extraction.
+    for child in ax.get_children():
+        if id(child) not in infrastructure and type(child) not in (
+            PathCollection,
+            Line2D,
+            Rectangle,
+            Text,
+            Annotation,
+        ):
+            _reject(
+                f"{context}: {POLAR_FAMILY}: {type(child).__name__} on a polar axes is "
+                "unsupported (lines, scatters, bars and plain text are imported)"
+            )
+    for artist in (getattr(ax, "_left_title"), getattr(ax, "_right_title")):
+        if _text(artist, context):
+            _reject(f"{context}: left/right titles on a polar axes are unsupported")
+    for axis in (ax.xaxis, ax.yaxis):
+        if axis.get_converter() is not None:
+            _reject(f"{context}: unit converters are unsupported")
+    if not all(type(t) is Text for t in (ax.title, ax.xaxis.label, ax.yaxis.label)):
+        _reject(f"{context}: custom guide text is unsupported")
+    for label in (ax.xaxis.label, ax.yaxis.label):
+        if label.get_visible() and label.get_text():
+            _reject(f"{context}: axis labels on a polar axes are unsupported")
 
 
 def _secondary_guide(
@@ -1837,16 +1892,20 @@ def _mergeable(group: list[Any], artist: Any) -> bool:
     )
 
 
-def _bar_groups(artists: list[Any]) -> list[list[Any]]:
+def _bar_groups(artists: list[Any], *, merge: bool = True) -> list[list[Any]]:
     """Group painter-adjacent opaque rectangles and patches; others start a new group.
 
     Each group becomes one DATA triangle list of faces and one path of edges
-    (see ``_mergeable``), which keeps the scene's visual count bounded.
+    (see ``_mergeable``), which keeps the scene's visual count bounded. ``merge=False``
+    (polar axes) keeps one group per artist: a subdivided fill is many triangles, and
+    one single-colour list per bar keeps translucent bars seam-free and in painter
+    order on every adapter.
     """
     groups: list[list[Any]] = []
     for artist in artists:
         if (
-            artist.kind in _FILLED
+            merge
+            and artist.kind in _FILLED
             and groups
             and groups[-1][0].kind in _FILLED
             and _mergeable(groups[-1], artist)
@@ -2630,6 +2689,85 @@ def _static_guide_visuals(
     return tuple(out)
 
 
+def _polar_view_diagnostic(axis: Any) -> SemanticDiagnostic:
+    frame = axis.polar
+    t0, t1 = (math.degrees(v) for v in frame.theta_range)
+    parts = [
+        f"angle {t0:g}..{t1:g} degrees" + (" (full circle)" if frame.full else " (sector)"),
+        f"radius {frame.r_range[0]:g}..{frame.r_range[1]:g}"
+        + ("" if frame.r_scale.linear else f" on a {frame.r_scale.kind} scale"),
+        f"theta offset {math.degrees(frame.theta_offset):g} degrees",
+        "clockwise" if frame.theta_direction < 0 else "counter-clockwise",
+    ]
+    if frame.r_origin is not None:
+        parts.append(f"radius origin {frame.r_origin:g} (inner hole)")
+    return SemanticDiagnostic(
+        "native-polar-view",
+        "PolarAxes became a GSP polar projected View2D (CoordinateTransform.polar: "
+        + ", ".join(parts)
+        + "). Positions stay in DATA (theta, r); points inside the radius origin are hidden "
+        "and break lines, as in Matplotlib. The plot box keeps equal aspect over the tight "
+        "projected box (Matplotlib pads a sector to a square). GSP v1 has no live navigation "
+        "on projected views, so the panel is static in interactive windows.",
+        axis.id,
+    )
+
+
+def _polar_data_strokes(
+    group: list[Any], produced: list[Any], report: list[SemanticDiagnostic]
+) -> set[str]:
+    """Ids of the strokes Matplotlib curves between vertices (``interpolation=DATA``)."""
+    curved = [a for a in group if a.interpolation_steps > 1]
+    if not curved:
+        return set()
+    strokes = {v.id for v in produced if isinstance(v, PathVisual)}
+    fills = [v for v in produced if isinstance(v, PrimitiveVisual)]
+    report.append(
+        SemanticDiagnostic(
+            "native-polar-interpolation",
+            f"{len(curved)} artist(s) that Matplotlib curves between vertices "
+            f"(_interpolation_steps {curved[0].interpolation_steps}): "
+            + (f"{len(strokes)} stroke(s) attached with interpolation=DATA" if strokes else "")
+            + ("; " if strokes and fills else "")
+            + (
+                "fills subdivided along the angle in DATA (theta, r) at 0.25 degree steps "
+                "and attached CHORD, because GSP v1 follows the projection on both adapters "
+                "only for paths and segments"
+                if fills
+                else ""
+            )
+            + ".",
+            curved[0].id,
+        )
+    )
+    return strokes
+
+
+def _polar_grid_order(axis: Any, drawn: list[Any], guide: Any) -> list[SemanticDiagnostic]:
+    """GSP draws the polar grid below every data visual; report artists Matplotlib puts under it."""
+    ranks = axis.guide_draw_index or {}
+    grid_rank = max(
+        (
+            ranks[name]
+            for name, visible in (("x", guide.theta_grid_visible), ("y", guide.r_grid_visible))
+            if visible and name in ranks
+        ),
+        default=None,
+    )
+    below = [a for a in drawn if grid_rank is not None and a.draw_index < grid_rank]
+    if not below:
+        return []
+    return [
+        SemanticDiagnostic(
+            "native-polar-grid-order",
+            f"Matplotlib draws the polar grid above {len(below)} artist(s) (zorder below the "
+            "axis); the GSP polar guide draws its grid below all data, so those artists cover "
+            "the grid instead.",
+            axis.id,
+        )
+    ]
+
+
 def _static_paint_order(
     compiled: list[Any], drawn: list[Any], guides: tuple[tuple[float, Any, ClipScope], ...]
 ) -> list[tuple[Any, ClipScope | None]]:
@@ -2738,6 +2876,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             )
         panels, placements, views, visuals, attachments, guides, titles = [], [], [], [], [], [], []
         color_scales, colorbar_guides, legend_guides = [], [], []
+        polar_guides: list[Any] = []
         view_ids: dict[int, str] = {}
         from .axes2 import TwinBinder, spine_name
 
@@ -2788,7 +2927,13 @@ def compile_figure(source: Any) -> CompiledFigure:
                 # GSP reports any device-specific sample-count adaptation.
                 panels.append(Panel(panel_id, msaa_samples=4))
                 placements.append(PanelPlacement(panel_id, NormalizedRenderTargetRect(*allocation)))
-            fields = _static_view_fields(ax, axis) if axis.static else _view_box(ax, axis.id)
+            if axis.polar is not None:
+                from .polar import view_fields as polar_view_fields
+
+                fields = polar_view_fields(axis.polar, _aspect_anchor(ax, axis.id))
+                report.append(_polar_view_diagnostic(axis))
+            else:
+                fields = _static_view_fields(ax, axis) if axis.static else _view_box(ax, axis.id)
             if axis.static is not None:
                 from .static_xform import StaticTransformAdaptation
 
@@ -2808,6 +2953,16 @@ def compile_figure(source: Any) -> CompiledFigure:
                 # A shared panel takes its plot face from the bottom-most source Axes.
                 curved = axis.static is not None and axis.static.curved_guides
                 face = None if curved else axes_face_rgba(twins.plan.bottom(ax), background)
+                if face is not None and axis.polar is not None:
+                    # GSP v1 fills a projected view's rectangular plot box natively and
+                    # nothing in the reference; a DATA face would cover the guide grid.
+                    from .polar import POLAR_FACE
+
+                    _reject(
+                        f"{axis.id}: {POLAR_FACE}: the polar face differs from the figure face; "
+                        "GSP v1 cannot draw its colour inside the polar patch without covering "
+                        "the grid. Dropping it could hide data drawn in the figure colour."
+                    )
                 if face is not None:
                     scales["plot_background_rgba"] = face
                 views.append(
@@ -2830,7 +2985,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                     )
                 )
             aspect = fields if fields is not None and "aspect_policy" in fields else None
-            if aspect is not None:
+            if aspect is not None and axis.polar is None:
                 adjust = (
                     "the plot rectangle shrinks inside the guide-reserved area at the source anchor"
                     if aspect["aspect_adjustable"] is AspectAdjustable.BOX
@@ -2845,9 +3000,11 @@ def compile_figure(source: Any) -> CompiledFigure:
                 )
             ordered = sorted(axis.artists, key=lambda a: a.draw_index)
             compiled: list[Any] = []
+            # ARCH-POLAR-1 P7: strokes Matplotlib curves between vertices (DATA).
+            data_interpolated: set[str] = set()
             # Source draw_index span of the group behind each compiled visual (GSP-SCENE-037).
             draw_spans: list[tuple[int, int]] = []
-            for group in _bar_groups(ordered):
+            for group in _bar_groups(ordered, merge=axis.polar is None):
                 if group[0].kind in _FILLED:
                     produced_bars = _compile_bars(snapshot, group)
                     bars = [a for a in group if a.kind == "bar"]
@@ -2878,6 +3035,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                         )
                     compiled.extend(produced_bars)
                     draw_spans.extend([_draw_span(group)] * len(produced_bars))
+                    if axis.polar is not None:
+                        data_interpolated |= _polar_data_strokes(group, produced_bars, report)
                 elif group[0].invisible:
                     report.append(
                         SemanticDiagnostic(
@@ -2890,6 +3049,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                     produced = _compile_visuals(snapshot, axis, group[0])
                     compiled.extend(produced)
                     draw_spans.extend([_draw_span(group)] * len(produced))
+                    if axis.polar is not None:
+                        data_interpolated |= _polar_data_strokes(group, produced, report)
                     if group[0].kind != "text":
                         report.append(
                             SemanticDiagnostic(
@@ -3015,7 +3176,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             ):
                 # The shared plot face cannot cover artists from an earlier Axes.
                 twins.check_face(ax)
-            if not curved and axes_face_rgba(ax, background) is not None:
+            if not curved and axis.polar is None and axes_face_rgba(ax, background) is not None:
                 report.append(
                     SemanticDiagnostic(
                         "native-axes-face",
@@ -3046,12 +3207,38 @@ def compile_figure(source: Any) -> CompiledFigure:
                         if visual.id in panel_clipped
                         else ClipScope.PLOT,
                         **twins.binding(ax, visual),
+                        **(
+                            {"interpolation": Interpolation.DATA}
+                            if visual.id in data_interpolated
+                            else {}
+                        ),
                     )
                 )
                 twins.order(ax, len(attachments) - 1, order)
+            if axis.polar is not None:
+                from .polar import PolarImportError, polar_guide
+
+                try:
+                    guide, notes = polar_guide(
+                        ax,
+                        axis.polar,
+                        f"mpl:polar-guide:{axis.source_index}",
+                        view_id,
+                        snapshot.dpi,
+                        axis.id,
+                    )
+                except PolarImportError as error:
+                    _reject(f"{axis.id}: {error}")
+                polar_guides.append(guide)
+                report += [SemanticDiagnostic(code, text, axis.id) for code, text in notes]
+                report += _polar_grid_order(axis, drawn, guide)
             for name, mpl_axis, dimension, side in (
-                ("x", ax.xaxis, AxisDimension.X, AxisSide.BOTTOM),
-                ("y", ax.yaxis, AxisDimension.Y, AxisSide.LEFT),
+                ()
+                if axis.polar is not None
+                else (
+                    ("x", ax.xaxis, AxisDimension.X, AxisSide.BOTTOM),
+                    ("y", ax.yaxis, AxisDimension.Y, AxisSide.LEFT),
+                )
             ):
                 if twin is not None and not twins.owns(ax, dimension):
                     continue  # The host draws the shared axis.
@@ -3189,12 +3376,16 @@ def compile_figure(source: Any) -> CompiledFigure:
                 )
                 twins.order_guide(ax, guides[-1])
             if twin is None:
-                guides += twins.secondary_guides(
-                    ax,
-                    view_id,
-                    axis,
-                    report,
-                    lambda *args: _secondary_guide(*args, adaptations=adaptations),
+                guides += (
+                    ()
+                    if axis.polar is not None
+                    else twins.secondary_guides(
+                        ax,
+                        view_id,
+                        axis,
+                        report,
+                        lambda *args: _secondary_guide(*args, adaptations=adaptations),
+                    )
                 )
             elif axis.colorbar is not None or any(
                 _text(t, f"{axis.id}:title")
@@ -3424,6 +3615,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             color_scales=tuple(color_scales),
             colorbar_guides=tuple(colorbar_guides),
             legend_guides=tuple(legend_guides),
+            polar_axis_guides=tuple(polar_guides),
             canvas_size=CanvasSize.reference_px(
                 snapshot.width_px, snapshot.height_px, reference_dpi=snapshot.dpi
             ),

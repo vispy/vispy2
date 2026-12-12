@@ -11,6 +11,12 @@ describes the current experimental candidate rather than a package-index release
   and gaps (`demo_constrained_layout`, `gridspec_nested`). Sibling groups size
   their guide bands separately, so their plot edges are not aligned with each other.
 
+- Import stock Matplotlib polar axes as native GSP projected views with a polar
+  guide, instead of refusing them. Offset, direction, sectors, holes, log and
+  symlog radii, and fixed ticks and labels carry over; bars follow their arcs.
+  Reversed radii, non-linear angles, twins and other unsupported cases are
+  refused by name.
+
 - Import Matplotlib dashes as GPU dashes: dashed lines, collections, contours, patch
   edges, grid lines, spines and legend handles keep their resolved pattern and
   offset (`GSP-VIS-022`, `GSP-SCENE-028`) instead of being refused. Dashes are never

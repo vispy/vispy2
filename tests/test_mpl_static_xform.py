@@ -26,7 +26,6 @@ from vispy2.mpl_bridge.static_xform import (  # noqa: E402
     STATIC_FAMILY,
     STATIC_GUIDE,
     STATIC_NAVIGATION,
-    STATIC_POLAR,
     STATIC_SYNC,
     STATIC_UNDEFINED,
 )
@@ -197,7 +196,6 @@ def test_static_transform_names_of_projections():
     assert static_xform.static_transform_name(curvilinear()[1]) == "axisartist:curvilinear"
     polar = _figure(projection="polar")[1]
     assert static_xform.static_transform_name(polar) is None
-    assert STATIC_POLAR in static_xform.polar_refusal(polar)
 
 
 def test_function_panel_outcome_is_a_labelled_adaptation_never_live_native():
@@ -720,10 +718,15 @@ def test_plain_number_labels_and_other_math_stay_apart():
 
 
 def test_polar_is_the_named_p7_entry_not_a_static_fallback():
+    from gsp.protocol import ViewKind
+
     figure, ax = _figure(projection="polar")
     ax.plot([0, 1], [1, 2])
-    message = _refused(figure, STATIC_POLAR)
-    assert "P7" in message
+    compiled = compile_figure(figure)
+    # ARCH-POLAR-1 P7: a live polar projected view, never a static panel.
+    assert compiled.adaptations == ()
+    assert compiled.scene.views2d[0].kind is ViewKind.VIEW2D_PROJECTED
+    assert compiled.scene.polar_axis_guides
 
 
 @pytest.mark.parametrize("scale", ["logit", "asinh"])

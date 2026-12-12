@@ -101,7 +101,7 @@ Some transforms are outside the named registry (ARCH-XFORM-1 section F, stage X5
 - `axisartist` axes with a `GridHelperCurveLinear`.
 - Secondary axes whose functions are not a registry chain.
 
-Polar is not a static case. It is the named registry entry of the polar plan (P7) and is refused with `mpl.transform.polar.static.unsupported` until that entry exists.
+Polar is not a static case. It has its own named registry entry; see [Polar axes](#polar-axes-p7).
 
 | Aspect | Behaviour |
 |---|---|
@@ -119,7 +119,6 @@ Refusals, each with its code in the `SemanticImportError` message:
 
 | Source | Code |
 |---|---|
-| Polar axes | `mpl.transform.polar.static.unsupported` |
 | `logit`, `asinh` and other scales with no approved static path | the existing nonlinear-scale refusal, naming the scale |
 | Affine part that rotates or shears the projected plane | `mpl.transform.static.affine.unsupported` |
 | Artist families without exact projected geometry (images, meshes, general patches, outline edges, and rectangles on non-separable transforms) | `mpl.transform.static.family.unsupported` |
@@ -129,6 +128,37 @@ Refusals, each with its code in the `SemanticImportError` message:
 | Shared axes or a box aspect on a static panel | the shared-axes and box-aspect messages, naming the static transform |
 
 GSP-SCENE-026 grants the panel clip scope to DATA text only. Recorded guide strokes therefore keep the plot clip. A stroke on the plot-box edge loses any width past the box, and the report says how many strokes are affected. Outward ticks are refused until GSP allows the panel clip scope for paths.
+
+## Polar axes (P7)
+
+A stock `PolarAxes` (`projection="polar"`) becomes a live projected `View2D` (`VIEW2D_PROJECTED`) with a GSP polar transform (`transform.polar.v1`) and one `PolarAxisGuide` (`guide.polar.v1`). Positions stay in DATA `(theta, r)` coordinates; the engine projects them. Nothing is evaluated through Matplotlib at import, and the figure records no `transform.producer_static.v1` adaptation.
+
+| Aspect | Behaviour |
+|---|---|
+| Frame | Theta offset and direction, the angle limits (full circle or sector), radius limits, `r_origin` (an inner hole when the origin sits below `rmin`) and the radius scale (linear, log, symlog) map to the view and its projection. The view keeps Matplotlib's equal aspect, box adjustment and anchor. |
+| Geometry | Source arrays are passed unchanged and keep their paint order. Radii below the origin are hidden and break lines, as in Matplotlib. A path whose source sets `_interpolation_steps > 1` (bars, and lines that ask for it) attaches `Interpolation.DATA` so it follows arcs. Other paths use `CHORD`, the straight segments Matplotlib draws. Bar fills are split into angle steps of at most 0.25 degrees, because the reference adapter follows the projection only for paths and segments. Each polar bar is its own visual, so translucent bars keep their order. |
+| Families | Lines (with markers), scatter markers, bars and rectangles, plain DATA text and legends. Artists keep Matplotlib's default clip to the polar patch. |
+| Guide | Automatic angle ticks, automatic linear, log or symlog radius ticks, fixed ticks with their formatter labels, the radius label angle, grid visibility, and grid, spine and tick-label size styles. GSP picks its own automatic tick steps, which can differ from Matplotlib's. |
+| Grid order | The polar grid is drawn below the data. Where Matplotlib puts a visible grid above data, the importer reports `native-polar-grid-order`. The polar grid setter is outside the current GRID-ORDER-1 build scope. |
+| Navigation | GSP v1 refuses live navigation and retained range updates on projected views, so the panel is static after it is drawn (`native-polar-view`). A changed view or guide record can be rendered again; retained point updates work. |
+
+Refusals, each with its code in the `SemanticImportError` message:
+
+| Source | Code |
+|---|---|
+| A polar face colour that differs from the figure face | `mpl.polar.face.unsupported` |
+| Reversed radius (`set_rlim(2, 0)`, negative `rsign`) | `mpl.polar.r.reversed.unsupported` |
+| A non-linear angle scale | `mpl.polar.theta.scale.unsupported` |
+| Radius scales other than linear, log and symlog | `mpl.polar.r.scale.unsupported` |
+| Non-finite or empty limits, an origin above `rmin`, a non-positive log origin, an angle span over a full turn | `mpl.polar.limits.unsupported` |
+| Twin, inset or secondary axes on a polar axes | `mpl.polar.twin.unsupported` |
+| Shared axes involving a polar axes | `mpl.polar.shared.unsupported` |
+| Polar subclasses and other artist families (fills, images, error bars, general patches, bars below the origin) | `mpl.polar.family.unsupported` |
+| Tick marks, math, rotated or coloured tick labels, split grid styles, round grid caps, dashed spines, hidden labels with visible ticks, offset formatters | `mpl.polar.guide.unsupported` |
+| Unclipped artists, a clip other than the polar patch, text outside the drawn region | `mpl.polar.clip.unsupported` |
+| Axis labels on a polar axes | named in the message |
+
+`axisartist` polar helpers stay refused as parasite axes (`mpl.axes.parasite.unsupported`).
 
 ## Math text
 

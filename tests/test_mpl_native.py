@@ -767,3 +767,55 @@ def test_tripcolor_values_update_in_place(native):
     assert updated.id == initial.id
     np.testing.assert_array_equal(updated.colors[0], initial.colors[3])
     assert not session.closed
+
+
+@pytest.mark.parametrize("kind", ["scatter", "legend", "line", "plain"])
+@pytest.mark.parametrize("qualified", [False, True])
+def test_opaque_inset_scatter_qualification_precedes_render(native, kind, qualified):
+    from vispy2.mpl_bridge import SemanticImportError
+
+    feature = "markervisual.disc.opaque_inset.v1"
+    host = Session()
+    checked = []
+
+    def supports(name):
+        checked.append(name)
+        return name != feature or qualified
+
+    host.capabilities.supports_extension = supports
+    native.backend.configure(session_factory=lambda: host)
+    fig, ax = native.plt.subplots()
+    if kind == "line":
+        ax.plot([0, 1], [1, 0], "o", color="red", markeredgecolor="k", label="line")
+        ax.legend(loc="upper left")
+    else:
+        edge = "black" if kind == "scatter" else "face"
+        ax.scatter([0, 1], [1, 0], c="red", edgecolors=edge, label="points")
+        if kind == "legend":
+            # Only the legend copy has a distinct edge.
+            ax.legend(loc="upper left").legend_handles[0].set_edgecolor("black")
+
+    needs_feature = kind in ("scatter", "legend")
+    if needs_feature and not qualified:
+        with pytest.raises(SemanticImportError, match=r"markervisual\.disc\.opaque_inset\.v1"):
+            fig.canvas.draw()
+        assert host.closed and host.scene is None
+    else:
+        fig.canvas.draw()
+        assert host.scene is not None
+    assert (feature in checked) == needs_feature
+
+
+def test_new_scatter_outline_cannot_reach_unqualified_retained_host(native):
+    from vispy2.mpl_bridge import SemanticImportError
+
+    fig, ax = native.plt.subplots()
+    scatter = ax.scatter([0, 1], [1, 0], c="red")
+    fig.canvas.draw()
+    host = native.sessions[0]
+    original = host.scene
+    host.capabilities.supports_extension = lambda name: name != "markervisual.disc.opaque_inset.v1"
+    scatter.set_edgecolor("black")
+    with pytest.raises(SemanticImportError, match=r"markervisual\.disc\.opaque_inset\.v1"):
+        fig.canvas.draw()
+    assert host.scene is original and host.updates == 0

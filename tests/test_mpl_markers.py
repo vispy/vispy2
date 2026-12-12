@@ -303,3 +303,155 @@ def test_thin_diamond_native_vertical_and_horizontal_diameters():
     diameter = 36 * np.sqrt(2) * rgb.shape[1] / (4 * 72)
     assert np.ptp(y) + 1 == pytest.approx(diameter, abs=4)
     assert np.ptp(x) + 1 == pytest.approx(0.6 * diameter, abs=4)
+
+
+def test_disc_scatter_edges_follow_masked_rows_and_artist_order():
+    from gsp.protocol import MarkerShape, MarkerVisual, PathVisual
+
+    def build(ax):
+        ax.plot([0, 3], [0, 1], zorder=1)
+        ax.scatter(
+            np.ma.array([1, 2, 1, 3], mask=[False, True, False, False]),
+            [0, 1, 0, np.nan],
+            s=[100, 25, 64, 36],
+            c=["red", "green", "blue", "cyan"],
+            edgecolors=["black", "yellow", "black", "red"],
+            linewidths=[2, 9, 2, 0],
+            zorder=2,
+        )
+        ax.plot([0, 3], [1, 0], zorder=3)
+
+    compiled = _compile(build, dpi=144)
+    before, discs, after = compiled.scene.visuals
+    assert isinstance(before, PathVisual) and isinstance(after, PathVisual)
+    assert [a.z_order for a in compiled.scene.attachments] == [0, 1, 2]
+    assert isinstance(discs, MarkerVisual) and discs.shape is MarkerShape.DISC
+    np.testing.assert_array_equal(discs.positions, [[1, 0], [1, 0]])
+    np.testing.assert_array_equal(discs.fill_colors, [[255, 0, 0, 255], [0, 0, 255, 255]])
+    np.testing.assert_array_equal(discs.stroke_color, [0, 0, 0, 255])
+    np.testing.assert_allclose(discs.sizes, [24, 20])
+    assert discs.stroke_width == 4
+    assert any(d.code == "native-marker-edges" for d in compiled.report)
+
+
+def test_disc_scatter_colorbar_preserves_scalar_fill_and_constant_outline():
+    from gsp.protocol import MarkerVisual, ScalarColorDomain, ScalarColorSlot
+    from gsp.protocol.color_mapping import map_scalar_values
+
+    held = {}
+
+    def build(ax):
+        ax.set_xscale("log")
+        points = ax.scatter(
+            [1, 10, 100], [3, 2, 1], c=[1, 4, 8], cmap="plasma", edgecolors="k", linewidths=1.5
+        )
+        points.set_clim(0, 10)
+        ax.figure.colorbar(points, ax=ax)
+        held["points"] = points
+
+    compiled = _compile(build)
+    (visual,) = compiled.scene.visuals
+    assert isinstance(visual, MarkerVisual) and visual.fill_colors is None
+    encoding = visual.fill_color_encoding
+    assert encoding.slot is ScalarColorSlot.FILL and encoding.domain is ScalarColorDomain.ITEM
+    np.testing.assert_array_equal(encoding.values, [1, 4, 8])
+    np.testing.assert_array_equal(visual.positions[:, 0], [1, 10, 100])
+    np.testing.assert_array_equal(visual.stroke_color, [0, 0, 0, 255])
+    assert visual.stroke_width == 1.5
+    (scale,) = compiled.scene.color_scales
+    (guide,) = compiled.scene.colorbar_guides
+    assert guide.linked_visual_ids == (visual.id,)
+    assert encoding.color_scale_id == scale.id
+    assert (scale.normalize.vmin, scale.normalize.vmax) == (0, 10)
+    expected = held["points"].to_rgba(encoding.values, bytes=True)
+    np.testing.assert_allclose(map_scalar_values(encoding.values, scale) * 255, expected, atol=1)
+
+
+def test_disc_scatter_legend_retains_face_and_edge():
+    def build(ax):
+        ax.scatter([0], [1], c="red", s=100, edgecolors="blue", linewidths=2, label="A")
+        ax.legend(loc="upper left", markerscale=1.5)
+
+    compiled = _compile(build, dpi=144)
+    (entry,) = compiled.scene.legend_guides[0].entries
+    assert entry.linked_visual_ids == (compiled.scene.visuals[0].id,)
+    marker = entry.handle.marker
+    assert marker.face_rgba == (1, 0, 0, 1)
+    assert marker.edge_rgba == (0, 0, 1, 1)
+    assert marker.size_px == pytest.approx((15 + 2) * 2)
+    assert marker.edge_width_px == pytest.approx(4)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "reason"),
+    [
+        ({"marker": "s"}, "non-disc scatter"),
+        ({"facecolors": "none"}, "unfilled markers"),
+        ({"edgecolors": ["red", "black"]}, "uniform colour and width"),
+        ({"linewidths": [2, 0]}, "uniform colour and width"),
+        ({"linewidths": [2, 1]}, "uniform colour and width"),
+        ({"edgecolors": (0, 0, 0, 0.5)}, "finite and opaque"),
+        ({"linestyles": "--"}, "dashed edge stroke"),
+        ({"transform": "axes"}, "offsets are not in data coordinates"),
+    ],
+)
+def test_incompatible_scatter_outlines_are_refused(kwargs, reason):
+    from vispy2.mpl_bridge import SemanticImportError
+
+    def build(ax):
+        options = {"facecolors": "blue", "edgecolors": "black", **kwargs}
+        if "transform" in options:
+            options["transform"] = ax.transAxes
+        ax.scatter([0, 1], [1, 0], **options)
+
+    with pytest.raises(SemanticImportError, match=reason):
+        _compile(build)
+
+
+def test_disc_scatter_retained_fill_changes_keep_stroke_style_fixed():
+    from gsp.retained import prepare_retained_2d_update
+
+    def scene(face, width):
+        return _compile(
+            lambda ax: ax.scatter([1], [1], c=face, edgecolors="black", linewidths=width)
+        ).scene
+
+    old = scene("red", 2)
+    updated = prepare_retained_2d_update(old, scene("blue", 2))
+    np.testing.assert_array_equal(updated.visuals[0].fill_colors, [[0, 0, 255, 255]])
+    with pytest.raises(ValueError, match="stroke_width"):
+        prepare_retained_2d_update(old, scene("red", 3))
+
+
+def test_matplotlib_disc_scatter_reference_restores_centered_width_and_diameter():
+    import matplotlib.pyplot as plt
+    from vispy2.session import require_session
+
+    compiled = _compile(
+        lambda ax: ax.scatter([1, 2], [1, 2], s=[100, 64], c="red", edgecolors="k", linewidths=2)
+    )
+    with require_session("matplotlib", extra="matplotlib") as session:
+        figure = session.render(compiled.scene).figure
+        try:
+            collections = figure.axes[0].collections
+            assert len(collections) == 2
+            for collection, diameter in zip(collections, [10, 8], strict=True):
+                np.testing.assert_allclose(collection.get_facecolors(), [[1, 0, 0, 1]])
+                np.testing.assert_allclose(collection.get_edgecolors(), [[0, 0, 0, 1]])
+                scale = figure.dpi / 72
+                assert np.sqrt(collection.get_sizes()[0]) * scale == pytest.approx(diameter)
+                assert collection.get_linewidths()[0] * scale == pytest.approx(2)
+        finally:
+            plt.close(figure)
+
+
+def test_disc_scatter_refuses_masked_colorbar_rows():
+    from vispy2.mpl_bridge import SemanticImportError
+
+    def build(ax):
+        colors = np.ma.array([1.0, 2.0, 3.0], mask=[False, True, False])
+        points = ax.scatter([0, 1, 2], [0, 1, 2], c=colors, edgecolors="k")
+        ax.figure.colorbar(points, ax=ax)
+
+    with pytest.raises(SemanticImportError, match="masked colour-mapped values"):
+        _compile(build)

@@ -545,7 +545,18 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
         TextVisual,
     )
 
-    from .mpl_bridge.semantic import SHARED_BOX_DIAGNOSTIC, ZERO_GAP_DIAGNOSTIC, SemanticDiagnostic
+    from .mpl_bridge.semantic import (
+        OUTLINED_SCATTER_DIAGNOSTIC,
+        SHARED_BOX_DIAGNOSTIC,
+        ZERO_GAP_DIAGNOSTIC,
+        SemanticDiagnostic,
+    )
+
+    if any(item.code == OUTLINED_SCATTER_DIAGNOSTIC for item in compiled.report):
+        extension = "markervisual.disc.opaque_inset.v1"
+        supports_extension = getattr(host.capabilities, "supports_extension", None)
+        if not callable(supports_extension) or not supports_extension(extension):
+            raise SemanticImportError(f"outlined scatter discs require {extension}")
 
     scene = compiled.scene
     if any(

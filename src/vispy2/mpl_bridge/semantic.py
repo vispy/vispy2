@@ -1354,6 +1354,7 @@ def _view_box(ax: Any, context: str) -> dict[str, Any] | None:
     }
 
 
+OUTLINED_SCATTER_DIAGNOSTIC = "native-scatter-disc-outline"
 SHARED_BOX_DIAGNOSTIC = "native-layout-shared-box"
 
 
@@ -2230,12 +2231,13 @@ def _compile_markers(
     sizes: Any,
     stroke_color: Any = None,
     stroke_width: float = 0.0,
+    encoding: ScalarColorEncoding | None = None,
 ) -> PointVisual | MarkerVisual:
-    """Discs stay qualified points; other shapes and stroked markers use markers.
+    """Use points for plain discs and markers for outlined discs or other shapes.
 
-    A stroke is GSP-VIS-008 inset: ``sizes`` is the outer painted extent.
+    GSP-VIS-008 insets the stroke. ``sizes`` stores the squared outer painted extent.
     """
-    rgba = _frozen(np.rint(np.clip(colors, 0, 1) * 255), np.uint8)
+    rgba = None if encoding is not None else _frozen(np.rint(np.clip(colors, 0, 1) * 255), np.uint8)
     pixels = _frozen(np.sqrt(sizes) * snapshot.dpi / 72.0, np.float32)
     if stroke_color is not None:
         return MarkerVisual(
@@ -2243,6 +2245,7 @@ def _compile_markers(
             _frozen(positions, np.float64),
             MarkerShape(shape or "disc"),
             fill_colors=rgba,
+            fill_color_encoding=encoding,
             sizes=pixels,
             angle=float(angle),
             stroke_color=_frozen(np.rint(np.clip(stroke_color, 0, 1) * 255), np.uint8),
@@ -2254,6 +2257,7 @@ def _compile_markers(
             visual_id,
             _frozen(positions, np.float64),
             colors=rgba,
+            color_encoding=encoding,
             sizes=pixels,
             coordinate_space=CoordinateSpace.DATA,
         )
@@ -2325,27 +2329,24 @@ def _compile_visuals(
     """Compile one artist in its own painter order: a line before its markers."""
     visual_id = f"mpl:{artist.id}"
     visual: PointVisual | MarkerVisual | ImageVisual | PathVisual
-    if artist.kind == "scatter" and artist.color_scale is not None:
-        assert artist.positions is not None and artist.sizes is not None
-        _check_precision(snapshot, axis, artist.id, artist.positions)
-        return (
-            PointVisual(
-                visual_id,
-                _frozen(artist.positions, np.float64),
-                sizes=_frozen(np.sqrt(artist.sizes) * snapshot.dpi / 72.0, np.float32),
-                coordinate_space=CoordinateSpace.DATA,
-                color_encoding=ScalarColorEncoding(
-                    ScalarColorSlot.COLOR,
-                    _frozen(artist.scalar_values, np.float64),
-                    _scale_id(axis),
-                    domain=ScalarColorDomain.ITEM,
-                ),
-            ),
-        )
     if artist.kind == "scatter":
         assert artist.positions is not None
         assert artist.colors is not None
         assert artist.sizes is not None
+        encoding = None
+        if artist.color_scale is not None:
+            _check_precision(snapshot, axis, artist.id, artist.positions)
+            slot = (
+                ScalarColorSlot.FILL
+                if artist.marker_stroke_color is not None
+                else ScalarColorSlot.COLOR
+            )
+            encoding = ScalarColorEncoding(
+                slot,
+                _frozen(artist.scalar_values, np.float64),
+                _scale_id(axis),
+                domain=ScalarColorDomain.ITEM,
+            )
         return (
             _compile_markers(
                 snapshot,
@@ -2355,6 +2356,9 @@ def _compile_visuals(
                 artist.positions,
                 artist.colors,
                 artist.sizes,
+                artist.marker_stroke_color,
+                artist.marker_stroke_width,
+                encoding,
             ),
         )
     if artist.kind in ("mesh", "triangles") and artist.color_scale is not None:
@@ -3367,7 +3371,11 @@ def compile_figure(source: Any) -> CompiledFigure:
                                 group[0].id,
                             )
                         )
-                    if group[0].marker is not None or group[0].marker_positions is not None:
+                    if (
+                        group[0].marker is not None
+                        or group[0].marker_positions is not None
+                        or group[0].marker_stroke_color is not None
+                    ):
                         after = " after their own line" if len(produced) > 1 else ""
                         report.append(
                             SemanticDiagnostic(
@@ -3666,6 +3674,18 @@ def compile_figure(source: Any) -> CompiledFigure:
                         "native-colorbar",
                         f"Colorbar became a native guide bound to a GSP {linked[0].color_scale[0]} colour scale with linear limits {linked[0].color_scale[1]:g}..{linked[0].color_scale[2]:g}; the {linked[0].kind} keeps scalar values (not prebaked RGBA). Matplotlib's in-range ticks, tick labels and axis label are kept; native placement and size follow the backend colorbar reserve.",
                         linked[0].id,
+                    )
+                )
+            if any(a.kind == "scatter" and a.marker_stroke_color is not None for a in ordered) or (
+                axis.legend is not None
+                and any(entry["handle"].get("outlined_scatter") for entry in axis.legend["entries"])
+            ):
+                report.append(
+                    SemanticDiagnostic(
+                        OUTLINED_SCATTER_DIAGNOSTIC,
+                        "Opaque outlined scatter discs and their legend handles require "
+                        "a host with qualified inset disc strokes.",
+                        axis.id,
                     )
                 )
             if axis.legend is not None:

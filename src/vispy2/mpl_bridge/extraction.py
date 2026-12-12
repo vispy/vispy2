@@ -243,8 +243,8 @@ class ArtistSnapshot:
     marker_positions: npt.NDArray[np.float64] | None = None
     marker_colors: npt.NDArray[np.float64] | None = None
     marker_sizes: npt.NDArray[np.float64] | None = None
-    # Distinct opaque marker edge: RGBA and width in points (GSP-VIS-008 inset stroke;
-    # ``marker_sizes`` then holds the outer painted extent squared).
+    # Distinct opaque marker edge (GSP-VIS-008 inset stroke), RGBA and width in points.
+    # Scatter ``sizes`` and line ``marker_sizes`` store the outer painted extent squared.
     marker_stroke_color: npt.NDArray[np.float64] | None = None
     marker_stroke_width: float = 0.0
     # Rectangle edge stroke: a closed DATA loop (5 vertices), opaque RGBA, points.
@@ -568,25 +568,40 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     # GSP-SCENE-031: translucent faces composite in source order, marker by marker.
     translucent = bool(np.any(faces[:, 3] != 1.0))
 
+    stroke = None
+    stroke_width = 0.0
     edges = np.asarray(artist.get_edgecolor(), dtype=np.float64)
-    widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
+    raw_widths = artist.get_linewidth()
+    if not valid.all():
+        # Matplotlib can give a list of masked scalars for the omitted offsets.
+        raw_widths = [np.nan if w is np.ma.masked else w for w in raw_widths]
+    widths = np.atleast_1d(np.asarray(raw_widths, dtype=np.float64))
     if edges.size and widths.size:
         edges = np.resize(edges, (count, 4))[valid]
         widths = np.resize(widths, count)[valid]
         stroked = (widths != 0) & (edges[:, 3] != 0)
         if stroked.any():
-            # An opaque solid stroke in the face colour is exactly a larger disk.
             if translucent:
                 # Agg paints the edge over the face: its inner half is blended twice.
                 reasons.append("translucent markers with an edge stroke are unsupported")
             elif not np.all(np.isfinite(widths)) or np.any(widths < 0):
                 reasons.append("invalid edge widths")
-            elif not np.allclose(edges[stroked], faces[stroked], rtol=0, atol=1e-6):
-                reasons.append("edge stroke differs from face")
             elif any(dashes is not None for _, dashes in artist.get_linestyle()):
                 reasons.append("dashed edge stroke")
+            elif not np.all(np.isfinite(edges[stroked])) or np.any(edges[stroked, 3] != 1):
+                reasons.append("scatter edge strokes must be finite and opaque")
+            elif not np.allclose(edges[stroked], faces[stroked], rtol=0, atol=1e-6):
+                if shape is not None:
+                    reasons.append("edge stroke differs from face on a non-disc scatter")
+                elif not np.all(widths == widths[0]) or not np.all(edges == edges[0]):
+                    reasons.append("distinct scatter edges require one uniform colour and width")
+                else:
+                    # Agg centres the stroke on diameter d. GSP insets it from d + w.
+                    stroke = _frozen(edges[0], np.float64)
+                    stroke_width = float(widths[0])
+                    areas = (np.sqrt(areas) + stroke_width) ** 2
             else:
-                # Collections without an explicit join use the renderer's round join.
+                # An opaque solid edge in the face colour only grows the marker.
                 grown = _stroke_extent(
                     shape, np.sqrt(areas), widths, str(artist.get_joinstyle() or "round")
                 )
@@ -602,6 +617,8 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         "colors": _frozen(faces, np.float64),
         "sizes": _frozen(areas, np.float64),
         "marker": shape,
+        "marker_stroke_color": stroke,
+        "marker_stroke_width": stroke_width,
         "marker_angle": angle,
     }
 
@@ -2827,12 +2844,13 @@ def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[s
     else:
         found, values = scalar_values(artist, count)
     reasons += found
-    if kind == "segments" and not found:
-        # The scale must be what Matplotlib painted: explicit edge colours win over the
-        # mapping, so require the resolved RGBA to equal the scalar mapping.
+    outlined = kind == "scatter" and data.get("marker_stroke_color") is not None
+    if not found and (kind == "segments" or outlined):
+        # A scale must reproduce the painted slot, independent of any explicit edge colour.
         mapped = np.asarray(artist.to_rgba(values), dtype=np.float64).reshape(-1, 4)
         if not np.allclose(mapped, data["colors"], atol=0.5 / 255):
-            reasons.append("segment colours are not the colour mapping of their scalar values")
+            slot = "scatter faces" if outlined else "segment colours"
+            reasons.append(f"{slot} are not the colour mapping of their scalar values")
     if reasons:
         return reasons, data
     extra = {"baked_scalar": False} if kind == "segments" else {}

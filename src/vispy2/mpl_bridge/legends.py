@@ -426,12 +426,22 @@ def _scatter_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> di
         reasons.append(f"{where}: rotated legend markers are unsupported")
         return None
     extent = float(np.sqrt(sizes[0])) * factor
+    stroke_width = 0.0
     if len(edges) and edges[0][3] > 0 and len(widths) and widths[0] > 0:
-        # Scatter's default edge is the face colour: an opaque same-colour stroke
-        # only grows the marker, exactly as the data scatter import treats it.
-        if len(edges) != 1 or len(widths) != 1 or not np.allclose(edges[0], faces[0], atol=1e-6):
-            reasons.append(f"{where}: scatter legend markers with distinct edges are unsupported")
+        if (
+            len(edges) != 1
+            or len(widths) != 1
+            or faces[0][3] != 1
+            or edges[0][3] != 1
+            or any(dashes is not None for _, dashes in drawn.get_linestyle())
+        ):
+            reasons.append(f"{where}: scatter legend edges require one opaque solid stroke")
             return None
+        if not np.allclose(edges[0], faces[0], rtol=0, atol=1e-6):
+            if shape is not None:
+                reasons.append(f"{where}: distinct scatter legend edges require a disc")
+                return None
+            stroke_width = float(widths[0])
         grown = _stroke_extent(
             shape, extent, float(widths[0]), str(drawn.get_joinstyle() or "round")
         )
@@ -440,6 +450,9 @@ def _scatter_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> di
             return None
         extent = float(grown)
     return {
+        # Keep the source family until host qualification. A marker-only Line2D
+        # can otherwise produce the same GSP legend handle as an outlined scatter.
+        "outlined_scatter": stroke_width > 0,
         "kind": "marker",
         "rgba": (0.0,) * 4,
         "width_px": 0.0,
@@ -448,8 +461,8 @@ def _scatter_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> di
             "shape": shape or "disc",
             "size_px": extent * px,
             "face_rgba": tuple(float(c) for c in faces[0]),
-            "edge_rgba": (0.0,) * 4,
-            "edge_width_px": 0.0,
+            "edge_rgba": tuple(float(c) for c in edges[0]) if stroke_width else (0.0,) * 4,
+            "edge_width_px": stroke_width * px,
         },
     }
 

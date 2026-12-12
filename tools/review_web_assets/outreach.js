@@ -49,6 +49,7 @@
   function markDirty() {
     dirty = true;
     const status = $('#or-save-status');
+    updateCounts();
     if (status && !saving) { status.className = 'or-save-status pending'; status.textContent = 'Unsaved changes on this page.'; }
   }
   window.addEventListener('beforeunload', (event) => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
@@ -107,36 +108,46 @@
     main.replaceChildren(panel);
   }
 
+  function disclosure(title, ...children) {
+    return add(el('details', 'or-fold'), el('summary', '', title), ...children);
+  }
+
   function render() {
-    const plan = view.plan;
-    if (!ui.story || !plan.stories.some(s => s.id === ui.story)) ui.story = (plan.stories.find(s => s.suggested_first_view) || plan.stories[0]).id;
-    const main = $('#or-main');
-    const hero = el('section', 'or-hero');
-    add(hero, el('p', 'or-eyebrow', `Outreach · revision ${plan.campaign.revision} · ${plan.campaign.date}`), el('h1', '', plan.campaign.title),
-      el('p', 'or-lede', plan.campaign.question), el('p', 'or-label', plan.campaign.label));
-    main.replaceChildren(hero, renderPitches(), renderWorkspace(), renderEvidence());
+    const {campaign, stories} = view.plan;
+    ui.story = (stories.find(s => s.id === draft.story) || stories.find(s => s.suggested_first_view) || stories[0]).id;
+    const hero = add(el('header', 'or-hero'), el('p', 'or-eyebrow', campaign.title + ' · Concept review'),
+      el('h1', '', 'Which plot should open the video?'));
+    const choices = el('section', 'or-choices'); choices.id = 'or-choices';
+    const reference = disclosure('Sources, audio research & measurement protocol',
+      el('p', 'or-muted', [campaign.title, 'Revision ' + campaign.revision, campaign.date, campaign.label].join(' · ')),
+      el('p', '', campaign.question), renderEvidence());
+    $('#or-main').replaceChildren(hero, choices, reference);
     renderForm();
   }
 
-  function renderPitches() {
-    const section = el('section', 'or-section'); section.setAttribute('aria-labelledby', 'or-pitches-title');
-    add(section, el('h2', '', 'Three pitches'), el('p', 'or-muted', 'Opening a pitch only changes what you are looking at. Your vote is in “Your choices”, and nothing is preselected.'));
-    section.firstChild.id = 'or-pitches-title';
-    const grid = el('div', 'or-pitches');
-    view.plan.stories.forEach(story => {
-      const card = el('article', 'or-card' + (story.id === ui.story ? ' viewing' : ''));
-      const head = el('div', 'or-card-head');
-      add(head, el('h3', '', `${story.letter} · ${story.title}`), story.suggested_first_view ? el('span', 'or-tag', 'Suggested starting point') : null);
-      const open = el('button', story.id === ui.story ? 'primary' : '', story.id === ui.story ? 'Viewing shots' : 'Review shots');
-      open.type = 'button'; open.setAttribute('aria-pressed', String(story.id === ui.story));
-      open.setAttribute('aria-controls', 'or-story');
-      open.addEventListener('click', () => { ui.story = story.id; render(); $('#or-story-title')?.focus(); });
-      add(card, head, sketch(story.sketch),
-        add(el('dl', 'or-facts'), el('dt', '', 'Hook'), el('dd', 'or-hook', story.hook), el('dt', '', 'Tradeoff'), el('dd', '', story.tradeoff), el('dt', '', 'Data'), el('dd', 'or-muted', story.dataset)),
-        open);
-      grid.append(card);
-    });
-    return add(section, grid);
+  function preview() {
+    const story = view.plan.stories.find(s => s.id === draft.story) ||
+      view.plan.stories.find(s => s.suggested_first_view) || view.plan.stories[0];
+    const box = el('div', 'or-preview');
+    const pilot = view.plan.sources.some(src => src.links.some(l => l.url.endsWith('/outreach-usgs-2024/index.html')));
+    const captures = {
+      'pacific-map': ['pacific', '21,184 Pacific earthquakes'],
+      'depth-section': ['japan', '353 earthquakes near Japan']
+    };
+    const capture = pilot && Object.hasOwn(captures, story.id) && captures[story.id];
+    if (capture) {
+      const [name, description] = capture;
+      const link = el('a'); link.href = './media/outreach-usgs-2024/index.html';
+      link.target = '_blank'; link.rel = 'noopener noreferrer';
+      const image = el('img'); image.alt = description + ' · VisPy2 native capture';
+      image.src = './media/outreach-usgs-2024/' + name + '-native.png';
+      image.addEventListener('error', () => link.replaceWith(el('p', 'or-muted', 'Pilot preview unavailable')));
+      add(link, image, el('span', '', 'Compare Matplotlib & VisPy2 captures ↗'));
+      add(box, add(el('figure'), link, el('figcaption', '', description + ' · USGS 2024')));
+    } else {
+      add(box, sketch(story.sketch), el('p', 'or-muted', story.dataset));
+    }
+    return box;
   }
 
   function segmented(label, options, current, onPick) {
@@ -156,7 +167,11 @@
     const wrap = el('section', 'or-workspace'); wrap.id = 'or-story';
     const board = el('div', 'or-board');
     const title = el('h2', '', `${story.letter} · ${story.title} — storyboard`); title.id = 'or-story-title'; title.tabIndex = -1;
-    const jump = el('a', 'or-jump', 'Review choices ↓'); jump.href = '#or-choices';
+    const jump = el('a', 'or-jump', 'Back to choices ↑'); jump.href = '#or-choices';
+    board.append(segmented('View storyboard', plan.stories.map(s => [s.id, s.title]), story.id, id => {
+      ui.story = id; rerenderWorkspace(); $('#or-story-title').focus();
+    }));
+    add(board, el('strong', '', story.hook), el('p', '', story.tradeoff), el('p', 'or-muted', story.dataset));
     add(board, add(el('div', 'or-board-head'), title, jump), el('p', '', story.summary),
       el('p', 'or-label small', 'Static storyboard frames only · no footage, no playback, no measured speeds'));
     const controls = el('div', 'or-controls');
@@ -196,15 +211,14 @@
       story.shots.forEach(item => add(transcript, add(el('li'), el('span', 'or-time', `${item.start}–${item.end} s`), el('span', '', item.narration))));
       add(board, el('h3', '', 'Transcript'), transcript);
     }
-    board.append(renderSharedCut());
+    board.append(disclosure('Two-line rerun & FPS display', renderSharedCut()));
     add(board, el('h3', '', 'Every shot'), el('p', 'or-muted', 'Leave a shot blank, or mark it Keep, Change or Cut with a short comment. Notes are kept per story.'), renderShotList(story));
-    const aside = el('aside', 'or-choices'); aside.id = 'or-choices'; aside.setAttribute('aria-label', 'Your choices');
-    return add(wrap, board, aside);
+    return add(wrap, board);
   }
 
   function rerenderWorkspace() {
     const scroll = window.scrollY, active = document.activeElement?.dataset?.focusKey;
-    const fresh = renderWorkspace(); $('#or-story').replaceWith(fresh); renderForm();
+    const fresh = renderWorkspace(); $('#or-story').replaceWith(fresh);
     window.scrollTo(0, scroll);
     if (active) document.querySelector(`[data-focus-key="${CSS.escape(active)}"]`)?.focus();
   }
@@ -291,39 +305,81 @@
     return add(el('div', 'or-group'), fieldset, clear);
   }
 
+  function updateCounts() {
+    const count = Object.values(draft.shots).reduce((n, entries) => n + Object.keys(entries).length, 0);
+    const settings = [...Object.values(draft.choices), draft.decision].filter(Boolean).length;
+    $('#or-settings').textContent = 'Reveal, sound & planning decision' + (settings ? ' · ' + settings + ' selected' : '');
+    $('#or-notes').textContent = 'Storyboards & shot comments' + (count ? ' · ' + count + ' marked' : '');
+    $('#or-note').textContent = draft.change_one ? 'Your note' : 'Add a note';
+  }
+
   function renderForm() {
     const aside = $('#or-choices'); if (!aside) return;
     const plan = view.plan;
     const form = el('form', 'or-form'); form.noValidate = true;
     form.addEventListener('submit', (event) => { event.preventDefault(); save(); });
-    add(form, el('h2', '', 'Your choices'), el('p', 'or-small', 'Choose a direction and leave notes. You can revise your saved feedback.'));
-    if (!view.persistence.available) add(form, el('p', 'or-alert', `Saving is unavailable: ${view.persistence.reason || 'unknown reason'}. Use “Copy review summary” to keep your choices.`));
-    form.append(choiceGroup('Story', 'story', [...plan.stories.map(s => [s.id, `${s.letter} · ${s.title}`]), [COMBINE, 'Combine']], draft.story, v => { draft.story = v; markDirty(); }));
+    const pick = value => {
+      draft.story = value;
+      $('.or-preview').replaceWith(preview());
+      if (value && value !== COMBINE) {
+        ui.story = value;
+        $('#or-story').replaceWith(renderWorkspace());
+      }
+      markDirty();
+    };
+    const picker = choiceGroup('Your pick', 'story', plan.stories.map(s => [s.id, s.title]), draft.story, pick);
+    picker.classList.add('or-picker');
+    picker.querySelectorAll('label').forEach((label, index) => {
+      const story = plan.stories[index];
+      if (story.suggested_first_view) label.append(el('span', 'or-tag', 'Recommended'));
+      if (story.id === 'chirp') label.append(el('span', 'or-small', 'Sketch only'));
+    });
+    const mix = disclosure('Combine stories', radio('story', COMBINE, 'Combine', draft.story === COMBINE, () => pick(COMBINE)));
+    mix.open = draft.story === COMBINE || Boolean(draft.combine);
+    picker.querySelector('fieldset').append(mix);
+    const panel = add(el('div', 'or-pick'), picker);
+    if (!view.persistence.available) panel.append(el('p', 'or-alert', 'Saving unavailable. Copy your review summary below. ' + (view.persistence.reason || '')));
     const combine = el('label', 'or-field');
     const combineInput = el('textarea'); combineInput.rows = 2; combineInput.maxLength = 2000; combineInput.value = draft.combine || ''; combineInput.dataset.focusKey = 'combine';
     combineInput.addEventListener('input', () => { draft.combine = combineInput.value; markDirty(); });
     add(combine, el('span', '', 'If combining: which shots from which stories?'), combineInput);
-    form.append(combine);
-    plan.choices.forEach(choice => form.append(choiceGroup(choice.label, `choice-${choice.id}`, choice.options.map(o => [o.id, o.label]), draft.choices[choice.id], v => { draft.choices[choice.id] = v; markDirty(); }, choice.note)));
-    const count = Object.values(draft.shots).reduce((n, entries) => n + Object.keys(entries).length, 0);
-    form.append(el('p', 'or-small', `${count} shot note${count === 1 ? '' : 's'} across all stories (edit them in each storyboard).`));
+    mix.append(combine);
+    const options = el('div', 'or-options');
+    plan.choices.forEach(choice => options.append(choiceGroup(choice.label, `choice-${choice.id}`, choice.options.map(o => [o.id, o.label]), draft.choices[choice.id], v => { draft.choices[choice.id] = v; markDirty(); }, choice.note)));
     const change = el('label', 'or-field');
-    const changeInput = el('textarea'); changeInput.rows = 3; changeInput.maxLength = 4000; changeInput.value = draft.change_one || ''; changeInput.dataset.focusKey = 'change_one';
+    const changeInput = el('textarea'); changeInput.rows = 2; changeInput.maxLength = 4000; changeInput.value = draft.change_one || ''; changeInput.dataset.focusKey = 'change_one';
     changeInput.addEventListener('input', () => { draft.change_one = changeInput.value; markDirty(); });
-    add(change, el('span', '', 'One thing to change'), changeInput);
-    form.append(change);
-    form.append(choiceGroup('Decision', 'decision', plan.decisions.map(d => [d.id, d.label]), draft.decision, v => { draft.decision = v; markDirty(); },
+    add(change, el('span', '', 'One thing to change (optional)'), changeInput);
+    const note = disclosure('', change);
+    note.open = Boolean(draft.change_one);
+    panel.append(note);
+    options.append(choiceGroup('Decision', 'decision', plan.decisions.map(d => [d.id, d.label]), draft.decision, v => { draft.decision = v; markDirty(); },
       '“Ready for production planning” asks root for a production plan. It authorizes nothing by itself.'));
     const actions = el('div', 'or-actions');
     const saveButton = el('button', 'primary', 'Save private feedback'); saveButton.type = 'submit'; saveButton.disabled = !view.persistence.available || saving; saveButton.id = 'or-save';
     const copy = el('button', '', 'Copy review summary'); copy.type = 'button'; copy.addEventListener('click', copySummary);
     const reload = el('button', 'quiet', 'Reload saved state'); reload.type = 'button'; reload.addEventListener('click', () => reloadSaved(true));
-    add(actions, saveButton, copy, reload);
+    add(actions, copy, reload);
     const status = el('p', 'or-save-status'); status.id = 'or-save-status'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
     if (dirty) { status.classList.add('pending'); status.textContent = 'Unsaved changes on this page.'; }
     const copyBox = el('div', 'or-copybox'); copyBox.id = 'or-copybox'; copyBox.hidden = true;
-    add(form, actions, status, copyBox, renderSaved());
+    const pitch = add(el('div', 'or-pitch'), preview(),
+      el('p', '', 'Demo idea · slow Matplotlib pan → add two lines → rerun for a smooth native pan. FPS still to measure.'),
+      el('p', 'or-small', 'Planned audio · AI narration, subtitles and music.'));
+    add(panel, saveButton, status);
+    const settings = disclosure('', options);
+    const board = disclosure('', renderWorkspace());
+    const saved = disclosure('Saved feedback, copy & reload' + (baseRevision ? ' · revision ' + baseRevision : ''), actions, copyBox, renderSaved());
+    if (view.saved?.earlier_plan) panel.prepend(el('p', 'or-alert', 'Saved feedback is from an earlier plan. Review it before saving.'));
+    add(form, add(el('div', 'or-lead'), pitch, panel), settings, board, saved);
+    form.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.target.matches('input')) event.preventDefault();
+    });
+    settings.firstChild.id = 'or-settings';
+    board.firstChild.id = 'or-notes';
+    note.firstChild.id = 'or-note';
     aside.replaceChildren(form);
+    updateCounts();
   }
 
   function renderSaved() {
@@ -346,6 +402,7 @@
   function draftSummary() {
     const plan = view.plan, lines = [];
     lines.push(`${plan.campaign.title} · storyboard revision ${plan.campaign.revision} · ${dirty ? 'UNSAVED draft from this page' : `saved revision ${baseRevision}`}`);
+    if (draft.combine && draft.story !== COMBINE) lines.push('Combination notes: ' + draft.combine);
     lines.push(`Story: ${draft.story === COMBINE ? 'Combine' + (draft.combine ? ` — ${draft.combine}` : '') : draft.story ? `${storyLabel(draft.story)} · ${plan.stories.find(s => s.id === draft.story).title}` : 'not chosen'}`);
     plan.choices.forEach(c => lines.push(`${c.label}: ${c.options.find(o => o.id === draft.choices[c.id])?.label || 'not chosen'}`));
     Object.entries(draft.shots).forEach(([sid, entries]) => {
@@ -381,7 +438,7 @@
 
   async function save() {
     if (saving) return;
-    saving = true; const button = $('#or-save'); if (button) button.disabled = true;
+    saving = true; $('#or-choices').inert = true; const button = $('#or-save'); if (button) button.disabled = true;
     status('Saving…', 'pending');
     const payload = () => ({base_revision: baseRevision, feedback: draft});
     try {
@@ -397,7 +454,7 @@
       baseRevision = view.saved.revision; draft = draftFromSaved(); dirty = false; saving = false;
       setConnection('Connected');
       render();
-      status(`Saved revision ${view.saved.current.revision} at ${view.saved.current.saved_at}. Reloading the page shows this saved state.`, 'ok');
+      status(`Saved revision ${view.saved.current.revision} at ${view.saved.current.saved_at}. Changes are saved privately.`, 'ok');
     } catch (error) {
       saving = false;
       if (error.code === 'revision_conflict') {
@@ -412,17 +469,24 @@
         if (error.code === 'unreachable') setConnection('Server unreachable', true);
       }
       const again = $('#or-save'); if (again) again.disabled = !view.persistence.available;
+    } finally {
+      $('#or-choices').inert = false;
+      $('#or-save-status').scrollIntoView({block: 'nearest'});
     }
   }
 
   async function reloadSaved(confirmDiscard) {
     if (confirmDiscard && dirty && !window.confirm('Discard unsaved changes on this page and load the saved state?')) return;
+    const choices = $('#or-choices');
+    choices.inert = true;
     try {
       const fresh = await request('./api/outreach');
-      if (fresh.status !== 'available') { view = null; renderUnavailable(fresh.reason); return; }
+      if (fresh.status !== 'available') throw new Error(fresh.reason || 'Plan unavailable');
+      requireSamePlan(fresh);
       view = fresh; token = fresh.csrf_token; baseRevision = view.saved?.revision ?? 0; draft = draftFromSaved(); dirty = false;
       render(); status(view.saved?.current ? `Loaded saved revision ${view.saved.current.revision}.` : 'Loaded: nothing saved yet.', 'ok');
     } catch (error) { status(`Could not reload: ${error.message}`, 'error'); }
+    finally { choices.inert = false; $('#or-save-status').scrollIntoView({block: 'nearest'}); }
   }
 
   function renderEvidence() {
@@ -454,10 +518,11 @@
     const musicLinks = el('p', 'or-links'); plan.music.links.forEach(l => musicLinks.append(externalLink(l.label, l.url)));
     add(music, notes, musicLinks);
 
-    const steps = el('details', 'or-panel or-details'); steps.open = true; steps.append(el('summary', '', 'Step-by-step plan'));
+    const steps = el('details', 'or-panel or-details'); steps.append(el('summary', '', 'Step-by-step plan'));
     const ol = el('ol', 'or-steps'); plan.steps.forEach(s => ol.append(add(el('li'), el('strong', '', s.title), el('p', '', s.text), el('p', 'or-small', `Pass when: ${s.pass_when}`))));
     steps.append(ol);
-    return add(wrap, facts, sources, voice, music, check, steps);
+    return add(wrap, disclosure('Release facts & source credits', facts, sources),
+      disclosure('Voice & music options', voice, music), check, steps);
   }
 
   async function start() {

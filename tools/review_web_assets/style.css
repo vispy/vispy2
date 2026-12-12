@@ -1166,3 +1166,24 @@ main.figure-page { padding-top:18px; }
 .restored-drafts { margin: 0 0 18px; padding: 12px 16px; border: 1px solid #a5781f; border-radius: 8px; background: var(--panel); }
 .restored-drafts .text-list { margin: 8px 0; }
 .analysis-status.rejected { border-color: #b3261e; }
+.outreach-entry[hidden] {
+  display:none;
+}
+.outreach-entry {
+  display:flex;
+  flex-direction:column;
+  margin:10px 0 0;
+  padding:9px 12px;
+  border:1px solid var(--line);
+  border-radius:5px;
+  color:#b9c5cb;
+  font-size:.875rem;
+}
+.outreach-entry small {
+  color:var(--muted);
+  font-size:.75rem;
+}
+.outreach-entry:hover {
+  background:#222d32;
+  text-decoration:none;
+}

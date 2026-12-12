@@ -28,6 +28,7 @@ try:
     from . import review_upstream
     from .review_inventory import GalleryInventory
     from .review_categories import API_EXAMPLES, CATEGORIES
+    from . import review_outreach
 except ImportError:
     from review_cases import CASES, ROOT, get_case
     from review_source import user_scripts
@@ -37,9 +38,21 @@ except ImportError:
     import review_upstream
     from review_inventory import GalleryInventory
     from review_categories import API_EXAMPLES, CATEGORIES
+    import review_outreach
 
 ASSETS = ROOT / "tools/review_web_assets"
-ASSET_ROUTES = ("/", "/index.html", "/style.css", "/app.js", "/inventory.js", "/inventory.css")
+ASSET_ROUTES = (
+    "/",
+    "/index.html",
+    "/style.css",
+    "/app.js",
+    "/inventory.js",
+    "/inventory.css",
+    "/outreach.html",
+    "/outreach.js",
+    "/outreach.css",
+    "/outreach-nav.js",
+)
 VERDICTS = {"pending", "accept", "issue", "defer"}
 # Installed wheel payload roots, compared with the local checkouts for provenance.
 SOURCE_ROOTS = {
@@ -139,6 +152,7 @@ class Workspace:
         upstream_launcher=None,
         gallery_audit: Path | None = None,
         changes_report: Path | None = None,
+        outreach_plan: Path | None = None,
     ) -> None:
         # Preserve a virtual environment's executable symlink, rather than resolving to base Python.
         self.python = python.expanduser().absolute()
@@ -177,6 +191,18 @@ class Workspace:
         # Whole-gallery inventory and changes report: two explicitly configured
         # files, read-only, served only through their own bounded JSON routes.
         self.inventory = GalleryInventory(gallery_audit, changes_report)
+        # Outreach storyboard review: an optional campaign plan (read only) and its own
+        # feedback file and lock, never the gallery or design feedback.
+        self.outreach = review_outreach.OutreachReview(self.directory, outreach_plan)
+
+    def outreach_view(self) -> dict:
+        return {**self.outreach.view(), "csrf_token": self.token}
+
+    def save_outreach(self, data: dict) -> dict:
+        if self.closed:
+            raise RuntimeError("review workspace is closed")
+        self.outreach.save(data)
+        return self.outreach_view()
 
     def gallery_inventory(self) -> dict:
         with self.lock:
@@ -639,6 +665,10 @@ def handler_for(workspace: Workspace):
                     self.send_json(200, workspace.gallery_inventory())
                 elif route.path == "/api/changes-report":
                     self.send_json(200, workspace.changes_report())
+                elif route.path == "/api/outreach":
+                    self.send_json(200, workspace.outreach_view())
+                elif route.path.startswith("/outreach-doc/"):
+                    self.send_text(workspace.outreach.document(route.path[len("/outreach-doc/") :]))
                 elif route.path == "/api/logs":
                     identifier = parse_qs(route.query).get("id", [""])[0]
                     self.send_json(200, {"text": workspace.logs(identifier)})
@@ -669,6 +699,21 @@ def handler_for(workspace: Workspace):
                 self.send_json(400, {"error": str(exc)})
             except (OSError, RuntimeError) as exc:
                 self.send_json(503, {"error": str(exc)})
+
+        def send_text(self, body: bytes) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header(
+                "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"
+            )
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
         def send_file(self, path: Path) -> None:
             size = path.stat().st_size
@@ -753,6 +798,14 @@ def handler_for(workspace: Workspace):
                 if not isinstance(value, dict):
                     raise ValueError("expected a JSON object")
                 route = urlsplit(self.path).path
+                if route == "/api/outreach-feedback":
+                    # Outreach answers: their own endpoint, store and response.
+                    try:
+                        self.send_json(200, workspace.save_outreach(value))
+                    except review_outreach.OutreachError as exc:
+                        status = 409 if isinstance(exc, review_outreach.OutreachConflict) else 400
+                        self.send_json(status, {"error": str(exc), "code": exc.code})
+                    return
                 if route == "/api/feedback":
                     workspace.save_feedback(value)
                 elif route == "/api/launch":
@@ -792,6 +845,11 @@ def main() -> None:
         type=Path,
         help="changes-report.json (and its .md sibling) shown in the Changes report view",
     )
+    parser.add_argument(
+        "--outreach-plan",
+        type=Path,
+        help="private outreach plan (vispy2.outreach-plan.v1) shown in the Outreach section",
+    )
     parser.add_argument("--port", type=int, default=8297)
     parser.add_argument("--prepare", action="store_true", help="generate media before serving")
     parser.add_argument("--open", action="store_true", help="open the local page in a browser")
@@ -811,6 +869,7 @@ def main() -> None:
         upstream=args.upstream_ready,
         gallery_audit=args.gallery_audit,
         changes_report=args.changes_report,
+        outreach_plan=args.outreach_plan,
     )
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(workspace))
     url = f"http://127.0.0.1:{server.server_port}"

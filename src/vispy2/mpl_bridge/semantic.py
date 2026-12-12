@@ -2574,7 +2574,9 @@ def compile_figure(source: Any) -> CompiledFigure:
                 twins.check_drawn(ax, drawn)
             view_ids[id(ax)] = view_id
             if twin is None:
-                panels.append(Panel(panel_id))
+                # Imported filled geometry uses the approved panel MSAA path.
+                # GSP reports any device-specific sample-count adaptation.
+                panels.append(Panel(panel_id, msaa_samples=4))
                 placements.append(PanelPlacement(panel_id, NormalizedRenderTargetRect(*allocation)))
             fields = _static_view_fields(ax, axis) if axis.static else _view_box(ax, axis.id)
             if axis.static is not None:

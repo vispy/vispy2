@@ -144,7 +144,7 @@ def test_box_aspect_with_a_datalim_data_aspect():
 
 
 @pytest.mark.skipif(
-    os.environ.get("VISPY2_NATIVE_SHARED_BOX") != "1",
+    os.environ.get("GSP_NATIVE_AXIS_QUALIFICATION") != "1",
     reason="requires paired native runtime and shared GPU lease",
 )
 @pytest.mark.parametrize("share_y", [True, False])
@@ -156,7 +156,11 @@ def test_native_shared_box_edges_after_zoom_and_resize(share_y):
     from vispy2.mpl_native import _layout_for_host
     from vispy2.session import require_session
 
-    figure, _ = _shared_pair(share_y)
+    figure, axes = _shared_pair(share_y)
+    # Offscreen targets can clamp a small resize. Use a deliberately wide
+    # tick column that still forces compression after that clamp.
+    if share_y:
+        axes[0].set_yticks([5], labels=["Long measurement label"])
     with require_session("datoviz", extra="datoviz") as session:
         scene = _layout_for_host(session, _compile(figure)).scene
         renderer = session.render(scene)

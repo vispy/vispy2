@@ -133,7 +133,7 @@ def test_unsupported_colorbar_forms_are_refused(colorbar_kw, reason):
         compile_figure(_figure(build))
 
 
-def test_colorbar_offsets_and_unsupported_mappables_are_refused():
+def test_colorbar_offsets_and_gouraud_quad_centres_are_refused():
     from vispy2.mpl_bridge import compile_figure
 
     def offset(figure, axes):
@@ -146,9 +146,9 @@ def test_colorbar_offsets_and_unsupported_mappables_are_refused():
 
     def mesh(figure, axes):
         for ax in axes:
-            figure.colorbar(ax.pcolormesh(np.arange(6.0).reshape(2, 3)), ax=ax)
+            figure.colorbar(ax.pcolormesh(np.arange(6.0).reshape(2, 3), shading="gouraud"), ax=ax)
 
-    with pytest.raises(Exception, match="colorbars for mesh artists"):
+    with pytest.raises(Exception, match="Gouraud quad mesh colorbars"):
         compile_figure(_figure(mesh))
 
 

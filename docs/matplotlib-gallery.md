@@ -86,7 +86,7 @@ Explicit refusals: edge strokes on fills (the edge would add a pixel-sized footp
 
 ### Triangles and tricontours
 
-A flat `tripcolor` returns a `PolyCollection` of closed triangles. Every path must be exactly one closed straight triangle, and a triangle is always simple and convex, so each becomes one exact DATA triangle with Matplotlib's resolved face colour; the `native-triangles` diagnostic records this. Masked triangles are already absent from the collection. Fully transparent (bad-valued) faces paint nothing and are skipped, like empty mesh cells. Retained `set_array` updates recolour the same triangles in place.
+A flat `tripcolor` returns a `PolyCollection` of closed triangles. Every path must be exactly one closed straight triangle, and a triangle is always simple and convex, so each becomes one exact DATA triangle with Matplotlib's resolved face colour when there is no linked colorbar. See [colorbars and colour scales](#colorbars-and-colour-scales) for scalar triangles. Masked triangles are already absent from the collection. Fully transparent (bad-valued) faces paint nothing and are skipped, like empty mesh cells. Without a colorbar, retained `set_array` updates recolour the same triangles in place.
 
 `tricontour` (`TriContourSet`) uses the same line-contour path as `contour`.
 
@@ -102,9 +102,9 @@ Marker positions, face colours and sizes update in place through GSP's retained 
 
 ### Flat rectangular meshes
 
-A stock `QuadMesh` from `pcolormesh` with flat shading (including `shading="nearest"`, which Matplotlib resolves to centred flat cells) and a rectilinear grid (X constant per column, Y constant per row) becomes one GSP `PrimitiveVisual` triangle list in DATA coordinates: two triangles per cell with that cell's exact source boundaries, in row-major source order. Colours are Matplotlib's own resolved per-cell RGBA after its colormap and normalization, including under/over and opaque bad colours. They are prebaked: there is no live GSP colour scale or colorbar yet (see the scalar-normalization queue item). Cells resolved fully transparent (masked with the default bad colour) are omitted, never filled. The native cells are not antialiased, so Agg's faint seams between cells are absent.
+A stock `QuadMesh` from `pcolormesh` with flat shading (including `shading="nearest"`, which Matplotlib resolves to centred flat cells) and a rectilinear grid (X constant per column, Y constant per row) becomes one GSP `PrimitiveVisual` triangle list in DATA coordinates: two triangles per cell with that cell's exact source boundaries, in row-major source order. Without a colorbar, colours are Matplotlib's own resolved per-cell RGBA after its colormap and normalization, including under/over and opaque bad colours. Linked meshes follow the [scalar colorbar contract](#colorbars-and-colour-scales). Cells resolved fully transparent (masked with the default bad colour) are omitted, never filled. The native cells are not antialiased, so Agg's faint seams between cells are absent.
 
-Explicit refusals: Gouraud shading, curvilinear or non-rectilinear grids, cell edges, hatching, translucent cells, offsets and meshes over 250,000 cells. Changing values with the same mask updates cell colours in place; a mask change alters the cell count and requires recreating the figure.
+The bridge refuses non-convex flat cells, pixel-snapped QuadMesh edges, hatching, offsets and meshes over 250,000 cells. Without a colorbar, changing values with the same mask updates cell colours in place. A change to the number of drawn cells requires recreating the figure.
 
 ### Bands and stacked areas
 
@@ -122,14 +122,16 @@ Colours are prebaked from Matplotlib's current cmap/norm (no live colour scale).
 
 ### Colorbars and colour scales
 
-A stock single-panel `Colorbar` on any of the four sides (found through the public `mappable.colorbar` link) becomes a GSP `ColorbarGuide` on its mappable's panel. It is not a panel, and the colorbar axes is not drawn. Its mappable must be a disc scatter or a scalar image. That artist keeps its scalar values (a `PointVisual` `ScalarColorEncoding`, or a scalar `ImageVisual`) and binds to a GSP `ColorScale` with the same named colormap and Matplotlib's linear limits. Colours are not prebaked for these artists. GSP's canonical sampling (256 entries, `floor(x * 256)` clamped to the ends) is Matplotlib's own lookup for an unmodified 256-entry colormap, and clamping equals Matplotlib's default under/over colours (the end colours). The canonical LUT bytes differ from Matplotlib's by at most one unit (rounding). The guide keeps Matplotlib's ticks inside the range, its formatted tick labels (including explicit `ticks=`) and the colorbar label. Native placement, length and width follow the backend's colorbar reserve, so the panel layout differs from Matplotlib's stolen-axes geometry.
+A stock single-panel `Colorbar` on any of the four sides (found through the public `mappable.colorbar` link) becomes a GSP `ColorbarGuide` on its mappable's panel. It is not a panel, and the colorbar axes is not drawn. Supported mappables include disc scatters, scalar images, segment collections, flat and Gouraud `tripcolor`, and flat `pcolor` and `pcolormesh`. The artist keeps its scalar values and binds to a GSP `ColorScale` with the same named colormap and Matplotlib's linear limits. Colours are not prebaked for these artists. GSP's canonical sampling (256 entries, `floor(x * 256)` clamped to the ends) is Matplotlib's own lookup for an unmodified 256-entry colormap, and clamping equals Matplotlib's default under/over colours (the end colours). The canonical LUT bytes differ from Matplotlib's by at most one unit (rounding). The guide keeps Matplotlib's ticks inside the range, its formatted tick labels (including explicit `ticks=`) and the colorbar label. Native placement, length and width follow the backend's colorbar reserve, so the panel layout differs from Matplotlib's stolen-axes geometry.
+
+A mesh colorbar requires `primitivevisual.scalar_color.v1`. The bridge verifies the emitted colours against Matplotlib and the GSP lookup before linking the guide. Each triangle vertex retains a scalar in `ScalarColorDomain.VERTEX`. Flat `tripcolor` repeats Matplotlib’s face value three times, including its average of point values. Gouraud `tripcolor` gathers point values in unmasked triangle order and interpolates the mapped colours. A flat quad repeats its value across six vertices. A triangulation mask omits whole triangles. Explicit `alpha=1` is supported. Recreate the scene to change linked mesh values, scale limits or colormaps. The retained primitive profile keeps its scalar encoding fixed.
 
 Explicit refusals:
 - **Colormaps:** colormaps outside `gray`, `viridis`, `magma`, `plasma`, `inferno` and `cividis`, reversed or resampled colormaps, and custom under/over/bad colours.
 - **Normalisations:** non-linear or non-default norms (`LogNorm`, `TwoSlopeNorm`, `BoundaryNorm`, …).
 - **Values:** masked or NaN values (GSP has no missing-value encoding here), and translucent mappables.
 - **Colorbar forms:** shared or inverted colorbars, inward-facing ticks or labels, extensions, edges, added lines and minor ticks; tick offsets/multipliers; extra colorbar texts; and more than one colorbar per axes.
-- **Mappables:** colorbars for other artists (meshes, contours).
+- **Mappables:** colorbars for contours, meshes with painted edges and Gouraud quads. Matplotlib forms a Gouraud quad’s centre by averaging mapped colours, which generally differs from mapping an average scalar.
 
 Scatter values update in place with the same limits. Colour-scaled image values are static, because GSP frame image updates accept RGBA8 only. The update is refused before any native change, so recreate the figure. Native pyplot maps views to panel axes and accepts only each colorbar's own axes callbacks.
 

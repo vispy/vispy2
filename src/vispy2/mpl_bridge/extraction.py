@@ -272,8 +272,8 @@ class ArtistSnapshot:
     interpolation_steps: int = 1
     # Colour-mapped segments: Matplotlib's resolved RGBA, no live colour scale.
     baked_scalar: bool = False
-    # Colorbar-linked scatter/image/segments: scalar values (per point, texel or
-    # segment) and (GSP colormap id, vmin, vmax).
+    # Colorbar-linked scalars per point, texel, segment or emitted mesh vertex
+    # and (GSP colormap id, vmin, vmax).
     scalar_values: npt.NDArray[np.float64] | None = None
     color_scale: tuple[str, float, float] | None = None
     # Axes Text/Annotation in DATA coordinates (see ``_text_item``): string,
@@ -2248,6 +2248,10 @@ def _trimesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("mesh offsets are unsupported")
     if artist.get_hatch():
         reasons.append("hatch")
+    if artist.colorbar is not None:
+        edges = np.asarray(artist.get_edgecolor(), dtype=np.float64).reshape(-1, 4)
+        if np.any(edges[:, 3] != 0) and np.any(np.asarray(artist.get_linewidth()) != 0):
+            reasons.append("colour-scaled tripcolor edges are unsupported")
     triangulation = artist._triangulation
     triangles = np.asarray(triangulation.get_masked_triangles())
     vertices = np.stack(
@@ -2260,6 +2264,8 @@ def _trimesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return [*reasons, "mesh colours are not resolved per vertex"], {}
     if triangles.ndim != 2 or triangles.shape[1] != 3 or not len(triangles):
         return [*reasons, "triangulation has no triangles"], {}
+    if artist.colorbar is not None and len(triangles) > MAX_TRIANGLES:
+        return [*reasons, f"more than {MAX_TRIANGLES} triangles"], {}
     used = np.unique(triangles)
     if not np.all(np.isfinite(vertices[used])):
         return [*reasons, "nonfinite mesh coordinates"], {}
@@ -2794,12 +2800,11 @@ def _cell_record(spec: Any, figure: Figure) -> tuple[Any, ...]:
 
 
 def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[str], dict]:
-    """Bind a colorbar-linked scatter (discs), scalar image or segment collection
-    (one scalar per segment) to a GSP colour scale."""
-    from .colorbars import colorbar_reasons, scalar_values, scale_reasons
+    """Bind a supported scalar mappable to its colorbar's GSP colour scale."""
+    from .colorbars import colorbar_reasons, mesh_scalar_values, scalar_values, scale_reasons
 
     reasons = colorbar_reasons(artist.colorbar)
-    if kind not in ("scatter", "image", "segments"):
+    if kind not in ("scatter", "image", "segments", "mesh", "triangles"):
         return [*reasons, f"colorbars for {kind} artists are unsupported"], data
     if kind == "scatter" and data.get("marker") is not None:
         reasons.append("colour-scaled scatters must use disc markers")
@@ -2810,7 +2815,13 @@ def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[s
         count = len(data["positions"])
     elif kind == "segments":
         count = len(data["path_lengths"])
-    found, values = scalar_values(artist, count)
+    if kind in ("mesh", "triangles"):
+        if reasons:
+            return reasons, data
+        assert scale is not None
+        found, values = mesh_scalar_values(artist, data, scale)
+    else:
+        found, values = scalar_values(artist, count)
     reasons += found
     if kind == "segments" and not found:
         # The scale must be what Matplotlib painted: explicit edge colours win over the

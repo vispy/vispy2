@@ -1,7 +1,7 @@
 """Matplotlib colorbars as existing GSP color scales and colorbar guides.
 
 Only a bounded, exactly representable subset is accepted: an outward-facing
-single-panel colorbar for one opaque scatter (disc markers) or scalar image,
+single-panel colorbar for one supported opaque scalar mappable,
 a stock named colormap that GSP also defines (``ColorMapId``) without custom
 under/over/bad colours, a plain linear ``Normalize`` and finite unmasked
 values. GSP's canonical LUT sampling (256 entries, ``floor(x * 256)``
@@ -35,6 +35,11 @@ def colorbar_axes(fig: Any) -> dict[int, Any]:
     return found
 
 
+def _opaque(alpha: Any) -> bool:
+    """Matplotlib uses None for inherited alpha and can also store an explicit one."""
+    return alpha is None or (np.ndim(alpha) == 0 and float(alpha) == 1.0)
+
+
 def colorbar_reasons(colorbar: Any) -> list[str]:
     """Reasons a colorbar is outside the supported guide subset."""
     from matplotlib.colorbar import Colorbar
@@ -60,7 +65,12 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
         reasons.append("explicit colorbar boundaries/values are unsupported")
     if colorbar.drawedges or colorbar.lines:
         reasons.append("colorbar edges and added lines are unsupported")
-    if colorbar.spacing != "uniform" or colorbar.alpha is not None:
+    ramp = colorbar.solids
+    if ramp is None or not ramp.get_visible() or ramp not in cax.collections:
+        reasons.append("colorbar ramp is missing or hidden")
+    elif not _opaque(ramp.get_alpha()) or np.any(ramp.get_facecolors()[:, 3] != 1):
+        reasons.append("translucent colorbar ramp is unsupported")
+    if colorbar.spacing != "uniform" or not _opaque(colorbar.alpha):
         reasons.append("non-uniform or translucent colorbars are unsupported")
     if not cax.get_visible() or not isinstance(axis.get_minor_locator(), NullLocator):
         reasons.append("hidden colorbar or colorbar minor ticks are unsupported")
@@ -129,7 +139,7 @@ def scale_reasons(artist: Any) -> tuple[list[str], tuple[str, float, float] | No
     vmin, vmax = norm.vmin, norm.vmax
     if vmin is None or vmax is None or not np.isfinite([vmin, vmax]).all() or vmin >= vmax:
         reasons.append("colour limits must be finite with vmin < vmax")
-    if artist.get_alpha() is not None:
+    if not _opaque(artist.get_alpha()):
         reasons.append("translucent colour-mapped artists are unsupported")
     if reasons:
         return reasons, None
@@ -151,6 +161,70 @@ def scalar_values(artist: Any, count: int | None) -> tuple[list[str], Any]:
             return ["scalar colour count must equal the point count"], None
     elif values.ndim != 2:
         return ["colour-scaled images must be 2D scalar arrays"], None
+    return [], values
+
+
+def mesh_scalar_values(
+    artist: Any, data: dict[str, Any], scale: tuple[str, float, float]
+) -> tuple[list[str], Any]:
+    """Recover one source scalar for each emitted triangle vertex, in draw order."""
+    from matplotlib.collections import PolyCollection, TriMesh
+    from gsp.protocol import ColorMapId, ColorMapRef, ColorScale, LinearNormalize
+    from gsp.protocol.color_mapping import map_scalar_values
+
+    if data.get("outline") is not None:
+        return ["colour-scaled mesh edges are unsupported"], None
+    if type(artist) is TriMesh:
+        # Gouraud tripcolor has one input per point. Masking removes whole
+        # triangles, not points, and the same point may appear many times.
+        tri = artist._triangulation
+        reasons, values = scalar_values(artist, len(tri.x))
+        if reasons:
+            return reasons, None
+        values = values[tri.get_masked_triangles().ravel()]
+    elif type(artist) is PolyCollection:
+        # Flat tripcolor has already averaged point data and removed masked faces.
+        paths = artist.get_paths()
+        if any(len(path.vertices) != 4 for path in paths):
+            return ["colour-scaled polygons must be flat triangles"], None
+        reasons, values = scalar_values(artist, len(paths))
+        if reasons:
+            return reasons, None
+        values = np.repeat(values, 3)
+    else:
+        if artist._shading != "flat":
+            # QuadMesh's fan centre is a mean of mapped colours. Mapping the
+            # mean scalar would generally produce a different colour.
+            return ["Gouraud quad mesh colorbars require an RGBA-averaged centre"], None
+        reasons, values = scalar_values(artist, None)
+        if reasons:
+            return reasons, None
+        rows, cols = artist.get_coordinates().shape[:2]
+        if values.shape != (rows - 1, cols - 1):
+            return ["mesh scalar shape must match the cell grid"], None
+        values = np.repeat(values.ravel(), 6)
+
+    colors = data["colors"]
+    if len(values) != len(data["positions"]) or colors.shape != (len(values), 4):
+        return ["mesh scalar count must match the emitted triangle vertices"], None
+    if np.any(colors[:, 3] != 1):
+        return ["translucent colour-mapped mesh vertices are unsupported"], None
+    # Compare against both Matplotlib's actual resolved colours and the GSP
+    # lookup. In particular a float32 Normalize can cross a LUT boundary when
+    # recomputed in float64. Never silently substitute a different mapping.
+    name, vmin, vmax = scale
+    canonical = ColorScale(
+        "mesh:validation", ColorMapRef(ColorMapId(name)), LinearNormalize(vmin, vmax)
+    )
+    # Bound temporary RGBA buffers even for the full 1.5 million quad vertices.
+    block = 65536
+    for start in range(0, len(values), block):
+        samples = values[start : start + block]
+        resolved = colors[start : start + block]
+        if not np.allclose(
+            artist.to_rgba(samples), resolved, rtol=0, atol=1e-12
+        ) or not np.allclose(map_scalar_values(samples, canonical), resolved, rtol=0, atol=1 / 255):
+            return ["mesh colours are not the colour mapping of their scalar values"], None
     return [], values
 
 

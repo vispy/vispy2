@@ -539,6 +539,7 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
     """
     from gsp.protocol import (
         LAYOUT_ALIGNED_RESERVES_CAPABILITY,
+        PrimitiveVisual,
         ClipScope,
         CoordinateSpace,
         TextVisual,
@@ -547,6 +548,17 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
     from .mpl_bridge.semantic import SHARED_BOX_DIAGNOSTIC, ZERO_GAP_DIAGNOSTIC, SemanticDiagnostic
 
     scene = compiled.scene
+    if any(
+        isinstance(v, PrimitiveVisual) and getattr(v, "color_encoding", None) is not None
+        for v in scene.visuals
+    ):
+        from gsp.protocol import PRIMITIVE_VISUAL_SCALAR_COLOR_CAPABILITY
+
+        supports = getattr(host.capabilities, "supports_view3d_capability", None)
+        if not callable(supports) or not supports(PRIMITIVE_VISUAL_SCALAR_COLOR_CAPABILITY):
+            raise SemanticImportError(
+                f"mesh colorbars require {PRIMITIVE_VISUAL_SCALAR_COLOR_CAPABILITY}"
+            )
     panel_visual_ids = {a.visual_id for a in scene.attachments if a.clip_scope is ClipScope.PANEL}
     panel_axes_text = any(
         isinstance(v, TextVisual)

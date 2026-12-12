@@ -2290,7 +2290,9 @@ def _compile_text(snapshot: Any, axis: Any, artist: Any) -> TextVisual:
 
 def _compile_visuals(
     snapshot: Any, axis: Any, artist: Any
-) -> tuple[PointVisual | MarkerVisual | ImageVisual | PathVisual | TextVisual, ...]:
+) -> tuple[
+    PointVisual | MarkerVisual | ImageVisual | PathVisual | TextVisual | PrimitiveVisual, ...
+]:
     if artist.kind == "text":
         return (_compile_text(snapshot, axis, artist),)
     """Compile one artist in its own painter order: a line before its markers."""
@@ -2326,6 +2328,25 @@ def _compile_visuals(
                 artist.positions,
                 artist.colors,
                 artist.sizes,
+            ),
+        )
+    if artist.kind in ("mesh", "triangles") and artist.color_scale is not None:
+        assert artist.positions is not None and artist.scalar_values is not None
+        if not hasattr(ScalarColorDomain, "VERTEX"):
+            _reject(f"{artist.id}: mesh colorbars require GSP vertex scalar colour support")
+        return (
+            PrimitiveVisual(
+                visual_id,
+                PrimitiveTopology.TRIANGLE_LIST,
+                artist.positions,
+                colors=None,
+                coordinate_space=CoordinateSpace.DATA,
+                color_encoding=ScalarColorEncoding(
+                    ScalarColorSlot.COLOR,
+                    artist.scalar_values,
+                    _scale_id(axis),
+                    domain=ScalarColorDomain.VERTEX,
+                ),
             ),
         )
     if artist.kind in ("mesh", "band", "steps-fill", "triangles"):
@@ -3256,7 +3277,17 @@ def compile_figure(source: Any) -> CompiledFigure:
                                 group[0].id,
                             )
                         )
-                    if group[0].kind == "triangles":
+                    if group[0].kind in ("mesh", "triangles") and group[0].color_scale is not None:
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-scalar-mesh",
+                                "Each DATA triangle vertex retains its source scalar and uses "
+                                "the colorbar's linear scale. Flat faces repeat one value. "
+                                "Gouraud triangles interpolate the mapped vertex colours.",
+                                group[0].id,
+                            )
+                        )
+                    elif group[0].kind == "triangles":
                         report.append(
                             SemanticDiagnostic(
                                 "native-triangles",
@@ -3296,7 +3327,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                                 group[0].id,
                             )
                         )
-                    if group[0].kind == "mesh":
+                    if group[0].kind == "mesh" and group[0].color_scale is None:
                         report.append(
                             SemanticDiagnostic(
                                 "native-mesh",

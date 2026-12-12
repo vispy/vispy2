@@ -768,6 +768,20 @@ def _static_locator(ax: Any) -> bool:
     )
 
 
+# Producer limits for ordinary grids targeting RC4 (scene/core/_scene.h).
+# Budget two panel decorations (background, border) and two axes with marks,
+# grid and batched text each. This is tighter than the 64 native panel slots.
+_GRID_VISUAL_BUDGET = 256
+_FIGURE_BACKGROUND = 1
+_PANEL_DECORATIONS = 2
+_AXIS_VISUALS = 3
+_MAX_GRID_PANELS = (_GRID_VISUAL_BUDGET - _FIGURE_BACKGROUND) // (
+    _PANEL_DECORATIONS + 2 * _AXIS_VISUALS
+)
+_MAX_GRID_TRACKS = 32
+_MAX_ALIGNED_GRIDS = 16
+
+
 def _preflight(source: Any) -> Any:
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
@@ -803,6 +817,8 @@ def _preflight(source: Any) -> Any:
 
     if type(source) is not Figure:
         _reject("compile_figure requires a stock top-level matplotlib Figure")
+    if source.subfigs:
+        _reject("Matplotlib subfigures are unsupported")
     from .colorbars import colorbar_axes, colorbar_reasons
 
     colorbars = colorbar_axes(source)
@@ -816,8 +832,10 @@ def _preflight(source: Any) -> Any:
     # ARCH-AXES-2: twin axes join their host's panel; secondary axes are guides.
     axes2 = plan_axes2(source, colorbars)
     panel_count = sum(id(ax) not in colorbars and not axes2.is_twin(ax) for ax in source.axes)
-    if source.subfigs or not 1 <= panel_count <= 9:
-        _reject("only regular rectilinear grids of one to nine axes are supported")
+    if not panel_count:
+        _reject("the figure requires at least one data panel")
+    if panel_count > _MAX_GRID_PANELS:
+        _reject(f"{panel_count} data panels exceed the grid budget of {_MAX_GRID_PANELS}")
     from .style_fidelity import axes_style_reasons, figure_style_reasons
 
     for reason in figure_style_reasons(source):
@@ -1596,6 +1614,11 @@ def _nested_partition(
     return allocations, tuple(grids), outer[0]
 
 
+def _check_grid_tracks(rows: Any, columns: Any) -> None:
+    if max(len(rows), len(columns)) > _MAX_GRID_TRACKS:
+        _reject(f"grid exceeds {_MAX_GRID_TRACKS} tracks per dimension")
+
+
 def _allocations(
     snapshot: Any, *, single_grid: bool = False
 ) -> tuple[
@@ -1612,6 +1635,10 @@ def _allocations(
         return {axes[0].id: (0.0, 0.0, 1.0, 1.0)}, (), None
     nested = _nested_partition(axes)
     if nested is not None:
+        if len(nested[1]) > _MAX_ALIGNED_GRIDS:
+            _reject(f"nested layout exceeds {_MAX_ALIGNED_GRIDS} aligned grids")
+        for grid in nested[1]:
+            _check_grid_tracks(grid.row_tracks, grid.col_tracks)
         return nested
     tracks: dict[int, list[tuple[float, float]]] = {}
 
@@ -1687,6 +1714,8 @@ def _allocations(
             edges_x, edges_y = moved_x, moved_y
 
         def cells(edges: tuple[tuple[float, float], ...]) -> list[tuple[float, float]]:
+            if any(a[1] > b[0] + 1e-9 for a, b in zip(edges, edges[1:])):
+                _reject("axes must not overlap; GridSpec tracks overlap")
             lines = [0.0, *((a[1] + b[0]) / 2 for a, b in zip(edges, edges[1:])), 1.0]
             return list(zip(lines, np.diff(lines)))
 
@@ -1705,6 +1734,8 @@ def _allocations(
     else:
         columns, column = partition(0)
         rows, row = partition(1)
+    # Check before expanding spans into individual cells, including sparse grids.
+    _check_grid_tracks(rows, columns)
     claimed: set[tuple[int, int]] = set()
     for axis in axes:
         cells = {
@@ -2797,7 +2828,8 @@ def _static_paint_order(
 def compile_figure(source: Any) -> CompiledFigure:
     """Compile one stock linear line/scatter/image figure without retaining its source.
 
-    Supports nonoverlapping grids (regular, GridSpec spans, subplot_mosaic) of up to nine axes, solid/step lines, exact disc/square/diamond/triangle
+    Supports nonoverlapping grids (regular, GridSpec spans, subplot_mosaic) within layout budgets,
+    solid/step lines, exact disc/square/diamond/triangle
     markers on scatters and lines, bars and segments, or one
     nearest image per axes, native automatic or explicit major ticks, grids and
     plain titles/labels. Unsupported semantics raise ``SemanticImportError``.
@@ -3607,6 +3639,23 @@ def compile_figure(source: Any) -> CompiledFigure:
                         "figure",
                     )
                 )
+        if len(panels) > 9:
+            # Keep the original small-figure path unchanged. For larger layouts
+            # charge the compiled visuals (after batching), extra axes and guide
+            # decorations as well. This is a conservative layout preflight, not
+            # a guarantee that every backend can allocate every artist.
+            slots = (
+                _PANEL_DECORATIONS * len(panels)
+                + _AXIS_VISUALS * (len(guides) + 2 * len(polar_guides))
+                + len(visuals)
+                + len(titles)
+                + int(figure_title is not None)
+                + _FIGURE_BACKGROUND
+                + 3 * len(colorbar_guides)
+                + sum(3 + 3 * len(legend.entries) for legend in legend_guides)
+            )
+            if slots > _GRID_VISUAL_BUDGET:
+                _reject(f"panel grid needs {slots} visual slots, budget is {_GRID_VISUAL_BUDGET}")
         scene = Scene(
             "mpl:semantic-figure",
             tuple(panels),

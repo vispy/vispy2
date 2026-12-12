@@ -986,18 +986,15 @@ def _preflight(source: Any) -> Any:
         if not ax.get_visible():
             _reject(f"{context}: hidden axes are unsupported")
         if (
-            not curved
+            static is not None
+            and not curved
             and ax.axison
             and not all(
                 axis.get_visible() or axes2.hidden_axis_allowed(ax, axis)
                 for axis in (ax.xaxis, ax.yaxis)
             )
         ):
-            # A hidden native axis drops its whole reserve and the other axis's end
-            # tick label is clipped (engine request R4); axis("off") hides both.
-            _reject(
-                f"{context}: independently hidden X or Y axes are unsupported until native reserves keep tick-label overflow (engine request R4); axis('off') is supported"
-            )
+            _reject(f"{context}: independently hidden axes on static scales are unsupported")
         infrastructure = {id(a) for a in (ax.patch, ax.xaxis, ax.yaxis, *ax.spines.values())}
         infrastructure |= {
             id(t) for t in (ax.title, getattr(ax, "_left_title"), getattr(ax, "_right_title"))
@@ -3376,16 +3373,38 @@ def compile_figure(source: Any) -> CompiledFigure:
                     side, tick_marks, tick_labels = _guide_side(mpl_axis, axis.id)
                 elif twin is not None:
                     side = twins.default_side(ax)
-                if not ax.axison or curved:  # axis("off"), or guides recorded (static_xform).
+                if not ax.axison or curved or not mpl_axis.get_visible():
+                    # Axis.set_visible hides its decorations, but the Axes still draws
+                    # the spine. axis("off") suppresses both. Curved guides are recorded.
+                    spine = spine_name(side)
+                    show_spine = bool(
+                        ax.axison
+                        and not curved
+                        and ax.get_frame_on()
+                        and ax.spines[spine].get_visible()
+                    )
+                    style = AxisGuideStyle()
+                    if show_spine:
+                        style = replace(
+                            _guide_dashes(
+                                ax, mpl_axis, spine, f"{axis.id}:{name}", snapshot.dpi, False
+                            ),
+                            **axis_style_sizes(ax, name, snapshot.dpi, spine=spine),
+                        )
                     guides.append(
                         AxisGuide(
                             f"mpl:guide:{axis.source_index}:{name}",
                             view_id,
                             dimension,
                             side,
-                            visible=False,
-                            spine_visible=False,
+                            visible=show_spine,
+                            spine_visible=show_spine,
+                            tick_marks_visible=False,
+                            tick_labels_visible=False,
+                            grid_visible=False,
+                            minor_grid_visible=False,
                             tick_spec=TickSpec(kind=TickSpecKind.NONE, target_count=None),
+                            style=style,
                             **twins.guide_domain(ax),
                         )
                     )

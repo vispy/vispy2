@@ -36,11 +36,12 @@ Fixed numeric ticks can use stock percent and engineering formatters when the la
 
 Axis guides support:
 - `axis("off")`, which hides both axes with their spines, ticks, labels and grid; the panel title stays;
+- `ax.xaxis.set_visible(False)` and `ax.yaxis.set_visible(False)` on ordinary Cartesian plots, separately or together. Each hidden axis loses its ticks, labels and grid. Its spine remains visible if the frame and that spine are visible. The title and view ranges stay unchanged.
 - hidden bottom/left spines;
 - an X-only or Y-only grid;
 - an axis without major ticks (`set_xticks([])` or `NullLocator`). It keeps its spine and axis label and draws no ticks, tick labels or grid lines.
 
-Independently hiding X or Y remains unsupported while the visible axis can lose its end tick labels at the panel edge (R4).
+Independently hiding an axis on a static function scale remains unsupported.
 
 Hidden or partially hidden tick labels/marks are rejected as well. Ticks on the top or right side are covered in [twin and secondary axes](#twin-and-secondary-axes).
 

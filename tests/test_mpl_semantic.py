@@ -148,29 +148,25 @@ def test_unsupported_content_fails_without_raster_fallback(unsupported):
 
 
 @pytest.mark.parametrize("feature", ["hidden_axis", "labelled_no_ticks", "labelled_empty_ticks"])
-def test_hidden_axis_refused_but_empty_ticks_keep_the_label(feature):
+def test_hidden_axis_drops_label_but_empty_ticks_keep_it(feature):
     from matplotlib.figure import Figure
     from matplotlib.ticker import NullLocator
-    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+    from vispy2.mpl_bridge import compile_figure
 
     figure = Figure()
     ax = figure.subplots()
     ax.scatter([0, 1], [1, 0], edgecolors="none")
+    ax.set_xlabel("x")
     if feature == "hidden_axis":
         ax.xaxis.set_visible(False)
     elif feature == "labelled_no_ticks":
         ax.xaxis.set_major_locator(NullLocator())
-        ax.set_xlabel("x")
     else:
         ax.set_xticks([])
-        ax.set_xlabel("x")
-    if feature == "hidden_axis":
-        with pytest.raises(SemanticImportError, match="R4"):
-            compile_figure(figure)
-    else:
-        guide = compile_figure(figure).scene.axis_guides[0]
-        assert guide.visible and guide.label_text == "x"
-        assert guide.tick_spec.kind.value == "none"
+    guide = compile_figure(figure).scene.axis_guides[0]
+    assert guide.visible and guide.spine_visible
+    assert guide.label_text == (None if feature == "hidden_axis" else "x")
+    assert guide.tick_spec.kind.value == "none"
 
 
 def test_solid_line_preserves_gaps_width_caps_and_detached_data():

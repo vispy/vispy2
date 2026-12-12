@@ -62,8 +62,21 @@ def test_hidden_spines():
 @pytest.mark.parametrize(
     ("build", "match"),
     [
-        (lambda ax: ax.xaxis.set_visible(False), "R4"),
-        (lambda ax: ax.yaxis.set_visible(False), "R4"),
+        (
+            lambda ax: (ax.xaxis.set_visible(False), ax.spines["bottom"].set_bounds(0, 1)),
+            "bottom spine bounds",
+        ),
+        (
+            lambda ax: (ax.yaxis.set_visible(False), ax.spines["left"].set_position("zero")),
+            "left spine position",
+        ),
+        (
+            lambda ax: (
+                ax.set_xscale("function", functions=(lambda x: x, lambda x: x)),
+                ax.yaxis.set_visible(False),
+            ),
+            "hidden axes on static scales",
+        ),
         (lambda ax: ax.set_visible(False), "hidden axes"),
     ],
 )
@@ -122,3 +135,86 @@ def test_endpoint_label_without_ticks(dimension):
     assert guide.label_text == "Time"
     assert guide.label_position is GuideLabelPosition.END
     assert guide.visible and guide.spine_visible and not guide.grid_visible
+
+
+@pytest.mark.parametrize(("hidden", "side"), [("x", "bottom"), ("y", "left")])
+@pytest.mark.parametrize("spine_visible", [True, False])
+def test_hidden_axis_keeps_only_its_independent_spine(hidden, side, spine_visible):
+    from gsp.protocol import TickSpecKind
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    fig = Figure(dpi=144)
+    ax = fig.subplots()
+    ax.plot([0, 1], [1, 0])
+    ax.set(xlim=(1, 0), ylim=(1, 0), xlabel="x", ylabel="y", title="Descending")
+    ax.set_xticks([0, 1], labels=["begin", "end"])
+    ax.set_yticks([0, 1], labels=["begin", "end"])
+    ax.grid(True)
+    axis = ax.xaxis if hidden == "x" else ax.yaxis
+    axis.set_visible(False)
+    ax.spines[side].set(visible=spine_visible, color="red", linewidth=2, linestyle="--")
+    scene = compile_figure(fig).scene
+    (view,) = scene.views2d
+    assert view.x_range == view.y_range == (1, 0)
+    assert [title.text for title in scene.panel_text_guides] == ["Descending"]
+    guides = {g.dimension.value: g for g in scene.axis_guides}
+    guide = guides.pop(hidden)
+    assert guide.side.value == side
+    assert guide.visible == guide.spine_visible == spine_visible
+    assert guide.label_text is None and guide.tick_spec.kind is TickSpecKind.NONE
+    assert not guide.grid_visible and not guide.minor_grid_visible
+    assert not guide.tick_marks_visible and not guide.tick_labels_visible
+    if spine_visible:
+        assert guide.style.spine_rgba == (1, 0, 0, 1)
+        assert guide.style.spine_width_px == 4
+        assert guide.style.spine_dash is not None
+    (other,) = guides.values()
+    assert other.visible and other.label_text == other.dimension.value
+    assert other.tick_marks_visible and other.tick_labels_visible and other.grid_visible
+    assert other.tick_spec.explicit_labels == ("begin", "end")
+    assert not axis.get_visible()
+
+
+@pytest.mark.parametrize("frame", [False, True])
+def test_both_axes_hidden_follow_frame(frame):
+    from gsp.protocol import TickSpecKind
+
+    def build(ax):
+        ax.set_frame_on(frame)
+        ax.grid(True)
+        ax.xaxis.set_visible(False)
+        ax.yaxis.set_visible(False)
+
+    guides, _ = _guides(build)
+    assert set(guides) == {"x", "y"}
+    for guide in guides.values():
+        assert guide.visible == guide.spine_visible == frame
+        assert guide.tick_spec.kind is TickSpecKind.NONE and not guide.grid_visible
+
+
+@pytest.mark.parametrize("hidden", ["host", "twin"])
+def test_hidden_axis_on_a_twin_keeps_domain_and_shared_axis_owner(hidden):
+    from gsp.protocol import TickSpecKind
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    fig = Figure()
+    host = fig.subplots()
+    host.plot([0, 1], [0, 1])
+    twin = host.twinx()
+    twin.plot([0, 1], [10, 20])
+    host.set(xlabel="shared", ylabel="host")
+    twin.set_ylabel("twin")
+    (host if hidden == "host" else twin).yaxis.set_visible(False)
+    scene = compile_figure(fig).scene
+    (domain,) = scene.axis_domains
+    guides = {g.side.value: g for g in scene.axis_guides}
+    assert len(scene.axis_guides) == 3 and guides["bottom"].label_text == "shared"
+    assert guides["right"].domain_id == domain.id
+    assert guides["left"].domain_id is None
+    for side, owner in (("left", "host"), ("right", "twin")):
+        guide = guides[side]
+        assert guide.visible and guide.spine_visible
+        assert guide.label_text == (None if owner == hidden else owner)
+        assert (guide.tick_spec.kind is TickSpecKind.NONE) == (hidden == owner)

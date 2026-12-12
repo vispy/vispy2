@@ -334,7 +334,7 @@ CASES = (
             capture_size=(1000, 800),
             limitations=(
                 "Independent axes with native theme, ticks and guide reserves; no pixel-parity claim. axis('off') panels use the whole panel natively.",
-                "Labelled no-tick axes and a single hidden axis stay refused (Datoviz requests R3/R4).",
+                "Empty tick records retain axis labels. Hiding an individual Cartesian axis keeps its visible spine.",
             ),
         )
         for name, title in (

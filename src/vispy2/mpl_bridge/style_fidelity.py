@@ -173,11 +173,18 @@ def axis_style_sizes(ax: Any, name: str, dpi: float, *, spine: str | None = None
     draws.
     """
     axis = ax.xaxis if name == "x" else ax.yaxis
+    px = float(dpi) / 72.0
+    sizes: dict[str, Any] = {}
+    drawn = ax.spines[spine or ("bottom" if name == "x" else "left")]
+    if drawn.get_visible():
+        if not _same_color(drawn.get_edgecolor(), _default("axes.edgecolor")):
+            sizes["spine_rgba"] = _rgba(drawn.get_edgecolor())
+        if not _same_number(drawn.get_linewidth(), _default("axes.linewidth")):
+            sizes["spine_width_px"] = float(drawn.get_linewidth()) * px
     ticks = axis.get_major_ticks() if axis.get_visible() else []
     if not ticks:
-        return {}
-    tick, prefix, px = ticks[0], f"{name}tick", float(dpi) / 72.0
-    sizes: dict[str, Any] = {}
+        return sizes
+    tick, prefix = ticks[0], f"{name}tick"
     mark = _shown_mark(tick)
     if mark.get_visible():
         if not _same_number(mark.get_markeredgewidth(), _default(f"{prefix}.major.width")):
@@ -214,12 +221,6 @@ def axis_style_sizes(ax: Any, name: str, dpi: float, *, spine: str | None = None
             and _same_number(default_alpha if alpha is None else alpha, default_alpha)
         ):
             sizes["grid_rgba"] = _rgba(gridline.get_color(), alpha)
-    drawn = ax.spines[spine or ("bottom" if name == "x" else "left")]
-    if drawn.get_visible():
-        if not _same_color(drawn.get_edgecolor(), _default("axes.edgecolor")):
-            sizes["spine_rgba"] = _rgba(drawn.get_edgecolor())
-        if not _same_number(drawn.get_linewidth(), _default("axes.linewidth")):
-            sizes["spine_width_px"] = float(drawn.get_linewidth()) * px
     return sizes
 
 

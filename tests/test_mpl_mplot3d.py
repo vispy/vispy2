@@ -662,6 +662,149 @@ def test_guide_labels_ticks_panes_grid_and_title():
     assert scene.panel_text_guides == ()
 
 
+def test_linear_locator_surface_keeps_ticks_on_camera_changes():
+    fig, ax = _axes()
+    x, y = np.meshgrid(np.linspace(-1, 1, 5), np.linspace(-1, 1, 5))
+    colors = np.where(np.indices(x.shape).sum(axis=0) % 2, "r", "b")
+    ax.plot_surface(x, y, x * y, facecolors=colors, linewidth=0)
+    ax.set_zlim(-1, 1)
+    locator = matplotlib.ticker.LinearLocator(6)
+    ax.zaxis.set_major_locator(locator)
+    limits = axes_data_box(ax).limits
+    specs = []
+    for elevation, azimuth in [(30, -60), (50, 25)]:
+        ax.view_init(elevation, azimuth)
+        scene = compile_figure(fig).scene
+        assert scene.views3d[0].data_box.limits == limits == axes_data_box(ax).limits
+        assert ax.zaxis.get_major_locator() is locator
+        fig.canvas.draw()
+        spec = scene.axes3d_guides[0].axes[2].tick_spec
+        assert spec.kind is TickSpecKind.EXPLICIT
+        assert spec.explicit_values == tuple(ax.get_zticks()) == tuple(np.linspace(-1, 1, 6))
+        assert spec.explicit_labels == tuple(label.get_text() for label in ax.get_zticklabels())
+        specs.append(spec)
+    assert specs[0] == specs[1]
+
+
+def test_linear_locator_retains_stock_formatted_labels_and_capacity():
+    fig, ax = _axes()
+    ax.plot([0, 1], [0, 1], [0, 1])
+    ax.set_xlim(0, 1)
+    ax.xaxis.set_major_locator(matplotlib.ticker.LinearLocator(64))
+    ax.xaxis.set_major_formatter("{x:.3f} m")
+    spec = compile_figure(fig).scene.axes3d_guides[0].axes[0].tick_spec
+    assert spec.explicit_labels == tuple(f"{v:.3f} m" for v in np.linspace(0, 1, 64))
+
+
+@pytest.mark.parametrize("case", ["offset", "math", "hidden", "minor", "presets", "shared", "long"])
+def test_linear_locator_rejects_unrepresentable_ticks(case):
+    fig, ax = _axes()
+    ax.plot([0, 1], [0, 1], [0, 1])
+    locator = matplotlib.ticker.LinearLocator(5)
+    ax.xaxis.set_major_locator(locator)
+    if case == "offset":
+        ax.set_xlim(1e8, 1e8 + 1)
+    elif case == "math":
+        ax.xaxis.set_major_formatter("${x:.1f}$")
+    elif case == "hidden":
+        ax.xaxis.get_major_ticks()[0].label1.set_visible(False)
+    elif case == "minor":
+        ax.xaxis.set_minor_locator(matplotlib.ticker.AutoMinorLocator())
+    elif case == "long":
+        ax.xaxis.set_major_formatter("{x:.1f}" + "µ" * 64)
+    elif case == "presets":
+        locator.presets = {(0, 1): [0, 0.1, 1]}
+    else:
+        ax.yaxis.set_major_locator(locator)
+    with pytest.raises(Mplot3DImportError, match="offset text" if case == "offset" else "tick"):
+        compile_figure(fig)
+
+
+@pytest.mark.parametrize(
+    "case", ["locator", "override", "formatter", "minor", "count", "empty", "presets"]
+)
+def test_linear_locator_preflight_before_capture_or_draw(case):
+    fig, ax = _axes()
+    ax.plot([0, 1], [0, 1], [0, 1])
+
+    def forbidden(*args):
+        pytest.fail("unexpected tick callback or draw")
+
+    class Custom(matplotlib.ticker.LinearLocator):
+        __call__ = forbidden
+
+    class Presets(dict):
+        __contains__ = forbidden
+
+    locator = Custom() if case == "locator" else matplotlib.ticker.LinearLocator()
+    ax.zaxis.set_major_locator(locator)
+    if case == "override":
+        locator.tick_values = forbidden
+    elif case == "formatter":
+        ax.zaxis.set_major_formatter(forbidden)
+    elif case == "minor":
+        ax.yaxis.set_minor_formatter(forbidden)
+    elif case == "count":
+        locator.numticks = 65
+    elif case == "empty":
+        locator.numticks = 0
+    elif case == "presets":
+        locator.presets = Presets()
+    fig.draw_without_rendering = forbidden
+    with pytest.raises(Mplot3DImportError, match="mpl.mplot3d.ticks.unsupported"):
+        compile_figure(fig)
+
+
+def test_completed_tight_layout_preserves_two_one_direction_wireframes():
+    fig, axes = plt.subplots(2, 1, figsize=(7, 10), subplot_kw={"projection": "3d"})
+    x, y = np.meshgrid(np.linspace(0, 1, 7), np.linspace(0, 1, 6))
+    wires = []
+    for ax, rows, cols in zip(axes, (2, 0), (0, 2)):
+        wires.append(ax.plot_wireframe(x, y, x - y, rstride=rows, cstride=cols))
+        ax.set_title(f"Strides {rows}, {cols}")
+    fig.tight_layout()
+    engine = fig.get_layout_engine()
+    before = [ax.get_position().bounds for ax in axes]
+    scene = compile_figure(fig).scene
+    assert fig.get_layout_engine() is engine
+    assert [ax.get_position().bounds for ax in axes] == before
+    paths = [v for v in scene.visuals if isinstance(v, PathVisual)]
+    assert len(paths) == len(scene.views3d) == 2
+    for path, wire in zip(paths, wires):
+        assert np.array_equal(path.positions, np.concatenate(wire._segments3d))
+    top, bottom = [p.allocation_rect for p in scene.panel_layout.placements]
+    assert top.top + top.height <= bottom.top
+    assert len([v for v in scene.visuals if isinstance(v, TextVisual)]) == 2
+
+
+@pytest.mark.parametrize("case", ["tight", "constrained", "override", "subclass", "overlap"])
+def test_3d_layout_refuses_live_custom_and_unsafe_placements(case):
+    from matplotlib.layout_engine import PlaceHolderLayoutEngine
+
+    fig, ax = _axes()
+    ax.plot([0, 1], [0, 1], [0, 1])
+
+    def forbidden(*args):
+        pytest.fail("unexpected layout engine execution")
+
+    class Custom(PlaceHolderLayoutEngine):
+        execute = forbidden
+
+    if case in ("tight", "constrained"):
+        fig.set_layout_engine(case)
+        fig.draw_without_rendering = forbidden
+    elif case == "subclass":
+        fig.set_layout_engine(Custom(True, True))
+    else:
+        fig.tight_layout()
+        if case == "override":
+            fig.get_layout_engine().execute = forbidden
+        else:
+            fig.add_axes(ax.get_position(), projection="3d")
+    with pytest.raises(Mplot3DImportError, match="mpl.mplot3d.layout.unsupported"):
+        compile_figure(fig)
+
+
 def test_axis_off_keeps_the_box_without_a_guide():
     fig, ax = _axes()
     ax.plot([0, 1], [0, 1], [0, 1])

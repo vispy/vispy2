@@ -77,6 +77,7 @@ MPLOT3D_DEPTH_DIAGNOSTIC = "mpl.mplot3d.depth.native"
 MPLOT3D_TRANSPARENCY_DIAGNOSTIC = "mpl.mplot3d.transparency.wboit_adapted"
 DEPTH_ORDER_CAPABILITY = "view3d.depth_order.v1"
 _MAX_EXPLICIT_TICKS = 64
+_MAX_TICK_LABEL_BYTES = 127  # DVZ_AXES3D_LABEL_SIZE includes the terminating NUL.
 _NO_STYLE = (None, "None", "none", "", " ")
 
 
@@ -229,8 +230,36 @@ def _preserve_contours(axes: list[Any]) -> Iterator[None]:
             vars(artist).update(state)
 
 
+def _preflight_ticks(axis: Any, context: str) -> None:
+    """Source capture can already evaluate tickers while traversing the artist tree."""
+    from matplotlib.ticker import LinearLocator, NullLocator
+
+    from .semantic import _check_tick_callbacks
+
+    if axis.get_converter() is not None:
+        _refuse("units", f"{context}: unit converters are unsupported")
+    try:
+        _check_tick_callbacks(axis, context)
+    except SemanticImportError as exc:
+        _refuse("ticks", str(exc))
+    locator = axis.get_major_locator()
+    if type(axis.get_minor_locator()) is LinearLocator:
+        _refuse("ticks", f"{context}: LinearLocator is supported only for major ticks")
+    if type(locator) is LinearLocator:
+        # Presets can bypass both the count and the evenly spaced interval, and
+        # their mapping can run user code even on an otherwise stock locator.
+        if type(locator.presets) is not dict or locator.presets or locator.axis is not axis:
+            _refuse("ticks", f"{context}: expected an unshared LinearLocator without presets")
+        count = locator.numticks
+        if type(count) is not int or not 1 <= count <= _MAX_EXPLICIT_TICKS:
+            _refuse("ticks", f"{context}: LinearLocator requires 1 to {_MAX_EXPLICIT_TICKS} ticks")
+        if type(axis.get_minor_locator()) is not NullLocator:
+            _refuse("ticks", f"{context}: minor ticks are unsupported in 3D")
+
+
 def _preflight(source: Any) -> list[Any]:
     from matplotlib.figure import Figure
+    from matplotlib.layout_engine import PlaceHolderLayoutEngine
     from mpl_toolkits.mplot3d.axes3d import Axes3D
 
     from .mplot3d_camera import untested_version_reason
@@ -255,8 +284,16 @@ def _preflight(source: Any) -> list[Any]:
                 "figure_title" if child is getattr(source, "_suptitle", None) else "figure_artist"
             )
             _refuse(what, f"figure-level {type(child).__name__} artists are unsupported")
-    if source.get_layout_engine() is not None:
-        _refuse("layout", "layout engines are unsupported for 3D figures")
+    engine = source.get_layout_engine()
+    # tight_layout() leaves an inert compatibility marker. Its completed boxes
+    # still pass the same panel containment and overlap checks as manual positions.
+    if engine is not None and not (
+        type(engine) is PlaceHolderLayoutEngine
+        and "execute" not in vars(engine)
+        and engine.adjust_compatible is True
+        and engine.colorbar_gridspec is True
+    ):
+        _refuse("layout", "active or custom layout engines are unsupported for 3D figures")
     from .style_fidelity import figure_style_reasons
 
     for message in figure_style_reasons(source):
@@ -286,6 +323,7 @@ def _preflight(source: Any) -> list[Any]:
                     f"{context}: {name} axis scale {getattr(ax, f'get_{name}scale')()!r}; "
                     "only linear 3D scales are supported",
                 )
+            _preflight_ticks(getattr(ax, f"{name}axis"), f"{context}:{name}axis")
         if ax.get_shared_x_axes().get_siblings(ax) != [ax] or (
             ax.get_shared_y_axes().get_siblings(ax) != [ax]
         ):
@@ -884,20 +922,24 @@ def _guide_text(text: Any, context: str) -> tuple[str, TextMarkup]:
 
 def _tick_spec(axis: Any, limits: tuple[float, float], context: str) -> TickSpec:
     """Auto ticks follow the native camera; script-fixed ticks travel as explicit values."""
-    from matplotlib.ticker import AutoLocator, FixedLocator, NullLocator, ScalarFormatter
+    from matplotlib.ticker import AutoLocator, FixedLocator, LinearLocator, ScalarFormatter
 
     locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
     if type(locator) is AutoLocator and type(formatter) is ScalarFormatter:
         return TickSpec(TickSpecKind.AUTO_LINEAR_NICE_V0)
-    if type(locator) is not FixedLocator:
+    if type(locator) not in (FixedLocator, LinearLocator):
         _refuse(
             "ticks",
             f"{context}: tick locator {type(locator).__name__} is unsupported; "
-            "use the default or set_[xyz]ticks",
+            "use the default, LinearLocator or set_[xyz]ticks",
         )
     lo, hi = limits
     values = [float(v) for v in axis.get_majorticklocs() if lo <= v <= hi]
-    if type(locator) is NullLocator or not values:
+    if type(locator) is LinearLocator and (
+        tuple(axis.get_view_interval()) != limits or len(values) != locator.numticks
+    ):
+        _refuse("ticks", f"{context}: LinearLocator must resolve inside the unchanged data box")
+    if not values:
         # GSP draws an axis line, ticks and labels together (Axis3DSpec.axis_visible).
         _refuse("ticks", f"{context}: an axis line without ticks has no native equivalent")
     if len(values) > _MAX_EXPLICIT_TICKS:
@@ -910,8 +952,15 @@ def _tick_spec(axis: Any, limits: tuple[float, float], context: str) -> TickSpec
         _refuse("text", f"{context}: TeX/math tick labels are unsupported")
     from .mathtext import plain_tick_labels
 
-    labels = list(plain_tick_labels(tuple(labels), axis.get_ticklabels(), context))
-    return TickSpec(TickSpecKind.EXPLICIT, tuple(values), tuple(labels))
+    artists = axis.get_ticklabels()
+    if type(locator) is LinearLocator and [artist.get_text() for artist in artists] != labels:
+        _refuse("ticks", f"{context}: expected one visible label per LinearLocator tick")
+    plain = plain_tick_labels(tuple(labels), artists, context)
+    if type(locator) is LinearLocator and any(
+        "\x00" in label or len(label.encode("utf-8")) > _MAX_TICK_LABEL_BYTES for label in plain
+    ):
+        _refuse("ticks", f"{context}: LinearLocator tick labels exceed native string capacity")
+    return TickSpec(TickSpecKind.EXPLICIT, tuple(values), plain)
 
 
 def _is_math_label(label: str) -> bool:
@@ -1052,6 +1101,8 @@ def _panel_rects(
     cells = []
     exact = []
     for i, (x0, y0, x1, y1) in enumerate(boxes):
+        if not (x0 < x1 and y0 < y1):
+            _refuse("layout", f"axes:{i}: 3D axes must have positive extent")
         if x0 < -1e-6 or y0 < -1e-6 or x1 > width + 1e-6 or y1 > height + 1e-6:
             _refuse("layout", f"axes:{i}: 3D axes extending beyond the figure are unsupported")
         cell = [0.0, 0.0, width, height]

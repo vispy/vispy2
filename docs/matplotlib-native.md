@@ -143,11 +143,19 @@ approximation is not emulated, so intersecting surfaces cut correctly.
 The native guide owns panes, grids, tick labels and axis labels. Labels follow
 their native placement rule: for example, Z ticks sit on the leftmost projected
 edge. Ticks are native camera-dependent auto ticks unless the script set them
-explicitly. Automatic tick labels show absolute values. Matplotlib's offset text
+explicitly. A stock major `LinearLocator` without presets also becomes explicit
+ticks. Its 1 to 64 values and visible plain labels stay fixed as the camera
+moves around the imported data box. Each locator must belong to one axis.
+Minor ticks, offset text and labels exceeding 127 UTF-8 bytes are refused
+on this path. Automatic tick labels show absolute values. Matplotlib's offset text
 (such as `+1e5`) is not drawn, and the importer reports that as an adaptation.
 Titles are native text at Matplotlib's title anchor. Each panel clips its guide
 text. In tightly packed multi-axes figures, a label that Matplotlib would let
 spill into the neighbouring axes can therefore be cut at the panel edge.
+
+A completed one-shot `fig.tight_layout()` can leave a stock inactive placeholder.
+The importer keeps the resulting axes boxes when they fit inside the figure and
+the panels do not overlap. Active layout engines remain unsupported.
 
 Rejected with a stable `mpl.mplot3d.*.unsupported` code (there is no 2D or
 raster fallback):
@@ -166,7 +174,8 @@ raster fallback):
 - filled or labelled contours, custom clipping, dashed or translucent contours,
   and closed loops with non-round joins;
 - `text`, `bar3d`, `voxels` and `quiver`;
-- math tick labels and non-default tick locators (math axis labels and titles carry
+- math tick labels and major locators other than `AutoLocator`, `FixedLocator`
+  and the supported `LinearLocator` (math axis labels and titles carry
   GSP `MATHTEXT`; see [math text](matplotlib-semantic.md#math-text));
 - untested Matplotlib versions (`mpl.mplot3d.version.untested`).
 

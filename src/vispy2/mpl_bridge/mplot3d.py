@@ -9,7 +9,11 @@ A figure whose axes are all stock ``Axes3D`` becomes one GSP ``View3D`` panel pe
 - one ``Axes3DGuide`` per axes: the native engine draws and orients the panes, grids, axis
   lines, ticks and labels from the live camera. This importer never draws or projects them;
 - data visuals keep their source colours, widths and marker sizes and are drawn with real
-  depth instead of Matplotlib's painter sorting (the approved ``C-3D-DEPTH`` order).
+  depth instead of Matplotlib's painter sorting (the approved ``C-3D-DEPTH`` order);
+- translucent filled surfaces keep their RGBA alpha and need a session that advertises
+  ``view3d.depth_order.v1``: the native engine blends them with weighted order-independent
+  transparency, labels on top (ARCH-3D-1 section D), and the report says overlaps are
+  approximate (``mpl.mplot3d.transparency.wboit_adapted``).
 
 Anything without an exact native equivalent is refused with a stable code
 ``mpl.mplot3d.<what>.unsupported``; nothing is flattened, rasterised or approximated.
@@ -57,12 +61,15 @@ from .semantic import CompiledFigure, SemanticDiagnostic, SemanticImportError
 
 __all__ = [
     "MPLOT3D_DEPTH_DIAGNOSTIC",
+    "MPLOT3D_TRANSPARENCY_DIAGNOSTIC",
     "Mplot3DImportError",
     "compile_mplot3d_figure",
     "is_mplot3d_figure",
 ]
 
 MPLOT3D_DEPTH_DIAGNOSTIC = "mpl.mplot3d.depth.native"
+MPLOT3D_TRANSPARENCY_DIAGNOSTIC = "mpl.mplot3d.transparency.wboit_adapted"
+DEPTH_ORDER_CAPABILITY = "view3d.depth_order.v1"
 _MAX_EXPLICIT_TICKS = 64
 _NO_STYLE = (None, "None", "none", "", " ")
 
@@ -221,12 +228,21 @@ def _float64(values: Any) -> Any:
 
 
 def _opaque(rgba: Any, context: str) -> None:
+    """Lines, markers and wireframes: no weighted-transparency variant exists for them."""
     if np.any(np.asarray(rgba, dtype=np.float64)[..., 3] != 1.0):
         raise Mplot3DImportError(
             "mpl.mplot3d.transparency.unsupported",
-            f"{context}: translucent 3D data needs order-independent transparency "
-            "(view3d.depth_order.v1), which no GSP adapter advertises yet",
+            f"{context}: translucent 3D lines, markers and wireframes are unsupported; only "
+            f"filled surfaces take weighted transparency ({DEPTH_ORDER_CAPABILITY})",
         )
+
+
+def _translucent(visual: Any) -> bool:
+    return (
+        isinstance(visual, MeshVisual)
+        and visual.color is not None
+        and bool(np.any(np.asarray(visual.color)[..., 3] < 255))
+    )
 
 
 def _check_artist(artist: Any, context: str) -> None:
@@ -444,6 +460,10 @@ def _polygons(artist: Any, visual_id: str, context: str) -> list[Any]:
     or light-shaded colour, in source order), and is fanned into triangles. Matplotlib
     sorts polygons back to front instead; the approved native order draws them with real
     depth, so crossing surfaces cut each other correctly.
+
+    Translucent colours keep their alpha. Such a mesh tests depth against opaque data but
+    does not write it: the session blends translucent fragments order-independently, and
+    ``require_mplot3d_capabilities`` refuses sessions that cannot.
     """
     _check_artist(artist, context)
     if not artist.get_visible():
@@ -465,7 +485,6 @@ def _polygons(artist: Any, visual_id: str, context: str) -> list[Any]:
     colors = np.broadcast_to(colors.reshape(-1, 4), (len(faces), 4)) if len(colors) == 1 else colors
     if len(colors) != len(faces):
         _refuse("poly3d", f"{context}: face colours do not match the polygons")
-    _opaque(colors, context)
     edges = np.asarray(artist._edgecolor3d, dtype=np.float64).reshape(-1, 4)
     widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
     if edges.size and np.any(edges[:, 3] > 0) and np.any(widths > 0):
@@ -498,6 +517,7 @@ def _polygons(artist: Any, visual_id: str, context: str) -> list[Any]:
     painted = area2 > 0
     if not painted.any():
         return []
+    translucent = bool(np.any(_rgba8(colors[keep])[:, 3] < 255))
     return [
         MeshVisual(
             visual_id,
@@ -509,7 +529,7 @@ def _polygons(artist: Any, visual_id: str, context: str) -> list[Any]:
             shading=MeshShading.UNLIT_RGBA,
             face_culling=FaceCulling.NONE,
             depth_test=DepthMode.ENABLED,
-            depth_write=DepthMode.ENABLED,
+            depth_write=DepthMode.DISABLED if translucent else DepthMode.ENABLED,
         )
     ]
 
@@ -944,6 +964,19 @@ def _compile_axes(
             visuals += _polygons(child, visual_id, where)
         else:
             visuals += _segments(child, visual_id, dpi, where)
+    translucent = [visual.id for visual in visuals if _translucent(visual)]
+    if translucent:
+        report.append(
+            SemanticDiagnostic(
+                MPLOT3D_TRANSPARENCY_DIAGNOSTIC,
+                f"Translucent surfaces {translucent} keep their source RGBA alpha and use "
+                "native weighted blended transparency: they are hidden by nearer opaque data, "
+                "but where translucent surfaces overlap the colour is a weighted average, not "
+                "Matplotlib's back-to-front polygon sort, so overlaps can look different. Axis "
+                "lines, ticks and labels draw after the transparent pass.",
+                context,
+            )
+        )
     title = _title(ax, f"mpl:title:{index}", rect, dpi, context)
     if title is not None:
         report.append(
@@ -1065,4 +1098,11 @@ def require_mplot3d_capabilities(host: Any, scene: Scene) -> None:
         raise Mplot3DImportError(
             "mpl.mplot3d.capability.missing",
             "the GSP session does not advertise " + "; ".join(missing),
+        )
+    translucent = [visual.id for visual in scene.visuals if _translucent(visual)]
+    if translucent and not host.capabilities.supports_view3d_capability(DEPTH_ORDER_CAPABILITY):
+        raise Mplot3DImportError(
+            "mpl.mplot3d.transparency.unsupported",
+            f"translucent surfaces {translucent} need order-independent transparency, and the "
+            f"GSP session does not advertise {DEPTH_ORDER_CAPABILITY}",
         )

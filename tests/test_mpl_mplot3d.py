@@ -427,7 +427,13 @@ REFUSALS = [
     ("line", lambda ax: ax.plot([0, 1], [0, 1], [0, 1], "--")),
     ("legend", lambda ax: (ax.plot([0, 1], [0, 1], [0, 1], label="a"), ax.legend())),
     ("poly3d", lambda ax: _surface(ax, edgecolor="k", linewidth=0.5)),
-    ("transparency", lambda ax: _surface(ax, alpha=0.5)),
+    (
+        "transparency",
+        lambda ax: ax.plot_wireframe(
+            *np.meshgrid([0.0, 1.0], [0.0, 1.0]), np.array([[0.0, 1.0], [1.0, 0.0]]), alpha=0.5
+        ),
+    ),
+    ("poly3d", lambda ax: _surface(ax, alpha=0.5, edgecolor="k", linewidth=0.5)),
     ("contour", lambda ax: ax.contour(*np.meshgrid([0, 1], [0, 1]), [[0, 1], [1, 2]])),
     ("text", lambda ax: ax.text(0, 0, 0, "label")),
     ("text", lambda ax: (ax.plot([0, 1], [0, 1], [0, 1]), ax.set_xticks([0, 1], ["$a$", "$b$"]))),
@@ -509,6 +515,93 @@ def test_sessions_without_native_3d_capabilities_refuse_by_name(advertised, expe
         require_mplot3d_capabilities(host, scene)
     full = SimpleNamespace(capabilities=_Capabilities(("view3d.data_box.v1", "guide.axes3d.v1")))
     require_mplot3d_capabilities(full, scene)
+
+
+def _translucent_surfaces(order=("a", "b")):
+    """Two crossing plot_surface calls with nonuniform per-face alpha."""
+    fig, ax = _axes(figsize=(6.4, 4.8), dpi=100)
+    x, y = np.meshgrid(np.linspace(-1, 1, 7), np.linspace(-1, 1, 7))
+    alphas = np.linspace(0.35, 0.65, 36).reshape(6, 6)
+    reds = np.zeros((6, 6, 4))
+    reds[..., 0], reds[..., 1], reds[..., 3] = 0.85, 0.15, alphas
+    surfaces = {}
+    for name in order:
+        if name == "a":
+            surfaces[name] = ax.plot_surface(x, y, 0.5 * x, facecolors=reds, linewidth=0)
+        else:
+            surfaces[name] = ax.plot_surface(
+                x, y, -0.5 * x, color=(0.1, 0.25, 0.9, 0.45), linewidth=0
+            )
+    return fig, ax, surfaces
+
+
+def test_translucent_surface_keeps_source_rgba_and_reports_the_weighted_adaptation():
+    from vispy2.mpl_bridge.mplot3d import MPLOT3D_TRANSPARENCY_DIAGNOSTIC
+
+    fig, ax, surfaces = _translucent_surfaces()
+    sources = {name: s._faces.copy() for name, s in surfaces.items()}
+    compiled = compile_figure(fig)
+    meshes = [v for v in compiled.scene.visuals if isinstance(v, MeshVisual)]
+    assert [m.id for m in meshes] == ["mpl:artist:0:0", "mpl:artist:0:1"]
+    for mesh, name in zip(meshes, ("a", "b")):
+        quads = surfaces[name]._faces
+        assert np.array_equal(quads, sources[name])  # the source is left as it was
+        assert np.array_equal(mesh.positions, quads.reshape(-1, 3))
+        assert mesh.positions.dtype == np.float64 and len(mesh.faces) == 2 * len(quads)
+        expected = np.rint(np.repeat(surfaces[name]._facecolor3d, 2, axis=0) * 255)
+        assert np.array_equal(mesh.color, expected.astype(np.uint8))
+        assert mesh.depth_test is DepthMode.ENABLED and mesh.depth_write is DepthMode.DISABLED
+    assert len(np.unique(meshes[0].color[:, 3])) > 10  # nonuniform alpha is kept per face
+    (note,) = [d for d in compiled.report if d.code == MPLOT3D_TRANSPARENCY_DIAGNOSTIC]
+    assert "weighted" in note.message and "labels" in note.message
+
+
+def test_opaque_surface_keeps_depth_write_and_reports_no_transparency():
+    fig, ax = _axes()
+    _surface(ax, cmap="viridis", linewidth=0)
+    compiled = compile_figure(fig)
+    (mesh,) = [v for v in compiled.scene.visuals if isinstance(v, MeshVisual)]
+    assert mesh.depth_write is DepthMode.ENABLED and np.all(mesh.color[:, 3] == 255)
+    assert not [d for d in compiled.report if "transparency" in d.code]
+
+
+@pytest.mark.parametrize(
+    "advertised",
+    [(), ("view3d.data_box.v1", "guide.axes3d.v1")],
+    ids=["no-3d", "old-3d-runtime"],
+)
+def test_translucent_surfaces_need_the_depth_order_capability(advertised):
+    from types import SimpleNamespace
+
+    from vispy2.mpl_bridge.mplot3d import require_mplot3d_capabilities
+
+    fig, _, _ = _translucent_surfaces()
+    scene = compile_figure(fig).scene
+    host = SimpleNamespace(capabilities=_Capabilities(advertised))
+    code = "capability" if not advertised else "transparency"
+    with pytest.raises(Mplot3DImportError, match=rf"^mpl\.mplot3d\.{code}\."):
+        require_mplot3d_capabilities(host, scene)
+    full = ("view3d.data_box.v1", "guide.axes3d.v1", "view3d.depth_order.v1")
+    require_mplot3d_capabilities(SimpleNamespace(capabilities=_Capabilities(full)), scene)
+
+
+def test_reference_session_refuses_translucent_surfaces_by_name():
+    """The Matplotlib reference adapter has no weighted transparency."""
+    pytest.importorskip("gsp_matplotlib")
+    from gsp.backends import SessionRequest
+    from gsp_matplotlib.session import MatplotlibSession
+
+    from vispy2.mpl_bridge.mplot3d import require_mplot3d_capabilities
+
+    fig, _, _ = _translucent_surfaces()
+    scene = compile_figure(fig).scene
+    session = MatplotlibSession(request=SessionRequest())
+    try:
+        assert not session.capabilities.supports_view3d_capability("view3d.depth_order.v1")
+        with pytest.raises(Mplot3DImportError):
+            require_mplot3d_capabilities(session, scene)
+    finally:
+        session.close()
 
 
 # ---------------------------------------------------------------------------------------
@@ -593,3 +686,31 @@ def test_native_markers_land_on_matplotlib_pixels(kind, focal, dpi, offset):
     assert len(found) == len(points)
     for target in expected:
         assert min(np.hypot(*(np.asarray(found) - target).T)) < 1.0
+
+
+@native
+def test_native_translucent_surfaces_blend_in_either_order_with_labels_on_top():
+    import os
+    from io import BytesIO
+
+    from PIL import Image
+
+    images = []
+    for order in (("a", "b"), ("b", "a")):
+        fig, _, _ = _translucent_surfaces(order)
+        png, _ = _native_png(fig)
+        shots = os.environ.get("GSP_AXES3D_SHOTS_DIR")
+        if shots:
+            os.makedirs(shots, exist_ok=True)
+            with open(os.path.join(shots, f"mplot3d_translucent_{''.join(order)}.png"), "wb") as f:
+                f.write(png)
+        images.append(np.asarray(Image.open(BytesIO(png)).convert("RGB"), dtype=np.int32))
+        plt.close(fig)
+    a, b = images
+    assert np.abs(a - b).max() <= 3  # weighted blending ignores attachment order
+    red = (a[..., 0] > a[..., 2] + 40) & (a[..., 0] < 250)
+    blue = (a[..., 2] > a[..., 0] + 40) & (a[..., 2] < 250)
+    both = (np.abs(a[..., 0] - a[..., 2]) < 50) & (a[..., 0] > 90) & (a[..., 1] < 120)
+    assert red.sum() > 2000 and blue.sum() > 2000 and both.sum() > 500
+    # The background shows through: no surface pixel is the fully opaque source colour.
+    assert not np.any((a[..., 0] > 210) & (a[..., 1] < 50) & (a[..., 2] < 50))

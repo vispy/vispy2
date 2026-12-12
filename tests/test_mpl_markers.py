@@ -120,7 +120,7 @@ def test_markers_interleave_with_other_artists_by_painter_order():
         ({"marker": "s", "markeredgecolor": "black", "markeredgewidth": 2}, None),
         ({"marker": "o", "markerfacecolor": "none", "markeredgewidth": 0}, "paint nothing"),
         ({"marker": "o", "fillstyle": "top"}, "partially filled"),
-        ({"marker": "o", "markevery": 2}, "markevery"),
+        ({"marker": "o", "markevery": 0.2}, "display-distance markevery"),
     ],
 )
 def test_unsupported_line_markers_are_refused(options, match):

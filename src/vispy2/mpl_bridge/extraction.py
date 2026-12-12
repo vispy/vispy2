@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
+from numbers import Integral, Real
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -767,8 +768,46 @@ def _bilinear_refusal(artist: Any, data: Any, rgba: Any) -> str | None:
 _NO_STYLE = (None, "None", "none", "", " ")
 
 
+def _marker_vertices(xy: Any, every: Any) -> Any:
+    """Apply Line2D index selectors to original vertices, including gap sentinels."""
+    if isinstance(every, Integral):
+        every = (0, every)
+    if isinstance(every, tuple):
+        if len(every) != 2:
+            raise ValueError("markevery requires a (start, step) pair")
+        start, step = every
+        if isinstance(step, Integral) and isinstance(start, Integral):
+            every = slice(start, None, step)
+        elif isinstance(step, Real) and not isinstance(step, Integral):
+            raise ValueError("display-distance markevery is unsupported")
+        else:
+            raise ValueError("markevery requires integer start and step")
+    elif isinstance(every, Real):
+        raise ValueError("display-distance markevery is unsupported")
+
+    try:
+        if isinstance(every, slice):
+            return xy[every]
+        if isinstance(every, range) and len(every) > 2 * len(xy):
+            raise IndexError  # A range cannot repeat any of the valid signed indices.
+        if isinstance(every, (list, range)) and not len(every):
+            return xy[:0]
+        indices = np.asarray(every)
+        if indices.ndim != 1 or indices.dtype.kind not in "biu":
+            raise ValueError
+        if indices.dtype.kind == "b":
+            if len(indices) != len(xy):
+                raise ValueError
+        elif np.any(indices >= len(xy)) or np.any(indices < -len(xy)):
+            # Check before NumPy converts unsigned indices to signed pointer width.
+            raise IndexError
+        return xy[indices]
+    except (IndexError, TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("invalid markevery slice, indices or boolean mask") from exc
+
+
 def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
-    """Extract Line2D markers at every finite vertex, or refuse them explicitly."""
+    """Extract Line2D markers at selected finite vertices, or refuse them explicitly."""
     from matplotlib.colors import to_rgba
 
     from matplotlib.markers import MarkerStyle
@@ -781,8 +820,6 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
     if artist.get_marker() in ("_", "|", 2, 3) and artist.get_linestyle() in _NO_STYLE:
         return ["error-bar caps are pixel-sized markers and are unsupported; use capsize=0"], {}
     reasons = []
-    if artist.get_markevery() is not None:
-        reasons.append("markevery is unsupported")
     if artist.get_fillstyle() != "full" or not style.is_filled():
         reasons.append("unfilled or partially filled markers are unsupported")
     if artist.get_drawstyle() != "default":
@@ -817,8 +854,20 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
             extent, stroke = float(grown), edge
     elif face[3] == 0:
         reasons.append("markers with no face and no edge paint nothing")
-    points = xy[np.all(np.isfinite(xy), axis=1)]
+    every = artist.get_markevery()
+    if every is not None:
+        if xy.shape[1] != 2 or artist.get_drawstyle() != "default":
+            return [*reasons, "markevery requires an ordinary 2D line"], {}
+        try:
+            selected = _marker_vertices(xy, every)
+        except ValueError as exc:
+            return [*reasons, str(exc)], {}
+    else:
+        selected = xy
+    points = selected[np.all(np.isfinite(selected), axis=1)]
     if not len(points):
+        if every is not None and np.isfinite(xy).all(axis=1).any():
+            return reasons, {}  # Valid selection with no painted markers.
         reasons.append("line has no finite marker positions")
     if reasons:
         return reasons, {}
@@ -904,7 +953,7 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return [*reasons, "line has no finite run with at least two vertices"], {}
     checked = [*runs, markers["marker_positions"]] if markers else runs
     if not checked:
-        return reasons, {}
+        return reasons, {} if reasons else {"invisible": True}
     positions = np.concatenate(checked)
     if np.abs(positions).max() > np.finfo(np.float32).max:
         reasons.append("line positions overflow float32")

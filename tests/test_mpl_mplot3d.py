@@ -327,6 +327,108 @@ def test_surface_becomes_an_unlit_depth_tested_mesh_with_source_vertices_and_col
     assert np.array_equal(mesh.color, expected)
 
 
+def _check_planar_coverage(xy, faces):
+    """Check signed area and separating edges independently of the tessellator."""
+    ring = np.asarray(xy, dtype=float)
+    ring = ring - ring[0]
+    expected = 0.5 * (ring[:, 0] @ np.roll(ring[:, 1], -1) - ring[:, 1] @ np.roll(ring[:, 0], -1))
+    tris = ring[faces]
+    areas = np.linalg.det(tris[:, 1:] - tris[:, :1]) / 2
+    assert np.all(areas * expected > 0)
+    assert areas.sum() == pytest.approx(expected, rel=1e-12)
+    # A pair of triangles overlaps in positive area iff every edge normal has
+    # overlapping projection intervals. Shared vertices and edges are allowed.
+    for left, right in itertools.combinations(tris, 2):
+        edges = np.concatenate([np.roll(t, -1, axis=0) - t for t in (left, right)])
+        normals = edges[:, ::-1] * [1, -1]
+        a, b = left @ normals.T, right @ normals.T
+        overlap = np.minimum(a.max(axis=0), b.max(axis=0)) - np.maximum(
+            a.min(axis=0), b.min(axis=0)
+        )
+        assert np.any(overlap <= 1e-12)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_translucent_planar_fill_between_covers_each_point_once(reverse):
+    x = np.linspace(0, 10, 31)
+    upper = np.exp(-x) / (1 + x**2)
+    if reverse:
+        x, upper = x[::-1], upper[::-1]
+    fig, ax = _axes()
+    source = ax.fill_between(x, 2, upper, x, 2, 0, facecolors="red", alpha=0.7)
+    vertices = source._faces[0].copy()
+    (mesh,) = compile_figure(fig).scene.visuals
+    np.testing.assert_array_equal(mesh.positions, vertices)
+    np.testing.assert_array_equal(source._faces[0], vertices)
+    _check_planar_coverage(vertices[:, [0, 2]], mesh.faces)
+    assert mesh.depth_test is DepthMode.ENABLED and mesh.depth_write is DepthMode.DISABLED
+    assert len(mesh.faces) == len(vertices) - 2
+    np.testing.assert_array_equal(mesh.color, np.tile([255, 0, 0, 178], (len(mesh.faces), 1)))
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_rotated_concave_planar_faces_keep_xyz_duplicates_colours_and_winding(reverse):
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
+    # A notched polygon, a quad with its reflex vertex off the fan diagonal,
+    # and a triangle. Include a repeated corner and an explicit closing point.
+    rings = [
+        [(0, 0), (4, 0), (4, 4), (3, 4), (3, 1), (3, 1), (1, 1), (1, 4), (0, 4), (0, 0)],
+        [(0, 0), (1, 1), (4, 0), (0, 4)],
+        [(0, 0), (1, 0), (0, 1)],
+    ]
+    basis = np.array([[1.0, 2.0, -1.0], [1.0, 1.0, 3.0]]) / np.sqrt([6.0, 11.0])[:, None]
+    origin = np.array([1e7, -3e6, 8e6])
+    rings = [np.asarray(ring[::-1] if reverse else ring) for ring in rings]
+    polygons = [origin + ring @ basis + i * 10 for i, ring in enumerate(rings)]
+    colors = [(1, 0, 0, 0.5), (0, 1, 0, 0.75), (0, 0, 1, 1)]
+    fig, ax = _axes()
+    ax.add_collection3d(Poly3DCollection(polygons, facecolors=colors))
+    (mesh,) = compile_figure(fig).scene.visuals
+    np.testing.assert_array_equal(mesh.positions, np.concatenate(polygons))
+    assert mesh.positions.dtype == np.float64 and mesh.color_mode is MeshColorMode.FACE
+    start = 0
+    for ring, rgba in zip(rings, colors, strict=True):
+        used = (mesh.faces[:, 0] >= start) & (mesh.faces[:, 0] < start + len(ring))
+        faces = mesh.faces[used].astype(int) - start
+        assert np.all((0 <= faces) & (faces < len(ring)))
+        _check_planar_coverage(ring, faces)
+        expected = np.tile(np.rint(np.asarray(rgba) * 255), (len(faces), 1))
+        np.testing.assert_array_equal(mesh.color[used], expected)
+        start += len(ring)
+
+
+@pytest.mark.parametrize(
+    "ring",
+    [
+        [(0, 0), (2, 2), (0, 2), (2, 0)],
+        [(0, 0), (2, 0), (2, 2), (1, 1), (0, 2), (1, 1)],
+    ],
+)
+def test_crossing_and_self_touching_planar_fills_are_refused(ring):
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
+    fig, ax = _axes()
+    ax.add_collection3d(Poly3DCollection([[(x, y, 0) for x, y in ring]]))
+    with pytest.raises(Mplot3DImportError, match="self-intersecting or self-touching"):
+        compile_figure(fig)
+
+
+def test_planar_tessellation_bound_preserves_convex_and_nonplanar_fans():
+    from vispy2.mpl_bridge.mplot3d import _planar_faces
+    from vispy2.mpl_bridge.patches import MAX_VERTICES
+
+    angle = np.linspace(0, 2 * np.pi, MAX_VERTICES + 1, endpoint=False)
+    ring = np.column_stack((np.cos(angle), np.sin(angle), np.zeros_like(angle)))
+    indices = _planar_faces(ring, "test")
+    assert len(indices) == len(ring) - 2 and np.all(indices[:, 0] == 0)
+    ring[2] *= 0.1
+    with pytest.raises(Mplot3DImportError, match="planar tessellation exceeds"):
+        _planar_faces(ring, "test")
+    ring[3, 2] = 0.5
+    assert _planar_faces(ring, "test") is None
+
+
 def test_sphere_pole_quads_drop_only_their_zero_area_triangles():
     fig, ax = _axes()
     u, v = np.linspace(0, 2 * np.pi, 12), np.linspace(0, np.pi, 8)
@@ -1096,3 +1198,36 @@ def test_native_translucent_surfaces_blend_in_either_order_with_labels_on_top():
     assert red.sum() > 2000 and blue.sum() > 2000 and both.sum() > 500
     # The background shows through: no surface pixel is the fully opaque source colour.
     assert not np.any((a[..., 0] > 210) & (a[..., 1] < 50) & (a[..., 2] < 50))
+
+
+def test_planarity_accounts_for_independent_axes():
+    from vispy2.mpl_bridge.mplot3d import _planar_faces
+
+    ring = np.array([(0, 0, 0), (1, 1, 1e-16), (4, 0, 0), (0, 4, 0)])
+    assert _planar_faces(ring, "test") is None
+
+
+def test_planar_ear_work_is_bounded(monkeypatch):
+    from vispy2.mpl_bridge import patches
+    from vispy2.mpl_bridge.mplot3d import _planar_faces
+
+    monkeypatch.setattr(patches, "MAX_EAR_TESTS", 1)
+    ring = np.array([(0, 0, 0), (1, 1, 0), (4, 0, 0), (0, 4, 0)], dtype=float)
+    with pytest.raises(Mplot3DImportError, match="candidate work limit"):
+        _planar_faces(ring, "test")
+
+
+@pytest.mark.parametrize("stroke_only", [True, False])
+def test_polygon_placement_and_visible_edges_are_not_dropped(stroke_only):
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
+    fig, ax = _axes()
+    poly = Poly3DCollection([[(0, 0, 0), (1, 0, 0), (0, 1, 0)]])
+    if stroke_only:
+        poly.set_facecolor("none")
+        poly.set_edgecolor("black")
+    else:
+        poly.set_offsets([[1, 2]])
+    ax.add_collection3d(poly)
+    with pytest.raises(Mplot3DImportError, match="polygon edges|polygon offset"):
+        compile_figure(fig)

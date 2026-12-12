@@ -127,6 +127,13 @@ Supported:
   Open miter joins retain each level's width-dependent miter limit. The live
   camera projects those DATA coordinates during orbit. Collection offsets
   applied after projection must be a single unmasked zero pair.
+- simple planar `Poly3DCollection` fills, including concave `fill_between` regions.
+  Triangulation uses a local projection to choose indices into the original
+  float64 DATA vertices. It keeps face winding and RGBA, so a translucent fill
+  contributes once at each interior point. Consecutive duplicates and repeated
+  closing points are ignored when choosing triangles. Rings requiring ear clipping
+  are limited to 4096 distinct consecutive vertices per face. Convex surface
+  quads and nonplanar surface faces retain their triangle fans.
 - `plot_surface`, `plot_trisurf` and `plot_wireframe` with flat face colours
   (including shaded colours).
 
@@ -151,9 +158,9 @@ raster fallback):
 - nonlinear scales;
 - `computed_zorder=False`;
 - `depthshade`;
-- translucent data (this needs native depth ordering);
+- translucent lines and markers, or translucent fills without native depth ordering;
 - dashed lines;
-- stroked polygon edges;
+- stroked polygon edges, compound paths and self-intersecting, self-touching or numerically ambiguous planar fills;
 - unmatched proxy, non-line and custom 3D legends, shadows and explicit legend anchors;
 - figure-level titles and artists;
 - filled or labelled contours, custom clipping, dashed or translucent contours,

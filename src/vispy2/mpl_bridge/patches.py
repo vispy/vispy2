@@ -30,6 +30,7 @@ import numpy.typing as npt
 
 TOLERANCE_PX = 0.05
 MAX_VERTICES = 4096
+MAX_EAR_TESTS = 2 * MAX_VERTICES**2
 _AREA_RTOL = 1e-9
 
 Array = npt.NDArray[np.float64]
@@ -105,7 +106,7 @@ def _orient(a: Array, b: Array, c: Array) -> Array:
     )
 
 
-def _contacts(a0: Array, a1: Array, b0: Array, b1: Array, eps: float) -> Array:
+def _contacts(a0: Array, a1: Array, b0: Array, b1: Array, eps: float) -> npt.NDArray[np.bool_]:
     """Pairwise segment contact (crossing, touching or collinear overlap), conservative."""
     a0, a1 = a0[:, None], a1[:, None]
     b0, b1 = b0[None], b1[None]
@@ -139,11 +140,14 @@ def is_simple(ring: Array) -> bool:
         return False
     ends = np.roll(ring, -1, axis=0)
     eps = _eps(ring)
-    hits = _contacts(ring, ends, ring, ends, eps)
+    # Bound temporary pairwise arrays even for a ring at MAX_VERTICES.
     idx = np.arange(n)
-    adjacent = (np.abs(idx[:, None] - idx[None]) <= 1) | (np.abs(idx[:, None] - idx[None]) == n - 1)
-    if np.any(hits & ~adjacent):
-        return False
+    for start in range(0, n, 64):
+        block = slice(start, start + 64)
+        hits = _contacts(ring[block], ends[block], ring, ends, eps)
+        distance = np.abs(idx[block, None] - idx[None])
+        if np.any(hits & (distance > 1) & (distance < n - 1)):
+            return False
     before, after = ring - np.roll(ring, 1, axis=0), ends - ring
     turn = _orient(np.roll(ring, 1, axis=0), ring, ends)
     reverse = (np.abs(turn) <= eps) & (np.sum(before * after, axis=1) < 0)
@@ -190,7 +194,9 @@ def _disjoint_interiors(a: list[Array], b: list[Array]) -> bool:
     return True
 
 
-def _ear_clip(points: Array, order: list[int]) -> list[tuple[int, int, int]] | None:
+def _ear_clip(
+    points: Array, order: list[int], *, preserve_vertices: bool = False
+) -> list[tuple[int, int, int]] | None:
     """Ear clipping of a counter-clockwise (possibly bridged) polygon; None on failure."""
     eps = _eps(points)
     poly = list(order)
@@ -199,6 +205,7 @@ def _ear_clip(points: Array, order: list[int]) -> list[tuple[int, int, int]] | N
     def turn(i: int, j: int, k: int) -> float:
         return float(_orient(points[i], points[j], points[k]))
 
+    work = 0
     guard = 0
     i = 0
     while len(poly) > 3:
@@ -210,13 +217,17 @@ def _ear_clip(points: Array, order: list[int]) -> list[tuple[int, int, int]] | N
         t = turn(p, c, q)
         if abs(t) <= eps:
             # Collinear: drop c only when it lies between p and q (no area lost).
-            if np.dot(points[c] - points[p], points[q] - points[c]) > 0:
+            # Indexed meshes must keep shared vertices to avoid T-junctions.
+            if not preserve_vertices and np.dot(points[c] - points[p], points[q] - points[c]) > 0:
                 poly.pop(i % n)
                 guard = 0
                 continue
             i += 1
             continue
         if t > 0:
+            work += n
+            if preserve_vertices and work > MAX_EAR_TESTS:
+                raise OverflowError("planar tessellation exceeds the candidate work limit")
             tri = points[[p, c, q]]
             others = points[poly]
             coincident = np.zeros(len(poly), dtype=bool)

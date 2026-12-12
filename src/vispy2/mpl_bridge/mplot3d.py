@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from typing import Any, Never
 
 import numpy as np
+import numpy.typing as npt
 from gsp import Scene
 from gsp.protocol import (
     Axes3DGuide,
@@ -564,13 +565,94 @@ def _scatter(artist: Any, visual_id: str, dpi: float, context: str) -> list[Any]
     return [_markers(visual_id, shape, angle, positions, faces, areas, dpi)]
 
 
+def _surface_fan_safe(
+    faces: npt.NDArray[np.float64], counts: npt.NDArray[np.intp]
+) -> npt.NDArray[np.bool_]:
+    """Triangles and quads whose two fan normals agree need no planar tessellator."""
+    safe: npt.NDArray[np.bool_] = counts == 3
+    quads = counts == 4
+    if np.any(quads):
+        a, b, c = np.moveaxis(faces[quads, 1:4] - faces[quads, :1], 1, 0)
+        # For a planar quad this proves that the two triangles lie on opposite
+        # sides of the diagonal. Ordinary nonplanar surface quads keep their fan.
+        safe[quads] = np.einsum("ij,ij->i", np.cross(a, b), np.cross(b, c)) > 0
+    return safe
+
+
+def _planar_faces(polygon: npt.NDArray[np.float64], context: str) -> npt.NDArray[np.intp] | None:
+    """Return original vertex indices for a planar fill, or None to keep the surface fan."""
+    from .patches import MAX_VERTICES, _ear_clip, _orient, is_simple, signed_area
+
+    # Ignore consecutive duplicates and a closing copy, without rounding or
+    # merging distinct DATA samples. Keep indices into the original mesh.
+    ids = np.flatnonzero(np.r_[True, np.any(polygon[1:] != polygon[:-1], axis=1)])
+    if len(ids) > 1 and np.array_equal(polygon[ids[-1]], polygon[0]):
+        ids = ids[:-1]
+    if len(ids) < 3:
+        return np.empty((0, 3), dtype=np.intp)
+    local = polygon[ids] - polygon[ids[0]]
+    # Axes can have independent units. A tiny Z span may occupy the entire box.
+    scale = np.max(np.abs(local), axis=0)
+    if not np.all(np.isfinite(scale)):
+        _refuse("poly3d", f"{context}: polygon span exceeds float64")
+    scale[scale == 0] = 1.0
+    local /= scale
+    far = local[np.argmax(np.einsum("ij,ij->i", local, local))]
+    normals = np.cross(far, local)
+    normal = normals[np.argmax(np.einsum("ij,ij->i", normals, normals))]
+    length = float(np.linalg.norm(normal))
+    if length == 0:
+        if np.any(normals):
+            _refuse("poly3d", f"{context}: ambiguous planar polygon normal")
+        return np.empty((0, 3), dtype=np.intp)
+    normal /= length
+    # The source may have a large common translation. Allow its coordinate
+    # rounding error in the normal direction when testing for planarity.
+    tolerance = 64 * np.finfo(float).eps + 4 * (
+        (np.spacing(np.abs(polygon).max(axis=0)) / scale) @ np.abs(normal)
+    )
+    if np.max(np.abs(local @ normal)) > tolerance:
+        return None
+
+    # Dropping the dominant normal coordinate maximizes the projected area.
+    # Normalize each surviving dimension for the 2D orientation predicates.
+    ring = np.delete(local, np.argmax(np.abs(normal)), axis=1)
+    ring /= np.ptp(ring, axis=0)
+    area = signed_area(ring)
+    direction = 1 if area > 0 else -1
+    # A strictly ordered fan within one half-plane covers the ring once.
+    # This also handles large convex polygons in linear time.
+    if np.all(direction * _orient(ring[0], ring[1], ring[2:]) > 0) and np.all(
+        direction * _orient(ring[0], ring[1:-1], ring[2:]) > 0
+    ):
+        return np.column_stack((np.full(len(ids) - 2, ids[0]), ids[1:-1], ids[2:]))
+
+    if len(ids) > MAX_VERTICES:
+        _refuse("poly3d", f"{context}: planar tessellation exceeds {MAX_VERTICES} vertices")
+    if not is_simple(ring):
+        _refuse("poly3d", f"{context}: self-intersecting or self-touching planar polygon")
+    order = list(range(len(ids)))[::direction]
+    try:
+        clipped = _ear_clip(ring, order, preserve_vertices=True)
+    except OverflowError as exc:
+        _refuse("poly3d", f"{context}: {exc}")
+    if clipped is None or len(clipped) != len(ids) - 2:
+        _refuse("poly3d", f"{context}: ambiguous planar polygon triangulation")
+    indices = np.asarray(clipped, dtype=np.intp)[:, ::direction]
+    a, b, c = np.moveaxis(ring[indices], 1, 0)
+    areas = 0.5 * _orient(a, b, c)
+    if np.any(direction * areas <= 0) or not np.isclose(areas.sum(), area, rtol=1e-12, atol=0):
+        _refuse("poly3d", f"{context}: planar polygon winding or area was not preserved")
+    return ids[indices]
+
+
 def _polygons(
     artist: Any, visual_id: str, context: str, report: list[SemanticDiagnostic]
 ) -> list[Any]:
     """Poly3DCollection (plot_surface, plot_trisurf, ...): an unlit, depth-tested mesh.
 
     Each source polygon keeps its float64 vertices and its own colour (Matplotlib's mapped
-    or light-shaded colour, in source order), and is fanned into triangles. Matplotlib
+    or light-shaded colour, in source order). Planar fills use interior triangles. Matplotlib
     sorts polygons back to front instead; the approved native order draws them with real
     depth, so crossing surfaces cut each other correctly.
 
@@ -592,16 +674,19 @@ def _polygons(
         _refuse("poly3d", f"{context}: polygons with interior invalid vertices are unsupported")
     if not np.all(np.isfinite(faces[~invalid])):
         _refuse("poly3d", f"{context}: nonfinite polygon vertices are unsupported")
-    colors = np.asarray(artist._facecolor3d, dtype=np.float64)
-    if colors.size == 0:
-        return []  # no fill; edges are checked below
-    colors = np.broadcast_to(colors.reshape(-1, 4), (len(faces), 4)) if len(colors) == 1 else colors
-    if len(colors) != len(faces):
-        _refuse("poly3d", f"{context}: face colours do not match the polygons")
+    offsets = np.ma.asarray(artist.get_offsets())
+    if offsets.shape != (1, 2) or np.ma.is_masked(offsets) or np.any(offsets.data != 0):
+        _refuse("poly3d", f"{context}: expected one unmasked zero polygon offset")
     edges = np.asarray(artist._edgecolor3d, dtype=np.float64).reshape(-1, 4)
     widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
     if edges.size and np.any(edges[:, 3] > 0) and np.any(widths > 0):
         _refuse("poly3d", f"{context}: stroked polygon edges are not supported yet")
+    colors = np.asarray(artist._facecolor3d, dtype=np.float64)
+    if colors.size == 0:
+        return []
+    colors = np.broadcast_to(colors.reshape(-1, 4), (len(faces), 4)) if len(colors) == 1 else colors
+    if len(colors) != len(faces):
+        _refuse("poly3d", f"{context}: face colours do not match the polygons")
     if np.any(artist.get_antialiased()):
         report.append(
             SemanticDiagnostic(
@@ -615,17 +700,19 @@ def _polygons(
     keep = counts >= 3
     positions, triangles, face_colors = [], [], []
     start = 0
-    for polygon, count, rgba in zip(faces[keep], counts[keep], colors[keep]):
-        positions.append(polygon[:count])
-        fan = np.column_stack(
-            [
-                np.full(count - 2, start),
-                np.arange(start + 1, start + count - 1),
-                np.arange(start + 2, start + count),
-            ]
-        )
-        triangles.append(fan)
-        face_colors.append(np.tile(rgba, (count - 2, 1)))
+    safe = _surface_fan_safe(faces, counts)
+    for polygon, count, rgba, fan in zip(
+        faces[keep], counts[keep], colors[keep], safe[keep], strict=True
+    ):
+        points = polygon[:count]
+        indices = None if fan else _planar_faces(points, context)
+        if indices is None:
+            indices = np.column_stack(
+                [np.zeros(count - 2, dtype=np.intp), np.arange(1, count - 1), np.arange(2, count)]
+            )
+        positions.append(points)
+        triangles.append(indices + start)
+        face_colors.append(np.tile(rgba, (len(indices), 1)))
         start += count
     if not positions:
         return []

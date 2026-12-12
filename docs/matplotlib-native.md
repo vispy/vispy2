@@ -120,6 +120,13 @@ Supported:
   A proxy with the same label and matching style in the same position is
   indistinguishable from the plotted line and links to that line.
 - `scatter` with per-point colour, size and face-coloured edge, kept in source order;
+- stock unfilled `contour` and `tricontour` with solid opaque lines. The importer
+  reads the original 3D vertices after Matplotlib applies `zdir` and `offset`.
+  Disjoint runs remain separate, closed loops keep a round seam join, and
+  empty levels consume their colour and width slots without drawing a path.
+  Open miter joins retain each level's width-dependent miter limit. The live
+  camera projects those DATA coordinates during orbit. Collection offsets
+  applied after projection must be a single unmasked zero pair.
 - `plot_surface`, `plot_trisurf` and `plot_wireframe` with flat face colours
   (including shaded colours).
 
@@ -149,7 +156,9 @@ raster fallback):
 - stroked polygon edges;
 - unmatched proxy, non-line and custom 3D legends, shadows and explicit legend anchors;
 - figure-level titles and artists;
-- `text`, `contour`, `bar3d`, `voxels` and `quiver`;
+- filled or labelled contours, custom clipping, dashed or translucent contours,
+  and closed loops with non-round joins;
+- `text`, `bar3d`, `voxels` and `quiver`;
 - math tick labels and non-default tick locators (math axis labels and titles carry
   GSP `MATHTEXT`; see [math text](matplotlib-semantic.md#math-text));
 - untested Matplotlib versions (`mpl.mplot3d.version.untested`).

@@ -1236,7 +1236,9 @@ def _run_dash_fields(styles: list[Any]) -> dict[str, Any]:
     return data
 
 
-def _contour_lines(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+def _contour_lines(
+    artist: Any, ax: Axes, *, paths3d: list[tuple[Any, Any]] | None = None
+) -> tuple[list[str], dict[str, Any]]:
     """Extract unlabelled, unfilled, opaque solid contour lines.
 
     Each level path splits at MOVETO into runs. A CLOSEPOLY run is a closed
@@ -1267,7 +1269,9 @@ def _contour_lines(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     cap = {"projecting": "square", "butt": "butt", "round": "round"}[
         str(artist.get_capstyle() or "butt")
     ]
-    paths = artist.get_paths()
+    # mplot3d's get_paths() contains the camera projection after a draw.
+    # Its original DATA vertices have the same per-level path codes.
+    paths = [(p.vertices, p.codes) for p in artist.get_paths()] if paths3d is None else paths3d
     count = len(paths)
     colors = np.asarray(artist.get_edgecolor(), dtype=np.float64).reshape(-1, 4)
     widths = np.atleast_1d(np.asarray(artist.get_linewidths(), dtype=np.float64))
@@ -1282,13 +1286,12 @@ def _contour_lines(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     found, level_styles = _collection_dashes(artist, count)
     reasons += found
     runs, run_colors, run_widths, closed, run_styles = [], [], [], [], []
-    for level, path in enumerate(paths):
+    for level, (points, codes) in enumerate(paths):
         if level_styles[level] is None:
             continue  # Only zero-length dashes: Agg paints nothing for this level.
-        vertices = np.ma.asarray(path.vertices, dtype=np.float64).filled(np.nan)
+        vertices = np.ma.asarray(points, dtype=np.float64).filled(np.nan)
         if not len(vertices):
             continue
-        codes = path.codes
         if codes is None:
             codes = np.full(len(vertices), Path.LINETO, dtype=np.uint8)
             codes[0] = Path.MOVETO
@@ -1312,7 +1315,8 @@ def _contour_lines(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         # Same colour and width within a level: put runs matching the previous
         # group's kind first so levels share PathVisuals where possible.
         first = closed[-1] if closed else False
-        level_runs.sort(key=lambda r: r[0] != first)
+        if paths3d is None:
+            level_runs.sort(key=lambda r: r[0] != first)
         for is_closed, run in level_runs:
             runs.append(run)
             run_colors.append(colors[level])
@@ -1320,7 +1324,7 @@ def _contour_lines(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             closed.append(is_closed)
             run_styles.append(level_styles[level])
     if not runs:
-        return [*reasons, "contour set has no lines"], {}
+        return (reasons if paths3d is not None else [*reasons, "contour set has no lines"]), {}
     # A dashed closed loop restarts its pattern at its first vertex with caps and
     # no seam join, as Agg does; only solid loops need the round-join closure.
     if any(c and style[0] is None for c, style in zip(closed, run_styles)) and join != "round":

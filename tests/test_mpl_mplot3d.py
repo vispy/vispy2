@@ -19,6 +19,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 from gsp.protocol import (  # noqa: E402
+    CoordinateSpace,
     DepthMode,
     MarkerVisual,
     MeshColorMode,
@@ -28,6 +29,8 @@ from gsp.protocol import (  # noqa: E402
     PathVisual,
     PerspectiveProjection3D,
     PointVisual,
+    StrokeCap,
+    StrokeJoin,
     TextVisual,
     TickSpecKind,
     project_view3d_data_point,
@@ -352,6 +355,186 @@ def test_wireframe_keeps_each_source_line_colour_and_width():
     assert np.allclose(path.widths[:2], [1.0, 3.0])
 
 
+def _contour(ax, family, *, levels, plane=False, **kwargs):
+    x, y = np.meshgrid(np.linspace(-2, 2, 11), np.linspace(-2, 2, 11))
+    z = x + 2 * y if plane else x**2 + y**2
+    data = (x, y, z)
+    if family.startswith("tri"):
+        data = tuple(a.ravel() for a in data)
+    return getattr(ax, family)(*data, levels=levels, **kwargs)
+
+
+@pytest.mark.parametrize("family", ["contour", "tricontour"])
+def test_contour_source_runs_keep_empty_levels_disjoint_paths_and_closure(family):
+    from matplotlib.path import Path
+
+    fig, ax = _axes(dpi=144)
+    contours = _contour(ax, family, levels=[-1, 0.8, 6, 9], linewidths=[1, 2, 3], cmap="plasma")
+    original_paths = contours.get_paths()
+    original_edges = contours.get_edgecolors()
+    source = []
+    for level, path in enumerate(original_paths):
+        for part in path._iter_connected_components():
+            if not len(part.vertices):
+                continue
+            closed = part.codes[-1] == Path.CLOSEPOLY
+            xy = part.vertices.copy()
+            if closed:
+                xy[-1] = xy[0]
+            source.append(
+                (level, closed, np.column_stack((xy, np.full(len(xy), contours.levels[level]))))
+            )
+    assert [level for level, _, _ in source] == [1, 2, 2, 2, 2]
+    assert source[0][1] and not any(closed for _, closed, _ in source[1:])
+    scene = compile_figure(fig).scene
+    assert contours.get_paths() is original_paths and contours.get_edgecolors() is original_edges
+    assert len(scene.visuals) == 2
+    assert all(a.view_id == scene.views3d[0].id for a in scene.attachments)
+    expected_colors = np.rint(original_edges * 255).astype(np.uint8)
+    index = 0
+    for visual in scene.visuals:
+        assert isinstance(visual, PathVisual) and visual.coordinate_space is CoordinateSpace.DATA
+        assert visual.join is StrokeJoin.ROUND and visual.positions.dtype == np.float64
+        start = 0
+        for i, count in enumerate(visual.path_lengths):
+            level, closed, xyz = source[index]
+            assert visual.cap is (StrokeCap.ROUND if closed else StrokeCap.BUTT)
+            np.testing.assert_array_equal(visual.positions[start : start + count], xyz)
+            np.testing.assert_array_equal(visual.colors[i], expected_colors[level])
+            assert visual.widths[i] == 2 * contours.get_linewidths()[level]
+            start += count
+            index += 1
+    assert index == len(source)
+
+
+@pytest.mark.parametrize("family", ["contour", "tricontour"])
+@pytest.mark.parametrize("zdir", ["x", "y", "z"])
+@pytest.mark.parametrize("offset", [None, -1.25])
+def test_contour_uses_original_plane_after_draw_and_camera_change(family, zdir, offset):
+    fig, ax = _axes()
+    level = 0.35
+    contours = _contour(
+        ax, family, levels=[level], plane=True, zdir=zdir, offset=offset, colors="red"
+    )
+    reference = contours._3dverts_codes[0][0].copy()
+    dim = "xyz".index(zdir)
+    np.testing.assert_allclose(reference[:, dim], level if offset is None else offset)
+    xyz = reference.copy()
+    xyz[:, dim] = level
+    np.testing.assert_allclose(xyz[:, 2], xyz[:, 0] + 2 * xyz[:, 1], atol=1e-12)
+    fig.draw_without_rendering()
+    paths = contours.get_paths()
+    for elevation, azimuth in [(20, 45), (50, -120)]:
+        ax.view_init(elevation, azimuth)
+        (visual,) = compile_figure(fig).scene.visuals
+        np.testing.assert_array_equal(visual.positions, reference)
+        assert not np.shares_memory(visual.positions, contours._3dverts_codes[0][0])
+        assert contours.get_paths() is paths
+
+
+@pytest.mark.parametrize("family", ["contour", "tricontour"])
+@pytest.mark.parametrize(
+    "offsets",
+    [np.empty((0, 2)), np.ma.array([[0, 0]], mask=[[False, True]]), np.zeros((2, 2))],
+    ids=["empty", "masked", "repeated"],
+)
+def test_contour_rejects_noncanonical_collection_offsets(family, offsets):
+    fig, ax = _axes()
+    contours = _contour(ax, family, levels=[1, 2], plane=True)
+    contours.set_offsets(offsets)
+    with pytest.raises(Mplot3DImportError, match="one unmasked zero collection offset"):
+        compile_figure(fig)
+
+
+@pytest.mark.parametrize("family", ["contour", "tricontour"])
+@pytest.mark.parametrize("reject", [False, True])
+def test_contour_draw_restores_mappable_state(family, reject):
+    fig, ax = _axes()
+    contours = _contour(ax, family, levels=[1, 2], plane=True)
+    # A draw recomputes mapping flags for explicit colours and reshapes
+    # the alpha array. A face colour triggers refusal after this draw.
+    contours.set_edgecolor("red")
+    contours.set_alpha(np.ones(2))
+    if reject:
+        contours.set_facecolor("blue")
+    before = vars(contours).copy()
+    if reject:
+        with pytest.raises(Mplot3DImportError, match="contour faces"):
+            compile_figure(fig)
+    else:
+        compile_figure(fig)
+    assert vars(contours).keys() == before.keys()
+    assert [key for key, value in before.items() if vars(contours)[key] is not value] == []
+
+
+@pytest.mark.parametrize("family", ["contour", "tricontour"])
+def test_open_miter_contours_split_only_at_width_changes(family):
+    fig, ax = _axes(dpi=144)
+    contours = _contour(
+        ax, family, levels=[0.35, 0.75, 1.1, 1.5], plane=True, linewidths=[1, 3, 3, 1]
+    )
+    contours.set_joinstyle("miter")
+    contours.set_offsets([[0, 0]])
+    paths = compile_figure(fig).scene.visuals
+    assert [path.miter_limit for path in paths] == [2.0, 6.0, 2.0]
+    assert [len(path.path_lengths) for path in paths] == [1, 2, 1]
+    assert all(path.join is StrokeJoin.MITER for path in paths)
+    np.testing.assert_array_equal(
+        np.concatenate([path.positions for path in paths]),
+        np.concatenate([xyz for xyz, _ in contours._3dverts_codes]),
+    )
+
+
+@pytest.mark.parametrize("family", ["contour", "tricontour"])
+def test_contour_all_empty_levels_leave_the_data_box_and_guide(family):
+    fig, ax = _axes()
+    _contour(ax, family, levels=[10, 11])
+    scene = compile_figure(fig).scene
+    assert scene.visuals == () and scene.attachments == ()
+    assert scene.views3d[0].data_box is not None and len(scene.axes3d_guides) == 1
+
+
+@pytest.mark.parametrize("family", ["contour", "tricontour"])
+@pytest.mark.parametrize(
+    "case, code",
+    [
+        ("filled", "contour"),
+        ("labelled", "contour"),
+        ("dashed", "contour"),
+        ("alpha", "transparency"),
+        ("clip", "contour"),
+        ("limits", "axlim_clip"),
+        ("bevel", "contour"),
+        ("offsets", "contour"),
+    ],
+)
+def test_contour_unsupported_styles_are_named_and_restore_paths(family, case, code):
+    from matplotlib.transforms import Bbox
+
+    fig, ax = _axes()
+    if case == "filled":
+        family += "f"
+    style = {
+        "dashed": {"linestyles": "--"},
+        "alpha": {"alpha": 0.5},
+        "limits": {"axlim_clip": True},
+    }
+    contours = _contour(ax, family, levels=[0.8, 6], **style.get(case, {}))
+    if case == "labelled":
+        contours.clabel()
+    elif case == "clip":
+        contours.set_clip_box(Bbox.from_bounds(10, 10, 70, 90))
+    elif case == "bevel":
+        contours.set_joinstyle("bevel")
+    elif case == "offsets":
+        contours.set_offsets([[1, 1]])
+    paths = contours.get_paths()
+    with pytest.raises(Mplot3DImportError) as caught:
+        compile_figure(fig)
+    assert caught.value.code == f"mpl.mplot3d.{code}.unsupported"
+    assert contours.get_paths() is paths
+
+
 def test_guide_labels_ticks_panes_grid_and_title():
     fig, ax = _axes()
     ax.plot([0, 4], [0, 2], [0, 1])
@@ -457,7 +640,7 @@ REFUSALS = [
         ),
     ),
     ("poly3d", lambda ax: _surface(ax, alpha=0.5, edgecolor="k", linewidth=0.5)),
-    ("contour", lambda ax: ax.contour(*np.meshgrid([0, 1], [0, 1]), [[0, 1], [1, 2]])),
+    ("contour", lambda ax: ax.contourf(*np.meshgrid([0, 1], [0, 1]), [[0, 1], [1, 2]])),
     ("text", lambda ax: ax.text(0, 0, 0, "label")),
     ("text", lambda ax: (ax.plot([0, 1], [0, 1], [0, 1]), ax.set_xticks([0, 1], ["$a$", "$b$"]))),
     (

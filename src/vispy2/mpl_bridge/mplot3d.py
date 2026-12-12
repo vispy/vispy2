@@ -23,6 +23,8 @@ above is reported explicitly.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Never
 
@@ -112,7 +114,7 @@ _FAMILIES = {
     "matplotlib.text.Text": "text",
     "matplotlib.legend.Legend": "legend",
 }
-_SUPPORTED_FAMILIES = ("line", "scatter", "poly3d", "line3d_collection")
+_SUPPORTED_FAMILIES = ("line", "scatter", "poly3d", "line3d_collection", "contour")
 
 
 def _type_name(value: object) -> str:
@@ -157,6 +159,73 @@ def _preflight_line_legend(ax: Any, legend: Any, context: str) -> None:
         ):
             _refuse("legend", f"{context}: expected stock legend artists without draw effects")
         pending.extend(artist.get_children())
+
+
+def _preflight_contour(artist: Any, ax: Any, context: str) -> None:
+    """Check stock 3D contour data before Matplotlib replaces paths with its projection."""
+    from matplotlib.transforms import IdentityTransform
+
+    from .extraction import _clip_reasons, _effect_reasons
+
+    if _FAMILIES.get(_type_name(artist)) != "contour" or artist.filled:
+        _refuse("contour", f"{context}: expected stock unfilled 3D contours")
+    if artist.labelTexts or hasattr(artist, "labelLevelList"):
+        _refuse("contour", f"{context}: labelled 3D contours are unsupported")
+    if "draw" in vars(artist) or "do_3d_projection" in vars(artist):
+        _refuse("contour", f"{context}: custom 3D contour drawing is unsupported")
+    if any(dash is not None for _, dash in artist.get_linestyles()):
+        _refuse("contour", f"{context}: dashed 3D contours are unsupported")
+    # The 3D plane offset is already in _3dverts_codes. A collection offset
+    # instead translates (or repeats) a path after camera projection.
+    offsets = np.ma.asarray(artist.get_offsets())
+    if offsets.shape != (1, 2) or np.ma.is_masked(offsets) or np.any(offsets.data != 0):
+        _refuse("contour", f"{context}: expected one unmasked zero collection offset")
+    if (
+        artist._offset_transform is not None
+        and type(artist._offset_transform) is not IdentityTransform
+    ):
+        _refuse("contour", f"{context}: transformed contour offsets are unsupported")
+    reasons = _clip_reasons(artist, ax) + _effect_reasons(artist)
+    if reasons:
+        _refuse("contour", f"{context}: {', '.join(reasons)}")
+    records = getattr(artist, "_3dverts_codes", None)
+    if records is None or len(records) != len(artist.levels):
+        _refuse("contour", f"{context}: expected one 3D path per contour level")
+    for vertices, codes in records:
+        if (
+            vertices.ndim != 2
+            or vertices.shape[1] != 3
+            or (codes is not None and codes.shape != (len(vertices),))
+        ):
+            _refuse("contour", f"{context}: invalid 3D contour path")
+
+
+@contextmanager
+def _preserve_contours(axes: list[Any]) -> Iterator[None]:
+    # The source transaction covers matplotlib.* collections. Collection3D lives
+    # in mpl_toolkits and its layout draw also overwrites the original paths.
+    fields = (
+        "_paths",
+        "_mapped_colors",
+        "_edge_is_mapped",
+        "_face_is_mapped",
+        "_alpha",
+        "_facecolors",
+        "_edgecolors",
+        "_offset_transform",
+        "_transform",
+    )
+    saved = [
+        (c, {key: vars(c)[key] for key in fields})
+        for ax in axes
+        for c in ax.collections
+        if _family(c) == "contour"
+    ]
+    try:
+        yield
+    finally:
+        for artist, state in saved:
+            vars(artist).update(state)
 
 
 def _preflight(source: Any) -> list[Any]:
@@ -241,6 +310,8 @@ def _preflight(source: Any) -> list[Any]:
                     "mpl.mplot3d.axlim_clip.unsupported",
                     f"{context}: axlim_clip=True is unsupported",
                 )
+            if family == "contour":
+                _preflight_contour(child, ax, context)
             if family == "scatter" and child.get_depthshade():
                 raise Mplot3DImportError(
                     "mpl.mplot3d.depthshade.unsupported",
@@ -584,6 +655,48 @@ def _polygons(
             depth_write=DepthMode.DISABLED if translucent else DepthMode.ENABLED,
         )
     ]
+
+
+def _contours(artist: Any, visual_id: str, dpi: float, context: str) -> list[PathVisual]:
+    """Reuse contour splitting on the original DATA coordinates, including zdir and offset."""
+    from .extraction import _contour_lines
+    from .semantic import _agg_miter_limit, _consecutive
+
+    if not artist.get_visible():
+        return []
+    if np.asarray(artist.get_facecolor()).size:
+        _refuse("contour", f"{context}: contour faces are unsupported")
+    _opaque(artist.get_edgecolor(), context)
+    reasons, data = _contour_lines(artist, artist.axes, paths3d=artist._3dverts_codes)
+    if reasons:
+        _refuse("contour", f"{context}: {', '.join(reasons)}")
+    if not data:
+        return []  # All levels empty. The panel still owns its box and guide.
+    lengths = data["path_lengths"]
+    starts = np.concatenate([[0], np.cumsum(lengths)])
+    # Agg derives each miter limit from that run's pixel width. GSP has
+    # one limit per visual, so only adjacent equal widths can share it.
+    keys = list(data["widths"]) if data["join"] == "miter" else list(data["closed"])
+    groups = _consecutive(keys)
+    paths = []
+    for index, runs in enumerate(groups):
+        # A round cap at the repeated first point reproduces a round seam join.
+        first, stop = runs[0], runs[-1] + 1
+        widths = data["widths"][first:stop] * dpi / 72.0
+        paths.append(
+            PathVisual(
+                visual_id if len(groups) == 1 else f"{visual_id}:{index}",
+                data["positions"][starts[first] : starts[stop]],
+                lengths[first:stop],
+                _rgba8(data["colors"][first:stop]),
+                np.asarray(widths, dtype=np.float32),
+                cap=StrokeCap.ROUND if data["closed"][first] else StrokeCap(data["cap"]),
+                join=StrokeJoin(data["join"]),
+                miter_limit=_agg_miter_limit(widths, data["join"]),
+                coordinate_space=CoordinateSpace.DATA,
+            )
+        )
+    return paths
 
 
 def _segments(artist: Any, visual_id: str, dpi: float, context: str) -> list[Any]:
@@ -1072,6 +1185,8 @@ def _compile_axes(
             visuals += _scatter(child, visual_id, dpi, where)
         elif family == "poly3d":
             visuals += _polygons(child, visual_id, where, report)
+        elif family == "contour":
+            visuals += _contours(child, visual_id, dpi, where)
         else:
             visuals += _segments(child, visual_id, dpi, where)
     translucent = [visual.id for visual in visuals if _translucent(visual)]
@@ -1130,7 +1245,7 @@ def compile_mplot3d_figure(source: Any) -> CompiledFigure:
     from .style_fidelity import figure_background_rgba
 
     axes = _preflight(source)
-    with source_transaction(source):
+    with source_transaction(source), _preserve_contours(axes):
         children = [(c, c.zorder) for ax in axes for c in ax.get_children()]
         try:
             source.draw_without_rendering()

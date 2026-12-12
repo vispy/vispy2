@@ -454,3 +454,28 @@ def test_single_axis_off_keeps_outer_padding_without_changing_data_limits():
     assert (ax.get_xlim(), ax.get_ylim()) == before
     assert all(not guide.visible for guide in compiled.scene.axis_guides)
     assert compiled.scene.panel_text_guides[0].text == "Colors"
+
+
+@pytest.mark.parametrize("placement", ["add_axes", "subplots_adjust"])
+def test_full_figure_axis_off_preserves_explicit_zero_margins(placement):
+    """A barcode explicitly filling the figure must not acquire native padding."""
+    import numpy as np
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure(figsize=(3.2, 2), dpi=100)
+    if placement == "add_axes":
+        ax = figure.add_axes((0, 0, 1, 1))
+    else:
+        ax = figure.subplots()
+        figure.subplots_adjust(left=0, right=1, bottom=0, top=1)
+    data = np.array([[1, 0, 1, 0]], dtype=np.uint8)
+    image = ax.imshow(data, cmap="binary", aspect="auto", interpolation="nearest")
+    ax.set_axis_off()
+    limits = ax.get_xlim(), ax.get_ylim()
+    compiled = compile_figure(figure)
+    assert compiled.scene.panel_layout.aligned_grids == ()
+    rect = compiled.scene.panel_layout.placements[0].allocation_rect
+    assert (rect.left, rect.top, rect.width, rect.height) == (0, 0, 1, 1)
+    assert (ax.get_xlim(), ax.get_ylim()) == limits
+    assert np.array_equal(image.get_array(), data)

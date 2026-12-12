@@ -2833,7 +2833,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             grid_snapshot,
             single_grid=any(
                 (a.static is not None and a.static.curved_guides)
-                or not source.axes[a.source_index].axison
+                or (not source.axes[a.source_index].axison and a.bounds != (0.0, 0.0, 1.0, 1.0))
                 for a in grid_snapshot.axes
             ),
         )

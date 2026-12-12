@@ -277,3 +277,29 @@ def test_thin_diamond_near_misses_are_refused(change):
     reason = "round-joined" if change == "round" else "no exact existing native"
     with pytest.raises(SemanticImportError, match=reason):
         _compile(build)
+
+
+def test_thin_diamond_native_vertical_and_horizontal_diameters():
+    import io
+
+    from matplotlib.figure import Figure
+    from PIL import Image
+    from vispy2.mpl_native import FigureCanvasNative
+
+    dvz = pytest.importorskip("datoviz")
+    if not hasattr(dvz, "dvz_symbol_builtin_supported"):
+        pytest.skip("requires native symbol capability query")
+    fig = Figure(figsize=(4, 3), dpi=100)
+    ax = fig.subplots()
+    ax.set_axis_off()
+    ax.plot([0.5], [0.5], "d", markersize=36, markeredgewidth=0, color="red")
+    canvas = FigureCanvasNative(fig)
+    try:
+        png = canvas.capture_png_bytes()
+    finally:
+        canvas.close()
+    rgb = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"))
+    y, x = np.where((rgb[:, :, 0] > 170) & (rgb[:, :, 1] < 120) & (rgb[:, :, 2] < 120))
+    diameter = 36 * np.sqrt(2) * rgb.shape[1] / (4 * 72)
+    assert np.ptp(y) + 1 == pytest.approx(diameter, abs=4)
+    assert np.ptp(x) + 1 == pytest.approx(0.6 * diameter, abs=4)

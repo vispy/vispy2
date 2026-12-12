@@ -5,6 +5,12 @@ describes the current experimental candidate rather than a package-index release
 
 ## Unreleased
 
+- Import nested Matplotlib GridSpecs (`GridSpecFromSubplotSpec`, `subgridspec`) as
+  one aligned grid per GridSpec instead of one grid inferred from every axes box.
+  Each nested group is laid out inside its parent cell with its own ratios, spans
+  and gaps (`demo_constrained_layout`, `gridspec_nested`). Sibling groups size
+  their guide bands separately, so their plot edges are not aligned with each other.
+
 - Import Matplotlib dashes as GPU dashes: dashed lines, collections, contours, patch
   edges, grid lines, spines and legend handles keep their resolved pattern and
   offset (`GSP-VIS-022`, `GSP-SCENE-028`) instead of being refused. Dashes are never

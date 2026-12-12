@@ -280,6 +280,10 @@ class AxesSnapshot:
     # Top-level GridSpec cell span: (grid key, (r0, r1), (c0, c1), column
     # (left, right) edges, row (top, bottom) edges), all top-origin fractions.
     grid: tuple[Any, ...] | None = None
+    # The same cell record at every GridSpec level of a nested layout, outermost
+    # (top-level GridSpec) first and the axes' own GridSpec last; None when a level is
+    # not a stock GridSpec/GridSpecFromSubplotSpec.
+    grid_levels: tuple[tuple[Any, ...], ...] | None = None
     # Stock axes legend as a ``guide.legend.v1`` record (see legends.py).
     legend: dict[str, Any] | None = None
     # Represented per-axis scales; unsupported scales make the axes ineligible.
@@ -2490,6 +2494,7 @@ def _snapshot_axes(
         eligible=not reasons,
         reasons=tuple(reasons),
         grid=_grid_cell(ax),
+        grid_levels=_grid_levels(ax),
         guide_draw_index={
             name: draw_rank[id(artist)]
             for name, artist in (("x", ax.xaxis), ("y", ax.yaxis), ("legend", ax.get_legend()))
@@ -2505,8 +2510,40 @@ def _grid_cell(ax: Axes) -> tuple[Any, ...] | None:
     spec = ax.get_subplotspec()
     if spec is None or type(spec.get_gridspec()) is not GridSpec:
         return None  # add_axes, nested grids (e.g. gridspec colorbars): geometric check.
+    return _cell_record(spec, ax.get_figure(root=True))
+
+
+def _grid_levels(ax: Axes) -> tuple[tuple[Any, ...], ...] | None:
+    """The axes' cell record in every GridSpec from the top-level one down to its own.
+
+    A ``GridSpecFromSubplotSpec`` divides one cell (``SubplotSpec``) of its parent
+    GridSpec; the walk follows those parents up to a stock top-level ``GridSpec`` of
+    the root figure. None for ``add_axes``, other GridSpec types and subfigures.
+    """
+    from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
+
+    spec = ax.get_subplotspec()
+    figure = ax.get_figure(root=True)
+    levels = []
+    while spec is not None:
+        grid = spec.get_gridspec()
+        levels.append(_cell_record(spec, figure))
+        if type(grid) is GridSpec:
+            if grid.figure not in (None, figure):
+                return None  # A subfigure's GridSpec: positions are not figure fractions.
+            return tuple(reversed(levels))
+        if type(grid) is not GridSpecFromSubplotSpec:
+            return None
+        # Matplotlib has no public accessor for the parent cell of a nested GridSpec.
+        spec = getattr(grid, "_subplot_spec", None)
+    return None
+
+
+def _cell_record(spec: Any, figure: Figure) -> tuple[Any, ...]:
+    """(grid key, (r0, r1), (c0, c1), column (left, right) edges, row (top, bottom)
+    edges) of ``spec`` in its GridSpec, edges as top-origin figure fractions."""
     grid = spec.get_gridspec()
-    bottoms, tops, lefts, rights = grid.get_grid_positions(ax.get_figure(root=True))
+    bottoms, tops, lefts, rights = grid.get_grid_positions(figure)
     rows, columns = spec.rowspan, spec.colspan
     return (
         id(grid),

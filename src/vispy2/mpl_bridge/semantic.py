@@ -1216,6 +1216,7 @@ def _aligned_grid(
     axes2: Any = None,
     *,
     exact_margins: bool = False,
+    outer: _SourceGrid | None = None,
 ) -> AlignedPanelGridV1:
     """GSP-VIEW-011 grid of the imported panels (track weights = source extents).
 
@@ -1228,16 +1229,21 @@ def _aligned_grid(
         PanelGridCell(f"mpl:{axis_id}", r0, c0, r1 - r0 + 1, c1 - c0 + 1)
         for axis_id, (r0, r1, c0, c1) in grid.cells.items()
     )
+    region = (
+        NormalizedRenderTargetRect(0.0, band, 1.0, touching_extent(band, 1.0))
+        if grid.region is None
+        else NormalizedRenderTargetRect(*below_band(grid.region, band))
+    )
     return AlignedPanelGridV1(
         rows=len(grid.row_tracks),
         cols=len(grid.col_tracks),
         cells=cells,
-        region=NormalizedRenderTargetRect(0.0, band, 1.0, touching_extent(band, 1.0)),
+        region=region,
         row_weights=tuple(float(end - start) for start, end in grid.row_tracks),
         col_weights=tuple(float(end - start) for start, end in grid.col_tracks),
         row_gap_px=row_gap,
         col_gap_px=col_gap,
-        min_plot_margins=_script_set_margins(source, grid, exact=exact_margins),
+        min_plot_margins=_script_set_margins(source, outer or grid, exact=exact_margins),
     )
 
 
@@ -1294,8 +1300,11 @@ class _SourceGrid:
     row_tracks: tuple[tuple[float, float], ...]
     cells: dict[str, tuple[int, int, int, int]]  # axes id -> first/last row, first/last col
     # True when the cells come from one shared GridSpec; False for the geometric
-    # partition of axes a layout engine moved (or of independent nested GridSpecs).
+    # partition of axes a layout engine moved (or of independent top-level GridSpecs).
     from_gridspec: bool = True
+    # Top-left normalized area the grid divides, before any figure title band: the
+    # parent cell of a nested GridSpec group. None is the whole figure.
+    region: tuple[float, float, float, float] | None = None
 
     @property
     def spans(self) -> bool:
@@ -1331,18 +1340,219 @@ def _tracks_have_single_cells(grid: Any) -> bool:
     return True
 
 
+class _NotOneGridSpecTree(Exception):
+    """The axes do not form one GridSpec tree with nested sibling groups."""
+
+
+@dataclass(slots=True)
+class _GridSpecNode:
+    """One GridSpec of a nested layout and what occupies its cells.
+
+    ``children`` pairs each occupied cell span (first/last row, first/last column)
+    with the axes alone in it or with the nested GridSpec node that divides it.
+    """
+
+    edges_x: tuple[tuple[float, float], ...]
+    edges_y: tuple[tuple[float, float], ...]
+    children: list[tuple[tuple[int, int, int, int], Any]]
+
+
+def _gridspec_tree(axes: Any, depth: int = 0) -> _GridSpecNode:
+    """Group ``axes`` by their cell at GridSpec level ``depth``, recursing into cells
+    that hold two or more axes (a nested GridSpec, the sibling group)."""
+    records = [axis.grid_levels[depth] for axis in axes]
+    if len({record[0] for record in records}) != 1:
+        raise _NotOneGridSpecTree  # Two GridSpecs divide the same cell.
+    occupants: dict[tuple[int, int, int, int], list[Any]] = {}
+    for axis, (_, rows, columns, _, _) in zip(axes, records):
+        occupants.setdefault((*rows, *columns), []).append(axis)
+    node = _GridSpecNode(records[0][3], records[0][4], [])
+    for span, group in occupants.items():
+        if len(group) == 1:
+            # Alone in its cell, even through deeper single-axes levels (a gridspec
+            # colorbar's wrapper): the axes and its guides use the whole cell.
+            node.children.append((span, group[0]))
+        elif all(len(axis.grid_levels) > depth + 1 for axis in group):
+            node.children.append((span, _gridspec_tree(group, depth + 1)))
+        else:
+            raise _NotOneGridSpecTree  # An axes shares its cell with a nested grid.
+    spans = [span for span, _ in node.children]
+    for index, (r0, r1, c0, c1) in enumerate(spans):
+        for q0, q1, d0, d1 in spans[index + 1 :]:
+            if r0 <= q1 and q0 <= r1 and c0 <= d1 and d0 <= c1:
+                raise _NotOneGridSpecTree  # Overlapping cells.
+    return node
+
+
+def _tree_axes(item: Any) -> list[Any]:
+    if not isinstance(item, _GridSpecNode):
+        return [item]
+    return [axis for _, child in item.children for axis in _tree_axes(child)]
+
+
+def _leaf_box(axis: Any) -> tuple[float, float, float, float]:
+    """The axes' own GridSpec cell box (x, y, w, h), top-origin figure fractions."""
+    _, (r0, r1), (c0, c1), edges_x, edges_y = axis.grid_levels[-1]
+    return (
+        edges_x[c0][0],
+        edges_y[r0][0],
+        edges_x[c1][1] - edges_x[c0][0],
+        edges_y[r1][1] - edges_y[r0][0],
+    )
+
+
+def _node_tracks(node: _GridSpecNode, offset: int, exact: bool) -> tuple[tuple[float, float], ...]:
+    """Track extents of one GridSpec along x (offset 0) or y (offset 1).
+
+    ``exact``: the GridSpec positions are where Matplotlib placed every axes, so they
+    are the tracks. Otherwise a layout engine moved the boxes: each track takes the
+    extent of the axes or nested groups in that track alone, and a track covered only
+    by spans divides a span's extent in the GridSpec's own proportions.
+    """
+    edges = node.edges_x if offset == 0 else node.edges_y
+    if exact:
+        return edges
+    first_key = 2 if offset == 0 else 0
+    extents = []
+    for span, item in node.children:
+        boxes = [axis.bounds for axis in _tree_axes(item)]
+        start = min(box[offset] for box in boxes)
+        end = max(box[offset] + box[offset + 2] for box in boxes)
+        extents.append((span[first_key], span[first_key + 1], start, end))
+    tracks = []
+    for index in range(len(edges)):
+        alone = [(s, e) for first, last, s, e in extents if first == last == index]
+        if not alone:
+            # Map the GridSpec interval of each covering span onto its moved extent.
+            alone = []
+            for first, last, s, e in extents:
+                if first <= index <= last:
+                    low, high = edges[first][0], edges[last][1]
+                    scale = (e - s) / (high - low)
+                    alone.append(
+                        (
+                            s + (edges[index][0] - low) * scale,
+                            s + (edges[index][1] - low) * scale,
+                        )
+                    )
+            if not alone:
+                raise _NotOneGridSpecTree  # An empty track of a moved layout.
+        tracks.append((min(a for a, _ in alone), max(b for _, b in alone)))
+    return tuple(tracks)
+
+
+def _region_lines(tracks: tuple[tuple[float, float], ...], low: float, high: float) -> list[float]:
+    """Cell boundaries: the region edges outside, source gap midpoints inside."""
+    for before, after in zip(tracks, tracks[1:]):
+        if before[1] > after[0] + 1e-9:
+            raise _NotOneGridSpecTree  # Moved tracks overlap.
+    lines = [low, *((a[1] + b[0]) / 2 for a, b in zip(tracks, tracks[1:])), high]
+    if any(b <= a for a, b in zip(lines, lines[1:])):
+        raise _NotOneGridSpecTree
+    return lines
+
+
+def _nested_partition(
+    axes: Any,
+) -> (
+    tuple[dict[str, tuple[float, float, float, float]], tuple[_SourceGrid, ...], _SourceGrid] | None
+):
+    """Allocations and one grid per sibling GridSpec group of a nested layout.
+
+    Applies when every axes comes from one top-level GridSpec through
+    ``GridSpecFromSubplotSpec`` levels and some cell holds a nested GridSpec with two
+    or more axes; None otherwise (one flat GridSpec, gridspec colorbar wrappers alone,
+    overlapping cells), leaving the flat partition to decide. Each GridSpec with axes
+    of its own becomes a grid over its occupied tracks; a nested GridSpec divides the
+    region of its parent cell, regions split at source gap midpoints. The last value
+    holds the top-level GridSpec's tracks, whose outer edges carry the figure's
+    script-set margins.
+    """
+    if any(axis.grid_levels is None for axis in axes):
+        return None
+    if len({axis.grid_levels[0][0] for axis in axes}) != 1:
+        return None
+    try:
+        root = _gridspec_tree(axes)
+    except _NotOneGridSpecTree:
+        return None
+
+    def nested(node: _GridSpecNode) -> bool:
+        return any(isinstance(item, _GridSpecNode) for _, item in node.children)
+
+    if not nested(root):
+        return None
+    exact = all(np.allclose(axis.bounds, _leaf_box(axis), rtol=0, atol=1e-5) for axis in axes)
+    allocations: dict[str, tuple[float, float, float, float]] = {}
+    grids: list[_SourceGrid] = []
+    outer: list[_SourceGrid] = []
+
+    def place(node: _GridSpecNode, region: tuple[float, float, float, float]) -> None:
+        tracks_x, tracks_y = _node_tracks(node, 0, exact), _node_tracks(node, 1, exact)
+        x, y, w, h = region
+        lines_x = _region_lines(tracks_x, x, x + w)
+        lines_y = _region_lines(tracks_y, y, y + h)
+
+        def area(r0: int, r1: int, c0: int, c1: int) -> tuple[float, float, float, float]:
+            left, top = lines_x[c0], lines_y[r0]
+            return (
+                left,
+                top,
+                touching_extent(left, lines_x[c1 + 1]),
+                touching_extent(top, lines_y[r1 + 1]),
+            )
+
+        panels = [
+            (span, item) for span, item in node.children if not isinstance(item, _GridSpecNode)
+        ]
+        if not outer:
+            outer.append(_SourceGrid(tracks_x, tracks_y, {}))
+        if panels:
+            r_lo = min(span[0] for span, _ in panels)
+            r_hi = max(span[1] for span, _ in panels)
+            c_lo = min(span[2] for span, _ in panels)
+            c_hi = max(span[3] for span, _ in panels)
+            for span, axis in panels:
+                allocations[axis.id] = area(*span)
+            grids.append(
+                _SourceGrid(
+                    tracks_x[c_lo : c_hi + 1],
+                    tracks_y[r_lo : r_hi + 1],
+                    {
+                        axis.id: (r0 - r_lo, r1 - r_lo, c0 - c_lo, c1 - c_lo)
+                        for (r0, r1, c0, c1), axis in panels
+                    },
+                    region=area(r_lo, r_hi, c_lo, c_hi),
+                )
+            )
+        for span, item in node.children:
+            if isinstance(item, _GridSpecNode):
+                place(item, area(*span))
+
+    try:
+        place(root, (0.0, 0.0, 1.0, 1.0))
+    except _NotOneGridSpecTree:
+        return None
+    return allocations, tuple(grids), outer[0]
+
+
 def _allocations(
     snapshot: Any, *, single_grid: bool = False
-) -> tuple[dict[str, tuple[float, float, float, float]], _SourceGrid | None]:
-    """Panel allocations and the source grid (``single_grid``: also for one axes, so a
-    static panel with recorded guides keeps Matplotlib's outer plot edges)."""
+) -> tuple[
+    dict[str, tuple[float, float, float, float]], tuple[_SourceGrid, ...], _SourceGrid | None
+]:
+    """Panel allocations, the source grids and, for nested GridSpec groups, the
+    top-level grid whose outer edges carry script-set margins."""
     axes = snapshot.axes
     for ax in axes:
         x, y, w, h = ax.bounds
         if min(x, y) < 0 or w <= 0 or h <= 0 or x + w > 1.000001 or y + h > 1.000001:
             _reject(f"{ax.id}: axes are outside the figure")
     if len(axes) == 1 and not single_grid:
-        return {axes[0].id: (0.0, 0.0, 1.0, 1.0)}, None
+        return {axes[0].id: (0.0, 0.0, 1.0, 1.0)}, (), None
+    nested = _nested_partition(axes)
+    if nested is not None:
+        return nested
     tracks: dict[int, list[tuple[float, float]]] = {}
 
     def partition(
@@ -1463,7 +1673,7 @@ def _allocations(
         {axis.id: (*row[axis.id], *column[axis.id]) for axis in axes},
         from_gridspec=shared is not None,
     )
-    return allocations, grid
+    return allocations, (grid,), None
 
 
 # Two Matplotlib constrained-layout pads (w_pad/h_pad, 3 pt each): the least space kept
@@ -2476,13 +2686,13 @@ def compile_figure(source: Any) -> CompiledFigure:
         background = figure_background_rgba(source)
         # Twins share the host allocation, including script-set single-panel margins.
         grid_snapshot = axes2.snapshot_without_twins(snapshot)
-        allocations, source_grid = _allocations(
+        allocations, source_grids, outer_grid = _allocations(
             grid_snapshot,
             single_grid=any(
                 a.static is not None and a.static.curved_guides for a in grid_snapshot.axes
             ),
         )
-        if source_grid is None and len(grid_snapshot.axes) == 1:
+        if not source_grids and len(grid_snapshot.axes) == 1:
             # A single axes keeps the whole canvas as its panel; margins the script set
             # (subplots_adjust) become a 1x1 aligned grid's lower bounds (named_colors).
             x, y, w, h = grid_snapshot.axes[0].bounds
@@ -2490,7 +2700,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                 ((x, x + w),), ((y, y + h),), {grid_snapshot.axes[0].id: (0, 0, 0, 0)}
             )
             if _script_set_margins(source, single) is not None:
-                source_grid = single
+                source_grids = (single,)
         from .colorbars import colorbar_axes
 
         colorbars = colorbar_axes(source)
@@ -3109,21 +3319,22 @@ def compile_figure(source: Any) -> CompiledFigure:
                 )
             )
         aligned_grids = ()
-        if source_grid is not None:
+        if source_grids:
             datalim = [
                 view.id
                 for view in views
                 if view.fixed_aspect and view.aspect_adjustable is AspectAdjustable.DATALIM
             ]
             # Spans of a geometric partition cover the gaps between partition tracks,
-            # which track weights cannot express (nested GridSpecs are not one grid).
+            # which track weights cannot express.
             unaligned = (
                 "A datalim fixed aspect needs the solved plot rectangle"
                 if datalim
                 else "The axes do not come from one shared GridSpec and some span several partition tracks"
-                if not source_grid.from_gridspec
-                and source_grid.spans
-                and not _tracks_have_single_cells(source_grid)
+                if any(
+                    not grid.from_gridspec and grid.spans and not _tracks_have_single_cells(grid)
+                    for grid in source_grids
+                )
                 else None
             )
             if unaligned is not None:
@@ -3136,12 +3347,42 @@ def compile_figure(source: Any) -> CompiledFigure:
                         "figure",
                     )
                 )
+            elif outer_grid is not None:
+                aligned_grids = tuple(
+                    _aligned_grid(
+                        source,
+                        grid_snapshot,
+                        grid,
+                        colorbars,
+                        figure_title,
+                        axes2,
+                        outer=outer_grid,
+                        exact_margins=any(
+                            a.static is not None and a.static.curved_guides
+                            for a in grid_snapshot.axes
+                        ),
+                    )
+                    for grid in source_grids
+                )
+                gutters = "; ".join(
+                    f"{len(grid.cells)} panel(s), {grid.rows}x{grid.cols} tracks, {grid.row_gap_px:.1f} px between rows and {grid.col_gap_px:.1f} px between columns"
+                    for grid in aligned_grids
+                )
+                report.append(
+                    SemanticDiagnostic(
+                        "native-layout-aligned",
+                        f"The axes come from nested GridSpecs (GridSpecFromSubplotSpec): each GridSpec with axes of its own became one of {len(aligned_grids)} GSP-VIEW-011 aligned grids. A nested group fills the region of its parent cell, regions split at the source gap midpoints, and inside a group plots in one row share top and bottom edges, plots in one column share left and right edges and tracks keep the GridSpec's width and height ratios. Groups solve their guide bands separately, so plot edges of sibling groups need not line up. "
+                        f"Groups: {gutters}."
+                        + _margins_note(_script_set_margins(source, outer_grid)),
+                        "figure",
+                    )
+                )
             else:
                 aligned_grids = (
                     _aligned_grid(
                         source,
                         axes2.snapshot_without_twins(snapshot),
-                        source_grid,
+                        source_grids[0],
                         colorbars,
                         figure_title,
                         axes2,
@@ -3160,14 +3401,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                         "figure",
                     )
                 )
-                if touching:
-                    report.append(
-                        SemanticDiagnostic(
-                            ZERO_GAP_DIAGNOSTIC,
-                            "Axes with no gap (hspace or wspace 0) became aligned panels with a zero gutter: they touch where no spine or tick label sits on the shared edge; a shown spine keeps them one spine width apart and visible end tick labels add their overhang (Matplotlib lets them collide).",
-                            "figure",
-                        )
+            if aligned_grids and touching:
+                report.append(
+                    SemanticDiagnostic(
+                        ZERO_GAP_DIAGNOSTIC,
+                        "Axes with no gap (hspace or wspace 0) became aligned panels with a zero gutter: they touch where no spine or tick label sits on the shared edge; a shown spine keeps them one spine width apart and visible end tick labels add their overhang (Matplotlib lets them collide).",
+                        "figure",
                     )
+                )
         scene = Scene(
             "mpl:semantic-figure",
             tuple(panels),

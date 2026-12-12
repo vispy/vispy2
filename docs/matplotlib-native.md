@@ -114,6 +114,11 @@ heights, so compare projected points against each backend's actual plot rectangl
 Supported:
 
 - `plot` lines with NaN gaps and disc/square/diamond markers;
+- one stock axes legend linked to plotted 3D lines per panel. Matplotlib resolves
+  `loc="best"` at import. The named location stays fixed during orbit and the
+  session must support `guide.legend.v1`. Matplotlib keeps copies of the handles.
+  A proxy with the same label and matching style in the same position is
+  indistinguishable from the plotted line and links to that line.
 - `scatter` with per-point colour, size and face-coloured edge, kept in source order;
 - `plot_surface`, `plot_trisurf` and `plot_wireframe` with flat face colours
   (including shaded colours).
@@ -142,7 +147,7 @@ raster fallback):
 - translucent data (this needs native depth ordering);
 - dashed lines;
 - stroked polygon edges;
-- legends;
+- unmatched proxy, non-line and custom 3D legends, shadows and explicit legend anchors;
 - figure-level titles and artists;
 - `text`, `contour`, `bar3d`, `voxels` and `quiver`;
 - math tick labels and non-default tick locators (math axis labels and titles carry

@@ -448,7 +448,7 @@ REFUSALS = [
     ("transparency", lambda ax: ax.plot([0, 1], [0, 1], [0, 1], alpha=0.5)),
     ("transparency", lambda ax: _scatter(ax, alpha=0.4, depthshade=False)),
     ("line", lambda ax: ax.plot([0, 1], [0, 1], [0, 1], "--")),
-    ("legend", lambda ax: (ax.plot([0, 1], [0, 1], [0, 1], label="a"), ax.legend())),
+    ("legend", lambda ax: (ax.plot([0, 1], [0, 1], [0, 1], label="a"), ax.legend(shadow=True))),
     ("poly3d", lambda ax: _surface(ax, edgecolor="k", linewidth=0.5)),
     (
         "transparency",
@@ -484,6 +484,182 @@ def test_unsupported_semantics_are_refused_with_stable_codes(code, author):
     assert str(caught.value).startswith(f"mpl.mplot3d.{code}.") and caught.value.code.startswith(
         f"mpl.mplot3d.{code}."
     )
+
+
+def test_stock_3d_line_legend_resolves_best_and_keeps_source():
+    fig, ax = _axes()
+    t = np.linspace(-1, 1, 41)
+    (line,) = ax.plot(t, t**2, np.sin(t), label="trajectory", color="red", linewidth=2)
+    legend = ax.legend()
+    original_canvas = fig.canvas
+    before = tuple(a.copy() for a in line.get_data_3d())
+    compiled = compile_figure(fig)
+    (guide,) = compiled.scene.legend_guides
+    (entry,) = guide.entries
+    (visual,) = compiled.scene.visuals
+    assert guide.panel_id == compiled.scene.panels[0].id
+    assert entry.label == "trajectory"
+    assert entry.linked_visual_ids == (visual.id,)
+    assert entry.handle.rgba == (1, 0, 0, 1)
+    assert entry.handle.width_px == pytest.approx(2 * fig.dpi / 72)
+    assert guide == compile_figure(fig).scene.legend_guides[0]
+    assert any(d.code == "native-legend" for d in compiled.report)
+    assert fig.canvas is original_canvas and ax.get_legend() is legend
+    assert legend._loc == 0
+    np.testing.assert_array_equal(line.get_data_3d(), before)
+    np.testing.assert_array_equal(visual.positions, np.column_stack(before))
+
+
+def test_3d_legends_link_lines_and_markers_only_on_their_own_panel():
+    fig = plt.figure(figsize=(10, 5))
+    for index in (1, 2):
+        ax = fig.add_subplot(1, 2, index, projection="3d")
+        ax.plot([0, 1], [1, 0], [1, 1], label="curve", marker="o")
+        ax.plot([0, 1], [1, 1], [0, 1], label="second")
+        ax.legend(loc="lower left")
+    scene = compile_figure(fig).scene
+    assert len(scene.legend_guides) == 2
+    for panel, guide in zip(scene.panels, scene.legend_guides, strict=True):
+        assert guide.panel_id == panel.id and guide.location.value == "lower-left"
+        first, second = guide.entries
+        ids = tuple(a.visual_id for a in scene.attachments if a.panel_id == panel.id)
+        assert len(ids) == 3
+        assert first.linked_visual_ids == ids[:2]
+        assert second.linked_visual_ids == ids[2:]
+
+
+@pytest.mark.parametrize(
+    "case", ["proxy", "same_label", "scatter", "extra", "hidden_line", "anchor"]
+)
+def test_3d_legends_refuse_unsupported_entries(case):
+    fig, ax = _axes()
+    (line,) = ax.plot([0, 1], [0, 1], [1, 0], label="curve")
+    if case == "scatter":
+        ax.scatter([0], [0], [0], label="points", depthshade=False)
+    if case == "hidden_line":
+        line.set_visible(False)
+    if case == "proxy":
+        ax.legend(handles=[matplotlib.lines.Line2D([], [], label="proxy")])
+    elif case == "same_label":
+        ax.legend(handles=[matplotlib.lines.Line2D([], [], label="curve", color="red")])
+    elif case == "anchor":
+        ax.legend(bbox_to_anchor=(0, 0))
+    else:
+        legend = ax.legend()
+        if case == "extra":
+            ax.add_artist(legend)
+            ax.legend()
+    with pytest.raises(Mplot3DImportError, match="mpl.mplot3d.legend.unsupported"):
+        compile_figure(fig)
+
+
+@pytest.mark.parametrize("case", ["global", "local", "draw", "effect", "filter", "subclass"])
+def test_3d_legend_rejects_custom_handlers_and_children_before_draw(case, monkeypatch):
+    from matplotlib.legend import Legend
+    from matplotlib.legend_handler import HandlerLine2D
+    from matplotlib.lines import Line2D
+    from matplotlib.patheffects import AbstractPathEffect
+
+    fig, ax = _axes()
+    (line,) = ax.plot([0, 1], [1, 0], [0, 1], label="curve")
+    calls = []
+
+    class CustomHandler(HandlerLine2D):
+        pass
+
+    class CustomLine(Line2D):
+        def draw(self, renderer):
+            calls.append("line")
+
+    class CustomEffect(AbstractPathEffect):
+        def draw_path(self, *args):
+            calls.append("effect")
+
+    options = {}
+    if case == "global":
+        monkeypatch.setitem(Legend.get_default_handler_map(), type(line), CustomHandler())
+    elif case == "local":
+        options["handler_map"] = {line: CustomHandler()}
+    legend = ax.legend(**options)
+    (handle,) = legend.legend_handles
+    if case == "draw":
+        handle.draw = lambda renderer: calls.append("draw")
+    elif case == "effect":
+        handle.set_path_effects([CustomEffect()])
+    elif case == "filter":
+        handle.set_agg_filter(lambda *args: calls.append("filter"))
+    elif case == "subclass":
+        # A custom artist may sit beside the first handle in its drawing area.
+        from matplotlib.offsetbox import DrawingArea
+
+        (area,) = legend.findobj(DrawingArea)
+        area.add_artist(CustomLine([0, 1], [0, 1]))
+
+    def unexpected_draw():
+        calls.append("layout")
+
+    monkeypatch.setattr(fig, "draw_without_rendering", unexpected_draw)
+    with pytest.raises(Mplot3DImportError, match="mpl.mplot3d.legend.unsupported"):
+        compile_figure(fig)
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"markerfacecolor": "blue"},
+        {"markeredgecolor": "blue"},
+        {"markersize": 7},
+        {"markeredgewidth": 2},
+        {"solid_capstyle": "round"},
+    ],
+)
+def test_3d_legend_same_label_proxy_must_match_marker_and_line_style(change):
+    fig, ax = _axes()
+    options = dict(label="curve", color="red", marker="o", markersize=5, solid_capstyle="butt")
+    ax.plot([0, 1], [1, 0], [0, 1], **options)
+    proxy = matplotlib.lines.Line2D([], [], **(options | change))
+    ax.legend(handles=[proxy])
+    with pytest.raises(Mplot3DImportError, match="matching stock 3D line handle"):
+        compile_figure(fig)
+
+
+def test_3d_legend_marker_scale_keeps_the_source_link():
+    fig, ax = _axes()
+    ax.plot([0, 1], [1, 0], [0, 1], label="curve", marker="o", markersize=5, markeredgewidth=0)
+    ax.legend(markerscale=2)
+    scene = compile_figure(fig).scene
+    (entry,) = scene.legend_guides[0].entries
+    assert entry.linked_visual_ids == tuple(v.id for v in scene.visuals)
+    assert entry.handle.marker.size_px == pytest.approx(10 * fig.dpi / 72)
+
+
+@pytest.mark.parametrize("code", ["depthshade", "axlim_clip"])
+def test_3d_legend_keeps_independent_data_refusals(code):
+    fig, ax = _axes()
+    if code == "depthshade":
+        ax.scatter([0], [0], [0], label="points", depthshade=True)
+    else:
+        ax.plot([0, 1], [1, 0], [0, 1], label="curve", axlim_clip=True)
+    ax.legend()
+    with pytest.raises(Mplot3DImportError, match=f"mpl.mplot3d.{code}.unsupported"):
+        compile_figure(fig)
+
+
+def test_3d_line_legend_requires_guide_capability():
+    from types import SimpleNamespace
+
+    from vispy2.mpl_bridge.mplot3d import require_mplot3d_capabilities
+
+    fig, ax = _axes()
+    ax.plot([0, 1], [1, 0], [0, 1], label="curve")
+    ax.legend()
+    scene = compile_figure(fig).scene
+    host = SimpleNamespace(capabilities=_Capabilities(("view3d.data_box.v1", "guide.axes3d.v1")))
+    with pytest.raises(Mplot3DImportError, match="guide.legend.v1"):
+        require_mplot3d_capabilities(host, scene)
+    host.capabilities.guide_layout_capability = SimpleNamespace(legend="adapted")
+    require_mplot3d_capabilities(host, scene)
 
 
 def test_mixed_2d_and_3d_axes_are_refused():

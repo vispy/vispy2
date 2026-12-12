@@ -8,6 +8,7 @@ A figure whose axes are all stock ``Axes3D`` becomes one GSP ``View3D`` panel pe
   the source coordinates go to GSP unchanged, in float64, before any Matplotlib projection;
 - one ``Axes3DGuide`` per axes: the native engine draws and orients the panes, grids, axis
   lines, ticks and labels from the live camera. This importer never draws or projects them;
+- stock line legends keep their named panel location and links to the source line visuals;
 - data visuals keep their source colours, widths and marker sizes and are drawn with real
   depth instead of Matplotlib's painter sorting (the approved ``C-3D-DEPTH`` order);
 - translucent filled surfaces keep their RGBA alpha and need a session that advertises
@@ -36,6 +37,7 @@ from gsp.protocol import (
     ExplicitPanelLayoutV1,
     DepthMode,
     FaceCulling,
+    LegendGuide,
     MarkerShape,
     MarkerVisual,
     MeshColorMode,
@@ -121,6 +123,42 @@ def _family(artist: Any) -> str:
     return _FAMILIES.get(_type_name(artist), type(artist).__name__.lower())
 
 
+def _preflight_line_legend(ax: Any, legend: Any, context: str) -> None:
+    """Check handlers and their actual output before the source layout draw."""
+    from matplotlib.legend import Legend
+    from matplotlib.legend_handler import HandlerLine2D
+    from matplotlib.lines import Line2D
+    from matplotlib.offsetbox import DrawingArea, HPacker, TextArea, VPacker
+    from matplotlib.patches import FancyBboxPatch
+    from matplotlib.text import Text
+
+    if type(legend) is not Legend or legend._custom_handler_map:
+        _refuse("legend", f"{context}: only stock 3D line legends are supported")
+    # The global map may override a specific line, Line3D or its Line2D base.
+    handlers = legend.get_legend_handler_map()
+    defaults = vars(HandlerLine2D())
+    for line in ax.lines:
+        if line.get_label() and not line.get_label().startswith("_"):
+            handler = Legend.get_legend_handler(handlers, line)
+            if type(handler) is not HandlerLine2D or vars(handler) != defaults:
+                _refuse("legend", f"{context}: custom 3D line legend handlers are unsupported")
+
+    # An explicit proxy or a handler installed when the legend was created
+    # can leave custom artists behind even after the global map is restored.
+    stock = (Legend, DrawingArea, HPacker, TextArea, VPacker, FancyBboxPatch, Text, Line2D)
+    pending = [legend]
+    while pending:
+        artist = pending.pop()
+        if (
+            type(artist) not in stock
+            or "draw" in vars(artist)
+            or artist.get_path_effects()
+            or artist.get_agg_filter() is not None
+        ):
+            _refuse("legend", f"{context}: expected stock legend artists without draw effects")
+        pending.extend(artist.get_children())
+
+
 def _preflight(source: Any) -> list[Any]:
     from matplotlib.figure import Figure
     from mpl_toolkits.mplot3d.axes3d import Axes3D
@@ -182,11 +220,10 @@ def _preflight(source: Any) -> list[Any]:
             ax.get_shared_y_axes().get_siblings(ax) != [ax]
         ):
             _refuse("shared_axes", f"{context}: shared 3D axes are unsupported")
-        if ax.get_legend() is not None:
-            _refuse("legend", f"{context}: legends on 3D axes are unsupported")
+        legend = ax.get_legend()
         if ax.patch.get_visible() and ax.patch.get_facecolor() != (1.0, 1.0, 1.0, 1.0):
             _refuse("axes_face", f"{context}: a non-white 3D axes face is unsupported")
-        infrastructure = {id(ax.patch), *(id(s) for s in ax.spines.values())}
+        infrastructure = {id(legend), id(ax.patch), *(id(s) for s in ax.spines.values())}
         infrastructure |= {id(ax.xaxis), id(ax.yaxis), id(ax.zaxis)}
         infrastructure |= {id(t) for t in (ax.title, ax._left_title, ax._right_title)}
         for child in ax.get_children():
@@ -210,6 +247,8 @@ def _preflight(source: Any) -> list[Any]:
                     f"{context}: depthshade=True fades markers by depth and has no native "
                     "equivalent; pass depthshade=False",
                 )
+        if legend is not None:
+            _preflight_line_legend(ax, legend, context)
     return axes
 
 
@@ -784,6 +823,7 @@ class _Panel3D:
     placement: PanelPlacement
     view: View3D
     guide: Axes3DGuide | None
+    legend: LegendGuide | None
     title: TextVisual | None
     visuals: tuple[Any, ...]
 
@@ -946,6 +986,57 @@ def _title(
     )
 
 
+def _line_handle_style(line: Any, marker_scale: float) -> tuple[Any, ...]:
+    """Stock HandlerLine2D scales marker size but leaves edge width unchanged."""
+    from matplotlib.colors import to_rgba
+
+    alpha = line.get_alpha()
+    return (
+        line.get_linestyle(),
+        line.get_linewidth(),
+        line.get_solid_capstyle(),
+        to_rgba(line.get_color(), alpha),
+        line.get_marker(),
+        line.get_markersize() * marker_scale,
+        line.get_fillstyle(),
+        to_rgba(line.get_markerfacecolor(), alpha),
+        to_rgba(line.get_markeredgecolor(), alpha),
+        line.get_markeredgewidth(),
+    )
+
+
+def _line_legend(
+    ax: Any, index: int, panel_id: str, line_ids: dict[int, str], line_visuals: dict[str, list[str]]
+) -> LegendGuide | None:
+    """Only stock line entries that can be traced to this panel's emitted geometry."""
+    from matplotlib.lines import Line2D
+
+    from .legends import legend_guide_from_record, legend_record
+
+    legend = ax.get_legend()
+    if legend is None or not legend.get_visible():
+        return None
+    context = f"axes:{index}"
+    reasons, record = legend_record(legend, ax, ax.figure, line_ids)
+    if reasons:
+        _refuse("legend", f"{context}: {'; '.join(reasons)}")
+    if record is None or any(not entry["artist_ids"] for entry in record["entries"]):
+        _refuse("legend", f"{context}: entries must trace to plotted 3D lines")
+    # Matplotlib stores the drawn copies, not the original handles. A proxy
+    # sharing a label with a plotted line must not acquire a misleading link.
+    lines, _ = ax.get_legend_handles_labels()
+    for line, handle, text in zip(lines, legend.legend_handles, legend.get_texts(), strict=True):
+        if (
+            type(handle) is not Line2D
+            or not handle.get_visible()
+            or not text.get_visible()
+            or handle.get_label() != line.get_label()
+            or _line_handle_style(handle, 1.0) != _line_handle_style(line, legend.markerscale)
+        ):
+            _refuse("legend", f"{context}: expected a matching stock 3D line handle")
+    return legend_guide_from_record(record, index, panel_id, line_visuals.__getitem__)
+
+
 def _compile_axes(
     ax: Any, index: int, dpi: float, rect: tuple[float, ...], size: tuple[float, float]
 ) -> tuple[_Panel3D, list[SemanticDiagnostic]]:
@@ -965,12 +1056,18 @@ def _compile_axes(
     report = [SemanticDiagnostic("mpl.mplot3d.adapted", note, context) for note in notes]
     visuals: list[Any] = []
     children = [c for c in ax.get_children() if _family(c) in _SUPPORTED_FAMILIES]
+    line_ids: dict[int, str] = {}
+    line_visuals: dict[str, list[str]] = {}
     for order, child in enumerate(children):
         visual_id = f"mpl:artist:{index}:{order}"
         where = f"{context}:artist:{order}"
         family = _family(child)
         if family == "line":
-            visuals += _line(child, visual_id, dpi, where)
+            emitted = _line(child, visual_id, dpi, where)
+            if emitted:
+                line_ids[id(child)] = visual_id
+                line_visuals[visual_id] = [v.id for v in emitted]
+                visuals += emitted
         elif family == "scatter":
             visuals += _scatter(child, visual_id, dpi, where)
         elif family == "poly3d":
@@ -1000,11 +1097,22 @@ def _compile_axes(
                 context,
             )
         )
+    legend = _line_legend(ax, index, panel_id, line_ids, line_visuals)
+    if legend is not None:
+        report.append(
+            SemanticDiagnostic(
+                "native-legend",
+                f"The 3D line legend keeps its resolved {legend.location.value} location "
+                "during camera movement.",
+                context,
+            )
+        )
     panel = _Panel3D(
         Panel(panel_id, msaa_samples=4),
         _placement(rect, *size, panel_id),
         view,
         guide,
+        legend,
         title,
         tuple(visuals),
     )
@@ -1084,6 +1192,7 @@ def compile_mplot3d_figure(source: Any) -> CompiledFigure:
         + tuple(item.title for item in compiled if item.title is not None),
         views3d=tuple(item.view for item in compiled),
         attachments=tuple(attachments),
+        legend_guides=tuple(item.legend for item in compiled if item.legend is not None),
         axes3d_guides=tuple(item.guide for item in compiled if item.guide is not None),
         canvas_size=CanvasSize.reference_px(width_px, height_px, reference_dpi=dpi),
         background_rgba=background,
@@ -1112,6 +1221,13 @@ def require_mplot3d_capabilities(host: Any, scene: Scene) -> None:
             "mpl.mplot3d.capability.missing",
             "the GSP session does not advertise " + "; ".join(missing),
         )
+    if scene.legend_guides:
+        layout = getattr(host.capabilities, "guide_layout_capability", None)
+        if getattr(layout, "legend", "unsupported") == "unsupported":
+            raise Mplot3DImportError(
+                "mpl.mplot3d.capability.missing",
+                "the GSP session does not advertise guide.legend.v1",
+            )
     translucent = [visual.id for visual in scene.visuals if _translucent(visual)]
     if translucent and not host.capabilities.supports_view3d_capability(DEPTH_ORDER_CAPABILITY):
         raise Mplot3DImportError(

@@ -12,7 +12,10 @@ DPI. Everything else is refused with a reason; nothing is rasterized.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
+
+from gsp.protocol import LegendGuide
 
 import numpy as np
 
@@ -486,11 +489,27 @@ def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
     artist when it is named after it (``mpl:<artist>`` or ``mpl:<artist>:...``)
     or is the batched fill of the painter group the artist starts or belongs to.
     """
+    groups = _bar_group_starts(axis)
+
+    def visuals_for(artist_id: str) -> list[str]:
+        start = groups.get(artist_id, artist_id)
+        names = {f"mpl:{artist_id}", f"mpl:bars:{start}", f"mpl:bars:{start}:outline"}
+        return [v for v in visual_ids if v in names or v.startswith(f"mpl:{artist_id}:")]
+
+    return legend_guide_from_record(axis.legend, axis.source_index, panel_id, visuals_for)
+
+
+def legend_guide_from_record(
+    record: dict[str, Any],
+    source_index: int,
+    panel_id: str,
+    visuals_for: Callable[[str], list[str]],
+) -> LegendGuide:
+    """Bind detached legend entries to the visuals emitted for each source artist."""
     from gsp.protocol import (
         LegendEntry,
         TextMarkup,
         LegendFrame,
-        LegendGuide,
         LegendHandle,
         LegendHandleKind,
         LegendLayout,
@@ -500,14 +519,6 @@ def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
         StrokeCap,
         StrokeDash,
     )
-
-    record = axis.legend
-    groups = _bar_group_starts(axis)
-
-    def visuals_for(artist_id: str) -> list[str]:
-        start = groups.get(artist_id, artist_id)
-        names = {f"mpl:{artist_id}", f"mpl:bars:{start}", f"mpl:bars:{start}:outline"}
-        return [v for v in visual_ids if v in names or v.startswith(f"mpl:{artist_id}:")]
 
     def marker(data: dict[str, Any] | None) -> Any:
         if data is None:
@@ -549,7 +560,7 @@ def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
         )
     frame = record["frame"]
     return LegendGuide(
-        f"mpl:legend:{axis.source_index}",
+        f"mpl:legend:{source_index}",
         panel_id,
         tuple(entries),
         location=LegendLocation(record["location"]),

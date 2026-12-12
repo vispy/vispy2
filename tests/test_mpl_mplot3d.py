@@ -232,6 +232,28 @@ def test_data_box_is_matplotlib_limits_with_margins_and_box_aspect():
     assert scene.axes3d_guides[0].limits == box.limits
 
 
+@pytest.mark.parametrize("antialiased", [False, True])
+def test_trisurf_default_edges_remain_unstroked_and_seams_are_reported(antialiased):
+    fig, ax = _axes()
+    x, y = np.meshgrid(np.linspace(-1, 1, 4), np.linspace(-1, 1, 4))
+    source = ax.plot_trisurf(
+        x.ravel(), y.ravel(), (x * x - y * y).ravel(), linewidth=0.2, antialiased=antialiased
+    )
+    compiled = compile_figure(fig)
+    assert np.asarray(source._edgecolor3d).size == 0
+    assert len(compiled.scene.visuals) == 1
+    assert isinstance(compiled.scene.visuals[0], MeshVisual)
+    notes = [d for d in compiled.report if d.code == "mpl.mplot3d.antialiased_polygon_seams"]
+    assert len(notes) == int(antialiased)
+
+
+def test_trisurf_explicit_white_edges_are_still_refused():
+    fig, ax = _axes()
+    with pytest.raises(Mplot3DImportError, match="stroked polygon edges"):
+        ax.plot_trisurf([0, 1, 0], [0, 0, 1], [0, 0, 1], edgecolor="white", linewidth=0.2)
+        compile_figure(fig)
+
+
 def test_line_keeps_source_float64_vertices_colour_width_and_gaps():
     fig, ax = _axes(dpi=100)
     x = np.array([1e6 + 0.5, 1e6 + 1.25, np.nan, 1e6 + 2.0, 1e6 + 3.0, 1e6 + 3.5])

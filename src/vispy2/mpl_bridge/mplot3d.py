@@ -454,7 +454,9 @@ def _scatter(artist: Any, visual_id: str, dpi: float, context: str) -> list[Any]
     return [_markers(visual_id, shape, angle, positions, faces, areas, dpi)]
 
 
-def _polygons(artist: Any, visual_id: str, context: str) -> list[Any]:
+def _polygons(
+    artist: Any, visual_id: str, context: str, report: list[SemanticDiagnostic]
+) -> list[Any]:
     """Poly3DCollection (plot_surface, plot_trisurf, ...): an unlit, depth-tested mesh.
 
     Each source polygon keeps its float64 vertices and its own colour (Matplotlib's mapped
@@ -490,6 +492,16 @@ def _polygons(artist: Any, visual_id: str, context: str) -> list[Any]:
     widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
     if edges.size and np.any(edges[:, 3] > 0) and np.any(widths > 0):
         _refuse("poly3d", f"{context}: stroked polygon edges are not supported yet")
+    if np.any(artist.get_antialiased()):
+        report.append(
+            SemanticDiagnostic(
+                "mpl.mplot3d.antialiased_polygon_seams",
+                "Filled polygons form a watertight native mesh. Matplotlib Agg can show "
+                "background seams between antialiased polygons; these are not requested "
+                "edge strokes.",
+                context,
+            )
+        )
     keep = counts >= 3
     positions, triangles, face_colors = [], [], []
     start = 0
@@ -962,7 +974,7 @@ def _compile_axes(
         elif family == "scatter":
             visuals += _scatter(child, visual_id, dpi, where)
         elif family == "poly3d":
-            visuals += _polygons(child, visual_id, where)
+            visuals += _polygons(child, visual_id, where, report)
         else:
             visuals += _segments(child, visual_id, dpi, where)
     translucent = [visual.id for visual in visuals if _translucent(visual)]

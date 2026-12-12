@@ -54,6 +54,16 @@ ASSET_ROUTES = (
     "/outreach-nav.js",
     "/implementation.html",
     "/implementation.css",
+    "/implementation-axes.png",
+    "/implementation-log-agg.png",
+    "/implementation-log-native.png",
+    "/implementation-polar-agg.png",
+    "/implementation-polar-native.png",
+    "/implementation-function-agg.png",
+    "/implementation-function-native.png",
+    "/implementation-dash.png",
+    "/implementation-hairline.png",
+    "/implementation-panzoom.png",
 )
 VERDICTS = {"pending", "accept", "issue", "defer"}
 # Installed wheel payload roots, compared with the local checkouts for provenance.

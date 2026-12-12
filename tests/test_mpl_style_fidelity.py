@@ -350,3 +350,40 @@ def test_axes_title_colour_is_carried():
     assert title.style.title_rgba == (1.0, 1.0, 1.0, 1.0)
     compiled = _compile(lambda f, ax: (ax.plot([0, 1]), ax.set_title("t")))
     assert compiled.scene.panel_text_guides[0].style.title_rgba is None
+
+
+def test_saved_figure_face_colour_wins_like_the_gallery_picture():
+    """grayscale: savefig.facecolor white over a grey figure face."""
+    import matplotlib
+
+    from vispy2.mpl_bridge import compile_figure
+
+    with matplotlib.rc_context({"figure.facecolor": "0.75", "savefig.facecolor": "white"}):
+        figure = _faced_figure("0.75", "white")
+        compiled = compile_figure(figure)
+    assert compiled.scene.background_rgba == (1.0, 1.0, 1.0, 1.0)
+    assert compiled.scene.views2d[0].plot_background_rgba is None
+
+
+def test_tick_marks_covered_by_a_later_axes_face_are_hidden():
+    """ganged_plots: stacked shared-x axes with hspace=0 hide the upper bottom ticks."""
+    from matplotlib.figure import Figure
+
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = Figure(figsize=(6.4, 4.8), dpi=100)
+    axs = figure.subplots(3, 1, sharex=True)
+    figure.subplots_adjust(hspace=0)
+    for ax in axs:
+        ax.plot([0, 1], [0, 1])
+    compiled = compile_figure(figure)
+    xs = sorted(
+        (g for g in compiled.scene.axis_guides if g.dimension.value == "x"), key=lambda g: g.id
+    )
+    assert [g.tick_marks_visible for g in xs] == [False, False, True]
+    assert all(g.tick_marks_visible for g in compiled.scene.axis_guides if g.dimension.value == "y")
+    figure = Figure(figsize=(6.4, 4.8), dpi=100)
+    axs = figure.subplots(3, 1, sharex=True)  # default hspace: nothing covers the ticks
+    for ax in axs:
+        ax.plot([0, 1], [0, 1])
+    assert all(g.tick_marks_visible for g in compile_figure(figure).scene.axis_guides)

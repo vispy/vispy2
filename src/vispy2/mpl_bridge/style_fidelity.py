@@ -41,11 +41,19 @@ def figure_style_reasons(figure: Any) -> list[str]:
 
 
 def figure_background_rgba(figure: Any) -> tuple[float, float, float, float]:
-    """GSP-SCENE-033 background: the shown figure face, white when the patch is hidden."""
+    """GSP-SCENE-033 background: the figure face Matplotlib saves, white when hidden.
+
+    An explicit ``savefig.facecolor`` (the grayscale style sets white over a grey figure
+    face) replaces the figure face in the saved picture, as in the gallery images.
+    """
+    import matplotlib
     from matplotlib.colors import to_rgba
 
     if not figure.patch.get_visible():
         return (1.0, 1.0, 1.0, 1.0)
+    saved = matplotlib.rcParams["savefig.facecolor"]
+    if not (isinstance(saved, str) and saved in ("auto", "none")):
+        return tuple(float(v) for v in to_rgba(saved))  # type: ignore[return-value]
     return tuple(float(v) for v in to_rgba(figure.patch.get_facecolor()))  # type: ignore[return-value]
 
 

@@ -910,6 +910,43 @@ def _tick_visibility(axis: Any, context: str) -> tuple[bool, bool]:
     return marks.pop(), labels.pop()
 
 
+def _marks_under_later_face(ax: Any, name: str) -> bool:
+    """Whether the outward bottom/left tick marks of ``ax`` lie under a later opaque face.
+
+    Matplotlib paints axes in z order, then creation order; a later axes' opaque face
+    covers tick marks that point into it (ganged_plots: stacked axes with hspace=0).
+    """
+    from matplotlib.colors import to_rgba
+
+    axis = ax.xaxis if name == "x" else ax.yaxis
+    ticks = axis.get_major_ticks()
+    if not ticks or getattr(ticks[0], "_tickdir", "out") != "out":
+        return False
+    length = float(ticks[0].tick1line.get_markersize()) * ax.figure.dpi / 72.0
+    box = ax.bbox
+    if name == "x":
+        band = (box.x0, box.y0 - length, box.x1, box.y0)
+    else:
+        band = (box.x0 - length, box.y0, box.x0, box.y1)
+    order = sorted(ax.figure.axes, key=lambda a: a.get_zorder())
+    later = order[order.index(ax) + 1 :]
+    tolerance = 0.5
+    for other in later:
+        if not (other.get_visible() and other.patch.get_visible() and other.axison):
+            continue
+        if not other.get_frame_on() or to_rgba(other.patch.get_facecolor())[3] < 1.0:
+            continue
+        o = other.bbox
+        if (
+            o.x0 <= band[0] + tolerance
+            and o.y0 <= band[1] + tolerance
+            and o.x1 >= band[2] - tolerance
+            and o.y1 >= band[3] - tolerance
+        ):
+            return True
+    return False
+
+
 def _view_links(source: Any, view_ids: dict[int, str]) -> tuple[View2DLink, ...]:
     """GSP-SCENE-021 links for Matplotlib shared x/y groups among the imported panels."""
     links: list[View2DLink] = []
@@ -2313,6 +2350,15 @@ def compile_figure(source: Any) -> CompiledFigure:
                     )
                     continue
                 tick_marks, tick_labels = _tick_visibility(mpl_axis, f"{axis.id}:{name}")
+                if tick_marks and _marks_under_later_face(ax, name):
+                    tick_marks = False
+                    report.append(
+                        SemanticDiagnostic(
+                            "native-covered-ticks",
+                            f"The {name} tick marks point into a later axes whose opaque face covers them in Matplotlib, so they are hidden.",
+                            axis.id,
+                        )
+                    )
                 grid = [tick.gridline.get_visible() for tick in mpl_axis.get_major_ticks()]
                 if grid and any(grid) != all(grid):
                     _reject(f"{axis.id}:{name}: nonuniform grid visibility is unsupported")

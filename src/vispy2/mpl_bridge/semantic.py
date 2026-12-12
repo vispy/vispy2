@@ -1357,42 +1357,69 @@ def _view_box(ax: Any, context: str) -> dict[str, Any] | None:
 SHARED_BOX_DIAGNOSTIC = "native-layout-shared-box"
 
 
-def _shared_box_pair(
+def _shared_box_grid(
     views: list[View2D],
     links: tuple[View2DLink, ...],
     grids: tuple[_SourceGrid, ...],
     aligned: tuple[AlignedPanelGridV1, ...],
 ) -> bool:
-    """Check that fitting each box preserves both edges of the shared dimension.
+    """Prove equal fitted dimensions and aligned edges within each row and column.
 
-    A row has one top and bottom band across both plots. Equal column weights
-    divide the width left after *all* column bands, even with asymmetric labels.
-    The two boxes therefore shrink by the same amount at every size. Transpose
-    that argument for a column sharing X.
+    The host pools guide bands before distributing the remaining width and
+    height by track weight. Equal tracks therefore give every plot the same
+    available size even when labels differ. Fitting the same centered box
+    removes the same inset on every plot, independently of linked limits.
     """
     linked = {view_id for link in links for view_id in link.view_ids}
     if not any(v.id in linked and v.box_aspect is not None for v in views):
         return False
-    if (
-        len(links) == 1
-        and len(views) == 2
-        and len(grids) == len(aligned) == 1
-        and grids[0].from_gridspec
-        and grids[0].region is None
-        and not grids[0].spans
-        and views[0].box_aspect == views[1].box_aspect
-        and all(v.aspect_anchor == (0.5, 0.5) and not v.fixed_aspect for v in views)
-    ):
-        grid = aligned[0]
-        share_y = links[0].dimension is AxisDimension.Y
-        weights = grid.col_weights if share_y else grid.row_weights
-        shape = (1, 2) if share_y else (2, 1)
-        if (grid.rows, grid.cols) == shape and math.isclose(*weights, rel_tol=1e-12):
-            return True
-    _reject(
-        "box aspect on shared axes requires two identical centered boxes on equal "
-        "GridSpec tracks in one aligned row sharing Y or one aligned column sharing X"
+    reason = (
+        "box aspect on shared axes requires a complete aligned GridSpec of identical "
+        "centered boxes on equal tracks, sharing X down columns or Y across rows"
     )
+    if (
+        len(grids) != 1
+        or len(aligned) != 1
+        or not grids[0].from_gridspec
+        or grids[0].region is not None
+        or grids[0].spans
+        or any(
+            v.box_aspect != views[0].box_aspect or v.aspect_anchor != (0.5, 0.5) or v.fixed_aspect
+            for v in views
+        )
+    ):
+        _reject(reason)
+    grid = aligned[0]
+    by_panel = {view.panel_id: view.id for view in views}
+    if (
+        len(grid.cells) != grid.rows * grid.cols
+        or len(by_panel) != len(views)
+        or set(by_panel) != {cell.panel_id for cell in grid.cells}
+        or any(
+            not math.isclose(min(weights), max(weights), rel_tol=1e-12)
+            for weights in (grid.row_weights, grid.col_weights)
+            if weights
+        )
+    ):
+        _reject(reason)
+
+    # Matplotlib can share all limits or group them per column (X) or row (Y).
+    # Sharing all limits additionally synchronizes parallel tracks. Within each
+    # track the corresponding physical edges must still coincide.
+    for dim in (AxisDimension.X, AxisDimension.Y):
+        groups = {frozenset(link.view_ids) for link in links if link.dimension is dim}
+        if not groups:
+            continue
+        tracks: dict[int, set[str]] = {}
+        for cell in grid.cells:
+            track = cell.col if dim is AxisDimension.X else cell.row
+            tracks.setdefault(track, set()).add(by_panel[cell.panel_id])
+        if len(tracks) == len(views) or groups not in (
+            {frozenset(by_panel.values())},
+            {frozenset(ids) for ids in tracks.values()},
+        ):
+            _reject(reason)
+    return True
 
 
 ZERO_GAP_DIAGNOSTIC = "native-layout-zero-gap"
@@ -3825,12 +3852,12 @@ def compile_figure(source: Any) -> CompiledFigure:
                         "figure",
                     )
                 )
-        if _shared_box_pair(views, links, source_grids, aligned_grids):
+        if _shared_box_grid(views, links, source_grids, aligned_grids):
             report.append(
                 SemanticDiagnostic(
                     SHARED_BOX_DIAGNOSTIC,
-                    "Equal centered boxes share one aligned track in the linked dimension. "
-                    "The common guide bands preserve their linked plot edges on resize.",
+                    "Equal centered boxes on equal tracks keep the same plot size on resize. "
+                    "Linked X edges align within columns and Y edges within rows.",
                     "figure",
                 )
             )

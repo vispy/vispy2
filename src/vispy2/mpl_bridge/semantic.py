@@ -1881,6 +1881,36 @@ def _guide_line_dash(
     return _stroke_dash(dash, dpi)
 
 
+def _draw_span(group: list[Any]) -> tuple[int, int]:
+    """Lowest and highest source ``draw_index`` of a compiled artist group."""
+    ranks = [artist.draw_index for artist in group]
+    return min(ranks), max(ranks)
+
+
+def _grid_z_order(
+    axis: Any, name: str, draw_spans: list[tuple[int, int]], grid_visible: bool, context: str
+) -> int | None:
+    """GSP-SCENE-037 rank of a visible grid: the last native visual drawn before its axis.
+
+    Matplotlib draws grid lines with their axis at the axis zorder (``axisbelow``), so
+    data with a lower zorder lies under the grid. ``None`` when nothing is drawn before
+    the axis: the default grid below every visual is then the same picture.
+    """
+    ranks = axis.guide_draw_index or {}
+    rank = ranks.get(name)
+    if not grid_visible or rank is None:
+        return None
+    legend = ranks.get("legend")
+    if axis.legend is not None and legend is not None and rank > legend:
+        _reject(f"{context}: grid lines drawn above the legend are unsupported")
+    if any(low < rank < high for low, high in draw_spans):
+        _reject(
+            f"{context}: grid lines drawn between merged painter-adjacent shapes are unsupported"
+        )
+    before = sum(1 for _low, high in draw_spans if high < rank)
+    return before - 1 if before else None
+
+
 def _minor_grid(mpl_axis: Any, context: str, dpi: float) -> dict[str, Any]:
     """GSP-SCENE-036 minor grid fields of one Matplotlib axis ({} without a minor grid).
 
@@ -2202,6 +2232,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                 )
             ordered = sorted(axis.artists, key=lambda a: a.draw_index)
             compiled: list[Any] = []
+            # Source draw_index span of the group behind each compiled visual (GSP-SCENE-037).
+            draw_spans: list[tuple[int, int]] = []
             for group in _bar_groups(ordered):
                 if group[0].kind in _FILLED:
                     produced_bars = _compile_bars(snapshot, group)
@@ -2232,6 +2264,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                             )
                         )
                     compiled.extend(produced_bars)
+                    draw_spans.extend([_draw_span(group)] * len(produced_bars))
                 elif group[0].invisible:
                     report.append(
                         SemanticDiagnostic(
@@ -2243,6 +2276,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                 else:
                     produced = _compile_visuals(snapshot, axis, group[0])
                     compiled.extend(produced)
+                    draw_spans.extend([_draw_span(group)] * len(produced))
                     if group[0].kind != "text":
                         report.append(
                             SemanticDiagnostic(
@@ -2430,6 +2464,17 @@ def compile_figure(source: Any) -> CompiledFigure:
                 minor_grid_visible = minor_grid.pop("minor_grid_visible", False)
                 if minor_grid:
                     guide_style = replace(guide_style, **minor_grid)
+                grid_z_order = _grid_z_order(
+                    axis, name, draw_spans, bool(grid and all(grid)), f"{axis.id}:{name}"
+                )
+                if grid_z_order is not None:
+                    report.append(
+                        SemanticDiagnostic(
+                            "native-grid-order",
+                            f"Matplotlib draws the {name} grid lines after the first {grid_z_order + 1} native visual(s) of this axes, so the grid is placed there in the painter order (GSP-SCENE-037); tick marks and labels stay above the data.",
+                            axis.id,
+                        )
+                    )
                 if (
                     name == "x"
                     and "\n" in str(mpl_axis.label.get_text())
@@ -2456,6 +2501,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         and ax.spines["bottom" if name == "x" else "left"].get_visible(),
                         grid_visible=bool(grid and all(grid)),
                         minor_grid_visible=minor_grid_visible,
+                        grid_z_order=grid_z_order,
                         tick_spec=_ticks(mpl_axis, f"{axis.id}:{name}", report),
                         tick_marks_visible=tick_marks,
                         tick_labels_visible=tick_labels and not _blank_major_labels(mpl_axis),

@@ -279,6 +279,9 @@ class AxesSnapshot:
     # Represented per-axis scales; unsupported scales make the axes ineligible.
     x_scale: AxisScaleSnapshot = LINEAR_SCALE
     y_scale: AxisScaleSnapshot = LINEAR_SCALE
+    # ``draw_index`` ranks of the x and y axes (their grid lines draw with them) and of
+    # the axes legend when there is one, in the same sort as the artists.
+    guide_draw_index: dict[str, int] | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -2433,6 +2436,11 @@ def _snapshot_axes(
         eligible=not reasons,
         reasons=tuple(reasons),
         grid=_grid_cell(ax),
+        guide_draw_index={
+            name: draw_rank[id(artist)]
+            for name, artist in (("x", ax.xaxis), ("y", ax.yaxis), ("legend", ax.get_legend()))
+            if artist is not None and id(artist) in draw_rank
+        },
     )
 
 

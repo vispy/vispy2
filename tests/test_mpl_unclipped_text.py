@@ -113,8 +113,8 @@ def test_axes_text_checks_full_extent_even_for_subpixel_crossings():
     (attachment,) = compile_figure(figure).scene.attachments
     assert attachment.clip_scope is ClipScope.PANEL
     label.set_clip_on(True)
-    with pytest.raises(SemanticImportError, match="outside the axes rectangle"):
-        compile_figure(figure)
+    (attachment,) = compile_figure(figure).scene.attachments
+    assert attachment.clip_scope is ClipScope.PLOT
     label.set_clip_on(False)
     label.set_x(1.01)
     label.set_text("crosses the gap")

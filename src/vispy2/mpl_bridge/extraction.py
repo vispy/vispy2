@@ -2350,13 +2350,14 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     right of the line), which is kept as the native horizontal anchor.
 
     Text and annotations keep data or axes-fraction coordinates. Point and pixel
-    offsets become display-plane pixel offsets. For unclipped text crossing the
-    plot edge, retain the display box for the panel containment check.
+    offsets become display-plane pixel offsets. Crossing glyphs keep rectangular
+    plot clipping; unclipped text retains its display box for panel containment.
     """
     from pathlib import Path
 
     from matplotlib.colors import to_rgba
     from matplotlib.font_manager import findfont
+    from matplotlib.patches import Rectangle
     from matplotlib.text import Annotation, Text
 
     renderer = ax.figure.canvas.get_renderer()
@@ -2447,12 +2448,26 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not np.all(np.isfinite(position)) or not np.all(np.isfinite(offset)):
         return ["nonfinite text position"], {}
     box, axes_box = artist.get_window_extent(renderer), ax.bbox
+    inside = axes_box.contains(box.x0, box.y0) and axes_box.contains(box.x1, box.y1)
+    rectangular = ax.name == "rectilinear" and type(ax.patch) is Rectangle
+    if artist.get_clip_on() and rectangular:
+        # Stock Annotation has clip_on=True but no configured raster clip.
+        # Plot clipping is harmless only while its full extent stays inside.
+        no_clip = artist.get_clip_box() is None and artist.get_clip_path() is None
+        if not (inside and no_clip):
+            clip = _clip_reasons(artist, ax)
+            if clip:
+                return [f"clipped text: {reason}" for reason in clip], {}
     unclipped_box = None
-    if not axes_box.contains(box.x0, box.y0) or not axes_box.contains(box.x1, box.y1):
+    if not inside:
         if artist.get_clip_on():
-            return ["clipped text extends outside the axes rectangle"], {}
-        # Check the full display extent against the panel after grid allocation.
-        unclipped_box = (float(box.x0), float(box.y0), float(box.x1), float(box.y1))
+            # Native TextVisual attachments clip glyphs to the plot rectangle.
+            # Keep their DATA/AXES anchor; no coordinates or glyphs are flattened.
+            if not rectangular:
+                return ["clipped text extends outside the axes rectangle"], {}
+        else:
+            # Check the full display extent against the panel after grid allocation.
+            unclipped_box = (float(box.x0), float(box.y0), float(box.x1), float(box.y1))
     # Normalise the vertical alignment to the baseline: Matplotlib's own layout gives
     # each line's (left, baseline) display offset from the anchor, rotated with the
     # text. The native anchor is the line's multialignment point on that baseline, so
@@ -2642,7 +2657,7 @@ def _snapshot_axes(
             own = _effect_reasons(artist)
             if polar is not None and extractor is not _text_item:
                 own += _polar.clip_reasons(artist, ax)
-            elif extractor is not _text_item:  # Text is checked to lie inside the axes.
+            elif extractor is not _text_item:  # Text checks its plot/panel clipping itself.
                 clip = _clip_reasons(artist, ax)
                 if (
                     frame is not None

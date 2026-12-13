@@ -365,12 +365,21 @@ def recognise_converter(
 # ---------------------------------------------------------------------------------------------
 
 
+def opposite_label_side(axis: Any, side: AxisSide) -> AxisSide | None:
+    """Return a separate side only for a visible, nonempty axis label."""
+    if not (axis.get_visible() and axis.label.get_visible() and axis.label.get_text()):
+        return None
+    label_side = AxisSide(axis.get_label_position())
+    return label_side if label_side is not side else None
+
+
 def axis_side(axis: Any, dimension: AxisDimension, context: str) -> tuple[AxisSide, bool, bool]:
     """(side, tick marks visible, tick labels visible) of one Matplotlib axis.
 
     Matplotlib draws major ticks with ``tick1``/``label1`` at the bottom/left and
     ``tick2``/``label2`` at the top/right. One GSP guide sits on one side, so ticks or
-    labels on both sides are refused; the axis label must sit on the same side.
+    labels on both sides are refused. A label alone on the opposite side
+    can use a separate same-range, tickless guide on a Cartesian host.
     """
     first, second = _SIDES[dimension]
     ticks = axis.get_major_ticks()
@@ -397,12 +406,11 @@ def axis_side(axis: Any, dimension: AxisDimension, context: str) -> tuple[AxisSi
         side = first
     else:
         side = label_side
-    if axis.label.get_visible() and axis.label.get_text() and label_side is not side:
-        _refuse(
-            SIDE_MIXED,
-            f"{context}: the axis label sits on the {label_side.value} side and the ticks on "
-            f"the {side.value} side",
-        )
+    if opposite_label_side(axis, side) is not None:
+        from matplotlib.axes import Axes
+
+        if type(axis.axes) is not Axes or axis.get_scale() != "linear":
+            _refuse(SIDE_MIXED, f"{context}: a separate label side needs an ordinary linear axis")
     marks = (True in marks2) if side is second else (True in marks1)
     labels = (True in labels2) if side is second else (True in labels1)
     if not ticks:
@@ -756,6 +764,9 @@ def guide_sides(ax: Any, plan: Axes2Plan) -> dict[str, tuple[AxisSide, Any, Any]
             else _SIDES[dimension][0]
         )
         out[f"axes:{index}:{name}"] = (side, ax, axis)
+        label_side = opposite_label_side(axis, side) if ax.axison else None
+        if label_side is not None:
+            out[f"axes:{index}:{name}:label"] = (label_side, ax, axis)
     for member in plan.group(ax):
         twin = plan.twins.get(id(member))
         if twin is None:
@@ -777,6 +788,8 @@ def guide_sides(ax: Any, plan: Axes2Plan) -> dict[str, tuple[AxisSide, Any, Any]
             if member.axison
             else _SIDES[twin.dimension][1]
         )
+        if member.axison and opposite_label_side(own, side) is not None:
+            _refuse(SIDE_MIXED, f"{where}: a twin axis cannot split label and tick sides")
         out[f"{where}:{own.axis_name}"] = (side, member, own)
     for number, record in enumerate(plan.secondaries.get(id(ax), ())):
         out[f"axes:{index}:secondary:{number}"] = (record.side, record.sec, record.sec._axis)  # noqa: SLF001

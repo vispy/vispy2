@@ -244,14 +244,17 @@ def test_tick_label_style_is_read_from_the_drawn_side():
 @pytest.mark.parametrize(
     "build, code",
     [
-        (lambda ax: (ax.yaxis.tick_right(), ax.set_ylabel("y")), axes2.SIDE_MIXED),
+        (
+            lambda ax: (ax.set_yscale("log"), ax.yaxis.tick_right(), ax.set_ylabel("y")),
+            axes2.SIDE_MIXED,
+        ),
         (lambda ax: ax.tick_params(right=True), axes2.SIDE_MIXED),
         (lambda ax: ax.twinx().yaxis.tick_left(), axes2.SIDE_DUPLICATE),
         (lambda ax: ax.secondary_xaxis("bottom"), axes2.SIDE_DUPLICATE),
         (lambda ax: ax.twinx().xaxis.set_visible(True), axes2.TWIN_DECORATION),
     ],
     ids=[
-        "label-other-side",
+        "label-other-side-log",
         "both-sides",
         "twin-on-primary-side",
         "secondary-on-primary-side",
@@ -870,3 +873,49 @@ def test_reference_adapter_draws_twin_data_where_matplotlib_draws_it():
         assert visible[0] == pytest.approx(visible[1]) and len(visible[0]) == 2
     finally:
         session.close()
+
+
+@pytest.mark.parametrize("side", ["top", "right", "bottom", "left"])
+def test_split_axis_label_uses_a_tickless_identity_guide(side):
+    from gsp.protocol import AxisConverter, ConverterStep, TickSpecKind
+
+    figure, ax = _figure()
+    ax.plot(X, X)
+    horizontal = side in ("top", "bottom")
+    axis = ax.xaxis if horizontal else ax.yaxis
+    if side == "bottom":
+        axis.tick_top()
+    if side == "left":
+        axis.tick_right()
+    axis.set_label_position(side)
+    axis.set_label_text("Measure", color="red", size=14)
+    ax.spines[side].set_linewidth(2.0)
+    axis.grid(True)
+    axis.set_inverted(True)
+    compiled = compile_figure(figure)
+    guides = [g for g in compiled.scene.axis_guides if g.dimension.value == axis.axis_name]
+    primary, extra = guides
+    assert primary.label_text is None and primary.converter is None
+    assert primary.tick_marks_visible and primary.tick_labels_visible and primary.grid_visible
+    assert extra.label_text == "Measure" and extra.side.value == side
+    assert extra.view_id == primary.view_id and extra.side != primary.side
+    assert extra.converter == AxisConverter((ConverterStep.affine(1.0),))
+    assert extra.tick_spec.kind is TickSpecKind.NONE
+    assert not (extra.tick_marks_visible or extra.tick_labels_visible or extra.grid_visible)
+    assert extra.style.spine_width_px == pytest.approx(2 * figure.dpi / 72)
+    assert extra.style.axis_label_font_size_px == pytest.approx(14 * figure.dpi / 72)
+    assert extra.style.axis_label_rgba == (1.0, 0.0, 0.0, 1.0)
+    assert any(d.code == "native-opposite-axis-label" for d in compiled.report)
+
+
+def test_separate_label_requires_free_side_and_safe_title():
+    figure, ax = _figure()
+    ax.plot(X, X)
+    ax.set_xlabel("Scale")
+    ax.xaxis.set_label_position("top")
+    other = ax.secondary_xaxis("top")
+    _refused(figure, axes2.TWIN_COUNT)
+    other.remove()
+    ax.set_title("inside", y=1.0, pad=-14)
+    with pytest.raises(SemanticImportError, match="manual title placement"):
+        compile_figure(figure)

@@ -1227,6 +1227,46 @@ def _secondary_guide(
     )
 
 
+def _opposite_label_guide(
+    ax: Any, axis: Any, guide: AxisGuide, side: AxisSide, dpi: float
+) -> AxisGuide:
+    """A second reading of the same range, with a label but no ticks."""
+    from gsp.protocol import AxisConverter, ConverterStep
+    from .axes2 import spine_name
+    from .style_fidelity import axis_style_sizes
+
+    spine = spine_name(side)
+    if (
+        ax.title.get_visible()
+        and ax.title.get_text()
+        and (not getattr(ax, "_autotitlepos", True) or ax.titleOffsetTrans.get_matrix()[1, 2] < 0)
+    ):
+        _reject(f"{guide.id}: split axis labels with manual title placement are unsupported")
+    sizes = axis_style_sizes(ax, axis.axis_name, dpi, spine=spine)
+    style = replace(
+        _guide_dashes(ax, axis, spine, guide.id, dpi, False),
+        spine_rgba=sizes.get("spine_rgba"),
+        spine_width_px=sizes.get("spine_width_px"),
+        axis_label_font_size_px=guide.style.axis_label_font_size_px,
+        axis_label_rgba=guide.style.axis_label_rgba,
+    )
+    return AxisGuide(
+        f"{guide.id}:label",
+        guide.view_id,
+        guide.dimension,
+        side,
+        label_text=guide.label_text,
+        label_markup=guide.label_markup,
+        label_position=guide.label_position,
+        spine_visible=ax.get_frame_on() and ax.spines[spine].get_visible(),
+        tick_spec=TickSpec(TickSpecKind.NONE, target_count=None),
+        tick_marks_visible=False,
+        tick_labels_visible=False,
+        style=style,
+        converter=AxisConverter((ConverterStep.affine(1.0),)),
+    )
+
+
 def _no_rotation(axis: Any, source_id: str) -> float:
     """Top and side tick labels stay horizontal/upright (rotation is a bottom-x contract)."""
     if axis.axis_name == "x" and _tick_label_rotation(axis, source_id):
@@ -3168,7 +3208,7 @@ def compile_figure(source: Any) -> CompiledFigure:
         color_scales, colorbar_guides, legend_guides, contour_bands = [], [], [], []
         polar_guides: list[Any] = []
         view_ids: dict[int, str] = {}
-        from .axes2 import TwinBinder, spine_name
+        from .axes2 import TwinBinder, opposite_label_side, spine_name
 
         twins = TwinBinder(axes2, snapshot.dpi)
         for axis in snapshot.axes:
@@ -3712,6 +3752,26 @@ def compile_figure(source: Any) -> CompiledFigure:
                     )
                 )
                 twins.order_guide(ax, guides[-1])
+                label_side = opposite_label_side(mpl_axis, side)
+                if label_side is not None:
+                    if twin is not None or axis.static is not None or axis.polar is not None:
+                        _reject(f"{axis.id}:{name}: split axis label requires a Cartesian host")
+                    primary = guides[-1]
+                    extra = _opposite_label_guide(ax, mpl_axis, primary, label_side, snapshot.dpi)
+                    guides[-1] = replace(
+                        primary,
+                        label_text=None,
+                        label_markup=TextMarkup.PLAIN,
+                        label_position=GuideLabelPosition.CENTER,
+                    )
+                    guides.append(extra)
+                    report.append(
+                        SemanticDiagnostic(
+                            "native-opposite-axis-label",
+                            f"The {name} label occupies a separate {label_side.value} guide with the same DATA range and no ticks or grid.",
+                            extra.id,
+                        )
+                    )
             if twin is None:
                 guides += (
                     ()

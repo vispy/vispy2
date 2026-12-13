@@ -59,3 +59,22 @@ def test_other_rotated_alignments_are_refused():
 def test_unrotated_labels_keep_zero_rotation():
     figure, _ = _figure()
     assert _x_guide(figure).tick_label_rotation_rad == 0.0
+
+
+@pytest.mark.parametrize(("angle", "anchor"), [(-30, "right"), (45, "left"), (90, "center")])
+def test_top_tick_rotation_preserves_angle_and_mirrors_anchor(angle, anchor):
+    from matplotlib.pyplot import setp
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure, ax = _figure()
+    ax.xaxis.tick_top()
+    ax.tick_params("x", rotation=angle, rotation_mode="xtick")
+    assert _x_guide(figure).tick_label_rotation_rad == pytest.approx(math.radians(angle))
+    setp(ax.get_xticklabels(), rotation_mode="default", ha=anchor)
+    assert _x_guide(figure).tick_label_rotation_rad == pytest.approx(math.radians(angle))
+    setp(ax.get_xticklabels(), va="top")
+    with pytest.raises(SemanticImportError, match="bottom edge"):
+        compile_figure(figure)
+    setp(ax.get_xticklabels(), va="bottom", ha="left" if anchor != "left" else "right")
+    with pytest.raises(SemanticImportError, match="xtick alignment"):
+        compile_figure(figure)

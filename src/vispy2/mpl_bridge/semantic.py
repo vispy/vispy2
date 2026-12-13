@@ -214,11 +214,11 @@ def _is_category_axis(axis: Any) -> bool:
     )
 
 
-def _tick_label_rotation(axis: Any, source_id: str) -> float:
-    """GSP-SCENE-025 rotation of bottom x tick labels, or 0.0; refuses other forms.
+def _tick_label_rotation(axis: Any, source_id: str, *, top: bool = False) -> float:
+    """GSP-SCENE-025 rotation of x tick labels, or 0.0; refuses other forms.
 
-    The GSP contract is Matplotlib's rotation_mode "xtick": the rotated box hangs
-    below the tick with the edge given by ``rotated_tick_label_anchor``. Labels in
+    The GSP contract is Matplotlib's rotation_mode "xtick": the rotated box sits
+    outside the axis with the edge given by ``rotated_tick_label_anchor``. Labels in
     "xtick" mode, or in "default" mode with exactly that horizontal alignment,
     are drawn that way by Matplotlib.
     """
@@ -232,11 +232,12 @@ def _tick_label_rotation(axis: Any, source_id: str) -> float:
         _reject(f"{source_id}: tick labels with different rotations are unsupported")
     angle = angles.pop()
     rotation = math.radians(angle - 360.0 if angle > 180.0 else angle)
-    anchor = rotated_tick_label_anchor(rotation)
+    anchor = rotated_tick_label_anchor(rotation, top=top)
     for label in labels:
         mode = label.get_rotation_mode()
-        if label.get_verticalalignment() != "top":
-            _reject(f"{source_id}: rotated tick labels must hang from the top")
+        edge = "bottom" if top else "top"
+        if label.get_verticalalignment() != edge:
+            _reject(f"{source_id}: rotated tick labels must align on their {edge} edge")
         if not (
             mode == "xtick" or (mode == "default" and label.get_horizontalalignment() == anchor)
         ):
@@ -1268,7 +1269,7 @@ def _opposite_label_guide(
 
 
 def _no_rotation(axis: Any, source_id: str) -> float:
-    """Top and side tick labels stay horizontal/upright (rotation is a bottom-x contract)."""
+    """Reject rotated labels outside the supported primary x guide cases."""
     if axis.axis_name == "x" and _tick_label_rotation(axis, source_id):
         _reject(f"{source_id}: rotated top tick labels are unsupported")
     return 0.0
@@ -3743,8 +3744,20 @@ def compile_figure(source: Any) -> CompiledFigure:
                         tick_marks_visible=tick_marks,
                         tick_labels_visible=tick_labels and not _blank_major_labels(mpl_axis),
                         tick_label_rotation_rad=(
-                            _tick_label_rotation(mpl_axis, f"{axis.id}:{name}")
-                            if name == "x" and side is AxisSide.BOTTOM
+                            _tick_label_rotation(
+                                mpl_axis, f"{axis.id}:{name}", top=side is AxisSide.TOP
+                            )
+                            if name == "x"
+                            and (
+                                side is AxisSide.BOTTOM
+                                or (
+                                    twin is None
+                                    and len(axes2.group(ax)) == 1
+                                    and id(ax) not in axes2.secondaries
+                                    and axis.static is None
+                                    and axis.polar is None
+                                )
+                            )
                             else _no_rotation(mpl_axis, f"{axis.id}:{name}")
                         ),
                         style=guide_style,

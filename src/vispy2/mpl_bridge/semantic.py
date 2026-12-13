@@ -20,6 +20,11 @@ from gsp.protocol import (
     AxisGuideStyle,
     AxisSide,
     CanvasSize,
+    BoundaryNormalize,
+    ColorbarBody,
+    ColorbarBodyKind,
+    ColorbarSpacing,
+    ContourBands,
     ColorbarGuide,
     ColorbarOrientation,
     ColorbarPlacement,
@@ -2358,7 +2363,14 @@ def _compile_visuals(
                 encoding,
             ),
         )
-    if artist.kind in ("mesh", "triangles") and artist.color_scale is not None:
+    if artist.kind in ("mesh", "triangles", "contour-fill") and artist.color_scale is not None:
+        bands_id = None
+        ordinals = None
+        if artist.kind == "contour-fill":
+            _check_precision(snapshot, axis, artist.id, artist.positions)
+            bands_id = f"mpl:bands:{axis.source_index}"
+            lengths = np.asarray(artist.contour_interval_lengths, dtype=np.int64)
+            ordinals = np.repeat(np.arange(len(lengths), dtype=np.int64), lengths // 3)
         assert artist.positions is not None and artist.scalar_values is not None
         if not hasattr(ScalarColorDomain, "VERTEX"):
             _reject(f"{artist.id}: mesh colorbars require GSP vertex scalar colour support")
@@ -2374,6 +2386,8 @@ def _compile_visuals(
                     artist.scalar_values,
                     _scale_id(axis),
                     domain=ScalarColorDomain.VERTEX,
+                    bands_id=bands_id,
+                    band_ordinals=ordinals,
                 ),
             ),
         )
@@ -3088,7 +3102,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                 )
             )
         panels, placements, views, visuals, attachments, guides, titles = [], [], [], [], [], [], []
-        color_scales, colorbar_guides, legend_guides = [], [], []
+        color_scales, colorbar_guides, legend_guides, contour_bands = [], [], [], []
         polar_guides: list[Any] = []
         view_ids: dict[int, str] = {}
         from .axes2 import TwinBinder, spine_name
@@ -3347,7 +3361,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         report.append(
                             SemanticDiagnostic(
                                 "native-filled-contours",
-                                "Filled contour intervals became DATA triangles in source order with verified nonzero winding, holes and masks preserved. Boundaries, representative values and empty intervals remain in the snapshot; source-resolved interval colours are prebaked with no live colour scale. Only non-antialiased opaque fills are supported.",
+                                "Filled contour intervals became DATA triangles in source order with verified nonzero winding, holes and masks preserved. Boundaries, representative values and empty intervals remain in the snapshot; a linked guide keeps shared band identities and unlinked fills keep resolved colors. Only non-antialiased opaque fills are supported.",
                                 group[0].id,
                             )
                         )
@@ -3655,6 +3669,18 @@ def compile_figure(source: Any) -> CompiledFigure:
                 if len(linked) != 1 or linked[0].color_scale is None:
                     _reject(f"{axis.id}: colorbar mappable is not a supported colour-scaled artist")
                 color_scales.append(_color_scale(axis, linked[0]))
+                body = ColorbarBody()
+                linked_artist = linked[0]
+                if linked_artist.kind == "contour-fill":
+                    bands = ContourBands(
+                        f"mpl:bands:{axis.source_index}",
+                        linked_artist.contour_boundaries,
+                        linked_artist.contour_values,
+                    )
+                    contour_bands.append(bands)
+                    body = ColorbarBody(ColorbarBodyKind.BANDS, bands.id)
+                elif isinstance(color_scales[-1].normalize, BoundaryNormalize):
+                    body = ColorbarBody(ColorbarBodyKind.BINS)
                 colorbar_guides.append(
                     ColorbarGuide(
                         f"mpl:colorbar:{axis.source_index}",
@@ -3668,6 +3694,9 @@ def compile_figure(source: Any) -> CompiledFigure:
                         label_markup=axis.colorbar["label_markup"],
                         ticks=axis.colorbar["ticks"],
                         tick_labels=axis.colorbar["tick_labels"],
+                        body=body,
+                        spacing=ColorbarSpacing(axis.colorbar["spacing"]),
+                        inverted=axis.colorbar["inverted"],
                     )
                 )
                 report.append(
@@ -3913,6 +3942,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             view2d_links=links,
             axis_domains=twins.domains(),
             color_scales=tuple(color_scales),
+            contour_bands=tuple(contour_bands),
             colorbar_guides=tuple(colorbar_guides),
             legend_guides=tuple(legend_guides),
             polar_axis_guides=tuple(polar_guides),

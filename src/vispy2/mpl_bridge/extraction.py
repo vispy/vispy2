@@ -1328,7 +1328,7 @@ def _contour_cycles(ring: Any) -> list[Any]:
 
 
 def _contour_filled(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """Resolve no-guide opaque contour intervals using verified nonzero ring filling.
+    """Resolve opaque contour intervals using verified nonzero ring filling.
 
     Paths already incorporate masks, corner_mask, interpolation and origin. Each
     interval is tessellated independently, so holes and disconnected components
@@ -3021,7 +3021,7 @@ def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[s
     )
 
     reasons = colorbar_reasons(artist.colorbar)
-    if kind not in ("scatter", "image", "segments", "mesh", "triangles"):
+    if kind not in ("scatter", "image", "segments", "mesh", "triangles", "contour-fill"):
         return [*reasons, f"colorbars for {kind} artists are unsupported"], data
     if kind == "scatter" and data.get("marker") is not None:
         reasons.append("colour-scaled scatters must use disc markers")
@@ -3032,7 +3032,19 @@ def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[s
         count = len(data["positions"])
     elif kind == "segments":
         count = len(data["path_lengths"])
-    if kind in ("mesh", "triangles"):
+    if kind == "contour-fill":
+        from gsp.protocol.color_mapping import map_scalar_values
+
+        if reasons:
+            return reasons, data
+        assert scale is not None
+        representatives = data["contour_values"]
+        if not np.allclose(
+            map_scalar_values(representatives, scale), artist.get_facecolor(), rtol=0, atol=1 / 255
+        ):
+            return ["contour representatives differ from source face colors"], data
+        values = np.repeat(representatives, data["contour_interval_lengths"])
+    elif kind in ("mesh", "triangles"):
         if reasons:
             return reasons, data
         assert scale is not None

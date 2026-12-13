@@ -218,7 +218,6 @@ def test_colorbar_must_belong_only_to_its_mappable_axes(side, shared):
         (lambda bar: bar.minorticks_on(), "minor ticks"),
         (lambda bar: bar.ax.set_ylabel("other"), "titles and texts"),
         (lambda bar: bar.ax.xaxis.tick_top(), "placement side"),
-        (lambda bar: bar.ax.invert_xaxis(), "inverted colorbars"),
     ],
 )
 def test_horizontal_colorbar_refusals(change, reason):

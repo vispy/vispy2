@@ -38,6 +38,14 @@ from gsp.protocol import (
     TextVisual,
     VectorVisual,
 )
+from gsp.protocol import BoundaryNormalize as BoundaryNormalize
+from gsp.protocol import ColorbarBody as ColorbarBody
+from gsp.protocol import ColorbarBodyKind as ColorbarBodyKind
+from gsp.protocol import ColorbarSpacing as ColorbarSpacing
+from gsp.protocol import ColorbarAxisTransform as ColorbarAxisTransform
+from gsp.protocol import ColorbarExtend as ColorbarExtend
+from gsp.protocol import ContourBands as ContourBands
+from gsp.protocol import ContourBandEnd as ContourBandEnd
 from gsp.protocol import ColorbarGuideStyle as ColorbarGuideStyle
 from gsp.protocol import ColorbarOrientation as ColorbarOrientation
 from gsp.protocol import ColorbarPlacement as ColorbarPlacement

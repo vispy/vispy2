@@ -119,13 +119,57 @@ def test_unsupported_paint_semantics_fail_closed(options, reason):
         compile_figure(f)
 
 
-def test_colorbar_retains_explicit_discrete_boundary_refusal():
-    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+@pytest.mark.parametrize("spacing", ["uniform", "proportional"])
+def test_colorbar_preserves_holes_and_empty_band_ordinals(spacing):
+    from vispy2.mpl_bridge import compile_figure
+    from gsp.protocol.color_mapping import guide_plan, inspect_scalar_color
 
-    f, cs = _build(levels=[1, 2, 3])
-    f.colorbar(cs)
-    with pytest.raises(SemanticImportError, match="colorbar"):
-        compile_figure(f)
+    f, cs = _build(levels=[-3, -2, 1, 2, 3.8, 9, 10], cmap="PuBu_r")
+    bar = f.colorbar(cs, spacing=spacing)
+    bar.ax.invert_yaxis()
+    scene = compile_figure(f).scene
+    (bands,) = scene.contour_bands
+    (guide,) = scene.colorbar_guides
+    (visual,) = scene.visuals
+    np.testing.assert_array_equal(bands.edges, cs.levels)
+    np.testing.assert_array_equal(bands.representatives, cs.cvalues)
+    assert guide.inverted and guide.body.bands_id == bands.id
+    plan = guide_plan(scene.color_scales[0], guide, bands=bands)
+    np.testing.assert_allclose(
+        plan.edges, np.linspace(0, 1, 7) if spacing == "uniform" else (cs.levels + 3) / 13
+    )
+    np.testing.assert_allclose(plan.colors / 255, cs.get_facecolor(), atol=1 / 255)
+    enc = visual.color_encoding
+    assert enc.bands_id == bands.id
+    assert set(enc.band_ordinals) == {1, 2, 3, 4}
+    assert not _contains(visual.positions.reshape(-1, 3, 2)[enc.band_ordinals == 2], (0, 0))
+    hit = inspect_scalar_color(
+        visual, {scene.color_scales[0].id: scene.color_scales[0]}, index=0, bands={bands.id: bands}
+    )
+    assert hit.source_value is None and hit.band_ordinal == 1
+
+
+@pytest.mark.parametrize("clip", [True, False])
+def test_boundary_norm_keeps_source_endpoint_semantics(clip):
+    from matplotlib.figure import Figure
+    from matplotlib.colors import BoundaryNorm
+    from vispy2.mpl_bridge import compile_figure
+    from gsp.protocol.color_mapping import map_scalar_values
+
+    f = Figure()
+    ax = f.subplots()
+    values = np.array([[-1.0, 0.0, 1.0], [2.0, 4.0, 5.0]])
+    image = ax.imshow(
+        values, cmap="RdBu_r", norm=BoundaryNorm([0, 1, 4], 256, clip=clip), interpolation="nearest"
+    )
+    f.colorbar(image, spacing="proportional")
+    scene = compile_figure(f).scene
+    (scale,) = scene.color_scales
+    assert scene.colorbar_guides[0].body.kind.value == "bins"
+    np.testing.assert_array_equal(scale.normalize.indices, [0, 255])
+    np.testing.assert_allclose(
+        map_scalar_values(values, scale), image.to_rgba(values), atol=1 / 255
+    )
 
 
 @pytest.mark.parametrize("origin", ["upper", "lower"])

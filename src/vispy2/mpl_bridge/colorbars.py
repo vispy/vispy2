@@ -36,7 +36,6 @@ def _opaque(alpha: Any) -> bool:
 def colorbar_reasons(colorbar: Any) -> list[str]:
     """Reasons a colorbar is outside the supported guide subset."""
     from matplotlib.colorbar import Colorbar
-    from matplotlib.ticker import NullLocator
 
     if type(colorbar) is not Colorbar:
         return ["custom colorbar type"]
@@ -48,14 +47,36 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     short_axis = cax.xaxis if vertical else cax.yaxis
     if axis.get_ticks_position() != side or axis.get_label_position() != side:
         reasons.append("colorbar ticks and label must face the placement side")
-    if axis.get_scale() != "linear":
-        reasons.append("only linear Normalize colorbars are supported")
-    if axis.get_inverted():
-        reasons.append("inverted colorbars are unsupported")
+    from matplotlib.colors import BoundaryNorm
+    from matplotlib.contour import ContourSet
+
+    artist = colorbar.mappable
+    contour = isinstance(artist, ContourSet) and artist.filled
+    bins = type(colorbar.norm) is BoundaryNorm
     if colorbar.extend != "neither":
         reasons.append("colorbar extensions are unsupported")
-    if colorbar.boundaries is not None or colorbar.values is not None:
+    if contour:
+        if not (
+            np.array_equal(colorbar.boundaries, artist._levels)
+            and np.array_equal(colorbar.values, artist.cvalues)
+        ):
+            reasons.append("colorbar intervals differ from the contour source")
+    elif colorbar.boundaries is not None or colorbar.values is not None:
         reasons.append("explicit colorbar boundaries/values are unsupported")
+    if (contour or bins) and colorbar.spacing == "uniform":
+        edges = np.asarray(artist.levels if contour else colorbar.norm.boundaries, dtype=np.float64)
+        # Uniform source guides interpolate data positions between equally spaced edges.
+        # Check the resolved transform, including interior positions, before transport.
+        samples = np.sort(np.r_[edges, edges[:-1] + np.diff(edges) / 2])
+        if axis.get_scale() != "function" or not np.allclose(
+            axis.get_transform().transform(samples),
+            np.linspace(0, 1, len(samples)),
+            rtol=0,
+            atol=1e-10,
+        ):
+            reasons.append("unsupported uniform colorbar coordinate transform")
+    elif axis.get_scale() != "linear":
+        reasons.append("only linear Normalize or discrete colorbars are supported")
     if colorbar.drawedges or colorbar.lines:
         reasons.append("colorbar edges and added lines are unsupported")
     ramp = colorbar.solids
@@ -63,9 +84,9 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
         reasons.append("colorbar ramp is missing or hidden")
     elif not _opaque(ramp.get_alpha()):
         reasons.append("translucent colorbar ramp is unsupported")
-    if colorbar.spacing != "uniform" or not _opaque(colorbar.alpha):
-        reasons.append("non-uniform or translucent colorbars are unsupported")
-    if not cax.get_visible() or not isinstance(axis.get_minor_locator(), NullLocator):
+    if colorbar.spacing not in ("uniform", "proportional") or not _opaque(colorbar.alpha):
+        reasons.append("unsupported spacing or translucent colorbars are unsupported")
+    if not cax.get_visible() or len(axis.get_minorticklocs()):
         reasons.append("hidden colorbar or colorbar minor ticks are unsupported")
     if any(type(child).__name__ not in _COLORBAR_CHILD_TYPES for child in cax.get_children()):
         reasons.append("extra artists on the colorbar axes are unsupported")
@@ -124,8 +145,10 @@ def _byte_colors(values: Any) -> np.ndarray:
 def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
     """Snapshot the resolved stock mapping without retaining mutable Matplotlib state."""
     import matplotlib
-    from matplotlib.colors import LinearSegmentedColormap, ListedColormap, Normalize
+    from matplotlib.colors import LinearSegmentedColormap, ListedColormap, Normalize, BoundaryNorm
     from gsp.protocol import (
+        BoundaryNormalize,
+        ColorbarExtend,
         ColorMapId,
         ColorMapRef,
         ColorScale,
@@ -139,7 +162,7 @@ def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
         return ["unsupported custom colormap implementation"], None
     if not 1 <= cmap.N <= 65536:
         return ["colorbar table must contain 1 to 65536 colors"], None
-    if type(norm) is not Normalize:
+    if type(norm) not in (Normalize, BoundaryNorm):
         return ["only linear Normalize colorbars are supported"], None
     vmin, vmax = norm.vmin, norm.vmax
     if vmin is None or vmax is None or not np.isfinite([vmin, vmax]).all() or vmin >= vmax:
@@ -169,11 +192,29 @@ def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
     extremes = ExtremeColors(
         under=special(under, rows[0]), over=special(over, rows[-1]), bad=special(bad, [0] * 4)
     )
+    normalize: BoundaryNormalize | LinearNormalize
+    if type(norm) is BoundaryNorm:
+        edges = np.asarray(norm.boundaries, dtype=np.float64)
+        if (
+            norm.Ncmap != cmap.N
+            or cmap.N > 32767
+            or not np.all(np.diff(edges) > 0)
+            or (vmin, vmax) != (edges[0], edges[-1])
+        ):
+            return ["BoundaryNorm needs ordered edges and a matching palette"], None
+        normalize = BoundaryNormalize(
+            edges,
+            np.asarray(norm(edges[:-1]), dtype=np.int64),
+            clip=bool(norm.clip),
+            extend=ColorbarExtend(norm.extend),
+        )
+    else:
+        normalize = LinearNormalize(float(vmin), float(vmax), clip=bool(norm.clip))
     return [], ColorScale(
         "mpl:pending",
         palette,
-        LinearNormalize(float(vmin), float(vmax), clip=bool(norm.clip)),
-        description="Matplotlib linear Normalize",
+        normalize,
+        description=f"Matplotlib {type(norm).__name__}",
         extremes=extremes,
     )
 
@@ -181,6 +222,8 @@ def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
 def check_scalar_mapping(artist: Any, values: Any, scale: ColorScale) -> list[str]:
     """Validate original precision and resolved row colors before promoting to binary64."""
     from gsp.protocol.color_mapping import map_scalar_values, palette_lut
+
+    from gsp.protocol import BoundaryNormalize
 
     raw = np.asarray(artist.get_array()).ravel()
     samples = np.asarray(values, dtype=np.float64).ravel()
@@ -193,6 +236,19 @@ def check_scalar_mapping(artist: Any, values: Any, scale: ColorScale) -> list[st
         if not np.array_equal(original, chunk):
             return ["source scalar precision cannot be preserved"]
         u = np.asarray(artist.norm(original))
+        if isinstance(scale.normalize, BoundaryNormalize):
+            norm = scale.normalize
+            ordinals = np.searchsorted(norm.edges, chunk, side="right") - 1
+            indices = norm.indices[np.clip(ordinals, 0, len(norm.indices) - 1)]
+            indices = np.where(ordinals < 0, 0 if norm.clip else -1, indices)
+            indices = np.where(
+                ordinals >= len(norm.indices), count - 1 if norm.clip else count, indices
+            )
+            if not np.array_equal(u, indices) or not np.allclose(
+                artist.to_rgba(original), map_scalar_values(chunk, scale), rtol=0, atol=1 / 255
+            ):
+                return ["source BoundaryNorm differs from emitted palette rows"]
+            continue
         v = (chunk - scale.normalize.vmin) / (scale.normalize.vmax - scale.normalize.vmin)
         if scale.normalize.clip:
             v = np.clip(v, 0.0, 1.0)
@@ -292,18 +348,17 @@ def colorbar_record(colorbar: Any) -> dict[str, Any]:
     Labels are the strings Matplotlib draws (plain readings normalize ``\\$``); the source
     artists are not changed.
     """
-    vmin, vmax = colorbar.norm.vmin, colorbar.norm.vmax
+    vmin, vmax = colorbar.vmin, colorbar.vmax
     axis = colorbar.long_axis
     locations = axis.get_majorticklocs()
     _, labels, label, markup = _readings(colorbar)
-    span = vmax - vmin
     pairs = [
-        (float(t), text)
-        for t, text in zip(locations, labels, strict=True)
-        if vmin - 1e-9 * span <= t <= vmax + 1e-9 * span
+        (float(t), text) for t, text in zip(locations, labels, strict=True) if vmin <= t <= vmax
     ]
     return {
         "orientation": colorbar.orientation,
+        "spacing": colorbar.spacing,
+        "inverted": bool(axis.get_inverted()),
         "placement": colorbar.ticklocation,
         "ticks": tuple(t for t, _ in pairs),
         "tick_labels": tuple(text for _, text in pairs),

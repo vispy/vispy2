@@ -106,7 +106,7 @@ def test_palette_and_extremes_are_detached(name):
     np.testing.assert_allclose(map_scalar_values(values, scale), reference, atol=1 / 255)
 
 
-def test_masked_values_and_square_markers_are_refused():
+def test_masked_image_values_retained_and_square_markers_refused():
     from vispy2.mpl_bridge import compile_figure
 
     figure = _figure(
@@ -120,14 +120,14 @@ def test_masked_values_and_square_markers_are_refused():
         values = np.ma.masked_less(np.asarray(axes[1].images[0].get_array()), 0)
         axes[1].images[0].set_data(values)
 
-    with pytest.raises(Exception, match="masked colour-mapped values"):
-        compile_figure(_figure(masked))
+    image = compile_figure(_figure(masked)).scene.visuals[1]
+    np.testing.assert_array_equal(image.valid, image.image >= 0)
+    np.testing.assert_array_equal(image.invalid_reasons, (image.image < 0).astype(np.uint8))
 
 
 @pytest.mark.parametrize(
     ("colorbar_kw", "reason"),
     [
-        ({"extend": "both"}, "extensions"),
         ({"drawedges": True}, "edges"),
     ],
 )
@@ -250,3 +250,46 @@ def test_horizontal_scatter_default_ticks_and_linkage():
     assert guide.linked_visual_ids == (visual.id,)
     assert guide.color_scale_id == visual.color_encoding.color_scale_id
     np.testing.assert_array_equal(visual.color_encoding.values, points.get_array())
+
+
+@pytest.mark.parametrize("extend", ["min", "max", "both"])
+@pytest.mark.parametrize("rect", [True, False])
+@pytest.mark.parametrize("kind", ["contour", "image"])
+def test_extension_geometry_and_semantics(extend, rect, kind):
+    from matplotlib.figure import Figure
+    import matplotlib
+    from vispy2.mpl_bridge import compile_figure, SemanticImportError
+    from gsp.protocol.color_mapping import guide_plan
+
+    f = Figure()
+    ax = f.subplots()
+    cm = matplotlib.colormaps["Blues"].with_extremes(under="red", over="lime")
+    if kind == "image":
+        artist = ax.imshow([[-1, 0], [1, 5]], cmap=cm, interpolation="nearest", vmin=0, vmax=3)
+    else:
+        artist = ax.contourf([[-1, 5], [-1, 5]], levels=[0, 1, 3], cmap=cm, extend=extend)
+    bar = f.colorbar(
+        artist, extend=extend, extendrect=rect, extendfrac=(0.1, 0.2), shrink=0.6, anchor=(0, 0.7)
+    )
+    scene = compile_figure(f).scene
+    (guide,) = scene.colorbar_guides
+    assert guide.anchor_fraction == 0.7 and guide.style.length_fraction == 0.6
+    bands = next(iter(scene.contour_bands), None)
+    plan = guide_plan(scene.color_scales[0], guide, bands=bands)
+    assert plan.rectangular == rect
+    assert plan.low_fraction == (0.1 if extend != "max" else 0)
+    assert plan.high_fraction == (0.2 if extend != "min" else 0)
+    if bands:
+        np.testing.assert_array_equal(bands.edges, [0, 1, 3])
+        assert set(scene.visuals[0].color_encoding.band_ordinals) == set(
+            range(-int(extend != "max"), 2 + int(extend != "min"))
+        )
+    if extend != "max":
+        assert tuple(plan.low_color) == (255, 0, 0, 255)
+    if extend != "min":
+        assert tuple(plan.high_color) == (0, 255, 0, 255)
+    from matplotlib.patches import PathPatch
+
+    bar.ax.add_patch(PathPatch(bar._extend_patches[0].get_path()))
+    with pytest.raises(SemanticImportError, match="extra artists"):
+        compile_figure(f)

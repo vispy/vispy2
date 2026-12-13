@@ -33,6 +33,96 @@ def _opaque(alpha: Any) -> bool:
     return alpha is None or (np.ndim(alpha) == 0 and float(alpha) == 1.0)
 
 
+def _extension_reasons(bar: Any) -> list[str]:
+    """Only exempt the source bar's own measured extension patches."""
+    from matplotlib.patches import PathPatch
+
+    patches = bar._extend_patches
+    inverted = bar.long_axis.get_inverted()
+    lower, upper = bar._extend_lower(), bar._extend_upper()
+    if len(patches) != int(lower) + int(upper):
+        return ["colorbar extension count differs from source"]
+    if not patches:
+        return []
+    lengths = bar._proportional_y()[1]
+    if not np.all(np.isfinite(lengths)) or np.any(np.asarray(lengths) <= 0):
+        return ["colorbar extension lengths must be finite and positive"]
+    for end, patch in zip(
+        [i for i, shown in enumerate((lower, upper)) if shown], patches, strict=True
+    ):
+        tip = end + (1 if end else -1) * lengths[end]
+        points = (
+            [[0, end], [0, tip], [1, tip], [1, end]]
+            if bar.extendrect
+            else [[0, end], [0.5, tip], [1, end]]
+        )
+        if bar.orientation == "horizontal":
+            points = np.asarray(points)[:, ::-1]
+        value = bar._values[-1 if bool(end) != inverted else 0]
+        if (
+            type(patch) is not PathPatch
+            or patch not in bar.ax.patches
+            or not patch.get_visible()
+            or patch.get_transform() is not bar.ax.transAxes
+            or patch.get_clip_on()
+            or patch.get_hatch()
+            or patch.get_linewidth() != 0
+            or patch.get_antialiased()
+            or patch.get_path().codes is not None
+            or not np.array_equal(patch.get_path().vertices, points)
+            or not np.allclose(patch.get_facecolor(), bar.cmap(bar.norm(value)), rtol=0, atol=1e-12)
+        ):
+            return ["modified colorbar extension geometry or color"]
+    return []
+
+
+def _guide_geometry(bar: Any) -> dict[str, Any]:
+    from gsp.protocol import (
+        ColorbarEndShape,
+        ColorbarExtend,
+        GuideEnds,
+        GuideEndLength,
+        ColorbarGuideStyle,
+    )
+    from matplotlib.colors import BoundaryNorm
+
+    info = getattr(bar.ax, "_colorbar_info", {})
+    vertical = bar.orientation == "vertical"
+    width = bar.ax.bbox.width if vertical else bar.ax.bbox.height
+    shrink = float(info.get("shrink", 1))
+    anchor = float(info.get("anchor", (0.5, 0.5))[1 if vertical else 0])
+    ends = GuideEnds()
+    if bar.extend != "neither":
+        policy = GuideEndLength.FIXED
+        lengths = bar._proportional_y()[1]
+        if isinstance(bar.extendfrac, str) and bar.extendfrac.lower() == "auto":
+            if bar.boundaries is None and not isinstance(bar.norm, BoundaryNorm):
+                policy = GuideEndLength.AUTO_GUIDE
+            elif bar.spacing == "uniform":
+                policy = GuideEndLength.AUTO_UNIFORM
+            else:
+                policy = GuideEndLength.AUTO_DATA
+        if bar.long_axis.get_inverted():
+            lengths = lengths[::-1]
+            if lengths[0] != lengths[1]:
+                # Matplotlib leaves unequal lengths on the same physical sides on inversion.
+                policy = GuideEndLength.FIXED
+        ends = GuideEnds(
+            ColorbarExtend(bar.extend),
+            ColorbarEndShape.RECTANGLE if bar.extendrect else ColorbarEndShape.TRIANGLE,
+            float(lengths[0]),
+            float(lengths[1]),
+            policy,
+        )
+    return dict(
+        ends=ends,
+        anchor_fraction=anchor,
+        style=ColorbarGuideStyle(
+            ramp_width_px=float(width), min_length_px=1.0, length_fraction=shrink
+        ),
+    )
+
+
 def colorbar_reasons(colorbar: Any) -> list[str]:
     """Reasons a colorbar is outside the supported guide subset."""
     from matplotlib.colorbar import Colorbar
@@ -53,8 +143,7 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     artist = colorbar.mappable
     contour = isinstance(artist, ContourSet) and artist.filled
     bins = type(colorbar.norm) is BoundaryNorm
-    if colorbar.extend != "neither":
-        reasons.append("colorbar extensions are unsupported")
+    reasons += _extension_reasons(colorbar)
     if contour:
         if not (
             np.array_equal(colorbar.boundaries, artist._levels)
@@ -68,8 +157,9 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
         # Uniform source guides interpolate data positions between equally spaced edges.
         # Check the resolved transform, including interior positions, before transport.
         samples = np.sort(np.r_[edges, edges[:-1] + np.diff(edges) / 2])
+        transformed = axis.get_transform().transform(samples)
         if axis.get_scale() != "function" or not np.allclose(
-            axis.get_transform().transform(samples),
+            (transformed - transformed[0]) / (transformed[-1] - transformed[0]),
             np.linspace(0, 1, len(samples)),
             rtol=0,
             atol=1e-10,
@@ -88,7 +178,11 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
         reasons.append("unsupported spacing or translucent colorbars are unsupported")
     if not cax.get_visible() or len(axis.get_minorticklocs()):
         reasons.append("hidden colorbar or colorbar minor ticks are unsupported")
-    if any(type(child).__name__ not in _COLORBAR_CHILD_TYPES for child in cax.get_children()):
+    if any(
+        type(child).__name__ not in _COLORBAR_CHILD_TYPES
+        for child in cax.get_children()
+        if child not in colorbar._extend_patches
+    ):
         reasons.append("extra artists on the colorbar axes are unsupported")
     if cax.texts or cax.get_title() or short_axis.label.get_text():
         reasons.append("colorbar titles and texts are unsupported")
@@ -109,6 +203,8 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     # Geometry alone cannot distinguish adjacent hosts or a shared row/column.
     info = getattr(cax, "_colorbar_info", None)
     if info is not None:
+        if not (0 < info["shrink"] <= 1 and all(0 <= v <= 1 for v in info["anchor"])):
+            reasons.append("colorbar shrink or anchor is out of range")
         if len(info["parents"]) != 1:
             reasons.append("shared colorbars are unsupported")
         elif info["parents"][0] is not parent:
@@ -219,7 +315,9 @@ def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
     )
 
 
-def check_scalar_mapping(artist: Any, values: Any, scale: ColorScale) -> list[str]:
+def check_scalar_mapping(
+    artist: Any, values: Any, scale: ColorScale, valid: Any = None
+) -> list[str]:
     """Validate original precision and resolved row colors before promoting to binary64."""
     from gsp.protocol.color_mapping import map_scalar_values, palette_lut
 
@@ -233,6 +331,12 @@ def check_scalar_mapping(artist: Any, values: Any, scale: ColorScale) -> list[st
     for start in range(0, raw.size, 65536):
         original = raw[start : start + 65536]
         chunk = samples[start : start + 65536]
+        if valid is not None:
+            mask = valid.ravel()[start : start + 65536]
+            original = original[mask]
+            chunk = chunk[mask]
+            if not len(chunk):
+                continue
         if not np.array_equal(original, chunk):
             return ["source scalar precision cannot be preserved"]
         u = np.asarray(artist.norm(original))
@@ -356,6 +460,7 @@ def colorbar_record(colorbar: Any) -> dict[str, Any]:
         (float(t), text) for t, text in zip(locations, labels, strict=True) if vmin <= t <= vmax
     ]
     return {
+        **_guide_geometry(colorbar),
         "orientation": colorbar.orientation,
         "spacing": colorbar.spacing,
         "inverted": bool(axis.get_inverted()),

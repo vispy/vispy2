@@ -46,6 +46,10 @@ from gsp.protocol import ColorbarAxisTransform as ColorbarAxisTransform
 from gsp.protocol import ColorbarExtend as ColorbarExtend
 from gsp.protocol import ContourBands as ContourBands
 from gsp.protocol import ContourBandEnd as ContourBandEnd
+from gsp.protocol import ColorbarEndShape as ColorbarEndShape
+from gsp.protocol import GuideEnds as GuideEnds
+from gsp.protocol import GuideEndLength as GuideEndLength
+from gsp.protocol import ScalarInvalidReason as ScalarInvalidReason
 from gsp.protocol import ColorbarGuideStyle as ColorbarGuideStyle
 from gsp.protocol import ColorbarOrientation as ColorbarOrientation
 from gsp.protocol import ColorbarPlacement as ColorbarPlacement

@@ -280,6 +280,8 @@ class ArtistSnapshot:
     # Colorbar-linked scalars per point, texel, segment or emitted mesh vertex
     # and an immutable detached color scale.
     scalar_values: npt.NDArray[np.float64] | None = None
+    scalar_valid: npt.NDArray[np.bool_] | None = None
+    invalid_reasons: npt.NDArray[np.uint8] | None = None
     color_scale: ColorScale | None = None
     # Axes Text/Annotation in DATA coordinates (see ``_text_item``): string,
     # position, offset_px (canvas px, +y up), rgba, size_px, anchor_x/y, rotation_deg.
@@ -3032,7 +3034,31 @@ def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[s
         count = len(data["positions"])
     elif kind == "segments":
         count = len(data["path_lengths"])
-    if kind == "contour-fill":
+    extra = {"baked_scalar": False} if kind == "segments" else {}
+    if kind == "image" and scale is not None and np.ma.is_masked(artist.get_array()):
+        from gsp.protocol import ScalarInvalidReason
+        from gsp.protocol.color_mapping import map_scalar_values
+
+        source = artist.get_array()
+        raw = np.asarray(np.ma.getdata(source))
+        if raw.ndim != 2 or raw.dtype.kind not in "fiub":
+            return [*reasons, "masked color image requires real scalar texels"], data
+        finite = np.isfinite(raw)
+        valid = finite & ~np.ma.getmaskarray(source)
+        codes = np.where(
+            valid,
+            ScalarInvalidReason.VALID,
+            np.where(finite, ScalarInvalidReason.MASKED, ScalarInvalidReason.NONFINITE),
+        ).astype(np.uint8)
+        values = np.where(finite, raw, 0).astype(np.float64)
+        found = check_scalar_mapping(artist, values, scale, valid)
+        mapped = map_scalar_values(values, scale, valid=valid, invalid_reasons=codes)
+        if not np.allclose(mapped, data["image"] / 255, rtol=0, atol=1 / 255 + 1e-12):
+            found.append("masked image colors differ from source")
+        extra.update(
+            scalar_valid=_frozen(valid, np.bool_), invalid_reasons=_frozen(codes, np.uint8)
+        )
+    elif kind == "contour-fill":
         from gsp.protocol.color_mapping import map_scalar_values
 
         if reasons:
@@ -3063,7 +3089,6 @@ def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[s
             reasons.append(f"{slot} are not the colour mapping of their scalar values")
     if reasons:
         return reasons, data
-    extra = {"baked_scalar": False} if kind == "segments" else {}
     return [], {
         **data,
         **extra,

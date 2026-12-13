@@ -25,6 +25,8 @@ from gsp.protocol import (
     ColorbarBodyKind,
     ColorbarSpacing,
     ContourBands,
+    ContourBandEnd,
+    ColorbarExtend,
     ColorbarGuide,
     ColorbarOrientation,
     ColorbarPlacement,
@@ -2370,7 +2372,8 @@ def _compile_visuals(
             _check_precision(snapshot, axis, artist.id, artist.positions)
             bands_id = f"mpl:bands:{axis.source_index}"
             lengths = np.asarray(artist.contour_interval_lengths, dtype=np.int64)
-            ordinals = np.repeat(np.arange(len(lengths), dtype=np.int64), lengths // 3)
+            low = axis.colorbar["ends"].side in (ColorbarExtend.MIN, ColorbarExtend.BOTH)
+            ordinals = np.repeat(np.arange(len(lengths), dtype=np.int64) - int(low), lengths // 3)
         assert artist.positions is not None and artist.scalar_values is not None
         if not hasattr(ScalarColorDomain, "VERTEX"):
             _reject(f"{artist.id}: mesh colorbars require GSP vertex scalar colour support")
@@ -2547,6 +2550,8 @@ def _compile_visuals(
                 interpolation=_image_interpolation(artist),
                 coordinate_space=CoordinateSpace.DATA,
                 color_scale_id=_scale_id(axis),
+                valid=artist.scalar_valid,
+                invalid_reasons=artist.invalid_reasons,
             )
             return (visual,)
         visual = ImageVisual(
@@ -3672,10 +3677,17 @@ def compile_figure(source: Any) -> CompiledFigure:
                 body = ColorbarBody()
                 linked_artist = linked[0]
                 if linked_artist.kind == "contour-fill":
+                    ends = axis.colorbar["ends"]
+                    low = ends.side in (ColorbarExtend.MIN, ColorbarExtend.BOTH)
+                    high = ends.side in (ColorbarExtend.MAX, ColorbarExtend.BOTH)
+                    interior = slice(int(low), -1 if high else None)
+                    reps = linked_artist.contour_values
                     bands = ContourBands(
                         f"mpl:bands:{axis.source_index}",
-                        linked_artist.contour_boundaries,
-                        linked_artist.contour_values,
+                        linked_artist.contour_boundaries[interior],
+                        reps[interior],
+                        low=ContourBandEnd("low", float(reps[0])) if low else None,
+                        high=ContourBandEnd("high", float(reps[-1])) if high else None,
                     )
                     contour_bands.append(bands)
                     body = ColorbarBody(ColorbarBodyKind.BANDS, bands.id)
@@ -3697,6 +3709,9 @@ def compile_figure(source: Any) -> CompiledFigure:
                         body=body,
                         spacing=ColorbarSpacing(axis.colorbar["spacing"]),
                         inverted=axis.colorbar["inverted"],
+                        ends=axis.colorbar["ends"],
+                        style=axis.colorbar["style"],
+                        anchor_fraction=axis.colorbar["anchor_fraction"],
                     )
                 )
                 report.append(

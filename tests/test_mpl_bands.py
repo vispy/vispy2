@@ -87,7 +87,7 @@ def test_stackplot_layers_keep_order_and_colours():
 @pytest.mark.parametrize(
     ("kwargs", "match"),
     [
-        ({"edgecolor": "black", "linewidth": 1}, "edge"),
+        ({"edgecolor": "black", "linewidth": 1, "alpha": 0.5}, "edge"),
         ({"hatch": "//"}, "hatch"),
     ],
 )
@@ -214,3 +214,90 @@ def test_interpolated_single_sample_keeps_both_intersections(vertical):
     (visual,) = compiled.scene.visuals
     assert band_area(visual.positions) == pytest.approx(0.5)
     np.testing.assert_array_equal(np.unique(visual.positions[:, int(vertical)]), [0.5, 1, 1.5])
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+@pytest.mark.parametrize("join", ["round", "miter", "bevel"])
+def test_band_outlines_preserve_face_order_source_boundary_and_points(vertical, join):
+    from gsp.protocol import PathVisual, PrimitiveVisual
+
+    def build(ax):
+        plot = ax.fill_betweenx if vertical else ax.fill_between
+        return plot(
+            [0, 1, 2, np.nan, 1, 2, 3, np.nan, 2, 3, 4],
+            [1, 2, 1, np.nan, 2, 3, 2, np.nan, 1, 2, 1],
+            facecolor=[(0, 0, 1, 0.4), "yellow"],
+            edgecolor=["red", "none", "black"],
+            linewidth=[2, 3, 4],
+            joinstyle=join,
+        )
+
+    compiled, band = _compile(build)
+    a, stroke_a, b, c, stroke_c = compiled.scene.visuals
+    assert all(isinstance(v, PrimitiveVisual) for v in [a, b, c])
+    assert tuple(a.colors[0]) == tuple(c.colors[0]) == (0, 0, 255, 102)
+    assert tuple(b.colors[0]) == (255, 255, 0, 255)
+    for index, edge, color, width in [
+        (0, stroke_a, [255, 0, 0, 255], 2),
+        (2, stroke_c, [0, 0, 0, 255], 4),
+    ]:
+        assert isinstance(edge, PathVisual)
+        assert edge.cap.value == "butt" and edge.join.value == join
+        assert edge.widths == pytest.approx(width * band.figure.dpi / 72.0)
+        np.testing.assert_array_equal(edge.colors, [color])
+        # Every authored corner remains; only the split on the longest edge
+        # adds two identical points. Triangulation diagonals are absent.
+        xy = band.get_paths()[index].vertices[:-1]
+        assert set(map(tuple, edge.positions[1:-1])) == set(map(tuple, xy))
+        np.testing.assert_array_equal(edge.positions[0], edge.positions[-1])
+        np.testing.assert_allclose(edge.positions[0], (edge.positions[1] + edge.positions[-2]) / 2)
+    band.set_edgecolor("white")
+    np.testing.assert_array_equal(stroke_a.colors, [[255, 0, 0, 255]])
+
+
+def test_violin_body_keeps_opaque_edge():
+    from gsp.protocol import PathVisual, PrimitiveVisual
+
+    def build(ax):
+        body = ax.violinplot([1.0, 2.0, 3.0, 5.0, 8.0], showextrema=False)["bodies"][0]
+        body.set_edgecolor("black")
+        body.set_linewidth(1.0)
+        body.set_alpha(1.0)
+        return body
+
+    compiled, body = _compile(build)
+    fill, outline = compiled.scene.visuals
+    assert isinstance(fill, PrimitiveVisual) and isinstance(outline, PathVisual)
+    assert set(map(tuple, outline.positions[1:-1])) == set(
+        map(tuple, body.get_paths()[0].vertices[:-1])
+    )
+
+
+@pytest.mark.parametrize(
+    "style,reason",
+    [
+        ({"linestyle": "--"}, "dashed"),
+        ({"edgecolor": (0, 0, 0, 0.7)}, "transparent"),
+        ({"where": [False, True, False]}, "isolated"),
+        ({"snap": True}, "snap"),
+        ({"antialiased": False}, "non-antialiased"),
+    ],
+)
+def test_unrepresentable_band_strokes_stay_refused(style, reason):
+    from vispy2.mpl_bridge import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match=reason):
+        _compile(
+            lambda ax: ax.fill_between([0, 1, 2], [1, 2, 1], **{"edgecolor": "black", **style})
+        )
+
+
+def test_nonlinear_band_midpoint_stays_refused():
+    from vispy2.mpl_bridge import SemanticImportError
+
+    def build(ax):
+        ax.set_xscale("log")
+        return ax.fill_between([1, 2, 3], [1, 2, 1], edgecolor="black")
+
+    with pytest.raises(SemanticImportError, match="FillBetweenPolyCollection on a log axis"):
+        _compile(build)

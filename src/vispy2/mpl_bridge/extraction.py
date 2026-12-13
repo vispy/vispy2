@@ -236,7 +236,7 @@ class ArtistSnapshot:
     path_lengths: tuple[int, ...] = ()
     # Opaque filled rectangle: ``positions`` holds two DATA-space triangles.
     width: float = 1.0
-    # Per-subpath stroke widths in points (segment collections only).
+    # Per-subpath stroke widths in points (segment collections and band outlines).
     widths: npt.NDArray[np.float64] | None = None
     cap: str = "butt"
     join: str = "miter"
@@ -2054,7 +2054,7 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     from matplotlib.transforms import IdentityTransform
 
     from .bands import triangulate_band
-    from .patches import MAX_VERTICES, fill_triangles
+    from .patches import MAX_VERTICES, fill_triangles, stroke_runs
 
     reasons = []
     if artist.get_transform() is not ax.transData:
@@ -2073,11 +2073,30 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("hatch")
     edges = np.asarray(artist.get_edgecolor(), dtype=np.float64).reshape(-1, 4)
     widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
-    if edges.size and np.any(edges[:, 3] != 0) and np.any(widths != 0):
-        reasons.append("band edge strokes are unsupported")
     faces = np.asarray(artist.get_facecolor(), dtype=np.float64).reshape(-1, 4)
     if not paths:
         return [*reasons, "empty band"], {}
+    if not widths.size and edges.size and np.any(edges[:, 3] != 0):
+        reasons.append("band edge strokes require resolved widths")
+    edges = np.resize(edges, (len(paths), 4)) if edges.size else np.zeros((len(paths), 4))
+    widths = np.resize(widths, len(paths))
+    active = (edges[:, 3] != 0) & (widths != 0)
+    join = str(artist.get_joinstyle() or "round")
+    if np.any(active):
+        # stroke_runs opens a closed ring at an edge midpoint. This split
+        # preserves straight lines only under an affine data transform.
+        if not ax.transData.is_affine:
+            reasons.append("band edge strokes require an affine data transform")
+        if not np.all(artist.get_antialiased()):
+            reasons.append("non-antialiased band edge strokes are unsupported")
+        if not np.all(np.isfinite(edges)) or not np.all(np.isfinite(widths)) or np.any(widths < 0):
+            reasons.append("invalid band edge strokes")
+        if np.any(edges[active, 3] != 1):
+            reasons.append("transparent band edge strokes are unsupported")
+        if any(dash is not None for _, dash in artist.get_linestyles()):
+            reasons.append("dashed band edge strokes are unsupported")
+        if join not in ("round", "miter", "bevel") or artist.get_snap():
+            reasons.append("unsupported band edge join or forced pixel snapping")
     if not faces.size:
         return [*reasons, "unfilled bands are unsupported"], {}
     faces = np.resize(faces, (len(paths), 4))
@@ -2086,8 +2105,9 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if reasons:
         return reasons, {}
     triangles, colors = [], []
+    strokes = []
     fallback_vertices = 0
-    for path, face in zip(paths, faces):
+    for path, face, stroked in zip(paths, faces, active, strict=True):
         codes = None if path.codes is None else np.asarray(path.codes)
         vertices = np.asarray(path.vertices, dtype=np.float64)
         if (
@@ -2105,6 +2125,15 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         ring = ring[keep]
         if len(ring) > 1 and np.array_equal(ring[0], ring[-1]):
             ring = ring[:-1]
+        if stroked:
+            if len(ring) < 3:
+                return ["isolated band edge strokes are unsupported"], {}
+            errors, runs, _ = stroke_runs([(ring, True)], "butt", join)
+            if errors:
+                return errors, {}
+            strokes.append(runs[0])
+        else:
+            strokes.append(None)
         if len(ring) < 3:
             # An isolated True in where= can leave just the two endpoints
             # at one sample (or one coincident point). With no stroke this
@@ -2133,10 +2162,26 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             reasons.append("band vertices exceed float32 precision")
     if reasons:
         return reasons, {}
-    return [], {
+    data: dict[str, Any] = {
         "positions": _frozen(positions, np.float64),
         "colors": _frozen(np.concatenate(colors), np.float64),
     }
+    if np.any(active):
+        # Keep each face adjacent to its own stroke in source order. A later
+        # ring may cover the earlier outline even when they share one artist.
+        outline = np.concatenate([run for run in strokes if run is not None])
+        if any(_axis_error_px(ax, i, outline[:, i]) > MAX_PROJECTION_ERROR_PX for i in (0, 1)):
+            return ["band edge vertices exceed float32 precision"], {}
+        data.update(
+            path_lengths=tuple(len(t) for t in triangles),
+            outline=_frozen(outline, np.float64),
+            outline_lengths=tuple(0 if r is None else len(r) for r in strokes),
+            outline_color=_frozen(edges, np.float64),
+            widths=_frozen(widths, np.float64),
+            cap="butt",
+            join=join,
+        )
+    return [], data
 
 
 MAX_TRIANGLES = 250_000

@@ -2097,6 +2097,44 @@ def _bar_groups(artists: list[Any], *, merge: bool = True) -> list[list[Any]]:
     return groups
 
 
+def _outlined_bands(snapshot: Any, artist: Any, visual_id: str) -> tuple[Any, ...]:
+    """A collection paints each fill and its own edge before the next fill."""
+    result: list[Any] = []
+    face_start = edge_start = 0
+    for i, (n, m) in enumerate(zip(artist.path_lengths, artist.outline_lengths, strict=True)):
+        name = visual_id if i == 0 else f"{visual_id}:band:{i}"
+        face = slice(face_start, face_start + n)
+        result.append(
+            PrimitiveVisual(
+                name,
+                PrimitiveTopology.TRIANGLE_LIST,
+                _frozen(artist.positions[face], np.float64),
+                _frozen(np.rint(np.clip(artist.colors[face], 0, 1) * 255), np.uint8),
+                coordinate_space=CoordinateSpace.DATA,
+            )
+        )
+        face_start += n
+        if m:
+            width = float(artist.widths[i]) * snapshot.dpi / 72.0
+            result.append(
+                PathVisual(
+                    f"{name}:outline",
+                    _frozen(artist.outline[edge_start : edge_start + m], np.float64),
+                    (m,),
+                    _frozen(
+                        np.rint(np.clip(artist.outline_color[i : i + 1], 0, 1) * 255), np.uint8
+                    ),
+                    width,
+                    cap=StrokeCap(artist.cap),
+                    join=StrokeJoin(artist.join),
+                    miter_limit=_agg_miter_limit(np.array([width]), artist.join),
+                    coordinate_space=CoordinateSpace.DATA,
+                )
+            )
+            edge_start += m
+    return tuple(result)
+
+
 def _compile_bars(snapshot: Any, artists: list[Any]) -> list[PrimitiveVisual | PathVisual]:
     """Concatenate faces in painter order as one opaque triangle list, then all edges."""
     visuals: list[PrimitiveVisual | PathVisual] = []
@@ -2395,6 +2433,8 @@ def _compile_visuals(
                 ),
             ),
         )
+    if artist.kind == "band" and artist.outline is not None:
+        return _outlined_bands(snapshot, artist, visual_id)
     if artist.kind in ("mesh", "band", "steps-fill", "triangles", "contour-fill"):
         assert artist.positions is not None and artist.colors is not None
         if artist.kind == "contour-fill":
@@ -3351,7 +3391,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         report.append(
                             SemanticDiagnostic(
                                 "native-bands",
-                                "Solid fill_between/stackplot paths became DATA triangles in source order with resolved RGBA. Monotone strips split at crossings, simple nonmonotone rings use verified patch tessellation and isolated samples have zero area. Native triangles are not edge-antialiased.",
+                                "Solid fill_between/stackplot paths became DATA triangles in source order with resolved RGBA. Each visible solid edge follows its own fill. Monotone strips split at crossings, simple nonmonotone rings use verified patch tessellation and isolated samples have zero area. Native triangles are not edge-antialiased.",
                                 group[0].id,
                             )
                         )

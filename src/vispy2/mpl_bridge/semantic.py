@@ -2361,6 +2361,28 @@ def _compile_text(snapshot: Any, axis: Any, artist: Any) -> TextVisual:
     )
 
 
+def _mesh_with_outline(
+    snapshot: Any, artist: Any, visual_id: str, fill: PrimitiveVisual
+) -> tuple[Any, ...]:
+    """The producer verified one independent stroke per disjoint DATA cell."""
+    width_px = artist.outline_width * snapshot.dpi / 72.0
+    colors = np.tile(artist.outline_color, (len(artist.outline_lengths), 1))
+    return (
+        fill,
+        PathVisual(
+            f"{visual_id}:outline",
+            _frozen(artist.outline, np.float64),
+            artist.outline_lengths,
+            _frozen(np.rint(np.clip(colors, 0, 1) * 255), np.uint8),
+            width_px,
+            cap=StrokeCap(artist.cap),
+            join=StrokeJoin(artist.join),
+            miter_limit=_agg_miter_limit(np.array([width_px]), artist.join),
+            coordinate_space=CoordinateSpace.DATA,
+        ),
+    )
+
+
 def _compile_visuals(
     snapshot: Any, axis: Any, artist: Any
 ) -> tuple[
@@ -2415,24 +2437,25 @@ def _compile_visuals(
         assert artist.positions is not None and artist.scalar_values is not None
         if not hasattr(ScalarColorDomain, "VERTEX"):
             _reject(f"{artist.id}: mesh colorbars require GSP vertex scalar colour support")
-        return (
-            PrimitiveVisual(
-                visual_id,
-                PrimitiveTopology.TRIANGLE_LIST,
-                artist.positions,
-                colors=None,
-                coordinate_space=CoordinateSpace.DATA,
-                color_encoding=ScalarColorEncoding(
-                    ScalarColorSlot.COLOR,
-                    artist.scalar_values,
-                    _scale_id(axis),
-                    domain=ScalarColorDomain.VERTEX,
-                    bands_id=bands_id,
-                    band_ordinals=ordinals,
-                    source_cell_ids=artist.source_cell_ids,
-                ),
+        fill = PrimitiveVisual(
+            visual_id,
+            PrimitiveTopology.TRIANGLE_LIST,
+            artist.positions,
+            colors=None,
+            coordinate_space=CoordinateSpace.DATA,
+            color_encoding=ScalarColorEncoding(
+                ScalarColorSlot.COLOR,
+                artist.scalar_values,
+                _scale_id(axis),
+                domain=ScalarColorDomain.VERTEX,
+                bands_id=bands_id,
+                band_ordinals=ordinals,
+                source_cell_ids=artist.source_cell_ids,
             ),
         )
+        if artist.outline is not None:
+            return _mesh_with_outline(snapshot, artist, visual_id, fill)
+        return (fill,)
     if artist.kind == "band" and artist.outline is not None:
         return _outlined_bands(snapshot, artist, visual_id)
     if artist.kind in ("mesh", "band", "steps-fill", "triangles", "contour-fill"):
@@ -2446,25 +2469,8 @@ def _compile_visuals(
             _frozen(np.rint(np.clip(artist.colors, 0, 1) * 255), np.uint8),
             coordinate_space=CoordinateSpace.DATA,
         )
-        if artist.kind == "mesh" and artist.outline is not None:
-            # pcolor cell edges: one closed ring per drawn cell, painted after all
-            # faces (exact on rectilinear grids, see extraction._mesh_edges).
-            width_px = artist.outline_width * snapshot.dpi / 72.0
-            colors = np.tile(artist.outline_color, (len(artist.outline_lengths), 1))
-            return (
-                fill,
-                PathVisual(
-                    f"{visual_id}:outline",
-                    _frozen(artist.outline, np.float64),
-                    artist.outline_lengths,
-                    _frozen(np.rint(np.clip(colors, 0, 1) * 255), np.uint8),
-                    width_px,
-                    cap=StrokeCap(artist.cap),
-                    join=StrokeJoin(artist.join),
-                    miter_limit=_agg_miter_limit(np.array([width_px]), artist.join),
-                    coordinate_space=CoordinateSpace.DATA,
-                ),
-            )
+        if artist.outline is not None and artist.outline_lengths:
+            return _mesh_with_outline(snapshot, artist, visual_id, fill)
         if artist.kind != "triangles" or artist.outline is None:
             return (fill,)
         # Face-coloured rectangle edges (one colour, so fills-then-outlines is exact).
@@ -3366,7 +3372,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                             SemanticDiagnostic(
                                 "native-scalar-mesh",
                                 "Each DATA triangle vertex retains its source scalar and uses "
-                                "the colorbar's linear scale. Flat faces repeat one value. "
+                                "the colorbar's scale. Independent cell edges retain their own stroke. Flat faces repeat one value. "
                                 "Gouraud triangles interpolate the mapped vertex colours.",
                                 group[0].id,
                             )

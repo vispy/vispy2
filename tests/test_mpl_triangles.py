@@ -65,7 +65,10 @@ def test_tricontour_lines_follow_the_contour_path():
 @pytest.mark.parametrize(
     ("build", "match"),
     [
-        (lambda ax, t, x: ax.tripcolor(t, x, edgecolors="k", linewidth=1), "edge strokes"),
+        (
+            lambda ax, t, x: ax.tripcolor(t, x, edgecolors="k", linewidth=1, linestyle="--"),
+            "edge strokes",
+        ),
         (lambda ax, t, x: ax.tricontourf(t, x, antialiased=True), "antialiased filled contours"),
         (
             lambda ax, t, x: ax.add_collection(
@@ -133,3 +136,96 @@ def test_stroked_rectangle_collections_need_one_face_coloured_solid_edge(options
 
     with pytest.raises(SemanticImportError, match=match):
         _compile(lambda ax: ax.broken_barh([(0, 3), (4, 1)], (0, 1), **options))
+
+
+def test_stroked_tripcolor_preserves_masked_triangle_order_and_boundary():
+    from gsp.protocol import PathVisual, StrokeCap, StrokeJoin
+
+    tri, x, y = _setup()
+    compiled, _ = _compile(lambda ax: ax.tripcolor(tri, x, edgecolors="k", linewidth=1))
+    fill, edges = compiled.scene.visuals
+    kept = tri.get_masked_triangles()
+    triangles = np.stack([x[kept], y[kept]], axis=-1)
+    np.testing.assert_array_equal(fill.positions, triangles.reshape(-1, 2))
+    assert isinstance(edges, PathVisual)
+    assert edges.cap is StrokeCap.ROUND and edges.join is StrokeJoin.ROUND
+    assert edges.path_lengths == (4,) * len(kept)
+    np.testing.assert_array_equal(edges.positions, triangles[:, [0, 1, 2, 0]].reshape(-1, 2))
+
+
+@pytest.mark.parametrize("kind", ["triangle", "cell"])
+def test_colorbar_preserves_independent_mesh_stroke_and_face_queries(kind):
+    from gsp.protocol.color_mapping import inspect_scalar_color
+    from matplotlib.colors import LogNorm
+
+    def build(ax):
+        kwargs = dict(edgecolors="red", linewidth=2, norm=LogNorm(1.0, 10.0))
+        if kind == "triangle":
+            c = ax.tripcolor(
+                [0, 1, 1, 0], [0, 0, 1, 1], [[0, 1, 2], [0, 2, 3]], facecolors=[1.0, 10.0], **kwargs
+            )
+        else:
+            c = ax.pcolor([[1.0, 10.0]], **kwargs)
+        ax.figure.colorbar(c)
+        return c
+
+    compiled, source = _compile(build)
+    scene = compiled.scene
+    fill, edges = scene.visuals
+    assert edges.widths == pytest.approx(2 * source.figure.dpi / 72)
+    assert edges.color_encoding is None
+    assert len(edges.path_lengths) == 2
+    source.set_edgecolors("blue")
+    np.testing.assert_array_equal(edges.colors, [[255, 0, 0, 255]] * 2)
+    scales = {scale.id: scale for scale in scene.color_scales}
+    for i, index in enumerate([0, 1] if kind == "triangle" else [0, 0, 1, 1]):
+        result = inspect_scalar_color(fill, scales, index=i)
+        assert result.source_value == [1.0, 10.0][index]
+        assert result.item_kind == kind and result.item_id == index and result.face_index == i
+        assert result.color_scale_id == scene.colorbar_guides[0].color_scale_id
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        dict(edgecolors=(0, 0, 0, 0.7)),
+        dict(edgecolors="face"),
+        dict(joinstyle="miter"),
+        dict(linewidths=[1, 2]),
+        dict(antialiased=False),
+        dict(snap=True),
+    ],
+)
+def test_triangle_edges_reject_nonuniform_or_unqualified_paint(options):
+    from matplotlib.collections import PolyCollection
+    from vispy2.mpl_bridge import SemanticImportError
+
+    with pytest.raises(SemanticImportError, match="triangle edge strokes"):
+        _compile(
+            lambda ax: ax.add_collection(
+                PolyCollection(
+                    [[(0, 0), (1, 0), (0, 1)], [(1, 0), (1, 1), (0, 1)]],
+                    **({"edgecolors": "k"} | options),
+                )
+            )
+        )
+
+
+def test_triangle_edge_contacts_require_exact_separation_and_stable_native_winding():
+    from matplotlib.collections import PolyCollection
+    from vispy2.mpl_bridge import SemanticImportError
+
+    def build(verts):
+        return _compile(lambda ax: ax.add_collection(PolyCollection(verts, edgecolors="k")))
+
+    t = [(0, 0), (1, 0), (0, 1)]
+    # Opposite winding and shared side, plus a point contact.
+    build([t, [(0, 1), (1, 1), (1, 0)], [(1, 1), (2, 1), (2, 2)]])
+    for other in (
+        [(0, 1), (1, 1), (np.nextafter(1.0, 0.0), 0)],
+        [(0.1, 0.1), (0.2, 0.1), (0.2, 0.2)],
+        [(1, 0), (1 + 1e-10, 0), (1, 1)],
+        [(0, 0), (0, 1), (0, 2)],
+    ):
+        with pytest.raises(SemanticImportError, match="verified disjoint"):
+            build([t, other])

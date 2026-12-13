@@ -482,7 +482,15 @@ def mesh_scalar_values(
     from gsp.protocol.color_mapping import map_scalar_values
 
     if data.get("outline") is not None:
-        return ["colour-scaled mesh edges are unsupported"], None
+        # Only independent, constant strokes can survive a scale change.
+        # The extractor verified disjoint triangles or rectilinear pcolor.
+        if (
+            not data.get("outline_lengths")
+            or getattr(artist, "_edge_is_mapped", False)
+            or isinstance(getattr(artist, "_original_edgecolor", None), str)
+            and artist._original_edgecolor == "face"
+        ):
+            return ["colour-scaled mesh edges require independent constant paint"], None
     if type(artist) is TriMesh:
         # Gouraud tripcolor has one input per point. Masking removes whole
         # triangles, not points, and the same point may appear many times.

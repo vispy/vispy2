@@ -2197,8 +2197,9 @@ def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     values are Matplotlib's RGBA; no colour scale).
     Masked triangles are already absent from the collection; fully transparent
     (bad) faces paint nothing and are skipped, like empty mesh cells. Translucent
-    faces composite in path order (GSP-SCENE-031). Edges other than an opaque
-    face-coloured rectangle outline, offsets and any other polygon are refused.
+    faces composite in path order (GSP-SCENE-031). Disjoint triangles may share one
+    opaque round stroke. Rectangle edges must repeat one opaque fill colour.
+    Offsets and other polygons are refused.
     """
     from matplotlib.path import Path
     from matplotlib.transforms import IdentityTransform
@@ -2254,7 +2255,12 @@ def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     colors = np.concatenate([np.tile(f, (3 * len(c), 1)) for c, f in kept])
     outline: dict[str, Any] = {}
     if stroked:
-        found, outline = _face_coloured_outline(artist, corners, faces, edges, widths)
+        if all(len(c) == 1 for c in corners):
+            found, outline = _triangle_edges(
+                artist, ax, np.concatenate(corners), faces, edges, widths
+            )
+        else:
+            found, outline = _face_coloured_outline(artist, corners, faces, edges, widths)
         reasons += found
     for i in (0, 1):
         if positions.size and _axis_error_px(ax, i, positions[:, i]) > MAX_PROJECTION_ERROR_PX:
@@ -2265,6 +2271,104 @@ def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         "positions": _frozen(positions, np.float64),
         "colors": _frozen(colors, np.float64),
     } | outline
+
+
+def _triangle_winding(triangles: Any) -> list[int] | None:
+    """Return winding signs for disjoint interiors, or None if unverified.
+
+    Integer lifts preserve the exact binary coordinates. A separating triangle
+    edge permits contact along a shared side or vertex, never a positive-area
+    overlap. Bound the sweep even for adversarial long thin triangles.
+    """
+    # Load cells on demand: the sweep can refuse dense inputs before
+    # constructing arbitrary-precision coordinates for the entire mesh.
+    denominator = max(float(v).as_integer_ratio()[1] for v in triangles.flat)
+
+    def lift(value: float) -> int:
+        n, q = float(value).as_integer_ratio()
+        return n * (denominator // q)
+
+    def turn(a: Any, b: Any, c: Any) -> int:
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    def separates(left: Any, right: Any) -> bool:
+        return any(
+            all(turn(a, b, p) <= 0 for p in right)
+            for a, b in zip(left, left[1:] + left[:1], strict=True)
+        )
+
+    signs = [0] * len(triangles)
+    lows = triangles.min(axis=1)
+    highs = triangles.max(axis=1)
+    active: dict[int, list[tuple[int, int]]] = {}
+    work = 0
+    for i in np.argsort(lows[:, 0]).tolist():
+        work += len(active)
+        if work > 1_000_000:
+            return None
+        cell = [(lift(x), lift(y)) for x, y in triangles[i]]
+        area = turn(*cell)
+        if not area:
+            return None
+        signs[i] = 1 if area > 0 else -1
+        if area < 0:
+            cell.reverse()
+        active = {j: t for j, t in active.items() if highs[j, 0] > lows[i, 0]}
+        for j, other in active.items():
+            if highs[j, 1] <= lows[i, 1] or highs[i, 1] <= lows[j, 1]:
+                continue
+            if not (separates(cell, other) or separates(other, cell)):
+                return None
+        active[i] = cell
+    return signs
+
+
+def _triangle_edges(
+    artist: Any, ax: Axes, triangles: Any, faces: Any, edges: Any, widths: Any
+) -> tuple[list[str], dict[str, Any]]:
+    """Batch disjoint fills then one constant round stroke per original cell.
+
+    A later face can cover part of an earlier round stroke only within one
+    half-width of its own edge. Its identical stroke repaints that region.
+    Miters, non-affine transforms and overlapping interiors break this proof.
+    """
+    if not ax.transData.is_affine or artist.get_snap() or not np.all(artist.get_antialiased()):
+        return ["triangle edge strokes require affine axes and unsnapped antialiased edges"], {}
+    if str(artist.get_joinstyle() or "round") != "round" or any(
+        d is not None for _, d in artist.get_linestyle()
+    ):
+        return ["triangle edge strokes require solid lines with round joins"], {}
+    if (
+        len(edges) != 1
+        or len(widths) != 1
+        or not np.all(np.isfinite(edges))
+        or edges[0, 3] != 1
+        or np.any(faces[:, 3] != 1)
+        or not np.isfinite(widths[0])
+        or widths[0] <= 0
+        or getattr(artist, "_edge_is_mapped", False)
+        or isinstance(getattr(artist, "_original_edgecolor", None), str)
+        and artist._original_edgecolor == "face"
+    ):
+        return [
+            "triangle edge strokes require opaque faces and a constant independent opaque edge"
+        ], {}
+    with np.errstate(over="ignore"):
+        native = triangles.astype(np.float32)
+    if not np.all(np.isfinite(native)):
+        return ["triangle edge vertices exceed float32 precision"], {}
+    signs = _triangle_winding(triangles)
+    if signs is None or signs != _triangle_winding(native):
+        return ["triangle edge strokes require verified disjoint interiors and stable winding"], {}
+    # The two round caps together give the same outer arc as a round join.
+    return [], {
+        "outline": _frozen(triangles[:, [0, 1, 2, 0]].reshape(-1, 2), np.float64),
+        "outline_lengths": (4,) * len(triangles),
+        "outline_color": _frozen(edges[0], np.float64),
+        "outline_width": float(widths[0]),
+        "cap": "round",
+        "join": "round",
+    }
 
 
 def _face_coloured_outline(

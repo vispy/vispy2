@@ -2135,6 +2135,8 @@ def _bar_groups(artists: list[Any], *, merge: bool = True) -> list[list[Any]]:
             and artist.kind in _FILLED
             and groups
             and groups[-1][0].kind in _FILLED
+            and artist.coordinate_mapping is None
+            and groups[-1][0].coordinate_mapping is None
             and _mergeable(groups[-1], artist)
         ):
             groups[-1].append(artist)
@@ -2196,6 +2198,7 @@ def _compile_bars(snapshot: Any, artists: list[Any]) -> list[PrimitiveVisual | P
                     np.uint8,
                 ),
                 coordinate_space=CoordinateSpace.DATA,
+                coordinate_mapping=artists[0].coordinate_mapping,
             )
         )
     edged = [a for a in artists if a.outline is not None]
@@ -2221,6 +2224,7 @@ def _compile_bars(snapshot: Any, artists: list[Any]) -> list[PrimitiveVisual | P
                 join=StrokeJoin(join),
                 miter_limit=_agg_miter_limit(widths * snapshot.dpi / 72.0, join),
                 coordinate_space=CoordinateSpace.DATA,
+                coordinate_mapping=artists[0].coordinate_mapping,
                 dash=_stroke_dash(dash, snapshot.dpi),
             )
         )
@@ -2840,6 +2844,7 @@ def _line_strokes(
                         artist.join,
                     ),
                     coordinate_space=CoordinateSpace.DATA,
+                    coordinate_mapping=artist.coordinate_mapping,
                     color_encoding=None
                     if colors is not None
                     else (
@@ -3336,11 +3341,29 @@ def compile_figure(source: Any) -> CompiledFigure:
             # Source draw_index span of the group behind each compiled visual (GSP-SCENE-037).
             draw_spans: list[tuple[int, int]] = []
             for group in _bar_groups(ordered, merge=axis.polar is None):
+                mapping = group[0].coordinate_mapping
+                if mapping is not None:
+                    if (
+                        axis.static is not None
+                        or axis.polar is not None
+                        or twin is not None
+                        or len(group) != 1
+                    ):
+                        _reject(
+                            f"{group[0].id}: mixed coordinates require a primary Cartesian view"
+                        )
+                    report.append(
+                        SemanticDiagnostic(
+                            "native-mixed-coordinates",
+                            f"Retained {mapping.x.value} x and {mapping.y.value} y coordinates relative to the live plot.",
+                            group[0].id,
+                        )
+                    )
                 if group[0].kind in _FILLED:
                     produced_bars = _compile_bars(snapshot, group)
                     bars = [a for a in group if a.kind == "bar"]
                     patches = [a for a in group if a.kind == "patch"]
-                    if any(a.positions is not None for a in bars):
+                    if mapping is None and any(a.positions is not None for a in bars):
                         report.append(
                             SemanticDiagnostic(
                                 "native-bars",
@@ -3348,7 +3371,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                                 group[0].id,
                             )
                         )
-                    if any(a.outline is not None for a in bars):
+                    if mapping is None and any(a.outline is not None for a in bars):
                         report.append(
                             SemanticDiagnostic(
                                 "native-outlines",

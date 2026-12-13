@@ -49,7 +49,7 @@ import numpy.typing as npt
 from . import dashes as _dashes
 
 if TYPE_CHECKING:
-    from gsp.protocol import ColorScale
+    from gsp.protocol import ColorScale, CoordinateMapping2D
     from matplotlib.artist import Artist
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
@@ -288,6 +288,7 @@ class ArtistSnapshot:
     # Axes Text/Annotation in DATA coordinates (see ``_text_item``): string,
     # position, offset_px (canvas px, +y up), rgba, size_px, anchor_x/y, rotation_deg.
     text: dict[str, Any] | None = None
+    coordinate_mapping: CoordinateMapping2D | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -1048,13 +1049,49 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
     }
 
 
+def _mixed_mapping(ax: Axes, transform: Any) -> CoordinateMapping2D | None:
+    """Identify a stock Cartesian blend by identity before interpreting source vertices."""
+    from matplotlib.axes import Axes
+    from gsp.protocol import CoordinateChannel, CoordinateMapping2D
+
+    if type(ax) is not Axes or transform is ax.transData:
+        return None
+    data = CoordinateChannel.DATA
+    fraction = CoordinateChannel.PLOT_FRACTION
+    if transform is ax.get_xaxis_transform():
+        return CoordinateMapping2D(data, fraction)
+    if transform is ax.get_yaxis_transform():
+        return CoordinateMapping2D(fraction, data)
+    return None
+
+
+def _position_error_px(
+    ax: Axes, index: int, values: Any, mapping: CoordinateMapping2D | None
+) -> float:
+    """A plot fraction bypasses the underlying data scale, including log and inversion."""
+    from gsp.protocol import CoordinateChannel
+
+    if mapping is None or (mapping.x, mapping.y)[index] is CoordinateChannel.DATA:
+        if mapping is not None and _scales(ax)[index].kind == "log" and np.any(values <= 0):
+            return float("inf")
+        return _axis_error_px(ax, index, values)
+    pixels = ax.bbox.width if index == 0 else ax.bbox.height
+    if np.max(np.abs(values)) > np.finfo(np.float32).max:
+        return float("inf")
+    return float(np.max(np.abs(values - values.astype(np.float32).astype(np.float64)))) * pixels
+
+
 def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     """Extract solid Line2D runs and markers; gaps remain explicit semantic subpaths."""
     from matplotlib.colors import to_rgba
 
     reasons = []
-    if artist.get_transform() is not ax.transData:
+    transform = artist.get_transform()
+    mapping = _mixed_mapping(ax, transform)
+    if transform is not ax.transData and mapping is None:
         reasons.append("line is not in data coordinates")
+    if mapping is not None and artist.get_marker() not in _NO_STYLE:
+        reasons.append("mixed-coordinate markers are unsupported")
     has_line = artist.get_linestyle() not in _NO_STYLE
     has_markers = artist.get_marker() not in _NO_STYLE
     rgba = np.asarray(to_rgba(artist.get_color(), artist.get_alpha()), dtype=np.float64)
@@ -1124,8 +1161,12 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if np.abs(positions).max() > np.finfo(np.float32).max:
         reasons.append("line positions overflow float32")
     for i in (0, 1):
-        if _axis_error_px(ax, i, positions[:, i]) > MAX_PROJECTION_ERROR_PX:
-            reasons.append("line positions exceed float32 precision")
+        if _position_error_px(ax, i, positions[:, i], mapping) > MAX_PROJECTION_ERROR_PX:
+            reasons.append(
+                "line positions exceed float32 precision"
+                if mapping is None
+                else "mixed line positions exceed float32 precision or scale domain"
+            )
     if reasons:
         return reasons, {}
     if not runs:
@@ -1146,6 +1187,8 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if gap is not None:
         data["gap_colors"] = _frozen(np.tile(gap, (len(runs), 1)), np.float64)
         data["run_gap_dashes"] = (gap_dash,) * len(runs)
+    if mapping is not None:
+        data["coordinate_mapping"] = mapping
     return [], markers | data
 
 
@@ -1656,7 +1699,9 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     from matplotlib.patches import Rectangle
 
     reasons = []
-    if artist.get_data_transform() is not ax.transData:
+    transform = artist.get_data_transform()
+    mapping = _mixed_mapping(ax, transform) if type(artist) is Rectangle else None
+    if transform is not ax.transData and mapping is None:
         reasons.append("rectangle is not in data coordinates")
     if type(artist) is Rectangle:
         if artist.get_angle() != 0 or artist.rotation_point != "xy":
@@ -1664,6 +1709,17 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         x0, y0 = (float(v) for v in artist.get_xy())
         w, h = float(artist.get_width()), float(artist.get_height())
         corners = np.array([(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)])
+        if mapping is not None:
+            unit = artist.get_path().vertices
+            local = artist.get_patch_transform()
+            if (
+                w == 0
+                or h == 0
+                or len(unit) != 5
+                or not local.is_affine
+                or not np.array_equal(local.transform(unit[:4]), corners)
+            ):
+                reasons.append("mixed spans require a nondegenerate stock rectangle")
     else:
         found = _path_rectangle(artist)
         if isinstance(found, str):
@@ -1695,11 +1751,13 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not np.all(np.isfinite(corners)):
         return [*reasons, "nonfinite rectangle geometry"], {}
     for i in (0, 1):
-        if _axis_error_px(ax, i, corners[:, i]) > MAX_PROJECTION_ERROR_PX:
+        if _position_error_px(ax, i, corners[:, i], mapping) > MAX_PROJECTION_ERROR_PX:
             reasons.append("rectangle corners exceed float32 precision")
     if reasons:
         return reasons, {}
     data: dict[str, Any] = {}
+    if mapping is not None:
+        data["coordinate_mapping"] = mapping
     if filled:
         data["positions"] = _frozen(corners[[0, 1, 2, 0, 2, 3]], np.float64)
         data["colors"] = _frozen(np.tile(face, (6, 1)), np.float64)
@@ -1719,7 +1777,8 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         data["outline"] = _frozen(loop, np.float64)
         data["outline_color"] = _frozen(edge, np.float64)
         data["outline_width"] = width
-        data["outline_extent"] = _edge_box(ax, loop, width, math.sqrt(2.0))
+        if mapping is None:
+            data["outline_extent"] = _edge_box(ax, loop, width, math.sqrt(2.0))
     return [], data
 
 

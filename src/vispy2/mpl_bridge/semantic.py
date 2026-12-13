@@ -23,8 +23,6 @@ from gsp.protocol import (
     ColorbarGuide,
     ColorbarOrientation,
     ColorbarPlacement,
-    ColorMapId,
-    ColorMapRef,
     ColorScale,
     CoordinateSpace,
     AlignedPanelGridV1,
@@ -38,7 +36,6 @@ from gsp.protocol import (
     Interpolation,
     ImageOrigin,
     ImageVisual,
-    LinearNormalize,
     MarkerShape,
     MarkerVisual,
     NormalizedRenderTargetRect,
@@ -2762,13 +2759,7 @@ def _image_interpolation(artist: Any) -> ImageInterpolation:
 
 
 def _color_scale(axis: Any, artist: Any) -> ColorScale:
-    name, vmin, vmax = artist.color_scale
-    return ColorScale(
-        _scale_id(axis),
-        ColorMapRef(ColorMapId(name)),
-        LinearNormalize(vmin, vmax),
-        description="Matplotlib linear Normalize",
-    )
+    return replace(artist.color_scale, id=_scale_id(axis))
 
 
 def _static_view_fields(ax: Any, axis: Any) -> dict[str, Any] | None:
@@ -3682,7 +3673,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                 report.append(
                     SemanticDiagnostic(
                         "native-colorbar",
-                        f"Colorbar became a native guide bound to a GSP {linked[0].color_scale[0]} colour scale with linear limits {linked[0].color_scale[1]:g}..{linked[0].color_scale[2]:g}; the {linked[0].kind} keeps scalar values (not prebaked RGBA). Matplotlib's in-range ticks, tick labels and axis label are kept; native placement and size follow the backend colorbar reserve.",
+                        f"Colorbar linked to the {linked[0].kind} scalar values and detached palette. "
+                        "The guide keeps the source ticks, tick labels and axis label.",
                         linked[0].id,
                     )
                 )

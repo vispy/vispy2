@@ -48,6 +48,7 @@ import numpy.typing as npt
 from . import dashes as _dashes
 
 if TYPE_CHECKING:
+    from gsp.protocol import ColorScale
     from matplotlib.artist import Artist
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
@@ -277,9 +278,9 @@ class ArtistSnapshot:
     # Colour-mapped segments: Matplotlib's resolved RGBA, no live colour scale.
     baked_scalar: bool = False
     # Colorbar-linked scalars per point, texel, segment or emitted mesh vertex
-    # and (GSP colormap id, vmin, vmax).
+    # and an immutable detached color scale.
     scalar_values: npt.NDArray[np.float64] | None = None
-    color_scale: tuple[str, float, float] | None = None
+    color_scale: ColorScale | None = None
     # Axes Text/Annotation in DATA coordinates (see ``_text_item``): string,
     # position, offset_px (canvas px, +y up), rgba, size_px, anchor_x/y, rotation_deg.
     text: dict[str, Any] | None = None
@@ -3011,7 +3012,13 @@ def _cell_record(spec: Any, figure: Figure) -> tuple[Any, ...]:
 
 def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[str], dict]:
     """Bind a supported scalar mappable to its colorbar's GSP colour scale."""
-    from .colorbars import colorbar_reasons, mesh_scalar_values, scalar_values, scale_reasons
+    from .colorbars import (
+        check_scalar_mapping,
+        colorbar_reasons,
+        mesh_scalar_values,
+        scalar_values,
+        scale_reasons,
+    )
 
     reasons = colorbar_reasons(artist.colorbar)
     if kind not in ("scatter", "image", "segments", "mesh", "triangles"):
@@ -3032,6 +3039,8 @@ def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[s
         found, values = mesh_scalar_values(artist, data, scale)
     else:
         found, values = scalar_values(artist, count)
+        if not found and scale is not None:
+            found = check_scalar_mapping(artist, values, scale)
     reasons += found
     outlined = kind == "scatter" and data.get("marker_stroke_color") is not None
     if not found and (kind == "segments" or outlined):

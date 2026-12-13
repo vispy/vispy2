@@ -1,22 +1,15 @@
-"""Matplotlib colorbars as existing GSP color scales and colorbar guides.
-
-Only a bounded, exactly representable subset is accepted: an outward-facing
-single-panel colorbar for one supported opaque scalar mappable,
-a stock named colormap that GSP also defines (``ColorMapId``) without custom
-under/over/bad colours, a plain linear ``Normalize`` and finite unmasked
-values. GSP's canonical LUT sampling (256 entries, ``floor(x * 256)``
-clamped) is Matplotlib's own lookup; LUT bytes differ by at most one unit
-from rounding. Everything else is refused: there is no prebaked colorbar
-over resolved RGBA and no raster fallback.
-"""
+"""Detach source color mappings and validate linked colorbar guides against GSP."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from .label_position import guide_label_position
+
+if TYPE_CHECKING:
+    from gsp.protocol import ColorScale
 
 # Children of a stock colorbar axes; anything else (lines, texts) is refused.
 _COLORBAR_CHILD_TYPES = frozenset(
@@ -68,7 +61,7 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     ramp = colorbar.solids
     if ramp is None or not ramp.get_visible() or ramp not in cax.collections:
         reasons.append("colorbar ramp is missing or hidden")
-    elif not _opaque(ramp.get_alpha()) or np.any(ramp.get_facecolors()[:, 3] != 1):
+    elif not _opaque(ramp.get_alpha()):
         reasons.append("translucent colorbar ramp is unsupported")
     if colorbar.spacing != "uniform" or not _opaque(colorbar.alpha):
         reasons.append("non-uniform or translucent colorbars are unsupported")
@@ -121,29 +114,99 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     return reasons
 
 
-def scale_reasons(artist: Any) -> tuple[list[str], tuple[str, float, float] | None]:
-    """Return refusal reasons or ``(colormap id, vmin, vmax)`` for a colorbar mappable."""
-    import matplotlib
-    from matplotlib.colors import Normalize
-    from gsp.protocol import ColorMapId
+def _byte_colors(values: Any) -> np.ndarray:
+    rgba = np.asarray(values, dtype=np.float64)
+    if not np.all(np.isfinite(rgba)) or np.any((rgba < 0) | (rgba > 1)):
+        raise ValueError("colormap rows must be finite straight RGBA in [0,1]")
+    return np.rint(255 * rgba).astype(np.uint8)
 
-    reasons = []
+
+def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
+    """Snapshot the resolved stock mapping without retaining mutable Matplotlib state."""
+    import matplotlib
+    from matplotlib.colors import LinearSegmentedColormap, ListedColormap, Normalize
+    from gsp.protocol import (
+        ColorMapId,
+        ColorMapRef,
+        ColorScale,
+        ExtremeColors,
+        LinearNormalize,
+        ListedPalette,
+    )
+
     cmap, norm = artist.get_cmap(), artist.norm
-    names = {member.value for member in ColorMapId}
-    name = getattr(cmap, "name", None)
-    # Colormap equality compares the LUT including under/over/bad entries.
-    if name not in names or cmap.N != 256 or cmap != matplotlib.colormaps[name]:
-        reasons.append(f"colorbar colormap must be one of {sorted(names)} without custom extremes")
+    if type(cmap) not in (ListedColormap, LinearSegmentedColormap):
+        return ["unsupported custom colormap implementation"], None
+    if not 1 <= cmap.N <= 65536:
+        return ["colorbar table must contain 1 to 65536 colors"], None
     if type(norm) is not Normalize:
-        reasons.append("only linear Normalize colorbars are supported")
+        return ["only linear Normalize colorbars are supported"], None
     vmin, vmax = norm.vmin, norm.vmax
     if vmin is None or vmax is None or not np.isfinite([vmin, vmax]).all() or vmin >= vmax:
-        reasons.append("colour limits must be finite with vmin < vmax")
+        return ["colour limits must be finite with vmin < vmax"], None
     if not _opaque(artist.get_alpha()):
-        reasons.append("translucent colour-mapped artists are unsupported")
-    if reasons:
-        return reasons, None
-    return [], (str(name), float(vmin), float(vmax))
+        return ["translucent colour-mapped artists are unsupported"], None
+    rows = _byte_colors(cmap(np.arange(cmap.N)))
+    if rows.shape != (cmap.N, 4):
+        return ["invalid colorbar palette shape"], None
+    name = str(cmap.name)
+    palette: ColorMapRef | ListedPalette
+    if (
+        name in {member.value for member in ColorMapId}
+        and cmap.N == 256
+        and cmap == matplotlib.colormaps[name]
+    ):
+        palette = ColorMapRef(ColorMapId(name))
+    else:
+        palette = ListedPalette(rows, label=name)
+    under, over, bad = _byte_colors([cmap.get_under(), cmap.get_over(), cmap.get_bad()])
+
+    def special(row: Any, default: Any) -> tuple[int, int, int, int] | None:
+        if np.array_equal(row, default):
+            return None
+        return int(row[0]), int(row[1]), int(row[2]), int(row[3])
+
+    extremes = ExtremeColors(
+        under=special(under, rows[0]), over=special(over, rows[-1]), bad=special(bad, [0] * 4)
+    )
+    return [], ColorScale(
+        "mpl:pending",
+        palette,
+        LinearNormalize(float(vmin), float(vmax), clip=bool(norm.clip)),
+        description="Matplotlib linear Normalize",
+        extremes=extremes,
+    )
+
+
+def check_scalar_mapping(artist: Any, values: Any, scale: ColorScale) -> list[str]:
+    """Validate original precision and resolved row colors before promoting to binary64."""
+    from gsp.protocol.color_mapping import map_scalar_values, palette_lut
+
+    raw = np.asarray(artist.get_array()).ravel()
+    samples = np.asarray(values, dtype=np.float64).ravel()
+    if raw.size != samples.size:
+        return ["source scalar count differs from the emitted values"]
+    count = len(palette_lut(scale))
+    for start in range(0, raw.size, 65536):
+        original = raw[start : start + 65536]
+        chunk = samples[start : start + 65536]
+        if not np.array_equal(original, chunk):
+            return ["source scalar precision cannot be preserved"]
+        u = np.asarray(artist.norm(original))
+        v = (chunk - scale.normalize.vmin) / (scale.normalize.vmax - scale.normalize.vmin)
+        if scale.normalize.clip:
+            v = np.clip(v, 0.0, 1.0)
+
+        def rows(x: Any) -> Any:
+            return np.where(
+                x < 0, -1, np.where(x > 1, count, np.minimum(count - 1, np.floor(x * count)))
+            )
+
+        if not np.array_equal(rows(u), rows(v)) or not np.allclose(
+            artist.to_rgba(original), map_scalar_values(chunk, scale), rtol=0, atol=1 / 255
+        ):
+            return ["source colors or lookup indices differ at scalar precision"]
+    return []
 
 
 def scalar_values(artist: Any, count: int | None) -> tuple[list[str], Any]:
@@ -165,11 +228,10 @@ def scalar_values(artist: Any, count: int | None) -> tuple[list[str], Any]:
 
 
 def mesh_scalar_values(
-    artist: Any, data: dict[str, Any], scale: tuple[str, float, float]
+    artist: Any, data: dict[str, Any], scale: ColorScale
 ) -> tuple[list[str], Any]:
     """Recover one source scalar for each emitted triangle vertex, in draw order."""
     from matplotlib.collections import PolyCollection, TriMesh
-    from gsp.protocol import ColorMapId, ColorMapRef, ColorScale, LinearNormalize
     from gsp.protocol.color_mapping import map_scalar_values
 
     if data.get("outline") is not None:
@@ -212,10 +274,6 @@ def mesh_scalar_values(
     # Compare against both Matplotlib's actual resolved colours and the GSP
     # lookup. In particular a float32 Normalize can cross a LUT boundary when
     # recomputed in float64. Never silently substitute a different mapping.
-    name, vmin, vmax = scale
-    canonical = ColorScale(
-        "mesh:validation", ColorMapRef(ColorMapId(name)), LinearNormalize(vmin, vmax)
-    )
     # Bound temporary RGBA buffers even for the full 1.5 million quad vertices.
     block = 65536
     for start in range(0, len(values), block):
@@ -223,7 +281,7 @@ def mesh_scalar_values(
         resolved = colors[start : start + block]
         if not np.allclose(
             artist.to_rgba(samples), resolved, rtol=0, atol=1e-12
-        ) or not np.allclose(map_scalar_values(samples, canonical), resolved, rtol=0, atol=1 / 255):
+        ) or not np.allclose(map_scalar_values(samples, scale), resolved, rtol=0, atol=1 / 255):
             return ["mesh colours are not the colour mapping of their scalar values"], None
     return [], values
 

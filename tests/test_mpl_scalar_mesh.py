@@ -114,7 +114,6 @@ def test_mesh_guide_requires_advertised_primitive_scalar_support():
         ("alpha", "translucent"),
         ("transform", "not in data coordinates"),
         ("bad", "masked or nonfinite"),
-        ("cmap", "colormap must be one of"),
         ("norm", "linear Normalize|minor ticks"),
     ],
 )
@@ -133,8 +132,6 @@ def test_mesh_guide_rejects_nonrepresentable_sources(case, reason):
     elif case == "bad":
         values[0] = np.nan
         mesh.set_array(values)
-    elif case == "cmap":
-        mesh.set_cmap("plasma_r")
     elif case == "norm":
         mesh.set_norm(LogNorm(0.1, 2.0))
     with pytest.raises(SemanticImportError, match=reason):
@@ -178,7 +175,7 @@ def test_changed_scalar_payload_is_detached_and_requires_recreation():
 
 
 def test_mesh_guide_rejects_resolved_colors_that_do_not_match_scalars():
-    from vispy2.mpl_bridge.colorbars import mesh_scalar_values
+    from vispy2.mpl_bridge.colorbars import mesh_scalar_values, scale_reasons
 
     _, mesh, tri, values = _trip("gouraud")
     order = tri.get_masked_triangles().ravel()
@@ -187,7 +184,7 @@ def test_mesh_guide_rejects_resolved_colors_that_do_not_match_scalars():
     reasons, scalars = mesh_scalar_values(
         mesh,
         {"positions": np.c_[tri.x, tri.y][order], "colors": colors},
-        ("plasma", 0.0, 1.0),
+        scale_reasons(mesh)[1],
     )
     assert scalars is None
     assert any("not the colour mapping" in reason for reason in reasons)
@@ -245,3 +242,19 @@ def test_colorbar_ramp_must_be_present_visible_and_opaque(change):
         ramp.remove()
     with pytest.raises(SemanticImportError, match="colorbar ramp"):
         compile_figure(figure)
+
+
+def test_reversed_palette_is_a_linked_vertex_scale():
+    from gsp.protocol import ListedPalette
+    from gsp.protocol.color_mapping import map_scalar_values
+
+    figure, mesh, tri, values = _trip("gouraud")
+    mesh.set_cmap("plasma_r")
+    scene = compile_figure(figure).scene
+    scale = scene.color_scales[0]
+    assert isinstance(scale.colormap, ListedPalette)
+    scalars = values[tri.get_masked_triangles().ravel()]
+    np.testing.assert_array_equal(scene.visuals[0].color_encoding.values, scalars)
+    np.testing.assert_allclose(
+        map_scalar_values(scalars, scale), mesh.to_rgba(scalars), atol=1 / 255
+    )

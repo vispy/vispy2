@@ -69,8 +69,6 @@ def test_scatter_and_image_keep_scalar_values_scales_and_guides():
 @pytest.mark.parametrize(
     ("image_kw", "reason"),
     [
-        ({"cmap": "coolwarm"}, "colormap must be one of"),
-        ({"cmap": "viridis_r"}, "colormap must be one of"),
         ({"alpha": 0.5}, "translucent"),
         # A log colorbar also has minor ticks; either refusal is correct.
         ({"vmin": None, "vmax": None, "norm": "log"}, "linear Normalize|minor ticks"),
@@ -88,22 +86,34 @@ def test_unsupported_colour_scales_are_refused(image_kw, reason):
         compile_figure(figure)
 
 
-def test_custom_extremes_masked_values_and_square_markers_are_refused():
+@pytest.mark.parametrize("name", ["coolwarm", "viridis_r", "viridis"])
+def test_palette_and_extremes_are_detached(name):
     import matplotlib
+    from gsp.protocol import ListedPalette
+    from gsp.protocol.color_mapping import map_scalar_values
     from vispy2.mpl_bridge import compile_figure
 
-    cmap = matplotlib.colormaps["viridis"].with_extremes(under="red")
-    for image_kw, scatter_kw, reason in (
-        ({"cmap": cmap}, None, "without custom extremes"),
-        (None, {"marker": "s", "linewidths": 0}, "disc markers"),
-    ):
-        figure = _figure(
-            lambda f, a, i=image_kw, s=scatter_kw: _scatter_and_image(
-                f, a, image_kw=i, scatter_kw=s
-            )
-        )
-        with pytest.raises(Exception, match=reason):
-            compile_figure(figure)
+    cmap = matplotlib.colormaps[name].resampled(7).with_extremes(under="red", over="lime")
+    figure = _figure(lambda f, a: _scatter_and_image(f, a, image_kw={"cmap": cmap}))
+    scene = compile_figure(figure).scene
+    scale = scene.color_scales[1]
+    assert isinstance(scale.colormap, ListedPalette)
+    assert not scale.normalize.clip
+    assert scale.colormap.rgba8.shape == (7, 4)
+    values = np.array([-2.0, -1.0, 0.0, 1.0, 2.0])
+    reference = figure.axes[1].images[0].to_rgba(values)
+    figure.axes[1].images[0].set_cmap("gray")
+    np.testing.assert_allclose(map_scalar_values(values, scale), reference, atol=1 / 255)
+
+
+def test_masked_values_and_square_markers_are_refused():
+    from vispy2.mpl_bridge import compile_figure
+
+    figure = _figure(
+        lambda f, a: _scatter_and_image(f, a, scatter_kw={"marker": "s", "linewidths": 0})
+    )
+    with pytest.raises(Exception, match="disc markers"):
+        compile_figure(figure)
 
     def masked(figure, axes):
         _scatter_and_image(figure, axes)

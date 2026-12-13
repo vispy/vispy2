@@ -30,6 +30,8 @@ from gsp.protocol import (
     ImageOrigin,
     ImageVisual,
     LinearNormalize,
+    ListedPalette,
+    ExtremeColors,
     MarkerShape,
     MarkerVisual,
     MeshColorMode,
@@ -326,17 +328,21 @@ class Axes:
     def color_scale(
         self,
         *,
-        cmap: str | ColorMapId = ColorMapId.VIRIDIS,
+        cmap: str | ColorMapId | ListedPalette = ColorMapId.VIRIDIS,
         clim: tuple[float, float],
+        clip: bool = True,
+        extremes: ExtremeColors = ExtremeColors(),
         id: str | None = None,
         description: str | None = None,
     ) -> ColorScale:
         """Create or register a semantic scalar color scale."""
-        colormap_id = _colormap_id(cmap)
+        palette = cmap if isinstance(cmap, ListedPalette) else ColorMapRef(id=_colormap_id(cmap))
         scale = ColorScale(
-            id=id or _scale_id(colormap_id.value),
-            colormap=ColorMapRef(id=colormap_id),
-            normalize=LinearNormalize(vmin=float(clim[0]), vmax=float(clim[1])),
+            id=id
+            or _scale_id("listed" if isinstance(palette, ListedPalette) else palette.id.value),
+            colormap=palette,
+            extremes=extremes,
+            normalize=LinearNormalize(vmin=float(clim[0]), vmax=float(clim[1]), clip=clip),
             description=description,
         )
         self._register_color_scale(scale)

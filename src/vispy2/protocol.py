@@ -51,6 +51,8 @@ from gsp.protocol import ImageColormap as ImageColormap
 from gsp.protocol import ImageInterpolation as ImageInterpolation
 from gsp.protocol import ImageOrigin as ImageOrigin
 from gsp.protocol import LinearNormalize as LinearNormalize
+from gsp.protocol import ListedPalette as ListedPalette
+from gsp.protocol import ExtremeColors as ExtremeColors
 from gsp.protocol import MarkerShape as MarkerShape
 from gsp.protocol import MeshColorMode as MeshColorMode
 from gsp.protocol import MeshNormalGeneration as MeshNormalGeneration

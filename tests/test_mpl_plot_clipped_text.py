@@ -16,7 +16,7 @@ def _figure():
     return figure, ax
 
 
-@pytest.mark.parametrize("space", ["data", "axes", "annotation"])
+@pytest.mark.parametrize("space", ["data", "annotation"])
 def test_crossing_text_keeps_native_anchor_and_plot_scope_after_resize(space):
     from gsp.protocol import ClipScope, CoordinateSpace, TextVisual
     from vispy2.mpl_bridge import compile_figure
@@ -28,11 +28,11 @@ def test_crossing_text_keeps_native_anchor_and_plot_scope_after_resize(space):
         )
         point = (9.9, 5)
     else:
-        point = (0.99, 0.5) if space == "axes" else (9.9, 5)
+        point = (9.9, 5)
         source = ax.text(
             *point,
             "crossing the edge",
-            transform=ax.transAxes if space == "axes" else ax.transData,
+            transform=ax.transData,
             clip_on=True,
         )
     for width in (6, 8):
@@ -41,16 +41,27 @@ def test_crossing_text_keeps_native_anchor_and_plot_scope_after_resize(space):
         (text,) = [v for v in compiled.scene.visuals if isinstance(v, TextVisual)]
         (attachment,) = compiled.scene.attachments
         assert attachment.clip_scope is ClipScope.PLOT
-        assert text.coordinate_space is (
-            CoordinateSpace.AXES if space == "axes" else CoordinateSpace.DATA
-        )
+        assert text.coordinate_space is CoordinateSpace.DATA
         np.testing.assert_array_equal(text.positions, [point])
         if space == "annotation":
             np.testing.assert_array_equal(text.offset_values(), [[3, 0]])
         else:
-            assert source.get_transform() is (ax.transAxes if space == "axes" else ax.transData)
+            assert source.get_transform() is ax.transData
         assert source.get_clip_on()
         assert not any(d.code == "native-unclipped-text" for d in compiled.report)
+
+
+@pytest.mark.parametrize("kind", ["text", "annotation"])
+def test_crossing_axes_fraction_text_requires_plot_scissoring(kind):
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure, ax = _figure()
+    if kind == "text":
+        ax.text(0.99, 0.5, "crossing", transform=ax.transAxes, clip_on=True)
+    else:
+        ax.annotate("crossing", (0.99, 0.5), xycoords="axes fraction", clip_on=True)
+    with pytest.raises(SemanticImportError, match="outside the axes rectangle"):
+        compile_figure(figure)
 
 
 @pytest.mark.parametrize("custom", ["path", "box"])

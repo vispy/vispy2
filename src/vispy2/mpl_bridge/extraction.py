@@ -2350,7 +2350,7 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     right of the line), which is kept as the native horizontal anchor.
 
     Text and annotations keep data or axes-fraction coordinates. Point and pixel
-    offsets become display-plane pixel offsets. Crossing glyphs keep rectangular
+    offsets become display-plane pixel offsets. Crossing data labels keep rectangular
     plot clipping; unclipped text retains its display box for panel containment.
     """
     from pathlib import Path
@@ -2461,9 +2461,9 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     unclipped_box = None
     if not inside:
         if artist.get_clip_on():
-            # Native TextVisual attachments clip glyphs to the plot rectangle.
-            # Keep their DATA/AXES anchor; no coordinates or glyphs are flattened.
-            if not rectangular:
+            # DATA placement uses the plot scissor. AXES placement anchors to the
+            # plot but uses the panel scissor, so it cannot clip crossing glyphs.
+            if not rectangular or space != "data":
                 return ["clipped text extends outside the axes rectangle"], {}
         else:
             # Check the full display extent against the panel after grid allocation.

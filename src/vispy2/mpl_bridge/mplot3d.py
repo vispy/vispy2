@@ -8,6 +8,8 @@ A figure whose axes are all stock ``Axes3D`` becomes one GSP ``View3D`` panel pe
   the source coordinates go to GSP unchanged, in float64, before any Matplotlib projection;
 - one ``Axes3DGuide`` per axes: the native engine draws and orients the panes, grids, axis
   lines, ticks and labels from the live camera. This importer never draws or projects them;
+- opaque filled contours use their original coordinate planes and resolved per-face
+  colours in an unlit two-sided mesh. Linked 3D colour scales remain unsupported;
 - stock line legends keep their named panel location and links to the source line visuals;
 - data visuals keep their source colours, widths and marker sizes and are drawn with real
   depth instead of Matplotlib's painter sorting (the approved ``C-3D-DEPTH`` order);
@@ -169,8 +171,8 @@ def _preflight_contour(artist: Any, ax: Any, context: str) -> None:
 
     from .extraction import _clip_reasons, _effect_reasons
 
-    if _FAMILIES.get(_type_name(artist)) != "contour" or artist.filled:
-        _refuse("contour", f"{context}: expected stock unfilled 3D contours")
+    if _FAMILIES.get(_type_name(artist)) != "contour":
+        _refuse("contour", f"{context}: expected stock 3D contours")
     if artist.labelTexts or hasattr(artist, "labelLevelList"):
         _refuse("contour", f"{context}: labelled 3D contours are unsupported")
     if "draw" in vars(artist) or "do_3d_projection" in vars(artist):
@@ -191,12 +193,14 @@ def _preflight_contour(artist: Any, ax: Any, context: str) -> None:
     if reasons:
         _refuse("contour", f"{context}: {', '.join(reasons)}")
     records = getattr(artist, "_3dverts_codes", None)
-    if records is None or len(records) != len(artist.levels):
+    expected = len(artist._levels) - 1 if artist.filled else len(artist.levels)
+    if records is None or len(records) != expected:
         _refuse("contour", f"{context}: expected one 3D path per contour level")
     for vertices, codes in records:
         if (
             vertices.ndim != 2
             or vertices.shape[1] != 3
+            or (artist.filled and (np.ma.is_masked(vertices) or not np.isfinite(vertices).all()))
             or (codes is not None and codes.shape != (len(vertices),))
         ):
             _refuse("contour", f"{context}: invalid 3D contour path")
@@ -782,6 +786,59 @@ def _polygons(
     ]
 
 
+def _filled_contours(artist: Any, visual_id: str, context: str) -> list[MeshVisual]:
+    """Tessellate unlinked, opaque intervals in their original DATA planes."""
+    from matplotlib.path import Path
+
+    from .extraction import _contour_filled
+
+    if artist.colorbar is not None:
+        _refuse("contour", f"{context}: linked 3D contour colorbars are unsupported")
+    records = artist._3dverts_codes
+    # Plane heights are authored geometry. They may be fixed offsets, and for
+    # log or extended intervals they need not equal the colour representatives.
+    constant = np.ones(3, dtype=bool)
+    for vertices, _ in records:
+        if len(vertices):
+            constant &= np.all(vertices == vertices[0], axis=0)
+    if np.count_nonzero(constant) != 1:
+        _refuse("contour", f"{context}: expected parallel coordinate planes")
+    normal = int(np.flatnonzero(constant)[0])
+    plane = np.flatnonzero(~constant)
+    heights = np.array([points[0, normal] for points, _ in records if len(points)])
+    with np.errstate(over="ignore"):
+        native = heights.astype(np.float32)
+    if not np.all(np.isfinite(native)) or len(np.unique(native)) != len(np.unique(heights)):
+        _refuse("contour", f"{context}: contour planes collapse at float32 precision")
+    paths = [Path(vertices[:, plane], codes) for vertices, codes in records]
+    reasons, data = _contour_filled(artist, artist.axes, plane_paths=paths)
+    if reasons:
+        _refuse("contour", f"{context}: {', '.join(reasons)}")
+    positions = np.empty((len(data["positions"]), 3), dtype=np.float64)
+    positions[:, plane] = data["positions"]
+    start = 0
+    for (vertices, _), length in zip(records, data["contour_interval_lengths"], strict=True):
+        if length:
+            positions[start : start + length, normal] = vertices[0, normal]
+        start += length
+    # Use one mesh so that all planes share depth ordering, including when
+    # looking at the underside. Triangles keep their source interval colour.
+    return [
+        MeshVisual(
+            visual_id,
+            _float64(positions),
+            np.arange(len(positions), dtype=np.uint32).reshape(-1, 3),
+            CoordinateSpace.DATA,
+            color=_rgba8(data["colors"][::3]),
+            color_mode=MeshColorMode.FACE,
+            shading=MeshShading.UNLIT_RGBA,
+            face_culling=FaceCulling.NONE,
+            depth_test=DepthMode.ENABLED,
+            depth_write=DepthMode.ENABLED,
+        )
+    ]
+
+
 def _contours(artist: Any, visual_id: str, dpi: float, context: str) -> list[PathVisual]:
     """Reuse contour splitting on the original DATA coordinates, including zdir and offset."""
     from .extraction import _contour_lines
@@ -1322,7 +1379,11 @@ def _compile_axes(
         elif family == "poly3d":
             visuals += _polygons(child, visual_id, where, report)
         elif family == "contour":
-            visuals += _contours(child, visual_id, dpi, where)
+            if child.filled:
+                if child.get_visible():
+                    visuals += _filled_contours(child, visual_id, where)
+            else:
+                visuals += _contours(child, visual_id, dpi, where)
         else:
             visuals += _segments(child, visual_id, dpi, where)
     translucent = [visual.id for visual in visuals if _translucent(visual)]

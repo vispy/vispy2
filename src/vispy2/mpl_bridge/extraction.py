@@ -1374,7 +1374,9 @@ def _alternate_contour_faces(
     return lifted
 
 
-def _contour_filled(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+def _contour_filled(
+    artist: Any, ax: Axes, *, plane_paths: list[Any] | None = None
+) -> tuple[list[str], dict[str, Any]]:
     """Resolve opaque contour intervals using verified nonzero ring filling.
 
     Paths already incorporate masks, corner_mask, interpolation and origin. Each
@@ -1399,7 +1401,8 @@ def _contour_filled(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     edges = np.asarray(artist.get_edgecolor()).reshape(-1, 4)
     if edges.size and np.any(edges[:, 3] != 0) and np.any(artist.get_linewidths()):
         reasons.append("filled contour edges are unsupported")
-    paths = artist.get_paths()
+    # Collection3D.get_paths() contains the projected display geometry after draw.
+    paths = artist.get_paths() if plane_paths is None else plane_paths
     colors = np.asarray(artist.get_facecolor(), dtype=np.float64).reshape(-1, 4)
     source_values = np.asarray(artist.cvalues)
     values = np.asarray(source_values, dtype=np.float64)

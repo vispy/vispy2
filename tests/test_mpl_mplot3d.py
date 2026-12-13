@@ -600,7 +600,7 @@ def test_contour_all_empty_levels_leave_the_data_box_and_guide(family):
 @pytest.mark.parametrize(
     "case, code",
     [
-        ("filled", "contour"),
+        ("hatched_fill", "contour"),
         ("labelled", "contour"),
         ("dashed", "contour"),
         ("alpha", "transparency"),
@@ -614,9 +614,10 @@ def test_contour_unsupported_styles_are_named_and_restore_paths(family, case, co
     from matplotlib.transforms import Bbox
 
     fig, ax = _axes()
-    if case == "filled":
+    if case == "hatched_fill":
         family += "f"
     style = {
+        "hatched_fill": {"hatches": ["//"]},
         "dashed": {"linestyles": "--"},
         "alpha": {"alpha": 0.5},
         "limits": {"axlim_clip": True},
@@ -885,7 +886,7 @@ REFUSALS = [
         ),
     ),
     ("poly3d", lambda ax: _surface(ax, alpha=0.5, edgecolor="k", linewidth=0.5)),
-    ("contour", lambda ax: ax.contourf(*np.meshgrid([0, 1], [0, 1]), [[0, 1], [1, 2]])),
+    ("contour", lambda ax: ax.contourf(*np.meshgrid([0, 1], [0, 1]), [[0, 1], [1, 2]], alpha=0.4)),
     ("text", lambda ax: ax.text(0, 0, 0, "label")),
     ("text", lambda ax: (ax.plot([0, 1], [0, 1], [0, 1]), ax.set_xticks([0, 1], ["$a$", "$b$"]))),
     (
@@ -1385,3 +1386,130 @@ def test_stacked_3d_panels_share_a_quantized_edge_without_overlap():
     scene = compile_figure(fig).scene
     upper, lower = [_panel_px(scene, f"mpl:panel:{i}", fig) for i in range(2)]
     assert upper[1] == pytest.approx(lower[1] + lower[3])
+
+
+@pytest.mark.parametrize("family", ["contourf", "tricontourf"])
+@pytest.mark.parametrize("zdir", ["x", "y", "z"])
+@pytest.mark.parametrize("offset", [None, -1.25])
+def test_contour_fills_keep_data_planes_faces_and_colors_through_camera_changes(
+    family, zdir, offset
+):
+    fig, ax = _axes()
+    x, y = np.meshgrid(np.linspace(-2, 2, 9), np.linspace(-2, 2, 9))
+    # A bilinear surface breaks the collinearity of successive interpolated
+    # edge vertices in the triangular fixture.
+    if family == "tricontourf":
+        data = (x.ravel(), y.ravel(), (x + 0.67 * y + 0.083 * x * y).ravel())
+    else:
+        data = (x, y, x + 2 * y)
+    contours = getattr(ax, family)(
+        *data,
+        levels=[-1.6875, -0.625, 0.625, 1.6875],
+        zdir=zdir,
+        offset=offset,
+        cmap="coolwarm",
+    )
+    source = [(xyz.copy(), codes.copy()) for xyz, codes in contours._3dverts_codes]
+    fig.draw_without_rendering()
+    paths = contours.get_paths()
+    colors = contours.get_facecolors()
+    resolved = np.rint(colors * 255).astype(np.uint8)
+    first = None
+    for elevation, azimuth in [(25, 60), (-32, -100)]:
+        ax.view_init(elevation, azimuth)
+        (mesh,) = compile_figure(fig).scene.visuals
+        assert isinstance(mesh, MeshVisual)
+        assert mesh.color_mode is MeshColorMode.FACE and mesh.shading is MeshShading.UNLIT_RGBA
+        assert mesh.depth_write is mesh.depth_test is DepthMode.ENABLED
+        assert mesh.positions.dtype == np.float64 and not mesh.positions.flags.writeable
+        for (xyz, codes), rgba, (current, cc) in zip(
+            source, resolved, contours._3dverts_codes, strict=True
+        ):
+            np.testing.assert_array_equal(xyz, current)
+            np.testing.assert_array_equal(codes, cc)
+            faces = mesh.faces[np.all(mesh.color == rgba, axis=1)]
+            corners = mesh.positions[faces]
+            assert len(corners) > 0
+            assert set(map(tuple, corners.reshape(-1, 3))) <= set(map(tuple, xyz))
+            assert np.all(corners[:, :, "xyz".index(zdir)] == xyz[0, "xyz".index(zdir)])
+        assert contours.get_paths() is paths and contours.get_facecolors() is colors
+        if first is not None:
+            np.testing.assert_array_equal(mesh.positions, first.positions)
+            np.testing.assert_array_equal(mesh.color, first.color)
+        first = mesh
+
+
+def test_contour_fills_preserve_empty_intervals_and_holes():
+    fig, ax = _axes()
+    contours = _contour(ax, "contourf", levels=[-3, -1, 0.6, 2.0, 9.0, 10.0], cmap="viridis")
+    (mesh,) = compile_figure(fig).scene.visuals
+    expected = np.rint(contours.get_facecolors() * 255).astype(np.uint8)
+    assert set(map(tuple, mesh.color)) == set(map(tuple, expected[1:4]))
+    ring = mesh.positions[mesh.faces[np.all(mesh.color == expected[2], axis=1)]]
+    assert len(ring) > 0
+    np.testing.assert_allclose(ring[:, :, 2], 1.3, rtol=0, atol=1e-14)
+    # No triangle can cover the origin in the annular interval.
+    x, y = ring[:, :, 0], ring[:, :, 1]
+    det = x * np.roll(y, -1, axis=1) - y * np.roll(x, -1, axis=1)
+    assert np.all((det.min(axis=1) < 0) & (det.max(axis=1) > 0))
+
+
+@pytest.mark.parametrize(
+    "case", ["nonplanar", "bad_plane", "translucent", "stroke", "antialias", "offset", "clip"]
+)
+def test_contour_fills_refuse_unsupported_geometry_or_effects_without_mutation(case):
+    fig, ax = _axes()
+    c = _contour(ax, "contourf", levels=[0.2, 1.3, 3.8])
+    if case == "nonplanar":
+        c._3dverts_codes[0][0][0, 2] += 1
+    elif case == "bad_plane":
+        for i, (vertices, _) in enumerate(c._3dverts_codes):
+            vertices[:, 2] = 1 + i * 1e-10
+    elif case == "translucent":
+        c.set_alpha(0.5)
+    elif case == "stroke":
+        c.set_edgecolor("black")
+        c.set_linewidth(1.0)
+    elif case == "antialias":
+        c.set_antialiased(True)
+    elif case == "offset":
+        c.set_offsets([[1.0, 0.0]])
+    else:
+        c.set_clip_on(False)
+    paths = c.get_paths()
+    colors = c.get_facecolors()
+    with pytest.raises(Mplot3DImportError, match="contour"):
+        compile_figure(fig)
+    assert c.get_paths() is paths and c.get_facecolors() is colors
+
+
+@pytest.mark.parametrize("family", ["contourf", "tricontourf"])
+def test_contour_fills_reject_collapsed_plane_geometry(family):
+    fig, ax = _axes()
+    _contour(ax, family, levels=[-1.6, -0.6, 0.6, 1.6], plane=True)
+    with pytest.raises(Mplot3DImportError, match="float32 precision"):
+        compile_figure(fig)
+
+
+def test_contour_fills_use_geometry_heights_not_log_color_representatives():
+    from matplotlib.colors import LogNorm
+
+    fig, ax = _axes()
+    x, y = np.mgrid[-1:1:20j, -1:1:20j]
+    c = ax.contourf(
+        x,
+        y,
+        x**2 + y**2 + 0.01,
+        levels=[0.1, 0.4, 1.3],
+        norm=LogNorm(0.1, 1.3),
+        extend="both",
+        cmap="magma",
+    )
+    (mesh,) = compile_figure(fig).scene.visuals
+    expected = np.rint(c.get_facecolors() * 255).astype(np.uint8)
+    heights = [-0.05, 0.25, 0.85, 1.75]
+    np.testing.assert_allclose(np.unique(mesh.positions[:, 2]), heights)
+    assert not np.allclose(c.cvalues, heights)
+    for height, color in zip(heights, expected, strict=True):
+        mask = np.isclose(mesh.positions[mesh.faces[:, 0], 2], height)
+        assert np.all(mesh.color[mask] == color)

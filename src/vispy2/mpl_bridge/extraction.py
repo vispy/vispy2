@@ -455,12 +455,19 @@ def _marker_geometry(path: Any) -> tuple[str | None, float, float] | str:
     vertices = np.asarray(path.vertices, dtype=np.float64)
     circle = Path.unit_circle()
     unit = np.asarray(circle.vertices, dtype=np.float64)
-    if (
-        vertices.shape == unit.shape
-        and np.allclose(vertices, 0.5 * unit, rtol=0, atol=1e-12)
-        and np.array_equal(np.asarray(path.codes), np.asarray(circle.codes))
+    if vertices.shape == unit.shape and np.array_equal(
+        np.asarray(path.codes), np.asarray(circle.codes)
     ):
-        return None, 0.0, 1.0
+        # Matplotlib's point ('.') uses the same centred circle as 'o', at
+        # half its diameter. Match the normalized path so tolerance does not
+        # turn a tiny translated/elliptical path into a circle.
+        radius = float(np.max(np.abs(vertices)))
+        if (
+            np.isfinite(radius)
+            and radius > 0
+            and np.allclose(vertices / radius, unit, rtol=0, atol=1e-12)
+        ):
+            return None, 0.0, 2.0 * radius
     codes = None if path.codes is None else np.asarray(path.codes)
     if (
         codes is None
@@ -490,6 +497,21 @@ def _marker_geometry(path: Any) -> tuple[str | None, float, float] | str:
         if _same_points(polygon, _TRIANGLE_UP @ np.array([[c, s], [-s, c]])):
             return "triangle", float(angle), 1.0
     return "marker shape has no exact existing native equivalent"
+
+
+def _marker_areas(extents: Any, dpi: float) -> Any | str:
+    """Square painted point extents only when storage and pixel sizes survive."""
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        areas = np.square(np.asarray(extents, dtype=np.float64))
+        pixels = np.asarray(np.asarray(extents) * (dpi / 72.0), dtype=np.float32)
+    if (
+        not np.all(np.isfinite(areas))
+        or np.any(areas <= 0)
+        or not np.all(np.isfinite(pixels))
+        or np.any(pixels <= 0)
+    ):
+        return "marker painted extent is not representable as a positive finite pixel size"
+    return areas
 
 
 def _stroke_extent(shape: str | None, extent: Any, width: Any, joinstyle: str) -> Any | str:
@@ -563,7 +585,11 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not np.all(np.isfinite(faces)):
         return [*reasons, "nonfinite colors"], {}
     # Matplotlib cycles shorter (and truncates longer) property sequences.
-    areas = np.resize(np.asarray(sizes.data, dtype=np.float64).ravel(), count)[valid] * factor**2
+    extents = np.sqrt(np.resize(np.asarray(sizes.data, dtype=np.float64).ravel(), count)[valid])
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        areas = _marker_areas(extents * factor, float(ax.figure.dpi))
+    if isinstance(areas, str):
+        return [*reasons, areas], {}
     faces = np.resize(faces, (count, 4))[valid]
     # GSP-SCENE-031: translucent faces composite in source order, marker by marker.
     translucent = bool(np.any(faces[:, 3] != 1.0))
@@ -599,7 +625,9 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
                     # Agg centres the stroke on diameter d. GSP insets it from d + w.
                     stroke = _frozen(edges[0], np.float64)
                     stroke_width = float(widths[0])
-                    areas = (np.sqrt(areas) + stroke_width) ** 2
+                    areas = _marker_areas(np.sqrt(areas) + stroke_width, float(ax.figure.dpi))
+                    if isinstance(areas, str):
+                        return [*reasons, areas], {}
             else:
                 # An opaque solid edge in the face colour only grows the marker.
                 grown = _stroke_extent(
@@ -608,7 +636,10 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
                 if isinstance(grown, str):
                     reasons.append(grown)
                 else:
-                    areas = np.where(stroked, grown**2, areas)
+                    grown_areas = _marker_areas(grown, float(ax.figure.dpi))
+                    if isinstance(grown_areas, str):
+                        return [*reasons, grown_areas], {}
+                    areas = np.where(stroked, grown_areas, areas)
 
     if reasons:
         return reasons, {}
@@ -983,6 +1014,9 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
         if every is not None and np.isfinite(xy).all(axis=1).any():
             return reasons, {}  # Valid selection with no painted markers.
         reasons.append("line has no finite marker positions")
+    areas = _marker_areas(extent, float(artist.figure.dpi))
+    if isinstance(areas, str):
+        reasons.append(areas)
     if reasons:
         return reasons, {}
     return [], {
@@ -990,7 +1024,7 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
         "marker_angle": angle,
         "marker_positions": _frozen(points, np.float64),
         "marker_colors": _frozen(np.tile(face, (len(points), 1)), np.float64),
-        "marker_sizes": _frozen(np.full(len(points), extent**2), np.float64),
+        "marker_sizes": _frozen(np.full(len(points), areas), np.float64),
         "marker_stroke_color": None if stroke is None else _frozen(stroke, np.float64),
         "marker_stroke_width": 0.0 if stroke is None else width,
     }

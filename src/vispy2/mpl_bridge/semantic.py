@@ -2380,8 +2380,10 @@ def _compile_visuals(
                 ),
             ),
         )
-    if artist.kind in ("mesh", "band", "steps-fill", "triangles"):
+    if artist.kind in ("mesh", "band", "steps-fill", "triangles", "contour-fill"):
         assert artist.positions is not None and artist.colors is not None
+        if artist.kind == "contour-fill":
+            _check_precision(snapshot, axis, artist.id, artist.positions)
         fill = PrimitiveVisual(
             visual_id,
             PrimitiveTopology.TRIANGLE_LIST,
@@ -3347,6 +3349,14 @@ def compile_figure(source: Any) -> CompiledFigure:
                             SemanticDiagnostic(
                                 "native-baked-colours",
                                 "Colour-mapped segments use Matplotlib's resolved per-segment RGBA (one colour per segment); there is no live colour scale or colorbar, so norm or colormap changes are re-resolved on the next draw.",
+                                group[0].id,
+                            )
+                        )
+                    if group[0].kind == "contour-fill":
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-filled-contours",
+                                "Filled contour intervals became DATA triangles in source order with verified nonzero winding, holes and masks preserved. Boundaries, representative values and empty intervals remain in the snapshot; source-resolved interval colours are prebaked with no live colour scale. Only non-antialiased opaque fills are supported.",
                                 group[0].id,
                             )
                         )

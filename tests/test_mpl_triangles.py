@@ -66,7 +66,7 @@ def test_tricontour_lines_follow_the_contour_path():
     ("build", "match"),
     [
         (lambda ax, t, x: ax.tripcolor(t, x, edgecolors="k", linewidth=1), "edge strokes"),
-        (lambda ax, t, x: ax.tricontourf(t, x), "filled contours"),
+        (lambda ax, t, x: ax.tricontourf(t, x, antialiased=True), "antialiased filled contours"),
         (
             lambda ax, t, x: ax.add_collection(
                 __import__("matplotlib.collections").collections.PolyCollection(

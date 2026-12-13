@@ -91,7 +91,7 @@ def test_open_only_contours_use_one_visual_with_source_cap():
 @pytest.mark.parametrize(
     ("build", "reason"),
     [
-        (lambda ax, X, Y, Z: ax.contourf(X, Y, Z), "filled contours"),
+        (lambda ax, X, Y, Z: ax.contourf(X, Y, Z, antialiased=True), "antialiased filled contours"),
         (lambda ax, X, Y, Z: ax.contour(X, Y, Z, alpha=0.5), "transparent contours"),
         (lambda ax, X, Y, Z: ax.contour(X, Y, Z, hatches=["/"]), "hatch"),
         (

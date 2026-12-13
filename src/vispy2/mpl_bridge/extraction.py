@@ -258,6 +258,10 @@ class ArtistSnapshot:
     outline_extent: tuple[float, float, float, float] | None = None
     # Contour runs: True for closed loops (stroked with round caps and joins).
     closed: tuple[bool, ...] = ()
+    # Filled contours retain every source interval, including empty levels and extensions.
+    contour_boundaries: npt.NDArray[np.float64] | None = None
+    contour_values: npt.NDArray[np.float64] | None = None
+    contour_interval_lengths: tuple[int, ...] = ()
     # GSP-VIS-022: resolved dash per stroked subpath (``path_lengths``, or
     # ``outline_lengths`` / the single ``outline`` of patch edges) as ``dashes``
     # ``(offset, pattern)`` in points; empty or None entries are solid. Gap strokes
@@ -1285,6 +1289,104 @@ def _run_dash_fields(styles: list[Any]) -> dict[str, Any]:
         )
         data["run_gap_dashes"] = tuple(gap_dash for _, _, gap_dash in styles)
     return data
+
+
+def _contour_filled(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Resolve no-guide opaque contour intervals using verified nonzero ring filling.
+
+    Paths already incorporate masks, corner_mask, interpolation and origin. Each
+    interval is tessellated independently, so holes and disconnected components
+    retain their winding and empty levels never shift the colour mapping.
+    """
+    from matplotlib.path import Path
+
+    from .patches import _collinear, fill_triangles, flatten_path, signed_area
+
+    reasons = []
+    if artist.get_transform() is not ax.transData:
+        reasons.append("filled contours are not in data coordinates")
+    if np.any(np.asarray(artist.get_offsets()) != 0):
+        reasons.append("filled contour offsets are unsupported")
+    if any(h is not None for h in artist.hatches) or artist.get_hatch():
+        reasons.append("hatch")
+    if artist.get_snap():
+        reasons.append("forced pixel snapping")
+    if np.any(artist.get_antialiased()):
+        reasons.append("antialiased filled contours are unsupported")
+    edges = np.asarray(artist.get_edgecolor()).reshape(-1, 4)
+    if edges.size and np.any(edges[:, 3] != 0) and np.any(artist.get_linewidths()):
+        reasons.append("filled contour edges are unsupported")
+    paths = artist.get_paths()
+    colors = np.asarray(artist.get_facecolor(), dtype=np.float64).reshape(-1, 4)
+    source_values = np.asarray(artist.cvalues)
+    values = np.asarray(source_values, dtype=np.float64)
+    boundaries = np.asarray(artist._levels, dtype=np.float64)
+    if len(colors) != len(paths) or len(values) != len(paths) or len(boundaries) != len(paths) + 1:
+        reasons.append("filled contour intervals and colours do not align")
+    elif not np.all(np.isfinite(colors)) or np.any(colors[:, 3] != 1):
+        reasons.append("transparent filled contours are unsupported")
+    elif not np.allclose(
+        artist.to_rgba(source_values, alpha=artist.get_alpha()), colors, rtol=0, atol=1e-14
+    ):
+        reasons.append("filled contour scalar mapping differs from resolved colours")
+    if not np.all(np.isfinite(values)) or not np.all(np.isfinite(boundaries)):
+        reasons.append("nonfinite filled contour interval metadata")
+    if reasons:
+        return reasons, {}
+    positions, rgba, lengths = [], [], []
+    for path, color in zip(paths, colors, strict=True):
+        if path.codes is not None and np.any(
+            ~np.isin(path.codes, [Path.MOVETO, Path.LINETO, Path.CLOSEPOLY])
+        ):
+            return ["curved filled contour paths are unsupported"], {}
+        found, subpaths = flatten_path(path, np.eye(3), np.eye(2))
+        if found:
+            return found, {}
+        if any(not closed for _, closed in subpaths):
+            return ["open filled contour rings are unsupported"], {}
+        rings = [ring for ring, _ in subpaths]
+        # Pairwise contact tests use a dense matrix; cap the entire interval, not
+        # merely each individual ring. Larger workloads remain explicit refusals.
+        if sum(len(ring) for ring in rings) > 2048:
+            return ["filled contour interval exceeds 2048 vertices"], {}
+        # The patch tessellator ignores near-collinear rings. At large DATA
+        # offsets its tolerance can also hide a distinct island or hole.
+        # Check both representations with a local origin before dropping any.
+        rounded = [ring.astype(np.float32).astype(np.float64) for ring in rings]
+        for ring in (*rings, *rounded):
+            if len(ring) >= 3 and _collinear(ring) and signed_area(ring - ring[0]) != 0:
+                return ["filled contour ring cannot be distinguished from a line"], {}
+        found, triangles = fill_triangles(rings)
+        if found:
+            return found, {}
+        # Revalidate topology after float32 allocation; no silently collapsed holes.
+        if any(
+            signed_area(ring) * signed_area(native_ring) <= 0
+            for ring, native_ring in zip(rings, rounded, strict=True)
+            if signed_area(ring) != 0
+        ):
+            return ["filled contour ring collapses at float32 precision"], {}
+        found, native = fill_triangles(rounded)
+        if found or bool(len(native)) != bool(len(triangles)):
+            return ["filled contour topology changes at float32 precision"], {}
+        if len(triangles):
+            source = triangles.reshape(-1, 3, 2)
+            target = source.astype(np.float32).astype(np.float64)
+            a, b = target[:, 1] - target[:, 0], target[:, 2] - target[:, 0]
+            if np.any(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0] <= 0):
+                return ["filled contour triangles collapse at float32 precision"], {}
+            positions.append(triangles)
+            rgba.append(np.tile(color, (len(triangles), 1)))
+        lengths.append(len(triangles))
+    if not positions:
+        return ["filled contour set paints no area"], {}
+    return [], {
+        "positions": _frozen(np.concatenate(positions), np.float64),
+        "colors": _frozen(np.concatenate(rgba), np.float64),
+        "contour_boundaries": _frozen(boundaries, np.float64),
+        "contour_values": _frozen(values, np.float64),
+        "contour_interval_lengths": tuple(lengths),
+    }
 
 
 def _contour_lines(
@@ -2663,7 +2765,9 @@ def _snapshot_axes(
         elif type(artist) is FillBetweenPolyCollection:
             extractor, success_kind = _band, "band"
         elif type(artist) in (QuadContourSet, TriContourSet):
-            extractor, success_kind = _contour_lines, "contour"
+            extractor, success_kind = (
+                (_contour_filled, "contour-fill") if artist.filled else (_contour_lines, "contour")
+            )
         elif type(artist) is PolyCollection:
             extractor, success_kind = _triangles, "triangles"
         elif id(artist) in user_texts:

@@ -88,3 +88,24 @@ def test_colorbar_and_axis_use_independent_positions_and_preserve_data():
     bar.long_axis.set_label_coords(1.1, 0)
     with pytest.raises(SemanticImportError, match="custom label coordinates"):
         compile_figure(fig)
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+@pytest.mark.parametrize(
+    ("loc", "ha", "position"),
+    [("bottom", "right", "start"), ("center", "center", "center"), ("top", "left", "end")],
+)
+def test_downward_title_is_limited_to_vertical_colorbar(side, loc, ha, position):
+    fig = Figure(figsize=(7, 5))
+    ax = fig.subplots()
+    bar = fig.colorbar(
+        ax.imshow([[1.0, 2.0], [3.0, 4.0]], interpolation="nearest"), ax=ax, location=side
+    )
+    bar.set_label("Value", loc=loc, rotation=-90, va="bottom" if side == "right" else "top")
+    bar.long_axis.label.set_ha(ha)
+    (guide,) = compile_figure(fig).scene.colorbar_guides
+    assert guide.title_direction.value == "reverse"
+    assert guide.label_position.value == position
+    ax.set_ylabel("Quantity", rotation=-90, va="top")
+    with pytest.raises(SemanticImportError, match="rotated text is unsupported"):
+        compile_figure(fig)

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .label_position import guide_label_position
+from .label_position import guide_label_position, colorbar_title_direction
 
 if TYPE_CHECKING:
     from gsp.protocol import ColorScale
@@ -241,7 +241,7 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     if axis.get_offset_text().get_text():
         reasons.append("colorbar tick offsets/multipliers are unsupported")
     try:
-        guide_label_position(axis)
+        guide_label_position(axis, colorbar=True)
     except ValueError as error:
         reasons.append(str(error))
     if axis.label.get_text() and not axis.label.get_visible():
@@ -569,7 +569,8 @@ def colorbar_record(colorbar: Any) -> dict[str, Any]:
         "axis_transform": ColorbarAxisTransform.LOG if log else ColorbarAxisTransform.LINEAR,
         "inverted": bool(axis.get_inverted()),
         "placement": colorbar.ticklocation,
-        "label_position": guide_label_position(axis),
+        "label_position": guide_label_position(axis, colorbar=True),
+        "title_direction": colorbar_title_direction(axis),
     }
 
 

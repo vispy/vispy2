@@ -3842,6 +3842,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         placement=ColorbarPlacement(axis.colorbar["placement"]),
                         label=axis.colorbar["label"],
                         label_position=axis.colorbar["label_position"],
+                        title_direction=axis.colorbar["title_direction"],
                         label_markup=axis.colorbar["label_markup"],
                         ticks=axis.colorbar["ticks"],
                         tick_labels=axis.colorbar["tick_labels"],

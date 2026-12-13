@@ -653,3 +653,26 @@ def test_legend_artist_maps_to_its_legend_guide():
         assert guide_map["visual"] == guide["id"]
     finally:
         plt.close(fig)
+
+
+@pytest.mark.parametrize("triangular", [False, True])
+def test_contour3d_digest_tracks_source_geometry_across_projection(triangular):
+    fig, ax = plt.subplots(subplot_kw={"projection": "3d"})
+    try:
+        x, y = np.meshgrid(np.arange(4), np.arange(4))
+        z = x + y
+        contour = (
+            ax.tricontour(x.ravel(), y.ravel(), z.ravel()) if triangular else ax.contour(x, y, z)
+        )
+        before = an.data_digest(fig)
+        fig.canvas.draw()
+        assert an.data_digest(fig) == before
+        vertices, codes = next(pair for pair in contour._3dverts_codes if len(pair[0]))
+        vertices[0, 2] += 1
+        assert an.data_digest(fig) != before
+        vertices[0, 2] -= 1
+        if codes is not None:
+            codes[0] += 1
+            assert an.data_digest(fig) != before
+    finally:
+        plt.close(fig)

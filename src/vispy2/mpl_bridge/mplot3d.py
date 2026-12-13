@@ -1150,7 +1150,7 @@ def _panel_rects(
 
 def _snap_to_target(
     rect: tuple[float, ...], size: tuple[float, float], target_px: tuple[int, int]
-) -> tuple[float, ...]:
+) -> tuple[tuple[float, ...], NormalizedRenderTargetRect]:
     """``rect`` (display px, y up) with the edges GSP resolves for its placement.
 
     GSP quantizes normalized panel edges to whole logical pixels
@@ -1166,23 +1166,21 @@ def _snap_to_target(
     (width, height), (nw, nh) = size, target_px
     left, right = q(x0 / width, nw), q((x0 + w) / width, nw)
     top, bottom = q(1.0 - (y0 + h) / height, nh), q(1.0 - y0 / height, nh)
-    return (
+    camera_rect = (
         left * width / nw,
         (nh - bottom) * height / nh,
         (right - left) * width / nw,
         (bottom - top) * height / nh,
     )
 
+    # Compute both sides from the same integer edge. Reversing the camera
+    # transform independently can turn a shared edge into a tiny overlap.
+    def span(start: float, end: float) -> float:
+        length = end - start
+        return math.nextafter(length, 0.0) if start + length > end else length
 
-def _placement(rect: tuple[float, ...], width: float, height: float, panel_id: str) -> Any:
-    x0, y0, w, h = rect
-    left, top = max(x0 / width, 0.0), max(1.0 - (y0 + h) / height, 0.0)
-    return PanelPlacement(
-        panel_id,
-        NormalizedRenderTargetRect(
-            left, top, min(w / width, 1.0 - left), min(h / height, 1.0 - top)
-        ),
-    )
+    x, y = left / nw, top / nh
+    return camera_rect, NormalizedRenderTargetRect(x, y, span(x, right / nw), span(y, bottom / nh))
 
 
 def _title(
@@ -1289,7 +1287,7 @@ def _line_legend(
 
 
 def _compile_axes(
-    ax: Any, index: int, dpi: float, rect: tuple[float, ...], size: tuple[float, float]
+    ax: Any, index: int, dpi: float, rect: tuple[float, ...], allocation: NormalizedRenderTargetRect
 ) -> tuple[_Panel3D, list[SemanticDiagnostic]]:
     from .mplot3d_camera import axes_data_box, axes_view3d
 
@@ -1362,7 +1360,7 @@ def _compile_axes(
         )
     panel = _Panel3D(
         Panel(panel_id, msaa_samples=4),
-        _placement(rect, *size, panel_id),
+        PanelPlacement(panel_id, allocation),
         view,
         guide,
         legend,
@@ -1413,8 +1411,8 @@ def compile_mplot3d_figure(source: Any) -> CompiledFigure:
         size = (float(source.bbox.width), float(source.bbox.height))
         rects, exact = _panel_rects(axes, *size)
         for index, ax in enumerate(axes):
-            rect = _snap_to_target(rects[index], size, (width_px, height_px))
-            panel, notes = _compile_axes(ax, index, dpi, rect, size)
+            rect, allocation = _snap_to_target(rects[index], size, (width_px, height_px))
+            panel, notes = _compile_axes(ax, index, dpi, rect, allocation)
             compiled.append(panel)
             report += notes
             if not exact[index]:

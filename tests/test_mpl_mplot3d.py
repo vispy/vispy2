@@ -1374,3 +1374,14 @@ def test_polygon_placement_and_visible_edges_are_not_dropped(stroke_only):
     ax.add_collection3d(poly)
     with pytest.raises(Mplot3DImportError, match="polygon edges|polygon offset"):
         compile_figure(fig)
+
+
+def test_stacked_3d_panels_share_a_quantized_edge_without_overlap():
+    fig, axes = plt.subplots(2, 1, figsize=(8, 12), subplot_kw={"projection": "3d"})
+    for ax in axes:
+        ax.plot([0, 1], [0, 1], [0, 1])
+        ax.set_title("Stacked view")
+    fig.tight_layout()
+    scene = compile_figure(fig).scene
+    upper, lower = [_panel_px(scene, f"mpl:panel:{i}", fig) for i in range(2)]
+    assert upper[1] == pytest.approx(lower[1] + lower[3])

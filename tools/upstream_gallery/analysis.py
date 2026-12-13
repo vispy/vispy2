@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA = "vispy2.figure-analysis.v1"
-ANALYZER_VERSION = 1
+ANALYZER_VERSION = 2
 MAX_TEXT = 120
 MAX_COLORS = 6
 
@@ -406,8 +406,21 @@ def _data_bytes(artist: Any) -> bytes:
     elif isinstance(artist, Collection):
         offsets = np.ma.asarray(artist.get_offsets(), dtype=float)
         parts.append(np.ascontiguousarray(offsets.filled(np.nan)).tobytes())
-        for path in artist.get_paths():
-            parts.append(np.ascontiguousarray(path.vertices, dtype=float).tobytes())
+        if type(artist).__module__ == "mpl_toolkits.mplot3d.art3d" and type(artist).__name__ in {
+            "QuadContourSet3D",
+            "TriContourSet3D",
+        }:
+            # Agg replaces get_paths() with camera projections at draw time.
+            # The native transaction restores those paths. Compare the full
+            # source XYZ and subpath topology in both cases, including empty levels.
+            parts.append(np.ascontiguousarray(artist.levels, dtype=float).tobytes())
+            for vertices, codes in artist._3dverts_codes:
+                parts.append(str(vertices.shape).encode())
+                parts.append(np.ascontiguousarray(vertices, dtype=float).tobytes())
+                parts.append(b"none" if codes is None else np.ascontiguousarray(codes).tobytes())
+        else:
+            for path in artist.get_paths():
+                parts.append(np.ascontiguousarray(path.vertices, dtype=float).tobytes())
     elif isinstance(artist, Patch):
         parts.append(np.ascontiguousarray(artist.get_path().vertices, dtype=float).tobytes())
         parts.append(np.ascontiguousarray(artist.get_patch_transform().get_matrix()).tobytes())

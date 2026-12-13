@@ -106,15 +106,6 @@ def test_multiple_locator_minor_extension_stays_within_the_native_cap():
         (
             lambda ax: (
                 ax.plot([0, 1]),
-                ax.minorticks_on(),
-                ax.tick_params(which="minor", bottom=False, left=False),
-                ax.grid(which="minor"),
-            ),
-            "minor grid lines without minor tick marks",
-        ),
-        (
-            lambda ax: (
-                ax.plot([0, 1]),
                 ax.xaxis.set_minor_locator(__import__("matplotlib.ticker").ticker.LinearLocator(7)),
             ),
             "unsupported minor locator LinearLocator",
@@ -232,3 +223,98 @@ def test_minor_grid_is_carried_with_its_style():
         assert guide.style.minor_grid_rgba == pytest.approx(to_rgba("0.5", 0.3))
         assert guide.style.minor_grid_width_px == pytest.approx(0.5 * 100 / 72)
         assert guide.style.minor_grid_dash is not None
+
+
+def test_grid_only_auto_minors_retain_locator_and_major_marks():
+    from gsp.protocol import MinorTickKind
+
+    compiled, _ = _compile(
+        lambda ax: (
+            ax.plot([0, 1]),
+            ax.minorticks_on(),
+            ax.tick_params(which="minor", bottom=False, left=False),
+            ax.grid(which="minor"),
+        )
+    )
+    for guide in compiled.scene.axis_guides:
+        assert guide.tick_spec.minor.kind is MinorTickKind.AUTO_LINEAR_V1
+        assert guide.minor_grid_visible and guide.tick_marks_visible
+        assert guide.style.minor_tick_length_px == 0
+        assert guide.style.tick_length_px is None
+
+
+@pytest.mark.parametrize("top", [False, True])
+def test_heatmap_grid_uses_hidden_fixed_minors_above_image(top):
+    def build(ax):
+        ax.imshow(np.arange(16).reshape(4, 4), interpolation="nearest")
+        ax.set_xticks(range(4))
+        ax.set_yticks(range(4))
+        ax.tick_params(top=top, bottom=not top, labeltop=top, labelbottom=not top)
+        for setter in [ax.set_xticks, ax.set_yticks]:
+            setter(np.arange(5) - 0.5, minor=True)
+        ax.grid(which="minor", color="white", linewidth=3)
+        ax.tick_params(which="minor", bottom=False, left=False, length=12)
+        ax.text(0, 0, "0")
+
+    compiled, _ = _compile(build)
+    assert _guide(compiled, "x").side.value == ("top" if top else "bottom")
+    for guide in compiled.scene.axis_guides:
+        assert guide.tick_spec.minor.values == (-0.5, 0.5, 1.5, 2.5, 3.5)
+        assert guide.style.minor_tick_length_px == 0
+        assert guide.style.minor_grid_width_px == pytest.approx(3 * 100 / 72)
+        assert guide.style.minor_grid_rgba == (1.0, 1.0, 1.0, 1.0)
+        assert guide.tick_marks_visible and guide.minor_grid_visible
+        assert guide.grid_z_order == 0
+
+
+def test_partial_mark_hiding_with_grid_is_refused():
+    def build(ax):
+        ax.plot([0, 1])
+        ax.set_xticks([0.1, 0.3, 0.5], minor=True)
+        ax.xaxis.grid(which="minor")
+        ax.xaxis.get_minor_ticks()[0].tick1line.set_visible(False)
+
+    _refused(build, "nonuniform minor tick visibility")
+
+
+def test_grid_only_labelled_minors_are_refused():
+    from matplotlib.ticker import ScalarFormatter
+
+    def build(ax):
+        ax.plot([0, 1])
+        ax.set_xticks([0.1, 0.3, 0.5], minor=True)
+        ax.xaxis.set_minor_formatter(ScalarFormatter())
+        ax.tick_params(axis="x", which="minor", bottom=False)
+        ax.xaxis.grid(which="minor")
+
+    _refused(build, "labelled minor ticks")
+
+
+def test_grid_only_subsampled_fixed_minors_survive_offscreen():
+    from matplotlib.ticker import FixedLocator
+
+    def build(ax):
+        ax.plot([0, 1])
+        ax.xaxis.set_minor_locator(FixedLocator([10, 20, 30, 40, 50, 60], nbins=2))
+        ax.tick_params(axis="x", which="minor", bottom=False)
+        ax.xaxis.grid(which="minor")
+
+    compiled, ax = _compile(build)
+    guide = _guide(compiled, "x")
+    assert guide.tick_spec.minor.values == tuple(ax.xaxis.get_minor_locator()()) == (10.0, 40.0)
+    assert guide.style.minor_tick_length_px == 0
+    assert guide.minor_grid_visible
+
+
+def test_log_grid_only_has_no_marks():
+    compiled, _ = _compile(
+        lambda ax: (
+            ax.plot([1, 1000], [1, 1000]),
+            ax.set_xscale("log"),
+            ax.tick_params(axis="x", which="minor", bottom=False),
+            ax.xaxis.grid(which="minor"),
+        )
+    )
+    guide = _guide(compiled, "x")
+    assert guide.tick_spec.minor_visible and guide.minor_grid_visible
+    assert guide.style.minor_tick_length_px == 0

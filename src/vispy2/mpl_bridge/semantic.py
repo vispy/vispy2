@@ -497,6 +497,11 @@ def _linear_minor_ticks(
     if type(locator) is NullLocator:
         return None
     shown = _shown_minor_ticks(axis, LINEAR_SCALE, source_id)
+    if not shown and type(locator) is FixedLocator:
+        # Keep a fixed grid outside the initial limits available on pan.
+        locations = axis.get_minorticklocs()
+        if any(t.gridline.get_visible() for t in axis.get_minor_ticks(len(locations))):
+            shown = tuple(float(v) for v in locations)
     if not shown:
         return None
     _check_minor_labels(axis, shown, source_id)
@@ -534,7 +539,8 @@ def _linear_minor_ticks(
         )
         return spec
     if type(locator) is FixedLocator:
-        values = tuple(float(v) for v in locator.locs)
+        # FixedLocator(nbins=...) subsamples the candidates in .locs.
+        values = tuple(float(v) for v in locator())
         if not values or not np.all(np.isfinite(values)):
             _reject(f"{source_id}: empty or nonfinite fixed minor ticks")
         if len(values) > MAX_EXPLICIT_MINOR_TICKS:
@@ -642,7 +648,7 @@ def _symlog_ticks(
                 tuple(float(v) for v in getattr(minor_locator, "_subs"))
             )
         elif type(minor_locator) is FixedLocator:
-            minor = MinorTickSpec.explicit(tuple(float(v) for v in minor_locator.locs))
+            minor = MinorTickSpec.explicit(tuple(float(v) for v in minor_locator()))
         else:
             _reject(f"{source_id}: unsupported minor locator on a symlog axis")
     elif type(minor_locator) not in (SymmetricalLogLocator, NullLocator, FixedLocator):
@@ -713,7 +719,7 @@ def _in_view(values: Any, axis: Any, scale: AxisScaleSnapshot) -> tuple[float, .
 
 
 def _shown_minor_ticks(axis: Any, scale: AxisScaleSnapshot, source_id: str) -> tuple[float, ...]:
-    """Minor tick values Matplotlib draws with a visible bottom/left mark."""
+    """Minor locations used by visible tick marks or grid lines."""
     values = _in_view(axis.get_minorticklocs(), axis, scale)
     ticks = axis.get_minor_ticks(len(values)) if values else []
     first = any(t.tick1line.get_visible() or t.label1.get_visible() for t in ticks)
@@ -721,9 +727,8 @@ def _shown_minor_ticks(axis: Any, scale: AxisScaleSnapshot, source_id: str) -> t
     if first and second:
         _reject(f"{source_id}: minor ticks on both sides are unsupported")
     marks = any(t.tick1line.get_visible() or t.tick2line.get_visible() for t in ticks)
-    if any(t.gridline.get_visible() for t in ticks) and not marks:
-        _reject(f"{source_id}: minor grid lines without minor tick marks are unsupported")
-    return values if marks else ()
+    grid = any(t.gridline.get_visible() for t in ticks)
+    return values if marks or grid else ()
 
 
 def _log_ticks(
@@ -2686,7 +2691,13 @@ def _minor_grid(mpl_axis: Any, context: str, dpi: float) -> dict[str, Any]:
     }
     if len(keys) > 1:
         _reject(f"{context}: minor grid lines with different styles are unsupported")
+    visible = [t.tick1line.get_visible() or t.tick2line.get_visible() for t in ticks]
+    if any(visible) and not all(visible):
+        _reject(f"{context}: nonuniform minor tick visibility is unsupported")
+    # Keep tick locations as the grid authority. Zero length suppresses the
+    # minor marks independently of the major ticks and the grid stroke.
     return {
+        **({} if any(visible) else {"minor_tick_length_px": 0.0}),
         "minor_grid_visible": True,
         "minor_grid_rgba": tuple(float(v) for v in to_rgba(first.get_color(), first.get_alpha())),
         "minor_grid_width_px": float(first.get_linewidth()) * float(dpi) / 72.0,
@@ -3664,6 +3675,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                     )
                 else:
                     tick_spec = _ticks(mpl_axis, f"{axis.id}:{name}", report)
+                if minor_grid_visible and tick_spec.minor is None and not tick_spec.minor_visible:
+                    _reject(f"{axis.id}:{name}: minor grid requires resolved minor positions")
                 if twin is not None:
                     twins.check_extra_guide(ax, bool(grid and all(grid)), tick_spec, guide_style)
                 guides.append(

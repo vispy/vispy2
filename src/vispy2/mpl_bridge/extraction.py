@@ -1017,6 +1017,15 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
     if not len(points):
         if every is not None and np.isfinite(xy).all(axis=1).any():
             return reasons, {}  # Valid selection with no painted markers.
+        if every is None and xy.shape[1] == 2 and artist.get_linestyle() in _NO_STYLE:
+            # Marker-only series may be deliberately masked at every sample.
+            # Require explicit source masks as well as no drawable XY pair.
+            masks = [
+                np.ma.getmaskarray(getter(orig=True))
+                for getter in (artist.get_xdata, artist.get_ydata)
+            ]
+            if all(m.shape == (len(xy),) for m in masks) and np.all(masks[0] | masks[1]):
+                return reasons, {}
         reasons.append("line has no finite marker positions")
     areas = _marker_areas(extent, float(artist.figure.dpi))
     if isinstance(areas, str):
@@ -1291,6 +1300,32 @@ def _run_dash_fields(styles: list[Any]) -> dict[str, Any]:
     return data
 
 
+def _contour_cycles(ring: Any) -> list[Any]:
+    """Split an oriented closed walk at exact repeated vertices.
+
+    A level through a grid vertex can produce point contacts or a retraced
+    spur. Every directed edge belongs to one cycle. A two-edge backtrack has
+    zero winding everywhere. The other cycles still require all simplicity,
+    containment, non-overlap and precision checks together for this interval.
+    """
+    cycles = []
+    stack: list[Any] = []
+    indices: dict[tuple[float, float], int] = {}
+    for vertex in (*ring, ring[0]):
+        key = (float(vertex[0]), float(vertex[1]))
+        start = indices.get(key)
+        if start is None:
+            indices[key] = len(stack)
+            stack.append(vertex)
+            continue
+        if len(stack) - start >= 3:
+            cycles.append(np.asarray(stack[start:]))
+        for old in stack[start + 1 :]:
+            del indices[(float(old[0]), float(old[1]))]
+        del stack[start + 1 :]
+    return cycles
+
+
 def _contour_filled(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     """Resolve no-guide opaque contour intervals using verified nonzero ring filling.
 
@@ -1349,6 +1384,7 @@ def _contour_filled(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         # merely each individual ring. Larger workloads remain explicit refusals.
         if sum(len(ring) for ring in rings) > 2048:
             return ["filled contour interval exceeds 2048 vertices"], {}
+        rings = [cycle for ring in rings for cycle in _contour_cycles(ring)]
         # The patch tessellator ignores near-collinear rings. At large DATA
         # offsets its tolerance can also hide a distinct island or hole.
         # Check both representations with a local origin before dropping any.

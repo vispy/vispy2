@@ -3263,7 +3263,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                     report.append(
                         SemanticDiagnostic(
                             "native-invisible",
-                            "Line2D with neither a line style nor markers paints nothing in Matplotlib; no native visual was emitted.",
+                            "Line2D has no drawable stroke or selected marker positions. Matplotlib paints nothing and no native visual was emitted.",
                             group[0].id,
                         )
                     )

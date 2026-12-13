@@ -212,3 +212,57 @@ def test_large_offset_cannot_silently_discard_small_disconnected_region():
         else:
             assert not reasons
             assert _contains(data["positions"], (4.25, 2.25))
+
+
+def test_exact_retraced_zero_level_spurs_keep_winding_and_masked_marker_columns():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    f = Figure()
+    ax = f.subplots()
+    x, y = np.meshgrid(np.arange(6), np.arange(8))
+    ax.contourf(x, y, x * (y - 3.5), levels=[-100, 0, 100])
+    # Only the middle column paints any markers.
+    ax.plot(np.ma.array(x[:, :3], mask=x[:, :3] != 1), y[:, :3], "ro")
+    a = _snapshot(f)
+    split = a.contour_interval_lengths[0]
+    assert _contains(a.positions[:split], (2, 1))
+    assert not _contains(a.positions[:split], (2, 5))
+    assert _contains(a.positions[split:], (2, 5))
+    result = compile_figure(f)
+    assert len(result.scene.visuals) == 2
+    assert sum(d.code == "native-invisible" for d in result.report) == 2
+    np.testing.assert_array_equal(result.scene.visuals[1].positions[:, 0], np.ones(8))
+
+
+def test_point_touching_contour_lobes_keep_both_regions():
+    from matplotlib.figure import Figure
+
+    f = Figure()
+    ax = f.subplots()
+    x, y = np.meshgrid(np.arange(6), np.arange(8))
+    ax.contourf(x, y, (x - 2) ** 2 - (y - 3) ** 2, levels=[-100, 0])
+    a = _snapshot(f)
+    assert _contains(a.positions, (2, 1))
+    assert _contains(a.positions, (2, 6))
+    assert not _contains(a.positions, (4, 3))
+
+
+def test_self_crossing_contour_with_no_exact_vertex_stays_refused():
+    from matplotlib.path import Path
+    from vispy2.mpl_bridge.extraction import _contour_filled
+
+    f, cs = _build(levels=[1, 2])
+    cs.set_paths([Path([[0, 0], [3, 3], [0, 3], [3, 0], [0, 0]], [1, 2, 2, 2, 79])])
+    reasons, _ = _contour_filled(cs, f.axes[0])
+    assert any("self-intersecting" in reason for reason in reasons)
+
+
+def test_all_nan_markers_without_explicit_masks_stay_refused():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    f = Figure()
+    f.subplots().plot([np.nan, np.nan], [1, 2], "ro")
+    with pytest.raises(SemanticImportError, match="no finite marker positions"):
+        compile_figure(f)

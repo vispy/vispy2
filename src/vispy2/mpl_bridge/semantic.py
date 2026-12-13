@@ -2391,6 +2391,7 @@ def _compile_visuals(
                     domain=ScalarColorDomain.VERTEX,
                     bands_id=bands_id,
                     band_ordinals=ordinals,
+                    source_cell_ids=artist.source_cell_ids,
                 ),
             ),
         )
@@ -3688,6 +3689,12 @@ def compile_figure(source: Any) -> CompiledFigure:
                         reps[interior],
                         low=ContourBandEnd("low", float(reps[0])) if low else None,
                         high=ContourBandEnd("high", float(reps[-1])) if high else None,
+                    )
+                    contour_bands.append(bands)
+                    body = ColorbarBody(ColorbarBodyKind.BANDS, bands.id)
+                elif axis.colorbar.get("guide_bands") is not None:
+                    bands = replace(
+                        axis.colorbar["guide_bands"], id=f"mpl:guide-bands:{axis.source_index}"
                     )
                     contour_bands.append(bands)
                     body = ColorbarBody(ColorbarBodyKind.BANDS, bands.id)

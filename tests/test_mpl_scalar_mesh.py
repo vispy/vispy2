@@ -74,6 +74,7 @@ def test_tripcolor_preserves_masked_triangle_order_and_source_scalars(shading):
     else:
         expected = values[triangles.ravel()]
     compiled = _check_mapping(figure, mesh, expected)
+    assert compiled.scene.visuals[0].color_encoding.source_cell_ids is None
     np.testing.assert_array_equal(
         compiled.scene.visuals[0].positions, np.c_[tri.x, tri.y][triangles.ravel()]
     )
@@ -86,7 +87,10 @@ def test_flat_quad_mapping_is_row_major_with_six_vertices_per_cell(name):
     values = np.array([[10.0, 0.5, 1.5], [2.5, 5.5, -1.0]])
     mesh = getattr(ax, name)(values, cmap="viridis", vmin=0.0, vmax=6.0)
     figure.colorbar(mesh, label="Height", orientation="horizontal")
-    _check_mapping(figure, mesh, np.repeat(values.ravel(), 6))
+    compiled = _check_mapping(figure, mesh, np.repeat(values.ravel(), 6))
+    ids = compiled.scene.visuals[0].color_encoding.source_cell_ids
+    np.testing.assert_array_equal(ids, np.repeat(np.arange(6), 2))
+    assert not ids.flags.writeable
 
 
 def test_mesh_guide_requires_advertised_primitive_scalar_support():
@@ -258,3 +262,20 @@ def test_reversed_palette_is_a_linked_vertex_scale():
     np.testing.assert_allclose(
         map_scalar_values(scalars, scale), mesh.to_rgba(scalars), atol=1 / 255
     )
+
+
+def test_scalar_host_must_negotiate_the_new_plan_before_allocation():
+    from gsp.protocol import COLOR_PLAN_CAPABILITY
+    from vispy2.mpl_native import _layout_for_host
+
+    figure, *_ = _trip("flat", cmap="plasma_r")
+    compiled = compile_figure(figure)
+    caps = SimpleNamespace(
+        supports_view3d_capability=lambda name: True,
+        supports_extension=lambda name: name != COLOR_PLAN_CAPABILITY,
+    )
+    host = SimpleNamespace(capabilities=caps)
+    with pytest.raises(SemanticImportError, match="linked scalar color plan"):
+        _layout_for_host(host, compiled)
+    caps.supports_extension = lambda name: True
+    assert _layout_for_host(host, compiled) is compiled

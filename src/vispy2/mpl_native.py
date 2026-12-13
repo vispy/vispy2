@@ -570,6 +570,13 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
             raise SemanticImportError(
                 f"mesh colorbars require {PRIMITIVE_VISUAL_SCALAR_COLOR_CAPABILITY}"
             )
+    from gsp.color_updates import required_color_capabilities
+    from gsp.protocol import COLOR_PLAN_CAPABILITY
+
+    if COLOR_PLAN_CAPABILITY in required_color_capabilities(scene):
+        supports = getattr(host.capabilities, "supports_extension", None)
+        if not callable(supports) or not supports(COLOR_PLAN_CAPABILITY):
+            raise SemanticImportError(f"linked scalar color plan requires {COLOR_PLAN_CAPABILITY}")
     panel_visual_ids = {a.visual_id for a in scene.attachments if a.clip_scope is ClipScope.PANEL}
     panel_axes_text = any(
         isinstance(v, TextVisual)

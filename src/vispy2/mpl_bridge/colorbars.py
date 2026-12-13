@@ -138,6 +138,31 @@ def _guide_geometry(bar: Any) -> dict[str, Any]:
     )
 
 
+def _explicit_bands(bar: Any):
+    """Snapshot the resolved guide-only intervals of a continuous mappable."""
+    from matplotlib.colors import Normalize, LogNorm
+    from matplotlib.contour import ContourSet
+    from gsp.protocol import ContourBands, ContourBandEnd
+
+    if isinstance(bar.mappable, ContourSet) or (bar.boundaries is None and bar.values is None):
+        return None
+    if bar.boundaries is None or type(bar.norm) not in (Normalize, LogNorm):
+        raise ValueError("explicit guide bands require finite boundaries on a continuous mappable")
+    edges = np.asarray(bar._boundaries[bar._inside], dtype=np.float64)
+    values = np.asarray(bar._values, dtype=np.float64)
+    if edges.ndim != 1 or len(edges) < 2 or values.ndim != 1:
+        raise ValueError("explicit guide bands require one-dimensional readings")
+    if (edges[0], edges[-1]) != (bar.vmin, bar.vmax):
+        raise ValueError("explicit guide boundaries differ from the drawn body")
+    return ContourBands(
+        "mpl:guide-bands",
+        edges,
+        values[bar._inside],
+        low=ContourBandEnd("low", float(values[0])) if bar.extend in ("min", "both") else None,
+        high=ContourBandEnd("high", float(values[-1])) if bar.extend in ("max", "both") else None,
+    )
+
+
 def colorbar_reasons(colorbar: Any) -> list[str]:
     """Reasons a colorbar is outside the supported guide subset."""
     from matplotlib.colorbar import Colorbar
@@ -165,13 +190,22 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
             and np.array_equal(colorbar.values, artist.cvalues)
         ):
             reasons.append("colorbar intervals differ from the contour source")
-    elif colorbar.boundaries is not None or colorbar.values is not None:
-        reasons.append("explicit colorbar boundaries/values are unsupported")
-    if type(colorbar.norm) is LogNorm:
+    explicit = None
+    try:
+        explicit = _explicit_bands(colorbar)
+    except ValueError as exc:
+        reasons.append(str(exc))
+    if type(colorbar.norm) is LogNorm and explicit is None:
         if axis.get_scale() != "log" or colorbar.vmin <= 0:
             reasons.append("LogNorm guide requires a positive logarithmic axis")
-    elif (contour or bins) and colorbar.spacing == "uniform":
-        edges = np.asarray(artist.levels if contour else colorbar.norm.boundaries, dtype=np.float64)
+    elif (contour or bins or explicit is not None) and colorbar.spacing == "uniform":
+        edges = (
+            explicit.edges
+            if explicit is not None
+            else np.asarray(
+                artist.levels if contour else colorbar.norm.boundaries, dtype=np.float64
+            )
+        )
         # Uniform source guides interpolate data positions between equally spaced edges.
         # Check the resolved transform, including interior positions, before transport.
         samples = np.sort(np.r_[edges, edges[:-1] + np.diff(edges) / 2])
@@ -347,14 +381,14 @@ def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
 
 
 def check_scalar_mapping(
-    artist: Any, values: Any, scale: ColorScale, valid: Any = None
+    artist: Any, values: Any, scale: ColorScale, valid: Any = None, *, source: Any = None
 ) -> list[str]:
     """Validate original precision and resolved row colors before promoting to binary64."""
     from gsp.protocol.color_mapping import map_scalar_values, palette_lut
 
     from gsp.protocol import BoundaryNormalize, LogNormalize
 
-    raw = np.asarray(artist.get_array()).ravel()
+    raw = np.asarray(artist.get_array() if source is None else source).ravel()
     samples = np.asarray(values, dtype=np.float64).ravel()
     if raw.size != samples.size:
         return ["source scalar count differs from the emitted values"]
@@ -368,6 +402,9 @@ def check_scalar_mapping(
             chunk = chunk[mask]
             if not len(chunk):
                 continue
+        if original.dtype.kind in "iu" and np.any((chunk > 2**53) | (chunk < -(2**53))):
+            if any(int(a) != int(b) for a, b in zip(original, chunk, strict=True)):
+                return ["source integer scalar precision cannot be preserved"]
         if not np.array_equal(original, chunk):
             return ["source scalar precision cannot be preserved"]
         u = np.asarray(artist.norm(original))
@@ -476,6 +513,13 @@ def mesh_scalar_values(
             return ["mesh scalar shape must match the cell grid"], None
         values = np.repeat(values.ravel(), 6)
 
+    # Check source row identity even when adjacent colors happen to agree.
+    raw = np.asarray(artist.get_array())
+    if type(artist) is TriMesh:
+        raw = raw[tri.get_masked_triangles().ravel()]
+    reasons = check_scalar_mapping(artist, raw, scale, source=raw)
+    if reasons:
+        return reasons, None
     colors = data["colors"]
     if len(values) != len(data["positions"]) or colors.shape != (len(values), 4):
         return ["mesh scalar count must match the emitted triangle vertices"], None
@@ -503,8 +547,14 @@ def colorbar_record(colorbar: Any) -> dict[str, Any]:
     axis = colorbar.long_axis
     _, readings = _readings(colorbar)
     log = axis.get_scale() == "log"
+    try:
+        bands = _explicit_bands(colorbar)
+    except ValueError:
+        # colorbar_reasons already records the eligibility failure.
+        bands = None
     return {
         **_guide_geometry(colorbar),
+        "guide_bands": bands,
         **readings,
         "orientation": colorbar.orientation,
         "spacing": "proportional" if log else colorbar.spacing,

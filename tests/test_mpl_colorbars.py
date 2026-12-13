@@ -341,3 +341,47 @@ def test_explicit_empty_ticks_do_not_enable_autoticks():
     bar.set_ticks([])
     scene = compile_figure(f).scene
     assert not len(guide_plan(scene.color_scales[0], scene.colorbar_guides[0]).ticks)
+
+
+@pytest.mark.parametrize("spacing", ["uniform", "proportional"])
+@pytest.mark.parametrize("extend", ["neither", "both"])
+def test_explicit_guide_bands_do_not_quantize_a_log_image(spacing, extend):
+    from matplotlib.colors import LogNorm
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+    from gsp.protocol import ColorbarAxisTransform, ColorbarBodyKind
+    from gsp.protocol.color_mapping import guide_plan, inspect_scalar_color
+
+    f = Figure()
+    ax = f.subplots()
+    im = ax.imshow([[1.0, 10.0], [55.0, 100.0]], norm=LogNorm(1.0, 100.0), interpolation="nearest")
+    f.colorbar(im, boundaries=[1.0, 2.0, 10.0, 100.0], spacing=spacing, extend=extend)
+    scene = compile_figure(f).scene
+    (guide,) = scene.colorbar_guides
+    (bands,) = scene.contour_bands
+    (scale,) = scene.color_scales
+    assert guide.body.kind is ColorbarBodyKind.BANDS
+    assert guide.axis_transform is ColorbarAxisTransform.LINEAR
+    np.testing.assert_array_equal(bands.representatives, [1.5, 6.0, 55.0])
+    plan = guide_plan(scale, guide, bands=bands)
+    np.testing.assert_allclose(
+        plan.edges, np.linspace(0, 1, 4) if spacing == "uniform" else np.array([0, 1, 9, 99]) / 99
+    )
+    hit = inspect_scalar_color(scene.visuals[0], {scale.id: scale}, index=(0, 1))
+    assert hit.source_value == 10 and hit.band_ordinal is None
+    if extend == "both":
+        assert bands.low.representative == 0.5 and bands.high.representative == 100.5
+
+
+def test_mesh_rounded_log_endpoint_is_refused_even_when_colors_match():
+    from vispy2.mpl_bridge import SemanticImportError
+    from matplotlib.colors import LogNorm
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    f = Figure()
+    ax = f.subplots()
+    mesh = ax.pcolormesh([[np.nextafter(0.1, 0.0), 10.0], [55.0, 100.0]], norm=LogNorm(0.1, 100))
+    f.colorbar(mesh)
+    with pytest.raises(SemanticImportError, match="exterior sample"):
+        compile_figure(f)

@@ -126,18 +126,31 @@ Colours are prebaked from Matplotlib's current cmap/norm (no live colour scale).
 
 ### Colorbars and colour scales
 
-A stock single-panel `Colorbar` on any of the four sides (found through the public `mappable.colorbar` link) becomes a GSP `ColorbarGuide` on its mappable's panel. It is not a panel, and the colorbar axes is not drawn. Supported mappables include disc scatters, scalar images, segment collections, flat and Gouraud `tripcolor`, and flat `pcolor` and `pcolormesh`. The artist keeps its scalar values and binds to a GSP `ColorScale` with the same named colormap and Matplotlib's linear limits. Colours are not prebaked for these artists. GSP's canonical sampling (256 entries, `floor(x * 256)` clamped to the ends) is Matplotlib's own lookup for an unmodified 256-entry colormap, and clamping equals Matplotlib's default under/over colours (the end colours). The canonical LUT bytes differ from Matplotlib's by at most one unit (rounding). The guide keeps Matplotlib's ticks inside the range, its formatted tick labels (including explicit `ticks=`) and the colorbar label. Native placement, length and width follow the backend's colorbar reserve, so the panel layout differs from Matplotlib's stolen-axes geometry.
+A stock `Colorbar` becomes a guide of its mappable’s panel. The bridge preserves the resolved
+palette, scalar values, normalisation, extreme colours, tick readings and the side of the guide.
+Native layout measures the guide beside the plot, so panel geometry can differ from Matplotlib.
 
-A mesh colorbar requires `primitivevisual.scalar_color.v1`. The bridge verifies the emitted colours against Matplotlib and the GSP lookup before linking the guide. Each triangle vertex retains a scalar in `ScalarColorDomain.VERTEX`. Flat `tripcolor` repeats Matplotlib’s face value three times, including its average of point values. Gouraud `tripcolor` gathers point values in unmasked triangle order and interpolates the mapped colours. A flat quad repeats its value across six vertices. A triangulation mask omits whole triangles. Explicit `alpha=1` is supported. Recreate the scene to change linked mesh values, scale limits or colormaps. The retained primitive profile keeps its scalar encoding fixed.
+The bridge supports stock `Normalize`, `LogNorm` and `BoundaryNorm` with compatible listed or
+segmented colormaps, including reversed and resampled tables. It checks row selection at source
+precision before import. Scalar images retain masked and nonfinite texels. The guide supports
+uniform and proportional intervals, explicit boundaries on continuous mappables, inversion,
+triangular or rectangular ends, shrink, anchor, minor ticks and supported math labels. Filled
+contours carry their original interval representatives and face identities.
 
-Explicit refusals:
-- **Colormaps:** colormaps outside `gray`, `viridis`, `magma`, `plasma`, `inferno` and `cividis`, reversed or resampled colormaps, and custom under/over/bad colours.
-- **Normalisations:** non-linear or non-default norms (`LogNorm`, `TwoSlopeNorm`, `BoundaryNorm`, …).
-- **Values:** masked or NaN values (GSP has no missing-value encoding here), and translucent mappables.
-- **Colorbar forms:** shared or inverted colorbars, inward-facing ticks or labels, extensions, edges, added lines and minor ticks; tick offsets/multipliers; extra colorbar texts; and more than one colorbar per axes.
-- **Mappables:** colorbars for contours, meshes with painted edges and Gouraud quads. Matplotlib forms a Gouraud quad’s centre by averaging mapped colours, which generally differs from mapping an average scalar.
+Supported scalar mappables include disc scatters, scalar images, segment collections, supported
+filled contours, flat and Gouraud `tripcolor`, and flat `pcolor` and `pcolormesh`. Mesh guides
+require `primitivevisual.scalar_color.v1`. Each flat quad emits two triangles with one shared
+source cell ID. Gouraud triangles interpolate mapped colours and have no unique flat scalar
+reading. Hosts must advertise `gsp.color-plan@0.2` for the extended colour semantics.
 
-Scatter values update in place with the same limits. Colour-scaled image values are static, because GSP frame image updates accept RGBA8 only. The update is refused before any native change, so recreate the figure. Native pyplot maps views to panel axes and accepts only each colorbar's own axes callbacks.
+The bridge refuses arbitrary non-linear norms, ambiguous precision, unsupported masks outside
+scalar images, per-artist translucency, shared or multiple guides per axes, added guide lines,
+drawn interval edges, rotated tick labels, offset text, line-only contour guides, painted mesh
+edges and Gouraud quads. The latter average mapped colours at their centres.
+
+The retained pyplot update path keeps scalar mesh encodings fixed and accepts RGBA image
+updates only. Recompile for a changed scale, palette or masked image. GSP sessions with
+`scene.update.color_plan.v1` can replace a complete offscreen colour scene transactionally.
 
 ### Line completeness and category axes
 

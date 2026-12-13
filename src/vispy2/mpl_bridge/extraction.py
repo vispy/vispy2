@@ -280,6 +280,7 @@ class ArtistSnapshot:
     # Colorbar-linked scalars per point, texel, segment or emitted mesh vertex
     # and an immutable detached color scale.
     scalar_values: npt.NDArray[np.float64] | None = None
+    source_cell_ids: npt.NDArray[np.int64] | None = None
     scalar_valid: npt.NDArray[np.bool_] | None = None
     invalid_reasons: npt.NDArray[np.uint8] | None = None
     color_scale: ColorScale | None = None
@@ -3034,6 +3035,9 @@ def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[s
         count = len(data["positions"])
     elif kind == "segments":
         count = len(data["path_lengths"])
+    if not reasons and scale is not None and artist.colorbar.boundaries is not None:
+        guide_values = np.asarray(artist.colorbar._values)
+        reasons += check_scalar_mapping(artist, guide_values, scale, source=guide_values)
     extra = {"baked_scalar": False} if kind == "segments" else {}
     if kind == "image" and scale is not None and np.ma.is_masked(artist.get_array()):
         from gsp.protocol import ScalarInvalidReason
@@ -3075,6 +3079,10 @@ def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[s
             return reasons, data
         assert scale is not None
         found, values = mesh_scalar_values(artist, data, scale)
+        if not found and type(artist).__name__ in ("QuadMesh", "PolyQuadMesh"):
+            # Scalar QuadMesh emits the two halves of each visible cell in row-major order.
+            # TriMesh and PolyCollection do not retain the same source address space.
+            extra["source_cell_ids"] = _frozen(np.repeat(np.arange(len(values) // 6), 2), np.int64)
     else:
         found, values = scalar_values(artist, count)
         if not found and scale is not None:

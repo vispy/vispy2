@@ -310,3 +310,48 @@ def test_all_nan_markers_without_explicit_masks_stay_refused():
     f.subplots().plot([np.nan, np.nan], [1, 2], "ro")
     with pytest.raises(SemanticImportError, match="no finite marker positions"):
         compile_figure(f)
+
+
+def test_contour_rounding_can_change_diagonal_without_changing_directed_boundary():
+    from matplotlib.path import Path
+    from vispy2.mpl_bridge.extraction import _contour_filled
+    from vispy2.mpl_bridge.patches import fill_triangles
+
+    # A shallow corner reverses after float32 rounding. A fan from vertex 0
+    # fails but a different diagonal covers the complete polygon in both spaces.
+    ring = np.array([[0, 1.01], [1, 1.21 - 1e-8], [2, 1.41], [2, 3], [0, 3]])
+    f, cs = _build(levels=[1, 2])
+    cs.set_paths([Path(np.vstack([ring, ring[0]]), [1, 2, 2, 2, 2, 79])])
+
+    def determinants(points):
+        tri = points.reshape(-1, 3, 2)
+        return np.linalg.det(tri[:, 1:] - tri[:, :1])
+
+    _, fan = fill_triangles([ring])
+    assert min(determinants(fan.astype(np.float32).astype(np.float64))) < 0
+    reasons, data = _contour_filled(cs, f.axes[0])
+    assert not reasons
+    vertices = data["positions"]
+    assert data["contour_interval_lengths"] == (9,)
+    assert set(map(tuple, vertices)) == set(map(tuple, ring))
+    for dtype in (np.float32, np.float64):
+        areas = determinants(vertices.astype(dtype).astype(float))
+        assert np.all(areas > 0)
+        edges = ring.astype(dtype).astype(float)
+        assert areas.sum() == pytest.approx(
+            np.linalg.det(np.stack([edges, np.roll(edges, -1, axis=0)], axis=1)).sum(), abs=1e-12
+        )
+
+
+def test_alternate_contour_faces_refuse_aliases_unknown_points_and_boundary_changes():
+    from vispy2.mpl_bridge.extraction import _alternate_contour_faces
+
+    ring = np.array([[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
+    source = ring[[0, 1, 2, 0, 2, 3]]
+    native = ring[[0, 1, 3, 1, 2, 3]]
+    np.testing.assert_array_equal(_alternate_contour_faces([ring], source, native), native)
+    assert _alternate_contour_faces([ring], source, native[:3]) is None
+    assert _alternate_contour_faces([ring], source, ring[[0, 1, 3, 0, 2, 3]]) is None
+    assert _alternate_contour_faces([ring], source, native[::-1]) is None
+    assert _alternate_contour_faces([ring], source, native + 1) is None
+    assert _alternate_contour_faces([ring, np.array([[1.0 + 1e-9, 1.0]])], source, native) is None

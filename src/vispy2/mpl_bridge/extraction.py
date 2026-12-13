@@ -38,6 +38,7 @@ CPU and GPU artists are for the caller to decide.
 from __future__ import annotations
 
 import math
+from collections import Counter
 from dataclasses import dataclass, replace
 from numbers import Integral, Real
 from typing import TYPE_CHECKING, Any
@@ -1330,6 +1331,49 @@ def _contour_cycles(ring: Any) -> list[Any]:
     return cycles
 
 
+def _positive_contour_faces(vertices: np.ndarray) -> bool:
+    tri = vertices.reshape(-1, 3, 2)
+    a, b = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    areas = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+    return bool(np.all(np.isfinite(areas) & (areas > 0)))
+
+
+def _contour_boundary(vertices: np.ndarray) -> Counter:
+    """Cancel only opposing edges. Keep multiplicity and orientation, including holes."""
+    end = np.roll(vertices.reshape(-1, 3, 2), -1, axis=1).reshape(-1, 2)
+    edges = Counter((tuple(a), tuple(b)) for a, b in zip(vertices, end, strict=True))
+    return edges - Counter({(b, a): n for (a, b), n in edges.items()})
+
+
+def _alternate_contour_faces(
+    rings: list[np.ndarray], source: np.ndarray, native: np.ndarray
+) -> np.ndarray | None:
+    """Lift a verified native tessellation to the exact original ring coordinates.
+
+    A source diagonal can yield an inverted sliver after rounding even when all
+    rings are still simple. Accept a different diagonal only if the two oriented
+    triangulations have the same directed boundary, hence the same winding in
+    every region. Never snap source vertices, merge them or discard a face.
+    """
+    if source.shape != native.shape or not _positive_contour_faces(native):
+        return None
+    vertices = {tuple(p) for ring in rings for p in ring}
+    lookup = {tuple(np.asarray(p, dtype=np.float32)): p for p in vertices}
+    if len(lookup) != len(vertices):
+        return None
+    try:
+        lifted = np.asarray([lookup[tuple(p)] for p in native], dtype=np.float64)
+    except KeyError:
+        return None
+    if not _positive_contour_faces(lifted):
+        return None
+    if {tuple(p) for p in lifted} != {tuple(p) for p in source}:
+        return None
+    if _contour_boundary(lifted) != _contour_boundary(source):
+        return None
+    return lifted
+
+
 def _contour_filled(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     """Resolve opaque contour intervals using verified nonzero ring filling.
 
@@ -1410,11 +1454,11 @@ def _contour_filled(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         if found or bool(len(native)) != bool(len(triangles)):
             return ["filled contour topology changes at float32 precision"], {}
         if len(triangles):
-            source = triangles.reshape(-1, 3, 2)
-            target = source.astype(np.float32).astype(np.float64)
-            a, b = target[:, 1] - target[:, 0], target[:, 2] - target[:, 0]
-            if np.any(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0] <= 0):
-                return ["filled contour triangles collapse at float32 precision"], {}
+            if not _positive_contour_faces(triangles.astype(np.float32).astype(np.float64)):
+                alternate = _alternate_contour_faces(rings, triangles, native)
+                if alternate is None:
+                    return ["filled contour triangles collapse at float32 precision"], {}
+                triangles = alternate
             positions.append(triangles)
             rgba.append(np.tile(color, (len(triangles), 1)))
         lengths.append(len(triangles))

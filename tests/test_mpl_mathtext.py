@@ -19,7 +19,7 @@ from gsp.protocol import (  # noqa: E402
 
 from vispy2.mpl_bridge import mathtext  # noqa: E402
 from vispy2.mpl_bridge.mathtext import MathTextImportError  # noqa: E402
-from vispy2.mpl_bridge.semantic import SemanticImportError, compile_figure  # noqa: E402
+from vispy2.mpl_bridge.semantic import compile_figure  # noqa: E402
 
 HAS_REFERENCE = importlib.util.find_spec("gsp_matplotlib") is not None
 HAS_DATOVIZ = importlib.util.find_spec("gsp_datoviz") is not None
@@ -268,12 +268,15 @@ def test_tick_labels_keep_the_plain_unicode_path():
     assert guide.tick_spec == plain.tick_spec
 
 
-def test_math_colorbar_tick_labels_are_refused_by_code():
+def test_math_colorbar_tick_labels_preserve_markup():
     figure, ax = _figure()
     image = ax.imshow(np.arange(4.0).reshape(2, 2))
     figure.colorbar(image, ax=ax).set_ticks([0, 3], labels=["$a$", "$b$"])
-    with pytest.raises(SemanticImportError, match=mathtext.TICK_LABEL):
-        compile_figure(figure)
+    from gsp.protocol import TextMarkup
+
+    (guide,) = compile_figure(figure).scene.colorbar_guides
+    assert guide.tick_labels == ("$a$", "$b$")
+    assert guide.tick_label_markups == (TextMarkup.MATHTEXT, TextMarkup.MATHTEXT)
 
 
 def test_mplot3d_axis_labels_and_title_carry_mathtext():

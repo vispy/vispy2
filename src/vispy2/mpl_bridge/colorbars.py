@@ -114,11 +114,26 @@ def _guide_geometry(bar: Any) -> dict[str, Any]:
             float(lengths[1]),
             policy,
         )
+    minor = {}
+    for tick in bar.long_axis.get_minor_ticks():
+        first = bar.ticklocation in ("left", "bottom")
+        line = tick.tick1line if first else tick.tick2line
+        label = tick.label1 if first else tick.label2
+        if not tick.get_visible() or not line.get_visible():
+            continue
+        unit = bar.ax.figure.dpi / 72
+        if min(line.get_markersize(), line.get_markeredgewidth(), label.get_fontsize()) > 0:
+            minor = dict(
+                minor_tick_length_px=float(line.get_markersize() * unit),
+                minor_tick_width_px=float(line.get_markeredgewidth() * unit),
+                minor_tick_label_size_px=float(label.get_fontsize() * unit),
+            )
+        break
     return dict(
         ends=ends,
         anchor_fraction=anchor,
         style=ColorbarGuideStyle(
-            ramp_width_px=float(width), min_length_px=1.0, length_fraction=shrink
+            ramp_width_px=float(width), min_length_px=1.0, length_fraction=shrink, **minor
         ),
     )
 
@@ -137,7 +152,7 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     short_axis = cax.xaxis if vertical else cax.yaxis
     if axis.get_ticks_position() != side or axis.get_label_position() != side:
         reasons.append("colorbar ticks and label must face the placement side")
-    from matplotlib.colors import BoundaryNorm
+    from matplotlib.colors import BoundaryNorm, LogNorm
     from matplotlib.contour import ContourSet
 
     artist = colorbar.mappable
@@ -152,7 +167,10 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
             reasons.append("colorbar intervals differ from the contour source")
     elif colorbar.boundaries is not None or colorbar.values is not None:
         reasons.append("explicit colorbar boundaries/values are unsupported")
-    if (contour or bins) and colorbar.spacing == "uniform":
+    if type(colorbar.norm) is LogNorm:
+        if axis.get_scale() != "log" or colorbar.vmin <= 0:
+            reasons.append("LogNorm guide requires a positive logarithmic axis")
+    elif (contour or bins) and colorbar.spacing == "uniform":
         edges = np.asarray(artist.levels if contour else colorbar.norm.boundaries, dtype=np.float64)
         # Uniform source guides interpolate data positions between equally spaced edges.
         # Check the resolved transform, including interior positions, before transport.
@@ -176,8 +194,8 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
         reasons.append("translucent colorbar ramp is unsupported")
     if colorbar.spacing not in ("uniform", "proportional") or not _opaque(colorbar.alpha):
         reasons.append("unsupported spacing or translucent colorbars are unsupported")
-    if not cax.get_visible() or len(axis.get_minorticklocs()):
-        reasons.append("hidden colorbar or colorbar minor ticks are unsupported")
+    if not cax.get_visible():
+        reasons.append("hidden colorbar")
     if any(
         type(child).__name__ not in _COLORBAR_CHILD_TYPES
         for child in cax.get_children()
@@ -241,7 +259,13 @@ def _byte_colors(values: Any) -> np.ndarray:
 def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
     """Snapshot the resolved stock mapping without retaining mutable Matplotlib state."""
     import matplotlib
-    from matplotlib.colors import LinearSegmentedColormap, ListedColormap, Normalize, BoundaryNorm
+    from matplotlib.colors import (
+        LinearSegmentedColormap,
+        ListedColormap,
+        Normalize,
+        BoundaryNorm,
+        LogNorm,
+    )
     from gsp.protocol import (
         BoundaryNormalize,
         ColorbarExtend,
@@ -250,6 +274,7 @@ def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
         ColorScale,
         ExtremeColors,
         LinearNormalize,
+        LogNormalize,
         ListedPalette,
     )
 
@@ -258,8 +283,8 @@ def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
         return ["unsupported custom colormap implementation"], None
     if not 1 <= cmap.N <= 65536:
         return ["colorbar table must contain 1 to 65536 colors"], None
-    if type(norm) not in (Normalize, BoundaryNorm):
-        return ["only linear Normalize colorbars are supported"], None
+    if type(norm) not in (Normalize, BoundaryNorm, LogNorm):
+        return ["only linear Normalize, LogNorm and BoundaryNorm colorbars are supported"], None
     vmin, vmax = norm.vmin, norm.vmax
     if vmin is None or vmax is None or not np.isfinite([vmin, vmax]).all() or vmin >= vmax:
         return ["colour limits must be finite with vmin < vmax"], None
@@ -288,7 +313,7 @@ def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
     extremes = ExtremeColors(
         under=special(under, rows[0]), over=special(over, rows[-1]), bad=special(bad, [0] * 4)
     )
-    normalize: BoundaryNormalize | LinearNormalize
+    normalize: BoundaryNormalize | LinearNormalize | LogNormalize
     if type(norm) is BoundaryNorm:
         edges = np.asarray(norm.boundaries, dtype=np.float64)
         if (
@@ -304,6 +329,12 @@ def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
             clip=bool(norm.clip),
             extend=ColorbarExtend(norm.extend),
         )
+    elif type(norm) is LogNorm:
+        if vmin <= 0 or not np.log10(vmin) < np.log10(vmax):
+            return [
+                "logarithmic domain must remain positive and distinct at scalar precision"
+            ], None
+        normalize = LogNormalize(float(vmin), float(vmax), clip=bool(norm.clip))
     else:
         normalize = LinearNormalize(float(vmin), float(vmax), clip=bool(norm.clip))
     return [], ColorScale(
@@ -321,7 +352,7 @@ def check_scalar_mapping(
     """Validate original precision and resolved row colors before promoting to binary64."""
     from gsp.protocol.color_mapping import map_scalar_values, palette_lut
 
-    from gsp.protocol import BoundaryNormalize
+    from gsp.protocol import BoundaryNormalize, LogNormalize
 
     raw = np.asarray(artist.get_array()).ravel()
     samples = np.asarray(values, dtype=np.float64).ravel()
@@ -353,7 +384,26 @@ def check_scalar_mapping(
             ):
                 return ["source BoundaryNorm differs from emitted palette rows"]
             continue
-        v = (chunk - scale.normalize.vmin) / (scale.normalize.vmax - scale.normalize.vmin)
+        if isinstance(scale.normalize, LogNormalize):
+            norm = scale.normalize
+            bad = (chunk <= 0) & (not norm.clip)
+            if not np.array_equal(np.ma.getmaskarray(artist.norm(original)), bad):
+                return ["logarithmic source validity differs at scalar precision"]
+            if not np.allclose(
+                artist.to_rgba(original), map_scalar_values(chunk, scale), rtol=0, atol=1 / 255
+            ):
+                return ["logarithmic colors differ at scalar precision"]
+            u = u[~bad]
+            chunk = chunk[~bad]
+            original = original[~bad]
+            low, high = np.log10(norm.vmin), np.log10(norm.vmax)
+            v = (np.log10(np.where(chunk > 0, chunk, norm.vmin)) - low) / (high - low)
+            if not norm.clip and (
+                np.any((chunk < norm.vmin) != (u < 0)) or np.any((chunk > norm.vmax) != (u > 1))
+            ):
+                return ["logarithmic source rounds an exterior sample onto an endpoint"]
+        else:
+            v = (chunk - scale.normalize.vmin) / (scale.normalize.vmax - scale.normalize.vmin)
         if scale.normalize.clip:
             v = np.clip(v, 0.0, 1.0)
 
@@ -447,48 +497,67 @@ def mesh_scalar_values(
 
 
 def colorbar_record(colorbar: Any) -> dict[str, Any]:
-    """Ticks inside the colour range with Matplotlib's own labels, plus the axis label.
+    """Capture source readings and effective transform independently of normalization."""
+    from gsp.protocol import ColorbarAxisTransform
 
-    Labels are the strings Matplotlib draws (plain readings normalize ``\\$``); the source
-    artists are not changed.
-    """
-    vmin, vmax = colorbar.vmin, colorbar.vmax
     axis = colorbar.long_axis
-    locations = axis.get_majorticklocs()
-    _, labels, label, markup = _readings(colorbar)
-    pairs = [
-        (float(t), text) for t, text in zip(locations, labels, strict=True) if vmin <= t <= vmax
-    ]
+    _, readings = _readings(colorbar)
+    log = axis.get_scale() == "log"
     return {
         **_guide_geometry(colorbar),
+        **readings,
         "orientation": colorbar.orientation,
-        "spacing": colorbar.spacing,
+        "spacing": "proportional" if log else colorbar.spacing,
+        "axis_transform": ColorbarAxisTransform.LOG if log else ColorbarAxisTransform.LINEAR,
         "inverted": bool(axis.get_inverted()),
         "placement": colorbar.ticklocation,
-        "ticks": tuple(t for t, _ in pairs),
-        "tick_labels": tuple(text for _, text in pairs),
-        "label": label,
         "label_position": guide_label_position(axis),
-        "label_markup": markup,
     }
 
 
-def _readings(colorbar: Any) -> tuple[list[str], list[str], str, Any]:
-    """Refusals, drawn tick labels, label display string and GSP label markup (M5).
-
-    The label takes MATHTEXT as Matplotlib reads it; tick labels stay on the plain path.
-    A refused reading falls back to the source strings, which the refusal keeps unused.
-    """
+def _readings(colorbar: Any) -> tuple[list[str], dict[str, Any]]:
+    """Read only visible in-body marks and preserve mixed plain and math labels."""
+    from .mathtext import MathTextImportError, source_text
     from gsp.protocol import TextMarkup
 
-    from .mathtext import MathTextImportError, plain_tick_label, source_text
-
     axis = colorbar.long_axis
-    artists = axis.get_majorticklabels()
+    reasons = []
+    readings = {}
     try:
-        ticks = [plain_tick_label(label, "colorbar tick label") for label in artists]
-        label, markup = source_text(axis.label, "colorbar label", axis.label.get_text())
-        return [], ticks, label, markup
-    except MathTextImportError as error:
-        raw = [label.get_text() for label in artists]
-        return [str(error)], raw, axis.label.get_text(), TextMarkup.PLAIN
+        readings["label"], readings["label_markup"] = source_text(axis.label, "colorbar label")
+    except MathTextImportError as exc:
+        reasons.append(str(exc))
+        readings.update(label=axis.label.get_text(), label_markup=TextMarkup.PLAIN)
+    first = colorbar.ticklocation in ("left", "bottom")
+    for minor in (False, True):
+        ticks = axis.get_minor_ticks() if minor else axis.get_major_ticks()
+        locs = axis.get_minorticklocs() if minor else axis.get_majorticklocs()
+        values = []
+        labels = []
+        modes = []
+        for tick, value in zip(ticks, locs, strict=True):
+            if not tick.get_visible() or not colorbar.vmin <= value <= colorbar.vmax:
+                continue
+            line = tick.tick1line if first else tick.tick2line
+            label = tick.label1 if first else tick.label2
+            if not line.get_visible() and not label.get_visible():
+                continue
+            if not line.get_visible():
+                reasons.append("label without colorbar tick mark")
+            text = ""
+            mode = TextMarkup.PLAIN
+            if label.get_visible():
+                if label.get_rotation() != 0:
+                    reasons.append("rotated colorbar tick labels are unsupported")
+                try:
+                    text, mode = source_text(label, "colorbar tick label")
+                except MathTextImportError as exc:
+                    reasons.append(str(exc))
+            values.append(float(value))
+            labels.append(text)
+            modes.append(mode)
+        prefix = "minor_" if minor else ""
+        readings[prefix + "ticks"] = tuple(values)
+        readings[prefix + "tick_labels"] = tuple(labels)
+        readings[prefix + "tick_label_markups"] = tuple(modes)
+    return reasons, readings

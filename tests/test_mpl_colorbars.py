@@ -70,17 +70,11 @@ def test_scatter_and_image_keep_scalar_values_scales_and_guides():
     ("image_kw", "reason"),
     [
         ({"alpha": 0.5}, "translucent"),
-        # A log colorbar also has minor ticks; either refusal is correct.
-        ({"vmin": None, "vmax": None, "norm": "log"}, "linear Normalize|minor ticks"),
     ],
 )
 def test_unsupported_colour_scales_are_refused(image_kw, reason):
     from vispy2.mpl_bridge import compile_figure
 
-    if image_kw.get("norm") == "log":
-        from matplotlib.colors import LogNorm
-
-        image_kw = {"norm": LogNorm(0.1, 2), "vmin": None, "vmax": None}
     figure = _figure(lambda f, a: _scatter_and_image(f, a, image_kw=image_kw))
     with pytest.raises(Exception, match=reason):
         compile_figure(figure)
@@ -215,7 +209,6 @@ def test_colorbar_must_belong_only_to_its_mappable_axes(side, shared):
     ("change", "reason"),
     [
         (lambda bar: bar.ax.set_xscale("symlog"), "linear Normalize"),
-        (lambda bar: bar.minorticks_on(), "minor ticks"),
         (lambda bar: bar.ax.set_ylabel("other"), "titles and texts"),
         (lambda bar: bar.ax.xaxis.tick_top(), "placement side"),
     ],
@@ -293,3 +286,58 @@ def test_extension_geometry_and_semantics(extend, rect, kind):
     bar.ax.add_patch(PathPatch(bar._extend_patches[0].get_path()))
     with pytest.raises(SemanticImportError, match="extra artists"):
         compile_figure(f)
+
+
+@pytest.mark.parametrize("clip", [True, False])
+def test_log_source_ticks_extremes_and_nonpositive_values(clip):
+    from matplotlib.figure import Figure
+    import matplotlib
+    from matplotlib.colors import LogNorm
+    from vispy2.mpl_bridge import compile_figure
+    from gsp.protocol.color_mapping import guide_plan, map_scalar_values
+    from gsp.protocol import TextMarkup
+
+    f = Figure()
+    ax = f.subplots()
+    cm = matplotlib.colormaps["Blues"].with_extremes(under="red", over="lime", bad="magenta")
+    data = np.array([[-1.0, 0.0, 0.01, 0.1], [1.0, 10.0, 100.0, 200.0]])
+    image = ax.imshow(data, interpolation="nearest", norm=LogNorm(0.1, 100, clip=clip), cmap=cm)
+    f.colorbar(image)
+    scene = compile_figure(f).scene
+    (scale,) = scene.color_scales
+    (bar,) = scene.colorbar_guides
+    np.testing.assert_allclose(map_scalar_values(data, scale), image.to_rgba(data), atol=1 / 255)
+    assert bar.axis_transform.value == "log" and bar.minor_ticks
+    assert all(m == TextMarkup.MATHTEXT for m in bar.tick_label_markups)
+    plan = guide_plan(scale, bar)
+    np.testing.assert_allclose(plan.positions, np.linspace(0, 1, 4), atol=1e-14)
+    np.testing.assert_allclose(plan.minor_positions, (np.log10(bar.minor_ticks) + 1) / 3)
+
+
+def test_log_contour_axis_overrides_uniform_spacing():
+    from matplotlib.figure import Figure
+    from matplotlib.colors import LogNorm
+    from vispy2.mpl_bridge import compile_figure
+    from gsp.protocol.color_mapping import guide_plan
+
+    f = Figure()
+    ax = f.subplots()
+    obj = ax.contourf([[1, 100], [1, 100]], levels=[1, 2, 10, 100], norm=LogNorm(1, 100))
+    f.colorbar(obj, spacing="uniform")
+    scene = compile_figure(f).scene
+    (guide,) = scene.colorbar_guides
+    plan = guide_plan(scene.color_scales[0], guide, bands=scene.contour_bands[0])
+    np.testing.assert_allclose(plan.edges, np.log10(obj.levels) / 2)
+
+
+def test_explicit_empty_ticks_do_not_enable_autoticks():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+    from gsp.protocol.color_mapping import guide_plan
+
+    f = Figure()
+    ax = f.subplots()
+    bar = f.colorbar(ax.imshow([[0.0, 1.0], [2.0, 3.0]], interpolation="nearest"))
+    bar.set_ticks([])
+    scene = compile_figure(f).scene
+    assert not len(guide_plan(scene.color_scales[0], scene.colorbar_guides[0]).ticks)

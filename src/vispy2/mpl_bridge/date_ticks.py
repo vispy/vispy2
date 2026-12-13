@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from datetime import date, timezone
+from functools import partial
 from typing import Any, Iterator
 from zoneinfo import ZoneInfo
 
@@ -25,6 +26,38 @@ def is_date_axis(axis: Any) -> bool:
 def _timezone(value: Any, source_id: str) -> None:
     if value is not None and type(value) not in (timezone, ZoneInfo):
         raise SemanticImportError(f"{source_id}: unsupported date timezone")
+
+
+def _fixed_labels(fmt: Any) -> bool:
+    """Qualify labels supplied by set_ticks without running user callbacks."""
+    from matplotlib import ticker
+    from matplotlib.axis import Axis
+
+    if type(fmt) is ticker.NullFormatter:
+        return True
+    if type(fmt) is ticker.FixedFormatter:
+        return (
+            type(fmt.offset_string) is str
+            and type(fmt.seq) in (list, tuple, np.ndarray)
+            and (type(fmt.seq) is not np.ndarray or fmt.seq.ndim == 1)
+            and all(type(label) in (str, np.str_) for label in fmt.seq)
+        )
+    if type(fmt) is ticker.FuncFormatter:
+        func = fmt.func
+        return (
+            type(func) is partial
+            and type(fmt.offset_string) is str
+            and func.func is Axis._format_with_dict  # noqa: SLF001
+            and len(func.args) == 1
+            and type(func.args[0]) is dict
+            and not func.keywords
+            and all(
+                type(key) in (int, float, np.int32, np.int64, np.float32, np.float64)
+                and type(label) in (str, np.str_)
+                for key, label in func.args[0].items()
+            )
+        )
+    return False
 
 
 def check_date_axis(axis: Any, source_id: str) -> None:
@@ -50,7 +83,12 @@ def check_date_axis(axis: Any, source_id: str) -> None:
         or type(axis.get_minor_formatter()) is not ticker.NullFormatter
     ):
         raise SemanticImportError(f"{source_id}: unsupported date minor ticks")
-    if type(fmt) not in (dates.DateFormatter, dates.AutoDateFormatter, dates.ConciseDateFormatter):
+    fixed_labels = _fixed_labels(fmt)
+    if not fixed_labels and type(fmt) not in (
+        dates.DateFormatter,
+        dates.AutoDateFormatter,
+        dates.ConciseDateFormatter,
+    ):
         raise SemanticImportError(f"{source_id}: unsupported date formatter")
     # Include added methods, e.g. AutoDateFormatter probes _get_unit even
     # though FixedLocator does not define it.
@@ -88,14 +126,18 @@ def check_date_axis(axis: Any, source_id: str) -> None:
         type(locs) is not np.ndarray
         or locs.ndim != 1
         or locs.dtype.kind not in "iuf"
-        or not locs.size
         or not np.isfinite(locs).all()
-        or (locator.nbins is not None and type(locator.nbins) is not int)
+        or (locator.nbins is not None and (type(locator.nbins) is not int or locator.nbins < 2))
     ):
         raise SemanticImportError(f"{source_id}: expected finite fixed date ticks")
+    if not locs.size and type(fmt) is dates.ConciseDateFormatter:
+        raise SemanticImportError(f"{source_id}: concise date formatting requires ticks")
     if getattr(fmt, "_usetex", False) is not False:
         raise SemanticImportError(f"{source_id}: unsupported TeX date formatting")
-    if type(fmt) is dates.DateFormatter:
+    if fixed_labels:
+        tz = axis.get_units()
+        valid = True
+    elif type(fmt) is dates.DateFormatter:
         tz = fmt.tz
         valid = type(fmt.fmt) is str
     else:

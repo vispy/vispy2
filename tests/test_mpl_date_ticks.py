@@ -215,3 +215,129 @@ def test_pending_conversion_never_calls_custom_datetime_behavior(case):
     with pytest.raises(SemanticImportError, match="unsupported date"):
         compile_figure(figure)
     assert not calls
+
+
+@pytest.mark.parametrize("dimension", ["x", "y"])
+@pytest.mark.parametrize("formatter", ["set_ticks", "fixed", "null"])
+def test_fixed_date_labels_preserve_source_and_navigation(dimension, formatter):
+    figure = Figure()
+    ax = figure.subplots()
+    zone = dt.timezone(dt.timedelta(hours=-7))
+    days = [dt.datetime(2024, 1, d, tzinfo=zone) for d in (1, 11, 21)]
+    coords = (days, [1, 3, 2])
+    (line,) = ax.plot(*(coords if dimension == "x" else coords[::-1]))
+    axis = getattr(ax, dimension + "axis")
+    labels = ["first", "middle", "last"]
+    axis.set_ticks(days, labels=labels)
+    if formatter == "fixed":
+        axis.set_major_formatter(ticker.FixedFormatter(labels))
+    elif formatter == "null":
+        axis.set_major_formatter(ticker.NullFormatter())
+        labels = ["", "", ""]
+    if dimension == "x" and formatter != "null":
+        ax.tick_params("x", rotation=45, rotation_mode="xtick")
+    locator, fmt = axis.get_major_locator(), axis.get_major_formatter()
+    original = line.get_xydata().copy()
+    before = vars(fmt).copy()
+    canvas = figure.canvas
+    specs = []
+    for limits in (days[::-2], days[:2]):
+        getattr(ax, f"set_{dimension}lim")(*limits)
+        result = compile_figure(figure)
+        guide = next(g for g in result.scene.axis_guides if g.id.endswith(":" + dimension))
+        specs.append(guide.tick_spec)
+        assert guide.tick_spec.explicit_values == tuple(dates.date2num(days))
+        assert guide.tick_spec.explicit_labels == tuple(labels)
+        # NullFormatter leaves Text visibility enabled; the explicit strings are empty.
+        assert guide.tick_labels_visible
+        if dimension == "x" and formatter != "null":
+            assert guide.tick_label_rotation_rad == pytest.approx(np.pi / 4)
+        np.testing.assert_array_equal(result.scene.visuals[0].positions, original)
+        assert axis.get_major_locator() is locator
+        assert axis.get_major_formatter() is fmt
+        assert vars(fmt) == before
+        assert figure.canvas is canvas
+    assert specs[0] == specs[1]
+
+
+@pytest.mark.parametrize("nbins", [None, 3])
+def test_dates_with_empty_fixed_ticks_keep_data_and_no_ticks(nbins):
+    figure, ax, _ = _line()
+    original = ax.lines[0].get_xydata().copy()
+    ax.xaxis.set_major_locator(ticker.FixedLocator([], nbins=nbins))
+    ax.xaxis.set_major_formatter(dates.DateFormatter("%Y"))
+    result = compile_figure(figure)
+    guide = next(g for g in result.scene.axis_guides if g.id.endswith(":x"))
+    assert guide.tick_spec.kind is TickSpecKind.NONE
+    np.testing.assert_array_equal(result.scene.visuals[0].positions, original)
+
+
+@pytest.mark.parametrize(
+    "case", ["callback", "lookup", "sequence", "scalar-array", "offset", "override"]
+)
+def test_fixed_date_labels_reject_custom_behavior_before_dispatch(case):
+    from functools import partial
+
+    from matplotlib.axis import Axis
+
+    figure, ax, days = _line()
+    ax.set_xticks(days, labels=["a"] * len(days))
+    calls = []
+
+    def poison(*args, **kwargs):
+        calls.append(True)
+        raise AssertionError("unexpected date label callback")
+
+    class CustomLabel(str):
+        __str__ = poison
+
+    if case == "callback":
+        fmt = ticker.FuncFormatter(poison)
+    elif case == "lookup":
+        fmt = ticker.FuncFormatter(partial(Axis._format_with_dict, {0: CustomLabel("bad")}))
+    elif case == "sequence":
+        fmt = ticker.FixedFormatter([CustomLabel("bad")])
+    elif case == "scalar-array":
+        fmt = ticker.FixedFormatter(["safe"])
+    elif case == "offset":
+        fmt = ticker.FixedFormatter(["safe"])
+        fmt.offset_string = CustomLabel("bad")
+    else:
+        fmt = ticker.NullFormatter()
+        fmt.format_ticks = poison
+    ax.xaxis.set_major_formatter(fmt)
+    if case == "scalar-array":
+        fmt.seq = np.array("bad")
+    with pytest.raises(SemanticImportError, match="date formatter|overridden date"):
+        compile_figure(figure)
+    assert not calls
+
+
+@pytest.mark.parametrize("formatter", ["lookup", "fixed"])
+def test_fixed_date_label_offsets_remain_unsupported(formatter):
+    figure, ax, days = _line()
+    ax.set_xticks(days, labels=["a"] * len(days))
+    if formatter == "fixed":
+        ax.xaxis.set_major_formatter(ticker.FixedFormatter(["a"] * len(days)))
+    ax.xaxis.get_major_formatter().set_offset_string("+2024")
+    with pytest.raises(SemanticImportError, match="offset/scientific"):
+        compile_figure(figure)
+
+
+@pytest.mark.parametrize("nbins", [None, 3])
+def test_empty_concise_fixed_dates_are_rejected_before_layout(nbins):
+    figure, ax, _ = _line()
+    locator = ticker.FixedLocator([], nbins=nbins)
+    ax.xaxis.set_major_locator(locator)
+    ax.xaxis.set_major_formatter(dates.ConciseDateFormatter(locator, show_offset=False))
+    with pytest.raises(SemanticImportError, match="concise date formatting requires ticks"):
+        compile_figure(figure)
+
+
+def test_invalid_fixed_date_nbins_are_rejected_before_layout():
+    figure, ax, days = _line()
+    ax.set_xticks(days)
+    ax.xaxis.set_major_formatter(dates.DateFormatter("%Y"))
+    ax.xaxis.get_major_locator().nbins = 0
+    with pytest.raises(SemanticImportError, match="finite fixed date ticks"):
+        compile_figure(figure)

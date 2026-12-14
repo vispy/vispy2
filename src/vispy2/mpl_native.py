@@ -591,7 +591,16 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
                 "mpl.text.panel_clip_axes_text.capability.missing: unclipped axes-fraction "
                 "text requires LayoutCapability.panel_clip_axes_text"
             )
+    from gsp.protocol.plot_tracks import PlotTrackLayoutV1
+    from gsp.scene import require_plot_track_support
+
     layout = scene.panel_layout
+    if isinstance(layout, PlotTrackLayoutV1):
+        try:
+            require_plot_track_support(scene, host.capabilities)
+        except (ValueError, TypeError) as error:
+            raise SemanticImportError(str(error)) from error
+        return compiled
     if not layout.aligned_grids or host.capabilities.supports_extension(
         LAYOUT_ALIGNED_RESERVES_CAPABILITY
     ):

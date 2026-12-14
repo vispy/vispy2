@@ -125,6 +125,10 @@ class CompiledFigure:
     adaptations: tuple[Any, ...] = ()
 
 
+class _NonalternatingBoundaries(SemanticImportError):
+    """Start and end events cannot be alternated into independent grid cells."""
+
+
 def _reject(message: str) -> Never:
     raise SemanticImportError(message)
 
@@ -855,8 +859,21 @@ def _static_locator(ax: Any) -> bool:
     from mpl_toolkits.axes_grid1.axes_size import AxesX, AxesY, Fixed, Scaled
 
     locator = ax.get_axes_locator()
-    owner = getattr(getattr(locator, "func", None), "__self__", None)
-    if not (isinstance(locator, functools.partial) and isinstance(owner, Divider)):
+    from types import MethodType
+    from mpl_toolkits.axes_grid1.axes_divider import (
+        AxesDivider,
+        SubplotDivider,
+        HBoxDivider,
+        VBoxDivider,
+    )
+
+    if type(locator) is not functools.partial or type(locator.func) is not MethodType:
+        return False
+    owner = locator.func.__self__
+    if not any(
+        type(owner) is cls
+        for cls in (Divider, AxesDivider, SubplotDivider, HBoxDivider, VBoxDivider)
+    ):
         return False
     # Only static size arithmetic: label-driven sizes (make_axes_area_auto_adjustable)
     # and fixed-aspect axes (whose equal-size intent native reserves cannot keep) stay
@@ -1871,7 +1888,7 @@ def _allocations(
         ends = cluster([a.bounds[offset] + a.bounds[offset + 2] for a in axes])
         events = sorted([(v, 0) for v in starts] + [(v, 1) for v in ends])
         if len(starts) != len(ends) or [k for _, k in events] != [0, 1] * len(starts):
-            _reject(
+            raise _NonalternatingBoundaries(
                 "axes must share a common grid-line partition; spans must start and end on shared cell edges and overlaps are unsupported"
             )
         assignments: dict[str, tuple[int, int]] = {}
@@ -3224,6 +3241,12 @@ def compile_figure(source: Any) -> CompiledFigure:
 
     if type(source) is not Figure:
         _reject("compile_figure requires a stock top-level matplotlib Figure")
+    from . import plot_tracks as capture_shape
+
+    try:
+        trusted_shape = capture_shape.before_getters(source)
+    except ValueError as exc:
+        _reject(f"unsupported divider locator: {exc}")
     from .mplot3d import compile_mplot3d_figure, is_mplot3d_figure
 
     if is_mplot3d_figure(source):
@@ -3261,14 +3284,28 @@ def compile_figure(source: Any) -> CompiledFigure:
         background = figure_background_rgba(source)
         # Twins share the host allocation, including script-set single-panel margins.
         grid_snapshot = axes2.snapshot_without_twins(snapshot)
-        allocations, source_grids, outer_grid = _allocations(
-            grid_snapshot,
-            single_grid=any(
-                (a.static is not None and a.static.curved_guides)
-                or (not source.axes[a.source_index].axison and a.bounds != (0.0, 0.0, 1.0, 1.0))
-                for a in grid_snapshot.axes
-            ),
-        )
+        shape = None
+        try:
+            allocations, source_grids, outer_grid = _allocations(
+                grid_snapshot,
+                single_grid=any(
+                    (a.static is not None and a.static.curved_guides)
+                    or (not source.axes[a.source_index].axison and a.bounds != (0.0, 0.0, 1.0, 1.0))
+                    for a in grid_snapshot.axes
+                ),
+            )
+        except _NonalternatingBoundaries:
+            if trusted_shape is None:
+                raise
+            try:
+                shape = capture_shape.inspect(source)
+            except ValueError as exc:
+                _reject(f"unsupported plot tracks: {exc}")
+            if shape != trusted_shape:
+                _reject("source divider changed during draw")
+            allocations = {a.id: a.bounds for a in grid_snapshot.axes}
+            source_grids = ()
+            outer_grid = None
         if not source_grids and len(grid_snapshot.axes) == 1:
             # A single axes keeps the whole canvas as its panel; margins the script set
             # (subplots_adjust) become a 1x1 aligned grid's lower bounds (named_colors).
@@ -3280,7 +3317,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                 source_grids = (single,)
         touching = _touching_axes(source, colorbars)
         figure_title = import_figure_title(source, snapshot.height_px, snapshot.dpi)
-        if figure_title is not None:
+        if figure_title is not None and shape is None:
             band = figure_title.band_fraction
             allocations = {key: below_band(value, band) for key, value in allocations.items()}
         adaptations: list[Any] = []
@@ -3303,7 +3340,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                     "figure",
                 )
             )
-        if figure_title is not None:
+        if figure_title is not None and shape is None:
             report.append(
                 SemanticDiagnostic(
                     "native-figure-title",
@@ -3404,7 +3441,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                 views.append(
                     View2D(view_id, panel_id, axis.xlim, axis.ylim, **(fields or {}), **scales)
                 )
-            if ax.get_axes_locator() is not None and twin is None:
+            if shape is None and ax.get_axes_locator() is not None and twin is None:
                 report.append(
                     SemanticDiagnostic(
                         "native-divider-locator",
@@ -4239,10 +4276,27 @@ def compile_figure(source: Any) -> CompiledFigure:
             )
             if slots > _GRID_VISUAL_BUDGET:
                 _reject(f"panel grid needs {slots} visual slots, budget is {_GRID_VISUAL_BUDGET}")
+        if shape:
+            if figure_title is None:
+                _reject("plot tracks require a plain centered title")
+            font_px = float(source._suptitle.get_fontsize()) * snapshot.dpi / 72
+            guide = figure_title.guide
+            figure_title = replace(
+                figure_title, guide=replace(guide, style=replace(guide.style, font_size_px=font_px))
+            )
+            try:
+                layout, guides = capture_shape.build(source, shape, panels, guides, snapshot.dpi)
+            except ValueError as exc:
+                _reject(f"unsupported plot tracks: {exc}")
+            report[1] = SemanticDiagnostic(
+                "plot-tracks", "Fixed and scalable plot tracks with measured reserves."
+            )
+        else:
+            layout = ExplicitPanelLayoutV1(tuple(placements), aligned_grids=aligned_grids)
         scene = Scene(
             "mpl:semantic-figure",
             tuple(panels),
-            ExplicitPanelLayoutV1(tuple(placements), aligned_grids=aligned_grids),
+            layout,
             visuals=tuple(visuals),
             views2d=tuple(views),
             attachments=tuple(attachments),
@@ -4261,4 +4315,9 @@ def compile_figure(source: Any) -> CompiledFigure:
             ),
             background_rgba=background,
         )
+        if shape:
+            try:
+                capture_shape.check(source, scene)
+            except ValueError as exc:
+                _reject(f"unsupported plot tracks: {exc}")
         return CompiledFigure(scene, tuple(report), tuple(adaptations))

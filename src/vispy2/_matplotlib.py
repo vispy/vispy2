@@ -39,6 +39,9 @@ def use_matplotlib_backend(
     if "matplotlib.pyplot" in sys.modules:
         raise RuntimeError("select the native backend before importing matplotlib.pyplot")
     from . import mpl_native
+    from .mpl_bridge import plot_tracks
+
+    plot_tracks.activate()
 
     mpl_native.configure(path_rendering=options, warn_dense_lines=warn_dense_lines)
     matplotlib.use("module://vispy2.mpl_native")

@@ -919,3 +919,68 @@ def test_separate_label_requires_free_side_and_safe_title():
     ax.set_title("inside", y=1.0, pad=-14)
     with pytest.raises(SemanticImportError, match="manual title placement"):
         compile_figure(figure)
+
+
+@pytest.mark.parametrize("top_ticks", [True, False])
+def test_split_or_relocated_x_axis_preserves_each_painted_spine_once(top_ticks):
+    fig, ax = _figure()
+    ax.plot(X, X)
+    ax.set_xlabel("distance")
+    ax.xaxis.set_label_position("top")
+    if top_ticks:
+        ax.xaxis.tick_top()
+    ax.spines["right"].set_color("red")
+    ax.spines["right"].set_linewidth(2)
+    ax.spines["right"].set_linestyle("--")
+    guides = compile_figure(fig).scene.axis_guides
+    assert len(guides) == 4
+    assert {g.side for g in guides} == set(AxisSide)
+    frame = [g for g in guides if g.id.endswith(":spine")]
+    assert len(frame) == 1 + top_ticks
+    for g in frame:
+        assert g.converter is not None and g.spine_visible and g.label_text is None
+        assert (
+            not g.grid_visible
+            and not g.minor_grid_visible
+            and not g.tick_labels_visible
+            and not g.tick_marks_visible
+        )
+        assert g.tick_spec.kind is TickSpecKind.NONE
+    right = next(g for g in frame if g.side is AxisSide.RIGHT)
+    assert right.style.spine_dash is not None
+    assert right.style.spine_width_px == pytest.approx(2 * fig.dpi / 72)
+    assert tuple(right.style.spine_rgba) == (1, 0, 0, 1)
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"visible": False}, {"linewidth": 0}, {"alpha": 0}, {"linestyle": "none"}]
+)
+def test_unpainted_spine_is_never_added(kwargs):
+    fig, ax = _figure()
+    ax.plot(X, X)
+    ax.xaxis.tick_top()
+    ax.spines["right"].set(**kwargs)
+    guides = compile_figure(fig).scene.axis_guides
+    assert AxisSide.RIGHT not in {g.side for g in guides}
+    assert AxisSide.BOTTOM in {g.side for g in guides}
+
+
+def test_spine_only_guide_does_not_replace_a_bounded_edge():
+    fig, ax = _figure()
+    ax.plot(X, X)
+    ax.xaxis.tick_top()
+    ax.spines["right"].set_bounds(1, 2)
+    with pytest.raises(SemanticImportError, match="right spine bounds"):
+        compile_figure(fig)
+
+
+def test_relocated_guide_refuses_custom_transformed_spines():
+    from matplotlib.transforms import Affine2D
+
+    fig, ax = _figure()
+    ax.plot(X, X)
+    ax.xaxis.tick_top()
+    s = ax.spines["right"]
+    s.set_transform(s.get_transform() + Affine2D().translate(1, 2))
+    with pytest.raises(SemanticImportError, match="custom right spine"):
+        compile_figure(fig)

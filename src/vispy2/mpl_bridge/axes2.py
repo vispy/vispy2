@@ -746,6 +746,54 @@ def check_sides(plan: Axes2Plan, ax: Any, sides: dict[str, AxisSide], context: s
         used[side] = name
 
 
+def unoccupied_spines(
+    ax: Any, plan: Axes2Plan, occupied: set[AxisSide]
+) -> list[tuple[AxisSide, Any]]:
+    """Complete the frame of a Cartesian panel that relocated ticks or split its label."""
+    from matplotlib.axes import Axes
+    from matplotlib.spines import Spine
+    from .style_fidelity import _spine_reasons
+
+    if (
+        type(ax) is not Axes
+        or not ax.axison
+        or not ax.get_visible()
+        or not ax.get_frame_on()
+        or len(plan.group(ax)) != 1
+        or plan.secondaries.get(id(ax))
+        or not occupied.intersection({AxisSide.TOP, AxisSide.RIGHT})
+        or ax.get_xscale() != "linear"
+        or ax.get_yscale() != "linear"
+    ):
+        return []
+    result = []
+    for axis, dimension in ((ax.xaxis, AxisDimension.X), (ax.yaxis, AxisDimension.Y)):
+        for side in _SIDES[dimension]:
+            name = spine_name(side)
+            spine = ax.spines[name]
+            if (
+                not spine.get_visible()
+                or spine.get_linewidth() <= 0
+                or spine.get_edgecolor()[3] <= 0
+                or spine.get_linestyle() in (None, "None", "none", " ", "")
+            ):
+                continue
+            check_guide_spine(ax, side, f"axes:{plan.order[id(ax)]}:{name}")
+            reasons = _spine_reasons(ax, name)
+            if (
+                type(spine) is not Spine
+                or spine.spine_type != name
+                or spine.get_path_effects()
+                or spine.get_data_transform() != spine.get_spine_transform()
+            ):
+                reasons.append(f"custom {name} spine")
+            if reasons:
+                _refuse(SIDE_MIXED, f"axes:{plan.order[id(ax)]}: unsupported {', '.join(reasons)}")
+            if side not in occupied:
+                result.append((side, axis))
+    return result
+
+
 def guide_sides(ax: Any, plan: Axes2Plan) -> dict[str, tuple[AxisSide, Any, Any]]:
     """Every guide of a panel host: name -> (side, owning axes, Matplotlib axis).
 
@@ -793,6 +841,8 @@ def guide_sides(ax: Any, plan: Axes2Plan) -> dict[str, tuple[AxisSide, Any, Any]
         out[f"{where}:{own.axis_name}"] = (side, member, own)
     for number, record in enumerate(plan.secondaries.get(id(ax), ())):
         out[f"axes:{index}:secondary:{number}"] = (record.side, record.sec, record.sec._axis)  # noqa: SLF001
+    for side, axis in unoccupied_spines(ax, plan, {record[0] for record in out.values()}):
+        out[f"axes:{index}:{axis.axis_name}:spine"] = (side, ax, axis)
     return out
 
 

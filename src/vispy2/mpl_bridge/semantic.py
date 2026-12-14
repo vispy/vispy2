@@ -1229,7 +1229,7 @@ def _secondary_guide(
 
 
 def _opposite_label_guide(
-    ax: Any, axis: Any, guide: AxisGuide, side: AxisSide, dpi: float
+    ax: Any, axis: Any, guide: AxisGuide, side: AxisSide, dpi: float, *, spine_only: bool = False
 ) -> AxisGuide:
     """A second reading of the same range, with a label but no ticks."""
     from gsp.protocol import AxisConverter, ConverterStep
@@ -1238,7 +1238,8 @@ def _opposite_label_guide(
 
     spine = spine_name(side)
     if (
-        ax.title.get_visible()
+        not spine_only
+        and ax.title.get_visible()
         and ax.title.get_text()
         and (not getattr(ax, "_autotitlepos", True) or ax.titleOffsetTrans.get_matrix()[1, 2] < 0)
     ):
@@ -1252,13 +1253,13 @@ def _opposite_label_guide(
         axis_label_rgba=guide.style.axis_label_rgba,
     )
     return AxisGuide(
-        f"{guide.id}:label",
+        f"{guide.id}:spine" if spine_only else f"{guide.id}:label",
         guide.view_id,
         guide.dimension,
         side,
-        label_text=guide.label_text,
-        label_markup=guide.label_markup,
-        label_position=guide.label_position,
+        label_text=None if spine_only else guide.label_text,
+        label_markup=TextMarkup.PLAIN if spine_only else guide.label_markup,
+        label_position=GuideLabelPosition.CENTER if spine_only else guide.label_position,
         spine_visible=ax.get_frame_on() and ax.spines[spine].get_visible(),
         tick_spec=TickSpec(TickSpecKind.NONE, target_count=None),
         tick_marks_visible=False,
@@ -3214,7 +3215,7 @@ def compile_figure(source: Any) -> CompiledFigure:
         color_scales, colorbar_guides, legend_guides, contour_bands = [], [], [], []
         polar_guides: list[Any] = []
         view_ids: dict[int, str] = {}
-        from .axes2 import TwinBinder, opposite_label_side, spine_name
+        from .axes2 import TwinBinder, opposite_label_side, spine_name, unoccupied_spines
 
         twins = TwinBinder(axes2, snapshot.dpi)
         for axis in snapshot.axes:
@@ -3820,6 +3821,23 @@ def compile_figure(source: Any) -> CompiledFigure:
                         lambda *args: _secondary_guide(*args, adaptations=adaptations),
                     )
                 )
+                if axis.polar is None and axis.static is None:
+                    by_side = {g.side: g for g in guides if g.view_id == view_id}
+                    for side, owner in unoccupied_spines(ax, axes2, set(by_side)):
+                        primary = next(
+                            g for g in by_side.values() if g.dimension.value == owner.axis_name
+                        )
+                        extra = _opposite_label_guide(
+                            ax, owner, primary, side, snapshot.dpi, spine_only=True
+                        )
+                        guides.append(extra)
+                        report.append(
+                            SemanticDiagnostic(
+                                "native-frame-spine",
+                                f"The {side.value} spine follows the primary data range without ticks, grids or labels.",
+                                extra.id,
+                            )
+                        )
             elif axis.colorbar is not None or any(
                 _text(t, f"{axis.id}:title")
                 for t in (ax.title, ax._left_title, ax._right_title)  # noqa: SLF001

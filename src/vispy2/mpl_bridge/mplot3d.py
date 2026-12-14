@@ -48,6 +48,7 @@ from gsp.protocol import (
     MeshColorMode,
     MeshShading,
     MeshVisual,
+    SurfaceQuadVisual,
     NormalizedRenderTargetRect,
     Panel,
     PanelPlacement,
@@ -688,6 +689,70 @@ def _planar_faces(polygon: npt.NDArray[np.float64], context: str) -> npt.NDArray
     return ids[indices]
 
 
+def _surface_quads(
+    artist: Any,
+    visual_id: str,
+    context: str,
+    report: list[SemanticDiagnostic],
+    faces: Any,
+    counts: Any,
+    colors: Any,
+    edges: Any,
+    widths: Any,
+) -> list[Any]:
+    """Preserve each visible ring before any fill triangulation or projection sorting."""
+    from matplotlib.backend_bases import GraphicsContextBase
+    from matplotlib.transforms import IdentityTransform
+
+    if not artist._closed or faces.shape[1] != 4 or np.any(counts != 4):
+        _refuse("poly3d", f"{context}: stroked polygon edges require closed four-corner faces")
+    if len(colors) == 0:
+        _refuse("poly3d", f"{context}: edge-only polygon collections are unsupported")
+    if (
+        artist.get_transform() is not artist.axes.transData
+        or type(artist.get_offset_transform()) is not IdentityTransform
+    ):
+        _refuse("poly3d", f"{context}: transformed polygon rings are unsupported")
+    if any(dash is not None for _, dash in artist.get_linestyles()):
+        _refuse("poly3d", f"{context}: dashed polygon rings are unsupported")
+    if any(not np.isfinite(array).all() for array in (colors, edges, widths)) or np.any(widths < 0):
+        _refuse("poly3d", f"{context}: expected finite polygon colors and nonnegative widths")
+    if any(np.any((array < 0) | (array > 1)) for array in (colors, edges)):
+        _refuse("poly3d", f"{context}: polygon colors outside [0,1]")
+    # Collections cycle each style independently in source polygon order.
+    indices = np.arange(len(faces))
+    fills = colors[indices % len(colors)]
+    strokes = edges[indices % len(edges)]
+    stroke_widths = widths[indices % len(widths)]
+    if np.any(fills[:, 3] != 1.0) or np.any((strokes[:, 3] != 1.0) & (strokes[:, 3] != 0.0)):
+        _refuse(
+            "poly3d",
+            f"{context}: stroked polygon edges require opaque faces and opaque or disabled edges",
+        )
+    dpi = float(artist.axes.figure.dpi)
+    join = artist.get_joinstyle() or GraphicsContextBase().get_joinstyle()
+    try:
+        visual = SurfaceQuadVisual(
+            visual_id,
+            faces,
+            _rgba8(fills),
+            _rgba8(strokes),
+            stroke_widths * (dpi / 72.0),
+            tuple(range(len(faces))),
+            join=StrokeJoin(join),
+        )
+    except (ValueError, TypeError) as exc:
+        _refuse("poly3d", f"{context}: unsupported stroked polygon edges: {exc}")
+    report.append(
+        SemanticDiagnostic(
+            "mpl.mplot3d.surface_quad",
+            "Original solid rings and faces share depth. Native edge coverage and occlusion may differ from antialiased painter sorting.",
+            context,
+        )
+    )
+    return [visual]
+
+
 def _polygons(
     artist: Any, visual_id: str, context: str, report: list[SemanticDiagnostic]
 ) -> list[Any]:
@@ -721,9 +786,13 @@ def _polygons(
         _refuse("poly3d", f"{context}: expected one unmasked zero polygon offset")
     edges = np.asarray(artist._edgecolor3d, dtype=np.float64).reshape(-1, 4)
     widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
+    colors = np.asarray(artist._facecolor3d, dtype=np.float64).reshape(-1, 4)
+    if type(artist._original_edgecolor) is str and artist._original_edgecolor.lower() == "face":
+        edges = colors
     if edges.size and np.any(edges[:, 3] > 0) and np.any(widths > 0):
-        _refuse("poly3d", f"{context}: stroked polygon edges are not supported yet")
-    colors = np.asarray(artist._facecolor3d, dtype=np.float64)
+        return _surface_quads(
+            artist, visual_id, context, report, faces, counts, colors, edges, widths
+        )
     if colors.size == 0:
         return []
     colors = np.broadcast_to(colors.reshape(-1, 4), (len(faces), 4)) if len(colors) == 1 else colors
@@ -1522,6 +1591,14 @@ def require_mplot3d_capabilities(host: Any, scene: Scene) -> None:
 
     if not scene.views3d:
         return
+    if any(isinstance(v, SurfaceQuadVisual) for v in scene.visuals):
+        from gsp.protocol import negotiate_surface_quad_capabilities
+
+        missing = negotiate_surface_quad_capabilities(
+            scene, getattr(host.capabilities, "extensions", ())
+        )
+        if missing:
+            raise Mplot3DImportError("mpl.mplot3d.capability.missing", "; ".join(missing))
     advertised = tuple(
         name
         for name in ("view3d.data_box.v1", "guide.axes3d.v1")

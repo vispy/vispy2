@@ -145,10 +145,97 @@ def test_automatic_calendar_regenerates_in_source_units(dimension, concise):
     assert values[0] != values[1]
 
 
-def test_automatic_calendar_unqualified_formatter_is_not_frozen():
-    figure, _, _ = _line()
-    with pytest.raises(SemanticImportError, match="navigation"):
-        compile_figure(figure)
+@pytest.mark.parametrize("dimension", ["x", "y"])
+@pytest.mark.parametrize("kind", ["default", "custom", "fallback"])
+def test_automatic_calendar_selects_live_literal_for_frequency(dimension, kind):
+    from gsp.protocol import CalendarResolverInputV1, resolve_calendar_ticks
+
+    figure = Figure()
+    ax = figure.subplots()
+    days = np.arange("2024-01-01", "2024-06-01", 7, dtype="datetime64[D]")
+    inputs = (days, np.arange(len(days)))
+    ax.plot(*(inputs if dimension == "x" else inputs[::-1]))
+    axis = getattr(ax, dimension + "axis")
+    loc = axis.get_major_locator()
+    fmt = axis.get_major_formatter()
+    assert type(fmt) is dates.AutoDateFormatter and fmt._locator is loc
+    if kind != "default":
+        fmt.defaultfmt = "F %Y %% %Z"
+        fmt.scaled = (
+            {}
+            if kind == "fallback"
+            else {30.0: "M%m", 1.0: "D%d", 1 / 24: "H%H", float(np.nextafter(1.0, 0.0)): "less"}
+        )
+    before = vars(fmt).copy()
+    scene = compile_figure(figure).scene
+    assert vars(fmt) == before
+    guide = next(g for g in scene.axis_guides if g.dimension.value == dimension)
+    descriptor = guide.tick_spec.calendar
+    assert descriptor.formatter.kind == "auto-date"
+    assert descriptor.formatter.scaled == tuple(sorted(fmt.scaled.items()))
+    for interval in ((19723.0, 19733.0), (19723.5, 19723.0), (19723.0, 19828.0)):
+        axis.set_view_interval(*interval, ignore=True)
+        values = axis.get_majorticklocs()
+        expected = fmt.format_ticks(values)
+        reading = resolve_calendar_ticks(
+            descriptor, CalendarResolverInputV1(interval, interval, 480.0, 96.0, 1)
+        )
+        assert np.array_equal(reading.values, values)
+        assert tuple(expected) == reading.labels
+        assert reading.offset_text == ""
+    fmt.scaled.clear()
+    assert bool(descriptor.formatter.scaled) == (kind != "fallback")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "callable",
+        "hidden",
+        "inactive",
+        "nested",
+        "tz",
+        "_get_unit",
+        "format_ticks",
+        "get_offset",
+        "oversize",
+        "threshold",
+        "count",
+    ],
+)
+def test_automatic_calendar_rejects_malformed_authority_without_dispatch(case):
+    from vispy2.mpl_bridge.calendar_ticks import calendar_descriptor
+
+    f, ax, _ = _line()
+    loc = ax.xaxis.get_major_locator()
+    fmt = ax.xaxis.get_major_formatter()
+
+    def poison(*args):
+        pytest.fail("unapproved calendar callback executed")
+
+    if case == "callable":
+        fmt.scaled[1] = poison
+    elif case == "hidden":
+        fmt.scaled[1e9] = poison
+    elif case == "inactive":
+        fmt.defaultfmt = poison
+    elif case == "nested":
+        fmt._locator = dates.AutoDateLocator()
+    elif case == "tz":
+        fmt._tz = dt.timezone(dt.timedelta(hours=1))
+        fmt.tz = dt.timezone.utc
+    elif case == "threshold":
+        fmt.scaled[np.timedelta64(123, "ns")] = "bad"
+    elif case == "oversize":
+        fmt.scaled[1e10] = "é" * 64
+    elif case == "count":
+        fmt.scaled = {i + 1: "%Y" for i in range(65)}
+    else:
+        setattr(loc if case == "_get_unit" else fmt, case, poison)
+    with pytest.raises(SemanticImportError):
+        calendar_descriptor(ax.xaxis, "date")
+    with pytest.raises(SemanticImportError):
+        compile_figure(f)
 
 
 @pytest.mark.parametrize("case", ["locator", "formatter", "unsnapped", "zone", "micros", "nested"])
@@ -399,3 +486,32 @@ def test_invalid_fixed_date_nbins_are_rejected_before_layout():
     ax.xaxis.get_major_locator().nbins = 0
     with pytest.raises(SemanticImportError, match="finite fixed date ticks"):
         compile_figure(figure)
+
+
+def test_auto_date_does_not_dispatch_dynamic_type_equality_or_conversions():
+    from vispy2.mpl_bridge.calendar_ticks import calendar_descriptor
+    from vispy2.mpl_bridge.date_ticks import check_date_axis
+
+    class Hook(type):
+        def __eq__(self, other):
+            pytest.fail("unapproved metaclass equality invoked")
+
+        __hash__ = type.__hash__
+
+    class CustomAuto(dates.AutoDateFormatter, metaclass=Hook):
+        pass
+
+    class Key(metaclass=Hook):
+        def __float__(self):
+            pytest.fail("unapproved float conversion invoked")
+
+    for bad_kind in ("custom", "key"):
+        _, ax, _ = _line()
+        fmt = ax.xaxis.get_major_formatter()
+        if bad_kind == "custom":
+            ax.xaxis.set_major_formatter(CustomAuto(ax.xaxis.get_major_locator()))
+        else:
+            fmt.scaled[Key()] = "unreachable"
+        for check in (calendar_descriptor, check_date_axis):
+            with pytest.raises(SemanticImportError):
+                check(ax.xaxis, "date")

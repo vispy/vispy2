@@ -16,10 +16,14 @@ from .semantic import SemanticImportError
 def is_date_axis(axis: Any) -> bool:
     from matplotlib import dates
 
-    return type(axis.get_converter()) in (
-        dates.DateConverter,
-        dates.ConciseDateConverter,
-        dates._SwitchableDateConverter,  # noqa: SLF001
+    converter = type(axis.get_converter())
+    return any(
+        converter is cls
+        for cls in (
+            dates.DateConverter,
+            dates.ConciseDateConverter,
+            dates._SwitchableDateConverter,  # noqa: SLF001
+        )
     )
 
 
@@ -85,10 +89,13 @@ def check_date_axis(axis: Any, source_id: str) -> None:
     ):
         raise SemanticImportError(f"{source_id}: unsupported date minor ticks")
     fixed_labels = _fixed_labels(fmt)
-    if not fixed_labels and type(fmt) not in (
-        dates.DateFormatter,
-        dates.AutoDateFormatter,
-        dates.ConciseDateFormatter,
+    if not fixed_labels and not any(
+        type(fmt) is cls
+        for cls in (
+            dates.DateFormatter,
+            dates.AutoDateFormatter,
+            dates.ConciseDateFormatter,
+        )
     ):
         raise SemanticImportError(f"{source_id}: unsupported date formatter")
     # Include added methods, e.g. AutoDateFormatter probes _get_unit even

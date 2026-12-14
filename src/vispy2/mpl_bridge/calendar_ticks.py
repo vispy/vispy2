@@ -27,19 +27,50 @@ def calendar_descriptor(axis: Any, source_id: str) -> CalendarTickSpecV1:
     """Copy plain stock configuration before calling into locator or formatter code."""
     from matplotlib import dates, rcParams
 
+    from .date_ticks import is_date_axis
+    from matplotlib import ticker
+    from matplotlib.axes import Axes
+
     loc = axis.get_major_locator()
     fmt = axis.get_major_formatter()
-    if type(loc) is not dates.AutoDateLocator or type(fmt) not in (
-        dates.DateFormatter,
-        dates.ConciseDateFormatter,
+    if (
+        not is_date_axis(axis)
+        or type(axis.axes) is not Axes
+        or axis.get_scale() != "linear"
+        or type(axis.get_minor_locator()) is not ticker.NullLocator
+        or type(axis.get_minor_formatter()) is not ticker.NullFormatter
     ):
         raise SemanticImportError(
-            f"{source_id}: date unit converters with automatic calendar navigation require a stock literal DateFormatter or ConciseDateFormatter"
+            f"{source_id}: automatic calendar requires a stock linear date axis"
         )
+    if type(loc) is not dates.AutoDateLocator or not any(
+        type(fmt) is cls
+        for cls in (
+            dates.DateFormatter,
+            dates.ConciseDateFormatter,
+            dates.AutoDateFormatter,
+        )
+    ):
+        raise SemanticImportError(
+            f"{source_id}: date unit converters with automatic calendar navigation require a stock literal DateFormatter, AutoDateFormatter or ConciseDateFormatter"
+        )
+    for obj in (
+        axis.get_converter(),
+        loc,
+        fmt,
+        axis.get_minor_locator(),
+        axis.get_minor_formatter(),
+    ):
+        if any(
+            name == "_get_unit" or callable(getattr(type(obj), name, None)) for name in vars(obj)
+        ):
+            raise SemanticImportError(
+                f"{source_id}: overridden date converter, locator or formatter"
+            )
     if (
         not _utc(loc.tz)
         or not _utc(axis.get_units())
-        or not _utc(getattr(fmt, "tz", getattr(fmt, "_tz", None)))
+        or not _utc(fmt.tz if type(fmt) is dates.DateFormatter else fmt._tz)
         or rcParams["timezone"] not in ("UTC", "Etc/UTC")
         or locale.setlocale(locale.LC_TIME) not in ("C", "POSIX", "C.UTF-8", "C.utf8")
     ):
@@ -71,6 +102,19 @@ def calendar_descriptor(axis: Any, source_id: str) -> CalendarTickSpecV1:
             raise ValueError("unsnapped calendar recurrence is unsupported")
         if type(fmt) is dates.DateFormatter:
             formatter = CalendarFormatterV1(format=fmt.fmt)
+        elif type(fmt) is dates.AutoDateFormatter:
+            if fmt._locator is not loc or type(fmt.scaled) is not dict or len(fmt.scaled) > 64:
+                raise ValueError(
+                    "automatic formatter requires the active locator and a bounded literal table"
+                )
+            formatter = CalendarFormatterV1(
+                kind="auto-date", scaled=tuple(fmt.scaled.items()), default_format=fmt.defaultfmt
+            )
+            if any(
+                len(x.encode("utf-8")) >= 128
+                for x in (formatter.default_format, *(s for _, s in formatter.scaled))
+            ):
+                raise ValueError("calendar format exceeds 127 UTF-8 bytes")
         else:
             if fmt._locator is not loc:
                 raise ValueError("concise date formatter must use the active locator")

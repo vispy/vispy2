@@ -2305,6 +2305,25 @@ def _snapshot_axes_error_px(snapshot: Any, axis: Any, index: int, values: Any = 
     return scaled_projection_error_px(axis.y_scale, axis.ylim, snapshot.height_px, values)
 
 
+def _mixed_precision(snapshot: Any, axis: Any, artist: Any) -> None:
+    """Check each source component in its own coordinate system at target size."""
+    mapping = artist.coordinate_mapping
+    i, j = mapping.data_axis, mapping.fraction_axis
+    size = (snapshot.width_px, snapshot.height_px)[j]
+    for vertices in (artist.positions, artist.outline):
+        if vertices is None:
+            continue
+        fraction = vertices[:, j]
+        delta = np.max(np.abs(fraction - fraction.astype(np.float32).astype(np.float64)))
+        if (
+            delta * size > MAX_PROJECTION_ERROR_PX
+            or _snapshot_axes_error_px(snapshot, axis, i, vertices[:, i]) > MAX_PROJECTION_ERROR_PX
+        ):
+            _reject(
+                f"{artist.id}: mixed vertices exceed float32 precision at native allocation size"
+            )
+
+
 def _check_precision(snapshot: Any, axis: Any, artist_id: str, positions: Any) -> None:
     for index in (0, 1):
         if (
@@ -2611,7 +2630,8 @@ def _compile_visuals(
         assert artist.colors is not None
         for index in (0, 1):
             if (
-                _snapshot_axes_error_px(snapshot, axis, index, artist.positions[:, index])
+                artist.coordinate_mapping is None
+                and _snapshot_axes_error_px(snapshot, axis, index, artist.positions[:, index])
                 > MAX_PROJECTION_ERROR_PX
             ):
                 _reject(
@@ -3353,6 +3373,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         _reject(
                             f"{group[0].id}: mixed coordinates require a primary Cartesian view"
                         )
+                    _mixed_precision(snapshot, axis, group[0])
                     report.append(
                         SemanticDiagnostic(
                             "native-mixed-coordinates",

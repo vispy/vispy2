@@ -68,3 +68,17 @@ def test_arbitrary_blend_and_marker_are_refused(marker):
         SemanticImportError, match="mixed-coordinate markers|line is not in data coordinates"
     ):
         compile_figure(fig)
+
+
+def test_fraction_channel_ignores_narrow_ordinary_domain_at_target_size():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    f = Figure()
+    ax = f.subplots()
+    ax.axhline(0.5, 0.2, 0.9)
+    ax.axhspan(0.1, 0.2, 0, 0.7, edgecolor="none")
+    ax.set(xlim=(0.0, 1e-5), ylim=(0.0, 1.0))
+    scene = compile_figure(f).scene
+    assert len(scene.visuals) == 2
+    assert all(v.coordinate_mapping.fraction_axis == 0 for v in scene.visuals)

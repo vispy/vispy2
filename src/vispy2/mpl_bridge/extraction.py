@@ -1104,15 +1104,32 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
 def _mixed_mapping(ax: Axes, transform: Any) -> CoordinateMapping2D | None:
     """Identify a stock Cartesian blend by identity before interpreting source vertices."""
     from matplotlib.axes import Axes
+    from matplotlib.transforms import BlendedGenericTransform
     from gsp.protocol import CoordinateChannel, CoordinateMapping2D
 
-    if type(ax) is not Axes or transform is ax.transData:
+    if (
+        type(ax) is not Axes
+        or transform is ax.transData
+        or type(transform) is not BlendedGenericTransform
+        or any(
+            name in vars(transform)
+            for name in ("transform", "transform_affine", "transform_non_affine", "get_affine")
+        )
+    ):
         return None
     data = CoordinateChannel.DATA
     fraction = CoordinateChannel.PLOT_FRACTION
-    if transform is ax.get_xaxis_transform():
+    if (
+        transform is ax.get_xaxis_transform()
+        and transform._x is ax.transData
+        and transform._y is ax.transAxes
+    ):
         return CoordinateMapping2D(data, fraction)
-    if transform is ax.get_yaxis_transform():
+    if (
+        transform is ax.get_yaxis_transform()
+        and transform._x is ax.transAxes
+        and transform._y is ax.transData
+    ):
         return CoordinateMapping2D(fraction, data)
     return None
 
@@ -1269,13 +1286,16 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     """Extract an opaque solid LineCollection; each segment stays a separate subpath.
 
     Used by ``errorbar`` (uncapped bars), ``hlines``/``vlines`` and direct
-    collections. Endpoints are kept exactly in data coordinates; nothing is
+    collections. Vertices retain their source coordinates; nothing is
     joined, resampled or clipped here.
     """
+    from matplotlib.collections import LineCollection
     from matplotlib.transforms import IdentityTransform
 
     reasons = []
-    if artist.get_transform() is not ax.transData:
+    transform = artist.get_transform()
+    mapping = _mixed_mapping(ax, transform) if type(artist) is LineCollection else None
+    if transform is not ax.transData and mapping is None:
         reasons.append("segments are not in data coordinates")
     offsets = np.asarray(artist.get_offsets(), dtype=np.float64)
     if offsets.size and np.any(offsets != 0):
@@ -1283,6 +1303,13 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if offsets.size and not isinstance(artist.get_offset_transform(), IdentityTransform):
         reasons.append("segment offsets are unsupported")
     baked = artist.get_array() is not None
+    if mapping is not None:
+        # Keep each authored run on an ordinary PathVisual. Explicit offsets,
+        # additional transforms and scalar bindings need separate qualification.
+        if artist._offsets is not None or len(artist.get_transforms()):
+            reasons.append("mixed path collections require untransformed runs without offsets")
+        if baked:
+            reasons.append("colour-mapped mixed path collections are unsupported")
     if baked and (artist.norm.vmin is None or artist.norm.vmax is None):
         reasons.append("colour-mapped segments need resolved norm limits")
     if artist.get_hatch():
@@ -1315,6 +1342,8 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if any(s.ndim != 2 or s.shape[1] != 2 or len(s) < 2 for s in segments):
         return [*reasons, "segments must have at least two 2D vertices"], {}
     positions = np.concatenate(segments)
+    if mapping is not None and any(len(run) != 2 for run in segments):
+        reasons.append("mixed path collections require two-vertex runs")
     if not np.all(np.isfinite(positions)):
         return [*reasons, "masked or nonfinite segment vertices"], {}
     count = len(segments)
@@ -1331,8 +1360,12 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if np.abs(positions).max() > np.finfo(np.float32).max:
         reasons.append("segment positions overflow float32")
     for i in (0, 1):
-        if _axis_error_px(ax, i, positions[:, i]) > MAX_PROJECTION_ERROR_PX:
-            reasons.append("segment positions exceed float32 precision")
+        if _position_error_px(ax, i, positions[:, i], mapping) > MAX_PROJECTION_ERROR_PX:
+            reasons.append(
+                "segment positions exceed float32 precision"
+                if mapping is None
+                else "mixed segment positions exceed float32 precision or scale domain"
+            )
     # Collections without explicit styles use the renderer defaults: butt caps, round joins.
     cap = artist.get_capstyle() or "butt"
     join = artist.get_joinstyle() or "round"
@@ -1344,7 +1377,10 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return [], {"invisible": True}  # Every segment has only zero-length dashes.
     if any(style is None for style in styles):
         return ["line collections mixing visible and zero-length-dash segments"], {}
+    if mapping is not None and any(style[0] is not None for style in styles):
+        return ["mixed path collections require solid strokes"], {}
     return [], {
+        "coordinate_mapping": mapping,
         "positions": _frozen(positions, np.float64),
         "colors": _frozen(colors, np.float64),
         "path_lengths": tuple(len(s) for s in segments),

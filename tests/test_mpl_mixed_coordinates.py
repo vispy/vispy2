@@ -82,3 +82,74 @@ def test_fraction_channel_ignores_narrow_ordinary_domain_at_target_size():
     scene = compile_figure(f).scene
     assert len(scene.visuals) == 2
     assert all(v.coordinate_mapping.fraction_axis == 0 for v in scene.visuals)
+
+
+@pytest.mark.parametrize("scale", ["linear", "log", "symlog"])
+@pytest.mark.parametrize("fraction_axis", [0, 1])
+def test_mixed_line_collection_retains_two_ordered_runs(scale, fraction_axis):
+    import numpy as np
+    from gsp.protocol import PathVisual
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    fig = Figure()
+    ax = fig.subplots()
+    ax.set(xscale=scale, yscale=scale, xlim=(10, 1), ylim=(10, 1))
+    fn = ax.hlines if fraction_axis == 0 else ax.vlines
+    transform = ax.get_yaxis_transform() if fraction_axis == 0 else ax.get_xaxis_transform()
+    collection = fn(
+        [2, 5],
+        [-0.2, 0.1],
+        [1.25, 0.7],
+        transform=transform,
+        colors=["red", "blue"],
+        linewidths=[1, 3],
+    )
+    ax.plot([2, 4], [2, 4])
+    result = compile_figure(fig)
+    (path,) = [v for v in result.scene.visuals if getattr(v, "coordinate_mapping", None)]
+    assert type(path) is PathVisual
+    assert path.coordinate_mapping.fraction_axis == fraction_axis
+    assert path.path_lengths == (2, 2)
+    assert np.array_equal(path.positions, np.concatenate(collection.get_segments()))
+    np.testing.assert_array_equal(path.colors, [[255, 0, 0, 255], [0, 0, 255, 255]])
+    np.testing.assert_allclose(path.widths, np.array([1.0, 3.0]) * fig.dpi / 72.0)
+    assert not path.positions.flags.writeable
+    assert any(d.code == "native-mixed-coordinates" for d in result.report)
+    assert len(result.scene.visuals) == 2
+
+
+@pytest.mark.parametrize(
+    "change", ["offsets", "array", "dash", "extra", "transform", "authority", "domain"]
+)
+def test_mixed_collection_rejects_unqualified_runs(change):
+    import numpy as np
+    from matplotlib.figure import Figure
+    from matplotlib.transforms import Affine2D
+    from vispy2.mpl_bridge import compile_figure, SemanticImportError
+
+    f = Figure()
+    ax = f.subplots()
+    run = ax.vlines([2], 0, 1, transform=ax.get_xaxis_transform())
+    if change == "offsets":
+        run.set_offsets([[0, 0], [0, 0]])
+    elif change == "array":
+        run.set_array(np.array([1.0]))
+    elif change == "dash":
+        run.set_linestyle("--")
+    elif change == "extra":
+        run.set_segments([[(2, 0), (2, 0.4), (2, 1)]])
+    elif change == "authority":
+        transform = Affine2D().translate(1, 0) + ax.transData
+        ax._xaxis_transform = transform
+        run.set_transform(transform)
+    elif change == "transform":
+        run.set_transform(Affine2D().translate(1, 0) + ax.get_xaxis_transform())
+    else:
+        ax.set_xscale("log")
+        run.set_segments([[(0, 0), (0, 1)]])
+    ax.set(xlim=(1, 3), ylim=(0, 1))
+    with pytest.raises(
+        SemanticImportError, match="mixed path collections|not in data coordinates|scale domain"
+    ):
+        compile_figure(f)

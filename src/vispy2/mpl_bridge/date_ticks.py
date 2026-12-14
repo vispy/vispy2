@@ -1,4 +1,4 @@
-"""Fixed calendar ticks in Matplotlib's own floating-point epoch days."""
+"""Fixed and regenerating calendar ticks in Matplotlib's own floating-point epoch days."""
 
 from __future__ import annotations
 
@@ -73,7 +73,8 @@ def check_date_axis(axis: Any, source_id: str) -> None:
     fmt = axis.get_major_formatter()
     if type(axis.axes) is not Axes or axis.get_scale() != "linear":
         raise SemanticImportError(f"{source_id}: dates require a linear Cartesian axis")
-    if type(locator) is not ticker.FixedLocator:
+    automatic = type(locator) is dates.AutoDateLocator
+    if not automatic and type(locator) is not ticker.FixedLocator:
         raise SemanticImportError(
             f"{source_id}: date unit converters require fixed ticks; explicit GSP ticks "
             "cannot regenerate calendar positions and labels during navigation"
@@ -121,6 +122,11 @@ def check_date_axis(axis: Any, source_id: str) -> None:
                 _timezone(value.tzinfo, source_id)
             elif type(value) not in (date, np.datetime64, int, float):
                 raise SemanticImportError(f"{source_id}: unsupported date line value")
+    if automatic:
+        from .calendar_ticks import calendar_descriptor
+
+        calendar_descriptor(axis, source_id)
+        return
     locs = locator.locs
     if (
         type(locs) is not np.ndarray
@@ -190,3 +196,13 @@ def preserve_date_formatters(formatters: list[Any]) -> Iterator[None]:
         for fmt, state in saved:
             vars(fmt).clear()
             vars(fmt).update(state)
+
+
+def automatic_calendar_origin(axis: Any) -> float | None:
+    """Source epoch day corresponding to zero in float32 geometry."""
+    from matplotlib import dates
+
+    if not is_date_axis(axis) or type(axis.get_major_locator()) is not dates.AutoDateLocator:
+        return None
+    lo, hi = axis.get_view_interval()
+    return float(lo) + (float(hi) - float(lo)) * 0.5

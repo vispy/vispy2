@@ -213,6 +213,12 @@ def _axis_error_px(ax: Axes, index: int, values: Any = ()) -> float:
     scale = _scales(ax)[index]
     limits = ax.get_xlim() if index == 0 else ax.get_ylim()
     pixels = ax.bbox.width if index == 0 else ax.bbox.height
+    from .date_ticks import automatic_calendar_origin
+
+    origin = automatic_calendar_origin((ax.xaxis, ax.yaxis)[index])
+    if origin is not None:
+        limits = (limits[0] - origin, limits[1] - origin)
+        values = np.asarray(values, dtype=float) - origin
     return scaled_projection_error_px(scale, limits, pixels, values)
 
 
@@ -322,6 +328,7 @@ class AxesSnapshot:
     static: Any = None
     # ARCH-POLAR-1 P7: detached polar frame (``polar.PolarFrame``); positions stay DATA.
     polar: Any = None
+    calendar_origins: tuple[float | None, float | None] = (None, None)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -3143,7 +3150,10 @@ def _snapshot_axes(
     y0, y1 = (float(v) for v in ax.get_ylim())
     if frame is not None:
         (x0, x1), (y0, y1) = frame.x_range, frame.y_range
+    from .date_ticks import automatic_calendar_origin
+
     return AxesSnapshot(
+        calendar_origins=(automatic_calendar_origin(ax.xaxis), automatic_calendar_origin(ax.yaxis)),
         id=f"axes:{index}",
         source_index=index,
         # Agg flips y about the integer canvas height.

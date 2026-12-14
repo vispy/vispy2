@@ -105,15 +105,73 @@ def test_translucent_fill_between_with_fixed_dates():
     assert np.all(visual.colors[..., 3] == 128)
 
 
+@pytest.mark.parametrize("dimension", ["x", "y"])
 @pytest.mark.parametrize("concise", [False, True])
-def test_automatic_calendar_navigation_cannot_be_frozen(concise):
-    figure, ax, days = _line()
-    if concise:
-        ax.xaxis.set_major_formatter(dates.ConciseDateFormatter(ax.xaxis.get_major_locator()))
-    before = tuple(ax.get_xticks())
-    ax.set_xlim(days[0], days[1])
-    assert tuple(ax.get_xticks()) != before
+def test_automatic_calendar_regenerates_in_source_units(dimension, concise):
+    from gsp.protocol import CalendarResolverInputV1, resolve_calendar_ticks
+
+    figure = Figure()
+    ax = figure.subplots()
+    days = [dt.datetime(2024, 2, 1, 12) + dt.timedelta(minutes=17 * i) for i in range(50)]
+    coords = (days, np.arange(len(days)))
+    ax.plot(*(coords if dimension == "x" else coords[::-1]))
+    axis = getattr(ax, dimension + "axis")
+    loc = dates.AutoDateLocator(minticks=3, maxticks=7)
+    fmt = dates.ConciseDateFormatter(loc) if concise else dates.DateFormatter("%H:%M")
+    axis.set_major_locator(loc)
+    axis.set_major_formatter(fmt)
+    initial = (loc._freq, fmt.get_offset())
+    scene = compile_figure(figure).scene
+    assert (loc._freq, fmt.get_offset()) == initial
+    guide = next(g for g in scene.axis_guides if g.dimension.value == dimension)
+    assert guide.tick_spec.kind is TickSpecKind.CALENDAR_V1
+    assert not guide.tick_spec.explicit_values
+    np.testing.assert_array_equal(
+        scene.visuals[0].positions[:, int(dimension == "y")], dates.date2num(days)
+    )
+    values = []
+    for i, (lo, hi) in enumerate([(days[0], days[-1]), (days[6], days[2])]):
+        getattr(ax, "set_" + dimension + "lim")(lo, hi)
+        limits = tuple(map(float, axis.get_view_interval()))
+        req = CalendarResolverInputV1(
+            limits, tuple(map(float, axis.get_data_interval())), 400.0, 96.0, i
+        )
+        reading = resolve_calendar_ticks(guide.tick_spec.calendar, req)
+        original = axis.get_majorticklocs()
+        np.testing.assert_array_equal(reading.values, original)
+        assert tuple(fmt.format_ticks(original)) == reading.labels
+        assert fmt.get_offset() == reading.offset_text
+        values.append(reading.values)
+    assert values[0] != values[1]
+
+
+def test_automatic_calendar_unqualified_formatter_is_not_frozen():
+    figure, _, _ = _line()
     with pytest.raises(SemanticImportError, match="navigation"):
+        compile_figure(figure)
+
+
+@pytest.mark.parametrize("case", ["locator", "formatter", "unsnapped", "zone", "micros", "nested"])
+def test_automatic_calendar_rejects_unsupported_authority_before_callbacks(case):
+    figure, ax, days = _line()
+    locator = dates.AutoDateLocator(interval_multiples=case != "unsnapped")
+    fmt = dates.ConciseDateFormatter(dates.AutoDateLocator() if case == "nested" else locator)
+    ax.xaxis.set_major_locator(locator)
+    ax.xaxis.set_major_formatter(fmt)
+    if case == "zone":
+        locator.tz = dt.timezone(dt.timedelta(hours=1))
+    if case == "micros":
+        ax.set_xlim(days[0], days[0] + np.timedelta64(501, "us"))
+    if case in ("locator", "formatter"):
+
+        def poison(*_args):
+            pytest.fail("unapproved callback executed")
+
+        if case == "locator":
+            locator.tick_values = poison
+        else:
+            fmt.format_ticks = poison
+    with pytest.raises(SemanticImportError, match="calendar|overridden"):
         compile_figure(figure)
 
 

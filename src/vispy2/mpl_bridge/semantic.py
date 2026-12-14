@@ -367,6 +367,18 @@ def _ticks(
         _reject(f"{source_id}: unsupported minor formatter")
     else:
         minor = _linear_minor_ticks(axis, source_id, report)
+    if date and type(locator) is not FixedLocator:
+        from .calendar_ticks import checked_calendar
+
+        spec = checked_calendar(axis, source_id)
+        report.append(
+            SemanticDiagnostic(
+                "native-utc-calendar",
+                "UTC date readings regenerate from the current view and retained formatter.",
+                source_id,
+            )
+        )
+        return TickSpec.calendar_spec(spec)
     if type(locator) is NullLocator or (type(locator) is FixedLocator and not len(locator.locs)):
         if minor is not None:
             _reject(f"{source_id}: minor ticks without major ticks are unsupported")
@@ -2300,6 +2312,16 @@ def _gsp_scale(scale: AxisScaleSnapshot) -> Any:
 
 def _snapshot_axes_error_px(snapshot: Any, axis: Any, index: int, values: Any = ()) -> float:
     """Projection error along ``index`` (0 x, 1 y) at the whole reference target size."""
+    origin = getattr(axis, "calendar_origins", (None, None))[index]
+    if origin is not None:
+        limits = (axis.xlim, axis.ylim)[index]
+        pixels = (snapshot.width_px, snapshot.height_px)[index]
+        return scaled_projection_error_px(
+            (axis.x_scale, axis.y_scale)[index],
+            (limits[0] - origin, limits[1] - origin),
+            pixels,
+            np.asarray(values, dtype=float) - origin,
+        )
     if index == 0:
         return scaled_projection_error_px(axis.x_scale, axis.xlim, snapshot.width_px, values)
     return scaled_projection_error_px(axis.y_scale, axis.ylim, snapshot.height_px, values)
@@ -3166,7 +3188,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             for axis in (owner.xaxis, owner.yaxis):
                 _check_tick_callbacks(axis, f"axes:{index}:{axis.axis_name}")
                 if is_date_axis(axis):
-                    date_formatters.append(axis.get_major_formatter())
+                    date_formatters.extend((axis.get_major_formatter(), axis.get_major_locator()))
     with preserve_date_formatters(date_formatters), source_transaction(source) as canvas:
         axes2 = _preflight(source)
         from .static_xform import static_transform_name

@@ -422,6 +422,29 @@ def _ticks(
             target_count=None,
             minor=minor,
         )
+    from .matrix_ticks import (
+        MAXN_DIAGNOSTIC,
+        MatrixTicksRefused,
+        is_maxn_profile,
+        maxn_tick_spec,
+    )
+
+    if is_maxn_profile(locator) and not date:
+        # Matrix guides (DESIGN-r2 V2): matshow/spy MaxNLocator, verified natively.
+        if minor is not None:
+            _reject(f"{source_id}: minor ticks with integer matrix ticks are unsupported")
+        try:
+            spec = maxn_tick_spec(axis, source_id)
+        except MatrixTicksRefused as error:
+            _reject(str(error))
+        report.append(
+            SemanticDiagnostic(
+                MAXN_DIAGNOSTIC,
+                "Native MaxNLocator(nbins=9, steps=[1, 2, 5, 10], integer=True) ticks with plain labels; the provider verifies the committed native ticks against Matplotlib's reading of the source view before every capture (static only).",
+                source_id,
+            )
+        )
+        return spec
     if type(locator) is FixedLocator:
         if not date and type(formatter) not in fixed_label_formatters:
             _reject(f"{source_id}: unsupported formatter for fixed ticks")
@@ -3356,6 +3379,13 @@ def compile_figure(source: Any) -> CompiledFigure:
         polar_guides: list[Any] = []
         view_ids: dict[int, str] = {}
         from .axes2 import TwinBinder, opposite_label_side, spine_name, unoccupied_spines
+        from .matrix_ticks import (
+            MIRROR_DIAGNOSTIC,
+            MatrixTicksRefused,
+            has_mirrored_marks,
+            mirror_plan,
+        )
+        from gsp.protocol import opposite_side
 
         twins = TwinBinder(axes2, snapshot.dpi)
         for axis in snapshot.axes:
@@ -3893,6 +3923,29 @@ def compile_figure(source: Any) -> CompiledFigure:
                     _reject(f"{axis.id}:{name}: minor grid requires resolved minor positions")
                 if twin is not None:
                     twins.check_extra_guide(ax, bool(grid and all(grid)), tick_spec, guide_style)
+                mirror = None
+                if has_mirrored_marks(mpl_axis) and ax.axison and not curved:
+                    if (
+                        twin is not None
+                        or axis.static is not None
+                        or axis.polar is not None
+                        or len(axes2.group(ax)) != 1
+                        or axes2.secondaries.get(id(ax))
+                    ):
+                        _reject(f"{axis.id}:{name}: mirrored marks need a single plain host")
+                    try:
+                        mirror = mirror_plan(mpl_axis, dimension, f"{axis.id}:{name}")
+                    except MatrixTicksRefused as error:
+                        _reject(str(error))
+                    report.append(
+                        SemanticDiagnostic(
+                            MIRROR_DIAGNOSTIC,
+                            f"Matplotlib's {name} major marks on the {mirror.opposite.value} side are drawn from the same committed ticks as the {mirror.side.value} side"
+                            + (", with its spine" if mirror.spine else "")
+                            + ".",
+                            f"{axis.id}:{name}",
+                        )
+                    )
                 guides.append(
                     AxisGuide(
                         f"mpl:guide:{axis.source_index}:{name}",
@@ -3934,6 +3987,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                             else _no_rotation(mpl_axis, f"{axis.id}:{name}")
                         ),
                         style=guide_style,
+                        mirror_tick_marks=mirror is not None,
+                        mirror_spine_visible=mirror is not None and mirror.spine,
                         **twins.guide_domain(ax),
                     )
                 )
@@ -3972,7 +4027,12 @@ def compile_figure(source: Any) -> CompiledFigure:
                 )
                 if axis.polar is None and axis.static is None:
                     by_side = {g.side: g for g in guides if g.view_id == view_id}
-                    for side, owner in unoccupied_spines(ax, axes2, set(by_side)):
+                    occupied = set(by_side) | {
+                        opposite_side(g.side)
+                        for g in guides
+                        if g.view_id == view_id and (g.mirror_tick_marks or g.mirror_spine_visible)
+                    }
+                    for side, owner in unoccupied_spines(ax, axes2, occupied):
                         primary = next(
                             g for g in by_side.values() if g.dimension.value == owner.axis_name
                         )

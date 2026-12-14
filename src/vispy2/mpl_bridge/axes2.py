@@ -392,6 +392,21 @@ def axis_side(axis: Any, dimension: AxisDimension, context: str) -> tuple[AxisSi
             _refuse(SIDE_MIXED, f"{context}: tick marks or labels hidden on only some ticks")
     on1 = True in marks1 or True in labels1
     on2 = True in marks2 or True in labels2
+    from .matrix_ticks import MatrixTicksRefused, is_maxn_profile, mirror_plan
+
+    if (
+        on1
+        and on2
+        and True in marks1
+        and True in marks2
+        and is_maxn_profile(axis.get_major_locator())
+    ):
+        # Matrix guides (DESIGN-r2 V1): one guide on the labelled side, mirrored marks.
+        try:
+            plan = mirror_plan(axis, dimension, context)
+        except MatrixTicksRefused as error:
+            _refuse(SIDE_MIXED, str(error))
+        return plan.side, True, plan.labels
     if on1 and on2:
         _refuse(
             SIDE_MIXED,

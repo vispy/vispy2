@@ -683,6 +683,13 @@ def visual_record(visual: Any) -> dict[str, Any]:
     if name == "StockMarkerBatchV1":
         record["coordinate_space"] = _value(visual.coordinate_space)
         record["source_indices"] = visual.source_indices.tolist()
+        # The generic dataclass summary keeps only a type name and rounds floats.
+        # Keep exact semantic paint alongside the independently observed call.
+        params["style"] = {
+            "profile": visual.style.profile.value,
+            "quarter_turns": visual.style.quarter_turns,
+            "stroke_width_px": visual.style.stroke_width_px,
+        }
         record["stock_arrays"] = {
             name: DatovizRecorder._surface_array(data) if data is not None else None
             for name, data in fields.items()

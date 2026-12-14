@@ -62,3 +62,31 @@ def test_stock_marker_identity_and_native_array_observation(outcome):
     assert trace["source_count"] == 6 and trace["revision"] == 3
     assert trace["arrays"]["face_rgba8"] is None
     assert trace["arrays"]["source_indices"]["sha256"] == sha
+
+
+def test_semantic_marker_paint_keeps_full_precision():
+    gp = pytest.importorskip("gsp.protocol")
+    if not hasattr(gp, "StockMarkerBatchV1"):
+        pytest.skip("stock marker profile unavailable")
+    visual = gp.StockMarkerBatchV1(
+        "opaque",
+        np.array([[0.25, 0.875]]),
+        np.array([4], np.uint32),
+        np.array([3.5]),
+        gp.StockMarkerStyleV1(
+            gp.StockMarkerProfile.TRIANGLE_ROUND, quarter_turns=3, stroke_width_px=100 / 72
+        ),
+        5,
+        face_rgba8=np.array([[19, 53, 124, 255]], np.uint8),
+        edge_rgba8=np.array([[1, 2, 3, 200]], np.uint8),
+        revision=2**53 + 1,
+    )
+    row = an.visual_record(visual)
+    assert row["source_indices"] == [4]
+    assert row["params"]["revision"] == 2**53 + 1
+    assert row["params"]["style"] == {
+        "profile": "triangle-round",
+        "quarter_turns": 3,
+        "stroke_width_px": 100 / 72,
+    }
+    assert row["stock_arrays"]["positions"]["sha256"] == an.sha256(visual.positions.tobytes())

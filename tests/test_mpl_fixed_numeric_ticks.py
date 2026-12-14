@@ -99,7 +99,7 @@ def test_callbacks_never_run(kind):
         compile_figure(ax.figure)
 
 
-@pytest.mark.parametrize("formatter", [ticker.PercentFormatter(), ticker.EngFormatter()])
+@pytest.mark.parametrize("formatter", [ticker.EngFormatter()])
 @pytest.mark.parametrize("locator", [ticker.AutoLocator(), ticker.MultipleLocator(0.25)])
 def test_dynamic_positions_refused(locator, formatter):
     from vispy2.mpl_bridge import SemanticImportError, compile_figure
@@ -109,6 +109,22 @@ def test_dynamic_positions_refused(locator, formatter):
     ax.xaxis.set_major_formatter(formatter)
     with pytest.raises(SemanticImportError, match="locator or formatter"):
         compile_figure(ax.figure)
+
+
+@pytest.mark.parametrize("locator", [ticker.AutoLocator(), ticker.MultipleLocator(0.25)])
+def test_dynamic_percent_positions_are_ticks_slice_3a(locator):
+    """Ticks slice 3a: PercentFormatter labels on dynamic positions compile natively."""
+    from gsp.protocol import TickLabelFormatKind
+    from vispy2.mpl_bridge import compile_figure
+
+    ax = _axes()
+    ax.xaxis.set_major_locator(locator)
+    ax.xaxis.set_major_formatter(ticker.PercentFormatter())
+    ax.figure.canvas.draw()
+    scene = compile_figure(ax.figure)
+    scene = getattr(scene, "scene", scene)
+    guide = next(g for g in scene.axis_guides if g.id.endswith(":x"))
+    assert guide.tick_spec.label_format.kind is TickLabelFormatKind.PERCENT_V1
 
 
 @pytest.mark.parametrize(

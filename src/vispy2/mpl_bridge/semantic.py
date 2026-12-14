@@ -358,6 +358,43 @@ def _ticks(
             _reject(f"{source_id}: realigned tick labels are unsupported")
     scale = axis_scale(axis)
     minor: MinorTickSpec | None = None
+    from .multiple_ticks import (
+        MULTIPLE_DIAGNOSTIC,
+        PERCENT_DIAGNOSTIC,
+        MultipleTicksRefused,
+        is_multiple_profile,
+        multiple_tick_spec,
+        percent_auto_spec,
+    )
+
+    if is_multiple_profile(locator) and not date:
+        # Ticks slice 3a: MultipleLocator majors (and minors), verified natively.
+        try:
+            spec = multiple_tick_spec(axis, source_id)
+        except MultipleTicksRefused as error:
+            _reject(str(error))
+        report.append(
+            SemanticDiagnostic(
+                MULTIPLE_DIAGNOSTIC,
+                "Native MultipleLocator ticks with Matplotlib's label format; the provider verifies the committed native ticks, labels and minors against Matplotlib's drawn reading of the source view before every capture (static only).",
+                source_id,
+            )
+        )
+        return spec
+    if type(locator) is AutoLocator and type(formatter) is PercentFormatter and not date:
+        # Ticks slice 3a: native automatic positions, Matplotlib's percent labels.
+        try:
+            spec = percent_auto_spec(axis, source_id)
+        except MultipleTicksRefused as error:
+            _reject(str(error))
+        report.append(
+            SemanticDiagnostic(
+                PERCENT_DIAGNOSTIC,
+                "Native linear nice ticks replace Matplotlib automatic tick placement; their labels follow Matplotlib's PercentFormatter rule, and the provider verifies the committed native labels against it before every capture (static only).",
+                source_id,
+            )
+        )
+        return spec
     if scale is not None and scale.kind == "symlog":
         symlog_spec = _symlog_ticks(axis, scale, source_id, report, resolved=resolved)
         if symlog_spec is not None:

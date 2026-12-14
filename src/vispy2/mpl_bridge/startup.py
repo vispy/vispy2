@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from time import perf_counter
 from typing import Any, Literal
 
-from .extraction import axis_scale
+from .extraction import _stock_collection_transforms, axis_scale
 
 # Exact types only: a subclass may override drawing or layout behavior.
 _ARTIST_TYPES = frozenset(
@@ -144,6 +144,17 @@ def _full_agg_reason(figure: Any, canvas: Any, static_axes: tuple[Any, ...] = ()
                 and callable(getattr(type(artist), attribute, None))
             ):
                 return f"instance override of {name}.{attribute}"
+        if name == "matplotlib.collections.LineCollection":
+            ax = artist.axes
+            transform = vars(artist).get("_transform")
+            if (
+                ax is not None
+                and _type_name(ax) == "matplotlib.axes._axes.Axes"
+                and transform is not None
+                and (transform is ax._xaxis_transform or transform is ax._yaxis_transform)
+                and not _stock_collection_transforms(artist, ax)
+            ):
+                return "mixed path collections require stock offset and path transforms"
         if artist.get_path_effects():
             return f"path effects on {name}"
         if artist.get_agg_filter() is not None:

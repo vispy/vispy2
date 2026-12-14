@@ -153,3 +153,72 @@ def test_mixed_collection_rejects_unqualified_runs(change):
         SemanticImportError, match="mixed path collections|not in data coordinates|scale domain"
     ):
         compile_figure(f)
+
+
+@pytest.mark.parametrize(
+    "name", ["frozen", "transform_path_non_affine", "offset", "matrix", "cached_affine"]
+)
+@pytest.mark.parametrize("fraction_axis", [0, 1])
+@pytest.mark.parametrize("scale", ["linear", "log"])
+def test_mixed_collection_rejects_altered_paint_transforms(name, fraction_axis, scale):
+    from matplotlib.figure import Figure
+    from matplotlib.transforms import Affine2D, IdentityTransform
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    fig = Figure()
+    ax = fig.subplots()
+    ax.set(xscale=scale, yscale=scale, xlim=(1, 100), ylim=(1, 100))
+    blend = ax.get_xaxis_transform() if fraction_axis == 1 else ax.get_yaxis_transform()
+    run = (ax.vlines if fraction_axis == 1 else ax.hlines)([2, 3], 0.2, 0.8, transform=blend)
+    shift = Affine2D().translate(42, 0)
+
+    class Shifted(IdentityTransform):
+        def get_matrix(self):
+            return shift.get_matrix()
+
+    if name == "offset":
+        run.set_offset_transform(Shifted())
+    elif name == "matrix":
+        offset = IdentityTransform()
+        offset.get_matrix = shift.get_matrix
+        run.set_offset_transform(offset)
+    elif name == "frozen":
+        original = blend.frozen
+        blend.frozen = lambda: original() + shift
+    elif name == "cached_affine":
+        blend.get_affine().translate(42, 0)
+    else:
+        original = blend.transform_path_non_affine
+        blend.transform_path_non_affine = lambda path: original(path).transformed(shift)
+    with pytest.raises(SemanticImportError, match="mixed path collections|not in data coordinates"):
+        compile_figure(fig)
+
+
+def test_mixed_collection_check_precedes_draw(monkeypatch):
+    from matplotlib.figure import Figure
+    from matplotlib.transforms import BlendedGenericTransform
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+    from vispy2.mpl_bridge.extraction import _pin_collection_transform_methods
+
+    _pin_collection_transform_methods()
+    fig = Figure()
+    ax = fig.subplots()
+    ax.vlines([2], 0, 1, transform=ax.get_xaxis_transform())
+
+    def trap(*args):
+        raise AssertionError("altered transform executed")
+
+    monkeypatch.setattr(BlendedGenericTransform, "frozen", trap)
+    with pytest.raises(SemanticImportError, match="mixed path collections"):
+        compile_figure(fig)
+
+
+def test_mixed_collection_rejects_collapsed_runs():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    fig = Figure()
+    ax = fig.subplots()
+    ax.vlines([2, 3], [0.5, 0.2], [0.5, 0.8], transform=ax.get_xaxis_transform())
+    with pytest.raises(SemanticImportError, match="distinct endpoints"):
+        compile_figure(fig)

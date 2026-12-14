@@ -1282,6 +1282,100 @@ def _stroke_dashes(pattern: Any, gapcolor: Any) -> tuple[list[str], Any, Any, An
     return reasons, dash, gap, gap_dash
 
 
+_collection_transform_methods = None
+
+
+def _pin_collection_transform_methods() -> tuple:
+    """Snapshot class dispatch before pyplot can evaluate gallery code."""
+    from matplotlib.collections import LineCollection
+    from matplotlib.transforms import (
+        Affine2D,
+        BboxTransformTo,
+        BlendedGenericTransform,
+        CompositeGenericTransform,
+        IdentityTransform,
+    )
+
+    global _collection_transform_methods
+    if _collection_transform_methods is None:
+        classes = (
+            LineCollection,
+            BlendedGenericTransform,
+            IdentityTransform,
+            Affine2D,
+            CompositeGenericTransform,
+            BboxTransformTo,
+        )
+        records = []
+        for cls in classes:
+            names = (
+                ("draw", "_prepare_points", "get_transform", "get_offset_transform", "get_offsets")
+                if cls is LineCollection
+                else (
+                    "frozen",
+                    "transform",
+                    "transform_non_affine",
+                    "transform_affine",
+                    "transform_path",
+                    "transform_path_non_affine",
+                    "transform_path_affine",
+                    "get_affine",
+                    "get_matrix",
+                )
+            )
+            for name in names:
+                fn = getattr(cls, name)
+                records.append((cls, name, fn, getattr(fn, "__code__", None)))
+        _collection_transform_methods = tuple(records)
+    return _collection_transform_methods
+
+
+def _stock_collection_transforms(artist: Any, ax: Axes) -> bool:
+    """Collections freeze their own blended path and implicit offset transforms."""
+    from matplotlib.transforms import (
+        Affine2D,
+        BboxTransformTo,
+        BlendedGenericTransform,
+        CompositeGenericTransform,
+        IdentityTransform,
+    )
+
+    for cls, name, fn, code in _pin_collection_transform_methods():
+        if (
+            getattr(cls, name, None) is not fn
+            or getattr(fn, "__code__", None) is not code
+            or not getattr(fn, "__module__", "").startswith("matplotlib.")
+        ):
+            return False
+    blend = vars(artist).get("_transform")
+    offset = vars(artist).get("_offset_transform")
+    if (
+        type(blend) is not BlendedGenericTransform
+        or type(ax.transData) is not CompositeGenericTransform
+        or type(ax.transAxes) is not BboxTransformTo
+        or offset is not None
+        and type(offset) is not IdentityTransform
+    ):
+        return False
+    # Agg calls frozen() and transform_path_non_affine() separately. An instance
+    # override need not change transform() or the extracted vertices.
+    for obj in (blend, offset, ax.transData, ax.transAxes):
+        if obj is not None and any(callable(getattr(type(obj), name, None)) for name in vars(obj)):
+            return False
+    mapping = _mixed_mapping(ax, blend)
+    if mapping is None or offset is not None and not np.array_equal(offset.get_matrix(), np.eye(3)):
+        return False
+    affine = blend.get_affine()
+    if type(affine) is not Affine2D or any(
+        callable(getattr(type(affine), name, None)) for name in vars(affine)
+    ):
+        return False
+    fraction = mapping.fraction_axis
+    expected = ax.transData.get_affine().get_matrix().copy()
+    expected[fraction] = ax.transAxes.get_matrix()[fraction]
+    return np.array_equal(affine.get_matrix(), expected)
+
+
 def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     """Extract an opaque solid LineCollection; each segment stays a separate subpath.
 
@@ -1306,6 +1400,8 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if mapping is not None:
         # Keep each authored run on an ordinary PathVisual. Explicit offsets,
         # additional transforms and scalar bindings need separate qualification.
+        if not _stock_collection_transforms(artist, ax):
+            reasons.append("mixed path collections require stock offset and path transforms")
         if artist._offsets is not None or len(artist.get_transforms()):
             reasons.append("mixed path collections require untransformed runs without offsets")
         if baked:
@@ -1344,6 +1440,8 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     positions = np.concatenate(segments)
     if mapping is not None and any(len(run) != 2 for run in segments):
         reasons.append("mixed path collections require two-vertex runs")
+    if mapping is not None and any(np.array_equal(run[0], run[-1]) for run in segments):
+        reasons.append("mixed path collections require distinct endpoints")
     if not np.all(np.isfinite(positions)):
         return [*reasons, "masked or nonfinite segment vertices"], {}
     count = len(segments)

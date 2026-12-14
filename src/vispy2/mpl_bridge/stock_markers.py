@@ -28,6 +28,30 @@ def _stock(obj: Any, cls: type) -> bool:
     return type(obj) is cls and not any(callable(getattr(cls, key, None)) for key in vars(obj))
 
 
+def stock_geometry(style: Any, key: str) -> bool:
+    """Authenticate the original Path and local affine before calling transformed()."""
+    from matplotlib.markers import MarkerStyle
+    from matplotlib.path import Path
+    from matplotlib.transforms import Affine2D
+
+    if not _stock(style, MarkerStyle):
+        return False
+    path = style._path
+    transform = style._transform
+    if not _stock(path, Path) or not _stock(transform, Affine2D):
+        return False
+    canonical = MarkerStyle(key)
+    expected = canonical.get_path()
+    return (
+        type(path.vertices) is np.ndarray
+        and (path.codes is None or type(path.codes) is np.ndarray)
+        and np.array_equal(path.vertices, expected.vertices)
+        and np.array_equal(path.codes, expected.codes)
+        and type(transform._mtx) is np.ndarray
+        and np.array_equal(transform._mtx, canonical.get_transform().get_matrix())
+    )
+
+
 def _path_match(path: Any, key: str) -> bool:
     from matplotlib.markers import MarkerStyle
     from matplotlib.path import Path
@@ -113,7 +137,11 @@ def line_paint(artist: Any, xy: np.ndarray) -> dict[str, Any] | None:
     from matplotlib.lines import Line2D
     from matplotlib.markers import MarkerStyle
 
-    if not _stock(artist, Line2D) or not _axes_ok(artist):
+    if (
+        not _stock(artist, Line2D)
+        or not _axes_ok(artist)
+        or not _stock(artist._marker, MarkerStyle)
+    ):
         return None
     key = artist.get_marker()
     if type(key) is not str or key not in ("+", "^", "<", "v", ">", "o"):
@@ -125,7 +153,7 @@ def line_paint(artist: Any, xy: np.ndarray) -> dict[str, Any] | None:
     valid = np.isfinite(xy).all(axis=1)
     n = int(np.count_nonzero(valid))
     if (
-        not _stock(style, MarkerStyle)
+        not stock_geometry(style, key)
         or artist.get_transform() is not artist.axes.transData
         or artist.get_drawstyle() != "default"
         or artist.get_fillstyle() != "full"

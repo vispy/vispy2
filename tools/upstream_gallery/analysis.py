@@ -932,7 +932,20 @@ class DatovizRecorder:
             def recording_import(
                 *args: Any, _original: Any = original_import, **kwargs: Any
             ) -> Any:
-                return _RecordingApi(_original(*args, **kwargs), recorder)
+                api = _original(*args, **kwargs)
+                # The adapter owns forwarding. A proxy carrying __wrapped__ metadata
+                # does not establish that the real constructor was invoked.
+                from types import ModuleType
+                import sys
+
+                observer = getattr(stock, "_LiveObserver", None)
+                if (
+                    observer is not None
+                    and type(api) is ModuleType
+                    and api is sys.modules.get("datoviz")
+                ):
+                    return observer(api, recorder.observe)
+                return _RecordingApi(api, recorder)
 
             module.import_datoviz_v04 = recording_import
         for name in dir(lowering):

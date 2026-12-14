@@ -47,7 +47,7 @@ import numpy as np
 import numpy.typing as npt
 
 from . import dashes as _dashes
-from .stock_markers import StockPaint, collection_paint, line_paint
+from .stock_markers import StockPaint, collection_paint, line_paint, stock_geometry
 
 if TYPE_CHECKING:
     from gsp.protocol import ColorScale, CoordinateMapping2D
@@ -599,6 +599,10 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return [*reasons, "missing, masked or nonfinite sizes"], {}
     if np.any(sizes.data <= 0):
         return [*reasons, "nonpositive sizes"], {}
+    if sizes.size > count:
+        # Collection draw count is max(number of offsets, number of transforms).
+        # Extra transforms repeat offsets and cannot be truncated to source rows.
+        return [*reasons, "more marker size transforms than scatter offsets"], {}
     if faces.size == 0:
         return [*reasons, "unfilled markers"], {}
     if not np.all(np.isfinite(faces)):
@@ -997,11 +1001,20 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
     if artist.get_marker() in ("_", "|", 2, 3) and artist.get_linestyle() in _NO_STYLE:
         return ["error-bar caps are pixel-sized markers and are unsupported; use capsize=0"], {}
     reasons = []
-    if type(artist.get_marker()) is str and artist.get_marker() in ("+", "^", "<", "v", ">"):
+    if artist.get_fillstyle() != "full":
+        return ["unfilled or partially filled markers are unsupported"], {}
+    key = artist.get_marker()
+    if (
+        type(key) is str
+        and key in ("+", "^", "<", "v", ">", "o")
+        and not stock_geometry(style, key)
+    ):
+        return ["unsupported marker path or affine override"], {}
+    if type(key) is str and key in ("+", "^", "<", "v", ">"):
         data = line_paint(artist, xy)
         if data is not None:
             return [], data
-    if artist.get_fillstyle() != "full" or not style.is_filled():
+    if not style.is_filled():
         reasons.append("unfilled or partially filled markers are unsupported")
     if artist.get_drawstyle() != "default":
         reasons.append("markers on step drawstyles are unsupported")

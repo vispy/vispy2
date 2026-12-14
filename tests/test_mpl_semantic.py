@@ -216,11 +216,24 @@ def test_mixed_lines_and_scatter_preserve_stable_painter_order():
     assert tuple(visuals[2].colors[0]) == (0, 128, 0, 255)
 
 
+def test_ordinary_triangle_line_retains_join_and_source_ids():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+    from gsp.protocol import StockMarkerBatchV1, StockMarkerProfile
+
+    figure = Figure()
+    figure.subplots().plot([0, 1], [0, 1], marker="^")
+    _, marker = compile_figure(figure).scene.visuals
+    assert type(marker) is StockMarkerBatchV1
+    assert marker.style.profile is StockMarkerProfile.TRIANGLE_MITER
+    assert marker.source_indices.tolist() == [0, 1]
+
+
 @pytest.mark.parametrize(
     "options",
     [
         {"marker": "*"},
-        {"marker": "^"},
+        {"marker": "^", "markevery": 2},
         {"marker": "s", "markeredgecolor": (0, 0, 0, 0.5)},
         {"marker": "o", "fillstyle": "left"},
         {"marker": "o", "markevery": (0, 0.2)},

@@ -974,7 +974,7 @@ def _preflight(source: Any) -> Any:
     from matplotlib.contour import QuadContourSet
     from matplotlib.tri import TriContourSet
     from matplotlib.image import AxesImage
-    from matplotlib.lines import Line2D
+    from matplotlib.lines import AxLine, Line2D
     from matplotlib.patches import (
         Arrow,
         Circle,
@@ -1111,6 +1111,7 @@ def _preflight(source: Any) -> Any:
                 PathCollection,
                 AxesImage,
                 Line2D,
+                AxLine,  # Linear Cartesian only; checked at extraction.
                 Rectangle,
                 PathPatch,  # Rectangles, else the qualified general patch subset.
                 Wedge,
@@ -3022,6 +3023,7 @@ def _line_strokes(
                     ),
                     coordinate_space=CoordinateSpace.DATA,
                     coordinate_mapping=artist.coordinate_mapping,
+                    infinite_line=artist.infinite_line,
                     color_encoding=None
                     if colors is not None
                     else (

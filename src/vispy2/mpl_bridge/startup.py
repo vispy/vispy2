@@ -45,6 +45,7 @@ _ARTIST_TYPES = frozenset(
         "figure.Figure",
         "image.AxesImage",
         "legend.Legend",
+        "lines.AxLine",  # Linear Cartesian AxLine; profile checked at extraction.
         "lines.Line2D",
         "offsetbox.DrawingArea",
         "offsetbox.HPacker",

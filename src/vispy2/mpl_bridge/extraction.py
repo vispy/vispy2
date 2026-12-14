@@ -297,6 +297,8 @@ class ArtistSnapshot:
     text: dict[str, Any] | None = None
     coordinate_mapping: CoordinateMapping2D | None = None
     stock_paint: StockPaint | None = None
+    # Matplotlib AxLine: ``positions`` hold Matplotlib's segment for the source view.
+    infinite_line: Any = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -1150,12 +1152,15 @@ def _position_error_px(
     return float(np.max(np.abs(values - values.astype(np.float32).astype(np.float64)))) * pixels
 
 
-def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """Extract solid Line2D runs and markers; gaps remain explicit semantic subpaths."""
+def _line(artist: Any, ax: Axes, *, style_only: bool = False) -> tuple[list[str], dict[str, Any]]:
+    """Extract solid Line2D runs and markers; gaps remain explicit semantic subpaths.
+
+    ``style_only`` (AxLine): skip the transform check; the caller replaces the geometry.
+    """
     from matplotlib.colors import to_rgba
 
     reasons = []
-    transform = artist.get_transform()
+    transform = ax.transData if style_only else artist.get_transform()
     mapping = _mixed_mapping(ax, transform)
     if transform is not ax.transData and mapping is None:
         reasons.append("line is not in data coordinates")
@@ -1259,6 +1264,96 @@ def _line(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if mapping is not None:
         data["coordinate_mapping"] = mapping
     return [], markers | data
+
+
+def _axline_witness(artist: Any) -> npt.NDArray[np.float64] | None:
+    """A2: Matplotlib's own segment, read from the transform AxLine builds (no recompute).
+
+    ``AxLine.get_transform()`` is ``BboxTransformTo(Bbox([start, stop])) + transLimits +
+    transAxes``; any other class chain returns None (refused).
+    """
+    from matplotlib import transforms as mt
+
+    t = artist.get_transform()
+    if (
+        type(t) is not mt.CompositeGenericTransform
+        or type(t._a) is not mt.CompositeGenericTransform
+    ):
+        return None
+    inner = t._a._a  # noqa: SLF001 - the class chain is checked above
+    if type(inner) is not mt.BboxTransformTo:
+        return None
+    points = np.array(inner._boxout.get_points(), dtype=np.float64)  # noqa: SLF001
+    return points if points.shape == (2, 2) else None
+
+
+def _axline(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
+    """Matplotlib AxLine on a linear Cartesian axes, as a GSP infinite line (A1-A8 profile)."""
+    from gsp.protocol import InfiniteLineSpace, InfiniteLineSpec
+
+    reasons = []
+    if any(name in vars(artist) for name in ("get_transform", "draw", "get_path")):
+        reasons.append("axline: overridden methods")
+    if ax.name != "rectilinear":
+        reasons.append(f"axline: {ax.name} axes are unsupported")
+    if not all(s.linear for s in _scales(ax)):
+        reasons.append("axline: non-linear scales are unsupported")
+    user = artist._transform  # noqa: SLF001 - the transform passed to axline (or transData)
+    if user is ax.transData:
+        space = InfiniteLineSpace.DATA
+    elif user is ax.transAxes:
+        space = InfiniteLineSpace.PLOT_FRACTION
+    else:
+        reasons.append("axline: transform is neither transData nor transAxes")
+        space = None
+    label = artist.get_label()
+    if label and not str(label).startswith("_"):
+        reasons.append("axline: labelled AxLines are unsupported")
+    if artist.get_marker() not in _NO_STYLE:
+        reasons.append("axline: markers are unsupported")
+    xy1, xy2, slope = artist.get_xy1(), artist.get_xy2(), artist.get_slope()
+    try:
+        spec = (
+            None
+            if space is None
+            else InfiniteLineSpec(
+                tuple(map(float, xy1)),
+                space,
+                through=None if xy2 is None else tuple(map(float, xy2)),
+                slope=None if slope is None else float(slope),
+            )
+        )
+    except (TypeError, ValueError) as error:
+        reasons.append(f"axline: {error}")
+        spec = None
+    if reasons:
+        return reasons, {}
+    witness = _axline_witness(artist)
+    if witness is None:
+        return ["axline: unexpected AxLine transform classes"], {}
+    if not np.all(np.isfinite(witness)):
+        return ["axline: Matplotlib's segment is not finite"], {}
+    # Style through the Line2D importer: its dummy data and transform are not used.
+    found, data = _line(artist, ax, style_only=True)
+    if found:
+        return [f"axline: {r}" for r in found], {}
+    if not data or data.get("invisible"):
+        return [], data
+    if np.abs(witness).max() > np.finfo(np.float32).max:
+        return ["axline: segment overflows float32"], {}
+    for i in (0, 1):
+        if _position_error_px(ax, i, witness[:, i], None) > MAX_PROJECTION_ERROR_PX:
+            return ["axline: segment exceeds float32 precision"], {}
+    data["positions"] = _frozen(witness, np.float64)
+    data["path_lengths"] = (2,)
+    data["colors"] = _frozen(np.asarray(data["colors"])[:1], np.float64)
+    if "run_dashes" in data:
+        data["run_dashes"] = data["run_dashes"][:1]
+    if "gap_colors" in data:
+        data["gap_colors"] = _frozen(np.asarray(data["gap_colors"])[:1], np.float64)
+        data["run_gap_dashes"] = data["run_gap_dashes"][:1]
+    data["infinite_line"] = spec
+    return [], data
 
 
 def _stroke_dashes(pattern: Any, gapcolor: Any) -> tuple[list[str], Any, Any, Any]:
@@ -3294,7 +3389,7 @@ def _snapshot_axes(
     from matplotlib.contour import QuadContourSet
     from matplotlib.image import AxesImage
     from matplotlib.tri import TriContourSet
-    from matplotlib.lines import Line2D
+    from matplotlib.lines import AxLine, Line2D
     from matplotlib.patches import (
         Arrow,
         Circle,
@@ -3353,6 +3448,8 @@ def _snapshot_axes(
             extractor, success_kind = _image, "image"
         elif type(artist) is Line2D:
             extractor, success_kind = _line, "line"
+        elif type(artist) is AxLine:
+            extractor, success_kind = _axline, "line"
         elif type(artist) in (LineCollection, EventCollection):
             extractor, success_kind = _segments, "segments"
         elif type(artist) in (Rectangle, PathPatch):
@@ -3425,6 +3522,8 @@ def _snapshot_axes(
                 frame is not None or polar is not None or data.get("coordinate_mapping") is not None
             ):
                 own.append("stock markers require primary Cartesian data")
+            if data.get("infinite_line") is not None and (frame is not None or polar is not None):
+                own.append("axline: requires a primary Cartesian axes")
             if frame is not None and not own:
                 found, data = project_snapshot(ax, frame, artist, success_kind, data)
                 own += found

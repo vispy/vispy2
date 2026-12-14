@@ -22,15 +22,23 @@ from gsp.protocol.plot_tracks import (
     TrackV1,
     resolve_track_plots,
 )
-from matplotlib.spines import Spine, Spines
-from matplotlib.patches import Rectangle
-from matplotlib.path import Path
-from matplotlib.text import Text
-from matplotlib import font_manager
 
 
 def _stock(cls, name):
     return next((base.__dict__[name] for base in cls.__mro__ if name in base.__dict__), None)
+
+
+@dataclass(frozen=True)
+class _PaintTypes:
+    """Matplotlib identities retained only after explicit backend activation."""
+
+    spine: type
+    spines: type
+    rectangle: type
+    path: type
+    text: type
+    font_properties: type
+    font_manager: types.ModuleType
 
 
 @dataclass(frozen=True)
@@ -42,9 +50,15 @@ class StockMethods:
     descriptors: tuple
     faces: tuple
     findfont: object
+    paint_types: _PaintTypes
 
     @classmethod
     def before_source(cls):
+        from matplotlib.spines import Spine, Spines
+        from matplotlib.patches import Rectangle
+        from matplotlib.path import Path
+        from matplotlib.text import Text
+        from matplotlib import font_manager
         from matplotlib.axes import Axes
         from matplotlib.figure import Figure
         from mpl_toolkits.axes_grid1 import Divider, Size
@@ -127,7 +141,18 @@ class StockMethods:
 
         directory = FilePath(get_data_path()) / "fonts" / "ttf"
         faces = tuple(str(directory / name) for name in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf"))
-        return cls(classes, tuple(methods), tuple(descriptors), faces, font_manager.findfont)
+        paint_types = _PaintTypes(
+            Spine,
+            Spines,
+            Rectangle,
+            Path,
+            Text,
+            font_manager.FontProperties,
+            font_manager,
+        )
+        return cls(
+            classes, tuple(methods), tuple(descriptors), faces, font_manager.findfont, paint_types
+        )
 
     def verify(self):
         for owner, name, descriptor in self.descriptors:
@@ -286,6 +311,7 @@ def need(value, why):
 
 
 def inspect(figure):
+    paint = _authority.paint_types
     _authority.verify()
     axes = tuple(figure.axes)
     _paint_owners(figure, axes)
@@ -297,7 +323,8 @@ def inspect(figure):
     )
     title = figure._suptitle
     need(
-        type(title) is Text and title.get_visible() and len(figure.texts) == 1, "one visible title"
+        type(title) is paint.text and title.get_visible() and len(figure.texts) == 1,
+        "one visible title",
     )
 
     _text_paint(title)
@@ -331,7 +358,7 @@ def inspect(figure):
         (text,) = ax.texts
         _text_paint(text)
         need(
-            type(text) is Text
+            type(text) is paint.text
             and text.get_visible()
             and text.get_transform() is ax.transAxes
             and text.get_position() == (0.5, 0.5)
@@ -378,7 +405,7 @@ def inspect(figure):
         for side, spine in ax.spines.items():
             _spine_geometry(ax, side, spine)
             need(
-                type(spine) is Spine
+                type(spine) is paint.spine
                 and not _spine_reasons(ax, side)
                 and spine.get_visible()
                 and spine.get_linestyle() in ("-", "solid")
@@ -494,12 +521,12 @@ def before_getters(figure):
 def _spine_geometry(ax, side, spine):
     # The source transaction has already resolved positions. A stock transform
     # and the actual path must both describe this exact side of the drawn plot.
-    from matplotlib.path import Path
+    paint = _authority.paint_types
     from matplotlib.transforms import BlendedGenericTransform
     import numpy as np
 
     need(
-        type(spine) is Spine and spine.spine_type == side and spine.axes is ax,
+        type(spine) is paint.spine and spine.spine_type == side and spine.axes is ax,
         "unexpected spine owner",
     )
     horizontal = side in ("bottom", "top")
@@ -512,7 +539,7 @@ def _spine_geometry(ax, side, spine):
     )
     path = spine._path
     need(
-        type(path) is Path
+        type(path) is paint.path
         and path is spine.get_path()
         and path.codes is None
         and type(path.vertices) is np.ndarray
@@ -559,6 +586,8 @@ def _spine_geometry(ax, side, spine):
 
 
 def _paint_owners(figure, axes):
+    paint = _authority.paint_types
+
     def stock(value, kind):
         need(type(value) is kind, "unsupported painted artist")
         fields = vars(value)
@@ -572,17 +601,17 @@ def _paint_owners(figure, axes):
             "paint method override",
         )
 
-    stock(vars(figure).get("patch"), Rectangle)
+    stock(vars(figure).get("patch"), paint.rectangle)
     title = vars(figure).get("_suptitle")
     if title is not None:
-        stock(title, Text)
+        stock(title, paint.text)
         prop = vars(title).get("_fontproperties")
-        stock(prop, font_manager.FontProperties)
+        stock(prop, paint.font_properties)
         _title_face(prop)
     for ax in axes:
-        stock(vars(ax).get("patch"), Rectangle)
+        stock(vars(ax).get("patch"), paint.rectangle)
         spines = vars(ax).get("spines")
-        need(type(spines) is Spines, "unexpected spines")
+        need(type(spines) is paint.spines, "unexpected spines")
         sides = vars(spines).get("_dict")
         need(
             type(sides) is dict
@@ -591,11 +620,11 @@ def _paint_owners(figure, axes):
             "unexpected sides",
         )
         for spine in sides.values():
-            stock(spine, Spine)
-            stock(vars(spine).get("_path"), Path)
+            stock(spine, paint.spine)
+            stock(vars(spine).get("_path"), paint.path)
         for obj in vars(ax)["_children"]:
-            if type(obj) is Text:
-                stock(obj, Text)
+            if type(obj) is paint.text:
+                stock(obj, paint.text)
 
 
 def _plain(artist):
@@ -622,6 +651,7 @@ def _text_paint(text):
 
 
 def _patch(value, transform, antialiased):
+    paint = _authority.paint_types
     import numpy as np
 
     _plain(value)
@@ -634,7 +664,7 @@ def _patch(value, transform, antialiased):
     )
     path = value.get_path()
     need(
-        type(path) is Path
+        type(path) is paint.path
         and np.array_equal(path.vertices, ((0, 0), (1, 0), (1, 1), (0, 1), (0, 0)))
         and np.array_equal(path.codes, (1, 2, 2, 2, 79)),
         "patch vertices",
@@ -657,6 +687,7 @@ def _title_face(prop):
     # An explicit file bypasses all family, stretch and weight matching.
     from .figure_title import BOLD_WEIGHTS
 
+    paint = _authority.paint_types
     fields = vars(prop)
     need(
         type(fields.get("_family")) is tuple
@@ -668,7 +699,7 @@ def _title_face(prop):
         and type(fields.get("_weight")) in (str, int, float)
         and type(fields.get("_size")) in (float, int)
         and fields.get("_file") is None
-        and font_manager.findfont is _authority.findfont,
+        and paint.font_manager.findfont is _authority.findfont,
         "unsupported title font properties",
     )
     need(

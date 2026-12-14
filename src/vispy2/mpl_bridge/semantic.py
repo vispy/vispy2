@@ -3242,6 +3242,10 @@ def compile_figure(source: Any) -> CompiledFigure:
     if type(source) is not Figure:
         _reject("compile_figure requires a stock top-level matplotlib Figure")
     from . import plot_tracks as capture_shape
+    from .extraction import _collection_transform_preflight
+
+    if not _collection_transform_preflight(source):
+        _reject("mixed path collections require stock offset and path transforms")
 
     try:
         trusted_shape = capture_shape.before_getters(source)

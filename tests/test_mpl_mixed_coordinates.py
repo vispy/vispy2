@@ -222,3 +222,45 @@ def test_mixed_collection_rejects_collapsed_runs():
     ax.vlines([2, 3], [0.5, 0.2], [0.5, 0.8], transform=ax.get_xaxis_transform())
     with pytest.raises(SemanticImportError, match="distinct endpoints"):
         compile_figure(fig)
+
+
+@pytest.mark.parametrize("fraction_axis", [0, 1])
+@pytest.mark.parametrize("scale", ["linear", "log", "symlog"])
+@pytest.mark.parametrize(
+    "case", ["detached", "child", "wrapper", "child_affine", "getter", "offset"]
+)
+def test_mixed_collection_authenticates_nested_graph_before_draw(case, fraction_axis, scale):
+    from matplotlib.figure import Figure
+    from matplotlib.transforms import BlendedGenericTransform, IdentityTransform
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    fig = Figure()
+    ax = fig.subplots()
+    ax.set(xscale=scale, yscale=scale, xlim=(1, 100), ylim=(1, 100))
+    blend = ax.get_xaxis_transform() if fraction_axis else ax.get_yaxis_transform()
+    run = (ax.vlines if fraction_axis else ax.hlines)([2, 3], 0.1, 0.9, transform=blend)
+    calls = []
+
+    def trap(*args):
+        calls.append(True)
+        raise AssertionError("altered transform executed")
+
+    if case == "getter":
+        setattr(ax, "get_xaxis_transform" if fraction_axis else "get_yaxis_transform", trap)
+    elif case == "detached":
+        other = BlendedGenericTransform(blend._x, blend._y)
+        other.frozen = trap
+        run.set_transform(other)
+    elif case == "child":
+        ax.transData._b.frozen = trap
+    elif case == "wrapper":
+        ax.transData._a.transform_path_non_affine = trap
+    elif case == "child_affine":
+        ax.transData._a._child._x.get_matrix = trap
+    else:
+        offset = IdentityTransform()
+        offset.get_matrix = trap
+        run.set_offset_transform(offset)
+    with pytest.raises(SemanticImportError, match="mixed path collections|instance override"):
+        compile_figure(fig)
+    assert not calls

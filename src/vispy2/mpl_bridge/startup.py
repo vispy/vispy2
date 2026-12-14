@@ -145,13 +145,19 @@ def _full_agg_reason(figure: Any, canvas: Any, static_axes: tuple[Any, ...] = ()
             ):
                 return f"instance override of {name}.{attribute}"
         if name == "matplotlib.collections.LineCollection":
+            from matplotlib.transforms import BlendedGenericTransform, BlendedAffine2D
+
             ax = artist.axes
             transform = vars(artist).get("_transform")
             if (
                 ax is not None
                 and _type_name(ax) == "matplotlib.axes._axes.Axes"
                 and transform is not None
-                and (transform is ax._xaxis_transform or transform is ax._yaxis_transform)
+                and (
+                    isinstance(transform, (BlendedGenericTransform, BlendedAffine2D))
+                    or transform is vars(ax).get("_xaxis_transform")
+                    or transform is vars(ax).get("_yaxis_transform")
+                )
                 and not _stock_collection_transforms(artist, ax)
             ):
                 return "mixed path collections require stock offset and path transforms"

@@ -1287,90 +1287,220 @@ _collection_transform_methods = None
 
 def _pin_collection_transform_methods() -> tuple:
     """Snapshot class dispatch before pyplot can evaluate gallery code."""
+    from inspect import getattr_static
+    from matplotlib import transforms as tr
+    from matplotlib.axes import Axes
     from matplotlib.collections import LineCollection
-    from matplotlib.transforms import (
-        Affine2D,
-        BboxTransformTo,
-        BlendedGenericTransform,
-        CompositeGenericTransform,
-        IdentityTransform,
-    )
+    from matplotlib.scale import LogTransform, SymmetricalLogTransform
 
     global _collection_transform_methods
     if _collection_transform_methods is None:
-        classes = (
-            LineCollection,
-            BlendedGenericTransform,
-            IdentityTransform,
-            Affine2D,
-            CompositeGenericTransform,
-            BboxTransformTo,
-        )
+        # The nested scene graph is closed. Freeze dispatch separately for each
+        # class so that an override on a child cannot hide behind its parent.
+        children = {
+            tr.BlendedGenericTransform: ("_x", "_y", "_affine"),
+            tr.BlendedAffine2D: ("_x", "_y"),
+            tr.CompositeGenericTransform: ("_a", "_b"),
+            tr.TransformWrapper: ("_child",),
+            tr.BboxTransformFrom: ("_boxin",),
+            tr.BboxTransformTo: ("_boxout",),
+            tr.TransformedBbox: ("_bbox", "_transform"),
+            tr.Bbox: (),
+            tr.IdentityTransform: (),
+            tr.Affine2D: (),
+            SymmetricalLogTransform: (),
+            LogTransform: (),
+        }
         records = []
-        for cls in classes:
-            names = (
-                ("draw", "_prepare_points", "get_transform", "get_offset_transform", "get_offsets")
-                if cls is LineCollection
-                else (
-                    "frozen",
-                    "transform",
-                    "transform_non_affine",
-                    "transform_affine",
-                    "transform_path",
-                    "transform_path_non_affine",
-                    "transform_path_affine",
-                    "get_affine",
-                    "get_matrix",
+        for cls in (*children, Axes, LineCollection):
+            if cls is LineCollection:
+                names = (
+                    "draw",
+                    "_prepare_points",
+                    "get_transform",
+                    "get_offset_transform",
+                    "get_offsets",
                 )
-            )
+            elif cls is Axes:
+                names = ("get_xaxis_transform", "get_yaxis_transform")
+            else:
+                names = tuple(
+                    name
+                    for name in (
+                        "frozen",
+                        "transform",
+                        "transform_non_affine",
+                        "transform_affine",
+                        "transform_path",
+                        "transform_path_non_affine",
+                        "transform_path_affine",
+                        "get_affine",
+                        "get_matrix",
+                        "get_points",
+                        "inverted",
+                        "is_affine",
+                    )
+                    if getattr_static(cls, name, None) is not None
+                )
             for name in names:
-                fn = getattr(cls, name)
-                records.append((cls, name, fn, getattr(fn, "__code__", None)))
-        _collection_transform_methods = tuple(records)
+                descriptor = getattr_static(cls, name)
+                fn = descriptor.fget if type(descriptor) is property else descriptor
+                records.append((cls, name, descriptor, getattr(fn, "__code__", None)))
+        _collection_transform_methods = children, tuple(records)
     return _collection_transform_methods
 
 
-def _stock_collection_transforms(artist: Any, ax: Axes) -> bool:
-    """Collections freeze their own blended path and implicit offset transforms."""
-    from matplotlib.transforms import (
-        Affine2D,
-        BboxTransformTo,
-        BlendedGenericTransform,
-        CompositeGenericTransform,
-        IdentityTransform,
-    )
+def _collection_transform_preflight(source: Any) -> bool:
+    """Check raw collection edges before findobj() can instantiate any ticks."""
+    from matplotlib.axes import Axes
+    from matplotlib.collections import LineCollection
+    from matplotlib.transforms import BlendedGenericTransform, BlendedAffine2D
 
-    for cls, name, fn, code in _pin_collection_transform_methods():
-        if (
-            getattr(cls, name, None) is not fn
-            or getattr(fn, "__code__", None) is not code
+    for ax in vars(source).get("_localaxes", ()):
+        if type(ax) is not Axes:
+            continue
+        for artist in vars(ax).get("_children", ()):
+            if type(artist) is not LineCollection:
+                continue
+            transform = vars(artist).get("_transform")
+            if (
+                transform is not None
+                and (
+                    isinstance(transform, (BlendedGenericTransform, BlendedAffine2D))
+                    or transform is vars(ax).get("_xaxis_transform")
+                    or transform is vars(ax).get("_yaxis_transform")
+                )
+                and not _stock_collection_transforms(artist, ax, raw_only=True)
+            ):
+                return False
+    return True
+
+
+def _stock_collection_transforms(artist: Any, ax: Axes, *, raw_only: bool = False) -> bool:
+    """Check stock dispatch and bindings before any collection layout callbacks."""
+    from inspect import getattr_static
+    from types import MethodType
+    from matplotlib import transforms as tr
+    from matplotlib.axes import Axes
+    from matplotlib.collections import LineCollection
+
+    graph, methods = _pin_collection_transform_methods()
+    if type(artist) is not LineCollection or type(ax) is not Axes:
+        return False
+    for cls, name, descriptor, code in methods:
+        if getattr_static(cls, name, None) is not descriptor:
+            return False
+        fn = descriptor.fget if type(descriptor) is property else descriptor
+        if code is not None and (
+            getattr(fn, "__code__", None) is not code
             or not getattr(fn, "__module__", "").startswith("matplotlib.")
         ):
             return False
+        if cls is Axes and name in vars(ax) or cls is LineCollection and name in vars(artist):
+            return False
+
     blend = vars(artist).get("_transform")
     offset = vars(artist).get("_offset_transform")
+    data = vars(ax).get("transData")
+    axes = vars(ax).get("transAxes")
     if (
-        type(blend) is not BlendedGenericTransform
-        or type(ax.transData) is not CompositeGenericTransform
-        or type(ax.transAxes) is not BboxTransformTo
+        type(blend) is not tr.BlendedGenericTransform
+        or type(data) is not tr.CompositeGenericTransform
+        or type(axes) is not tr.BboxTransformTo
         or offset is not None
-        and type(offset) is not IdentityTransform
+        and type(offset) is not tr.IdentityTransform
     ):
         return False
-    # Agg calls frozen() and transform_path_non_affine() separately. An instance
-    # override need not change transform() or the extracted vertices.
-    for obj in (blend, offset, ax.transData, ax.transAxes):
-        if obj is not None and any(callable(getattr(type(obj), name, None)) for name in vars(obj)):
+    if blend is vars(ax).get("_xaxis_transform") and blend._x is data and blend._y is axes:
+        fraction = 1
+    elif blend is vars(ax).get("_yaxis_transform") and blend._x is axes and blend._y is data:
+        fraction = 0
+    else:
+        return False
+
+    def stock(node, depth=0):
+        cls = type(node)
+        if depth > 16 or not any(cls is candidate for candidate in graph):
             return False
-    mapping = _mixed_mapping(ax, blend)
-    if mapping is None or offset is not None and not np.array_equal(offset.get_matrix(), np.eye(3)):
+        fields = vars(node)
+        if cls is tr.TransformWrapper and not all(
+            key in fields
+            for key in (
+                "transform",
+                "transform_affine",
+                "transform_non_affine",
+                "transform_path",
+                "transform_path_affine",
+                "transform_path_non_affine",
+                "get_matrix",
+                "get_affine",
+                "inverted",
+            )
+        ):
+            return False
+        for key in graph[cls]:
+            child = fields.get(key)
+            if child is None and key == "_affine":
+                continue
+            if not stock(child, depth + 1):
+                return False
+        # TransformWrapper intentionally aliases the current child's methods.
+        # Compare receiver and dispatch without invoking a replaced attribute.
+        for key, value in fields.items():
+            if not callable(getattr_static(cls, key, None)):
+                continue
+            if cls is not tr.TransformWrapper or type(value) is not MethodType:
+                return False
+            child = fields["_child"]
+            if value.__self__ is not child or value.__func__ is not getattr_static(
+                type(child), key, None
+            ):
+                return False
+        return True
+
+    if not stock(blend) or offset is not None and not stock(offset):
+        return False
+    # Resolve layout through the actual owner objects. A stock transform class
+    # wired to a different scale or bounds would still move the source geometry.
+    parts = vars(ax)
+    limits = parts.get("transLimits")
+    wrapper = parts.get("transScale")
+    target = parts.get("bbox")
+    if (
+        data._a is not wrapper
+        or type(wrapper) is not tr.TransformWrapper
+        or type(data._b) is not tr.CompositeGenericTransform
+        or data._b._a is not limits
+        or data._b._b is not axes
+        or type(limits) is not tr.BboxTransformFrom
+        or type(limits._boxin) is not tr.TransformedBbox
+        or limits._boxin._bbox is not parts.get("_viewLim")
+        or limits._boxin._transform is not wrapper
+        or axes._boxout is not target
+        or type(target) is not tr.TransformedBbox
+        or target._bbox is not parts.get("_position")
+        or target._transform is not vars(ax._parent_figure).get("transSubfigure")
+        or type(wrapper._child) not in (tr.BlendedAffine2D, tr.BlendedGenericTransform)
+    ):
+        return False
+    from matplotlib.scale import LinearScale, LogScale, SymmetricalLogScale
+
+    for name, child in (("xaxis", wrapper._child._x), ("yaxis", wrapper._child._y)):
+        scale = vars(parts[name])["_scale"]
+        if type(scale) is LinearScale:
+            if type(child) is not tr.IdentityTransform:
+                return False
+        elif type(scale) not in (LogScale, SymmetricalLogScale) or child is not scale._transform:
+            return False
+    if raw_only:
+        return True
+    if offset is not None and not np.array_equal(offset.get_matrix(), np.eye(3)):
         return False
     affine = blend.get_affine()
-    if type(affine) is not Affine2D or any(
+    if type(affine) is not tr.Affine2D or any(
         callable(getattr(type(affine), name, None)) for name in vars(affine)
     ):
         return False
-    fraction = mapping.fraction_axis
     expected = ax.transData.get_affine().get_matrix().copy()
     expected[fraction] = ax.transAxes.get_matrix()[fraction]
     return np.array_equal(affine.get_matrix(), expected)

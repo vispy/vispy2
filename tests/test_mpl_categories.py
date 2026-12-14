@@ -30,7 +30,7 @@ def test_category_bars_and_lines_use_explicit_category_ticks():
 
 
 @pytest.mark.filterwarnings("ignore:FixedFormatter should only be used")
-def test_custom_category_formatting_and_other_converters_are_refused():
+def test_custom_category_and_date_formatting_are_refused():
     import datetime
 
     from matplotlib.figure import Figure
@@ -44,6 +44,11 @@ def test_custom_category_formatting_and_other_converters_are_refused():
     with pytest.raises(Exception, match="unit converters"):
         compile_figure(figure)
     figure = Figure()
-    figure.subplots().plot([datetime.date(2026, 1, d) for d in (1, 2, 3)], [1, 2, 3])
+    ax = figure.subplots()
+    ax.plot([datetime.date(2026, 1, d) for d in (1, 2, 3)], [1, 2, 3])
+    scene = compile_figure(figure).scene
+    x = next(guide for guide in scene.axis_guides if guide.dimension.value == "x")
+    assert x.tick_spec.calendar.formatter.kind == "auto-date"
+    ax.xaxis.set_major_formatter(FixedFormatter(["A", "B", "C"]))
     with pytest.raises(Exception, match="unit converters"):
         compile_figure(figure)

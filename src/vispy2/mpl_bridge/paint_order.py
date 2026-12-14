@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 from gsp import Scene
-from gsp.protocol import ImageVisual, TextVisual
+from gsp.protocol import ImageVisual, TextVisual, StockMarkerBatchV1
 
 PAINT_ORDER_UNSUPPORTED = "GSP_VIEW2D_PAINT_ORDER_UNSUPPORTED"
 
@@ -31,6 +31,11 @@ def _translucent_array(name: str, value: Any) -> bool:
 
 def visual_is_translucent(visual: Any) -> bool:
     """Whether any RGBA colour or texel of a visual has alpha below one."""
+    if isinstance(visual, StockMarkerBatchV1):
+        return any(
+            color is not None and np.any(color[:, 3] < 255)
+            for color in (visual.face_rgba8, visual.edge_rgba8)
+        )
     if isinstance(visual, ImageVisual) and np.asarray(visual.image).ndim == 2:
         # Colour-mapped scalars: masked (NaN) samples take the transparent bad colour.
         return bool(np.any(~np.isfinite(np.asarray(visual.image, dtype=np.float64))))
@@ -43,6 +48,8 @@ def visual_is_translucent(visual: Any) -> bool:
 
 def scene_needs_paint_order(scene: Scene) -> bool:
     """A 2D panel paints a translucent visual below another (non-text) visual."""
+    if any(isinstance(v, StockMarkerBatchV1) for v in scene.visuals):
+        return True
     for view in scene.views2d:
         drawn = [v for v in scene.visuals_for_panel(view.panel_id) if not isinstance(v, TextVisual)]
         if any(visual_is_translucent(v) for v in drawn[:-1]):

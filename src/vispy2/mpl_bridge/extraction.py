@@ -47,6 +47,7 @@ import numpy as np
 import numpy.typing as npt
 
 from . import dashes as _dashes
+from .stock_markers import StockPaint, collection_paint, line_paint
 
 if TYPE_CHECKING:
     from gsp.protocol import ColorScale, CoordinateMapping2D
@@ -295,6 +296,7 @@ class ArtistSnapshot:
     # position, offset_px (canvas px, +y up), rgba, size_px, anchor_x/y, rotation_deg.
     text: dict[str, Any] | None = None
     coordinate_mapping: CoordinateMapping2D | None = None
+    stock_paint: StockPaint | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -624,6 +626,19 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         widths = np.resize(widths, count)[valid]
         stroked = (widths != 0) & (edges[:, 3] != 0)
         if stroked.any():
+            if not reasons and (
+                shape == "triangle"
+                or (shape is None and (translucent or np.any(edges[stroked, 3] != 1)))
+            ):
+                paint = collection_paint(artist, valid, extents, faces, edges, widths)
+                if paint is not None:
+                    return [], {
+                        "positions": _frozen(positions, np.float64),
+                        "colors": _frozen(faces, np.float64),
+                        "sizes": _frozen(areas, np.float64),
+                        "marker": paint.profile,
+                        "stock_paint": paint,
+                    }
             if translucent:
                 # Agg paints the edge over the face: its inner half is blended twice.
                 reasons.append("translucent markers with an edge stroke are unsupported")
@@ -982,6 +997,10 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
     if artist.get_marker() in ("_", "|", 2, 3) and artist.get_linestyle() in _NO_STYLE:
         return ["error-bar caps are pixel-sized markers and are unsupported; use capsize=0"], {}
     reasons = []
+    if type(artist.get_marker()) is str and artist.get_marker() in ("+", "^", "<", "v", ">"):
+        data = line_paint(artist, xy)
+        if data is not None:
+            return [], data
     if artist.get_fillstyle() != "full" or not style.is_filled():
         reasons.append("unfilled or partially filled markers are unsupported")
     if artist.get_drawstyle() != "default":
@@ -999,6 +1018,15 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
     extent = size * factor
     width = float(artist.get_markeredgewidth())
     edge = np.asarray(to_rgba(artist.get_markeredgecolor(), artist.get_alpha()), dtype=np.float64)
+    if (
+        isinstance(artist._markeredgecolor, str)
+        and artist._markeredgecolor == "auto"
+        and not (
+            isinstance(artist.get_markerfacecolor(), str)
+            and artist.get_markerfacecolor().lower() == "none"
+        )
+    ):
+        edge[3] = face[3]
     stroke = None
     if not np.isfinite(width) or width < 0:
         reasons.append("invalid marker edge width")
@@ -1009,6 +1037,10 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
         elif face[3] == 1 and np.allclose(edge, face, rtol=0, atol=1e-6):
             extent = float(grown)  # an opaque same-colour stroke is a larger marker
         elif edge[3] != 1:
+            if not reasons and shape is None:
+                data = line_paint(artist, xy)
+                if data is not None:
+                    return [], data
             reasons.append("translucent marker edges are unsupported")
         else:
             # Agg centres the edge on the outline; GSP-VIS-008 insets it within the
@@ -3112,6 +3144,10 @@ def _snapshot_axes(
                 found, data = [f"extraction failed: {type(error).__name__}: {error}"], {}
             own += found
             success_kind = data.pop("_kind", success_kind)
+            if data.get("stock_paint") is not None and (
+                frame is not None or polar is not None or data.get("coordinate_mapping") is not None
+            ):
+                own.append("stock markers require primary Cartesian data")
             if frame is not None and not own:
                 found, data = project_snapshot(ax, frame, artist, success_kind, data)
                 own += found

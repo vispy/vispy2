@@ -81,7 +81,10 @@ def test_sessions_without_paint_order_refuse_with_a_code():
     ("build", "match"),
     [
         # Agg blends the edge over the face, so a translucent stroke is painted twice.
-        (lambda ax: ax.scatter([0, 1], [0, 1], alpha=0.5), "translucent markers with an edge"),
+        (
+            lambda ax: ax.scatter([0, 1], [0, 1], alpha=0.5, linewidths=[1, 2]),
+            "translucent markers with an edge",
+        ),
         (
             lambda ax: ax.pcolor(
                 np.ones((2, 2)),

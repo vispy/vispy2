@@ -78,6 +78,9 @@ from .extraction import (
     LINEAR_SCALE,
     MAX_PROJECTION_ERROR_PX,
     AxisScaleSnapshot,
+    FigureSnapshot,
+    AxesSnapshot,
+    ArtistSnapshot,
     _frozen,
     axis_scale,
     extract_figure,
@@ -2355,6 +2358,45 @@ def _check_precision(snapshot: Any, axis: Any, artist_id: str, positions: Any) -
             _reject(f"{artist_id}: vertices exceed float32 precision at native allocation size")
 
 
+def _compile_stock(
+    snapshot: FigureSnapshot,
+    axis: AxesSnapshot,
+    artist: ArtistSnapshot,
+    visual_id: str,
+    positions: Any,
+    colors: Any,
+) -> Any:
+    from gsp.protocol import StockMarkerBatchV1, StockMarkerProfile, StockMarkerStyleV1
+
+    paint = artist.stock_paint
+    assert paint is not None
+    if (
+        axis.colorbar is not None
+        or axis.legend is not None
+        or axis.calendar_origins != (None, None)
+        or artist.coordinate_mapping is not None
+    ):
+        _reject(f"{artist.id}: stock markers require Cartesian data without a colorbar or legend")
+    _check_precision(snapshot, axis, artist.id, positions)
+    scale = snapshot.dpi / 72.0
+    style = StockMarkerStyleV1(
+        StockMarkerProfile(paint.profile),
+        quarter_turns=paint.quarter_turns,
+        stroke_width_px=paint.width_points * scale,
+    )
+    return StockMarkerBatchV1(
+        visual_id,
+        positions,
+        paint.source_indices,
+        paint.nominal_points * scale,
+        style,
+        paint.source_count,
+        face_rgba8=None if paint.profile == "open-plus" else np.rint(colors * 255).astype(np.uint8),
+        edge_rgba8=np.rint(paint.edge_colors * 255).astype(np.uint8),
+        order=float(artist.zorder),
+    )
+
+
 def _compile_markers(
     snapshot: Any,
     visual_id: str,
@@ -2489,6 +2531,10 @@ def _compile_visuals(
         assert artist.positions is not None
         assert artist.colors is not None
         assert artist.sizes is not None
+        if artist.stock_paint is not None:
+            return (
+                _compile_stock(snapshot, axis, artist, visual_id, artist.positions, artist.colors),
+            )
         encoding = None
         if artist.color_scale is not None:
             _check_precision(snapshot, axis, artist.id, artist.positions)
@@ -2632,7 +2678,18 @@ def _compile_visuals(
         return tuple(visuals)
     if artist.kind in ("line", "segments", "outline"):
         markers = ()
-        if artist.marker_positions is not None:
+        if artist.stock_paint is not None:
+            markers = (
+                _compile_stock(
+                    snapshot,
+                    axis,
+                    artist,
+                    f"{visual_id}:markers",
+                    artist.marker_positions,
+                    artist.marker_colors,
+                ),
+            )
+        elif artist.marker_positions is not None:
             _check_precision(snapshot, axis, artist.id, artist.marker_positions)
             markers = (
                 _compile_markers(
@@ -3557,7 +3614,15 @@ def compile_figure(source: Any) -> CompiledFigure:
                                 group[0].id,
                             )
                         )
-                    if (
+                    if group[0].stock_paint is not None:
+                        report.append(
+                            SemanticDiagnostic(
+                                "stock-marker-paint",
+                                f"{group[0].stock_paint.profile} markers retain source row order, nominal size and centered edge paint. Native antialiasing and snapping may differ from Agg.",
+                                group[0].id,
+                            )
+                        )
+                    elif (
                         group[0].marker is not None
                         or group[0].marker_positions is not None
                         or group[0].marker_stroke_color is not None

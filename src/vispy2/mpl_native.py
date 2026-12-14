@@ -683,10 +683,22 @@ def _text_markup_refusals() -> Iterator[None]:
 
 def _require_paint_order(host: Any, scene: Any) -> None:
     """Refuse a stacking the session cannot composite in Matplotlib's order."""
-    from gsp.protocol import SCENE_PAINT_ORDER_2D_CAPABILITY
+    from gsp.protocol import (
+        SCENE_PAINT_ORDER_2D_CAPABILITY,
+        StockMarkerBatchV1,
+        stock_marker_required_capabilities,
+    )
 
     from .mpl_bridge.paint_order import PAINT_ORDER_UNSUPPORTED, scene_needs_paint_order
 
+    if any(isinstance(v, StockMarkerBatchV1) for v in scene.visuals):
+        missing = [
+            cap
+            for cap in stock_marker_required_capabilities(scene)
+            if not host.capabilities.supports_extension(cap)
+        ]
+        if missing:
+            raise SemanticImportError(f"stock_marker_unsupported: missing {', '.join(missing)}")
     if not host.capabilities.supports_extension(
         SCENE_PAINT_ORDER_2D_CAPABILITY
     ) and scene_needs_paint_order(scene):

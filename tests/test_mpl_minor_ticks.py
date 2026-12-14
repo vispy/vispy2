@@ -258,7 +258,20 @@ def test_heatmap_grid_uses_hidden_fixed_minors_above_image(top):
 
     compiled, _ = _compile(build)
     assert _guide(compiled, "x").side.value == ("top" if top else "bottom")
-    for guide in compiled.scene.axis_guides:
+    from gsp.protocol import TickSpecKind
+
+    guides = compiled.scene.axis_guides
+    grid_sides = {"top" if top else "bottom", "left"}
+    frame_sides = {"bottom", "right"} if top else set()
+    assert len(guides) == len(grid_sides) + len(frame_sides)
+    assert {guide.side.value for guide in guides} == grid_sides | frame_sides
+    for guide in guides:
+        if guide.side.value in frame_sides:
+            assert guide.spine_visible and guide.tick_spec.kind is TickSpecKind.NONE
+            assert guide.tick_spec.minor is None
+            assert not guide.tick_marks_visible and not guide.tick_labels_visible
+            assert not guide.grid_visible and not guide.minor_grid_visible
+            continue
         assert guide.tick_spec.minor.values == (-0.5, 0.5, 1.5, 2.5, 3.5)
         assert guide.style.minor_tick_length_px == 0
         assert guide.style.minor_grid_width_px == pytest.approx(3 * 100 / 72)

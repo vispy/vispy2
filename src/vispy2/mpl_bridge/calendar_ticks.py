@@ -34,7 +34,7 @@ def calendar_descriptor(axis: Any, source_id: str) -> CalendarTickSpecV1:
         dates.ConciseDateFormatter,
     ):
         raise SemanticImportError(
-            f"{source_id}: automatic calendar navigation requires a stock literal DateFormatter or ConciseDateFormatter"
+            f"{source_id}: date unit converters with automatic calendar navigation require a stock literal DateFormatter or ConciseDateFormatter"
         )
     if (
         not _utc(loc.tz)

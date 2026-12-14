@@ -117,6 +117,7 @@ VISUAL_CONSTRUCTORS = {
     "dvz_image",
     "dvz_mesh",
     "dvz_text",
+    "dvz_surface_quads",
 }
 GUIDE_CONSTRUCTORS = {"dvz_panel_axis", "dvz_colorbar", "dvz_axis", "dvz_text"}
 
@@ -642,7 +643,10 @@ def visual_record(visual: Any) -> dict[str, Any]:
     vertices = int(len(positions)) if isinstance(positions, np.ndarray) else None
     unit, field = ITEM_UNITS.get(name, ("items", None))
     items: int | None = None
-    if name == "PathVisual":
+    if name == "SurfaceQuadVisual":
+        unit, items = "quads", vertices
+        vertices = 4 * items if items is not None else None
+    elif name == "PathVisual":
         items = len(fields.get("path_lengths") or ())
     elif name == "PrimitiveVisual":
         topology = fields.get("topology")
@@ -664,7 +668,7 @@ def visual_record(visual: Any) -> dict[str, Any]:
         items = int(len(fields[field]))
     elif vertices is not None:
         items = vertices
-    return {
+    record = {
         "id": visual.id,
         "type": name,
         "item_unit": unit,
@@ -673,6 +677,10 @@ def visual_record(visual: Any) -> dict[str, Any]:
         "coordinate_space": _value(fields.get("coordinate_space")),
         "params": params,
     }
+
+    if name == "SurfaceQuadVisual" and items is not None:
+        record.update(quads=items, source_corners=4 * items, expanded_rows=6 * items)
+    return record
 
 
 _SOURCE = re.compile(r"^mpl:(?:(bars):)?(artist:\d+:\d+)(?::(.+))?$")
@@ -850,7 +858,10 @@ class _RecordingCall:
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         result = self._function(*args, **kwargs)
         try:
-            self._recorder.observe(self._name, args, result)
+            if kwargs:
+                self._recorder.observe(self._name, args, result, kwargs)
+            else:
+                self._recorder.observe(self._name, args, result)
         except Exception:  # noqa: BLE001 - observation never affects lowering
             pass
         return result
@@ -886,6 +897,7 @@ class DatovizRecorder:
         self.other: dict[str, int] = {}
         self.installed = False
         self.error: str | None = None
+        self.surface_attempts: list[dict[str, Any]] = []
 
     def install(self) -> None:
         try:
@@ -914,6 +926,18 @@ class DatovizRecorder:
         for name in ("add_legend_guide", "add_figure_title"):
             if callable(getattr(session, name, None)):
                 setattr(session, name, self._context(name, getattr(session, name)))
+        # These helpers are called directly by session lowering, outside visual_lowering.
+        try:
+            import gsp_datoviz._surface_quads as surfaces
+        except ImportError:
+            surfaces = None
+        if surfaces is not None:
+            if callable(getattr(surfaces, "emit_surface_draw", None)):
+                surfaces.emit_surface_draw = self._surface_context(surfaces.emit_surface_draw)
+            if callable(getattr(surfaces, "add_surface_quad_visual", None)):
+                surfaces.add_surface_quad_visual = self._context(
+                    "add_surface_quad_visual", surfaces.add_surface_quad_visual
+                )
         self.installed = True
 
     def _context(self, method: str, function: Any) -> Any:
@@ -935,14 +959,111 @@ class DatovizRecorder:
                 recorder.order.append(key)
             recorder.context.append(key)
             try:
-                return function(adapter, visual, *args, **kwargs)
+                result = function(adapter, visual, *args, **kwargs)
+            except BaseException:
+                if method == "add_surface_quad_visual":
+                    entry["surface_status"] = "failed"
+                raise
+            else:
+                if method == "add_surface_quad_visual":
+                    entry["surface_status"] = "attached" if result else "null_return"
+                return result
             finally:
                 recorder.context.pop()
                 entry["lowered"] = True
 
         return lowered
 
-    def observe(self, name: str, args: tuple[Any, ...], result: Any) -> None:
+    def _surface_context(self, function: Any) -> Any:
+        """Witness the successful emitter separately from observed native API calls."""
+        recorder = self
+
+        def emitted(adapter: Any, draw: Any, *args: Any, **kwargs: Any) -> Any:
+            ordinal = len(recorder.surface_attempts)
+            key = (id(adapter), f"@surface-draw:{ordinal}")
+            entry: dict[str, Any] = {
+                "adapter": id(adapter),
+                "batch_ref": key[1],
+                "status": "attempted",
+                "calls": [],
+                "uploads": {},
+            }
+            recorder.surface_attempts.append(entry)
+            recorder.visuals[key] = entry
+            recorder.keep.append(adapter)
+            try:
+                entry["members"] = [
+                    {
+                        name: list(member.polygon_ids)
+                        if name == "polygon_ids"
+                        else getattr(member, name)
+                        for name in (
+                            "generation",
+                            "panel_id",
+                            "view_id",
+                            "visual_id",
+                            "revision",
+                            "attachment_index",
+                            "rank",
+                            "batch",
+                            "first",
+                            "polygon_ids",
+                            "count",
+                        )
+                    }
+                    for member in draw.members
+                ]
+                entry["prepared_arrays"] = {
+                    name: recorder._surface_array(getattr(draw, name))
+                    for name in ("positions", "fills", "edges", "widths")
+                }
+                entry["style"] = {
+                    name: getattr(draw.style, name).value
+                    if isinstance(getattr(draw.style, name), enum.Enum)
+                    else getattr(draw.style, name)
+                    for name in ("join", "miter_limit", "order")
+                }
+                entry["quads"] = len(draw.positions)
+                entry["source_corners"] = 4 * entry["quads"]
+                entry["expanded_rows"] = 6 * entry["quads"]
+            except Exception as exc:  # noqa: BLE001 - malformed metadata must not change emission
+                entry["observation_error"] = f"{type(exc).__name__}: {exc}"
+            recorder.context.append(key)
+            try:
+                result = function(adapter, draw, *args, **kwargs)
+            except BaseException as exc:
+                entry["status"] = "failed"
+                entry["diagnostic"] = f"{type(exc).__name__}: {exc}"
+                raise
+            else:
+                entry["status"] = "attached" if result else "null_return"
+                if result:
+                    recorder.keep.append(result)
+                    recorder.handles[id(result)] = key
+                return result
+            finally:
+                recorder.context.pop()
+
+        return emitted
+
+    @staticmethod
+    def _surface_array(value: Any) -> dict[str, Any]:
+        import numpy as np
+
+        array = np.asarray(value)
+        return {
+            "shape": list(array.shape),
+            "dtype": str(array.dtype),
+            "sha256": sha256(array.tobytes(order="C")),
+        }
+
+    def observe(
+        self,
+        name: str,
+        args: tuple[Any, ...],
+        result: Any,
+        kwargs: dict[str, Any] | None = None,
+    ) -> None:
         import numpy as np
 
         current = self.context[-1] if self.context else None
@@ -953,6 +1074,17 @@ class DatovizRecorder:
                 self.other[name] = self.other.get(name, 0) + 1
             return
         entry = self.visuals[current]
+        if name == "dvz_surface_quads":
+            trace = {"name": name, "success": bool(result), "count": (kwargs or {}).get("count")}
+            trace["join"] = _value(args[5]) if len(args) > 5 else _value((kwargs or {}).get("join"))
+            trace["miter_limit"] = args[6] if len(args) > 6 else (kwargs or {}).get("miter_limit")
+            trace["arrays"] = {
+                field: self._surface_array(value)
+                for field, value in zip(("positions", "fills", "edges", "widths"), args[1:5])
+            }
+            entry.setdefault("constructor_attempts", []).append(trace)
+            if not result:
+                return
         if name in VISUAL_CONSTRUCTORS:
             entry.setdefault("constructors", []).append(name)
             if result is not None:
@@ -983,7 +1115,9 @@ class DatovizRecorder:
                     "gsp_visual": visual_id,
                     "gsp_type": entry["gsp_type"],
                     "adapter_method": entry["adapter_method"],
-                    "datoviz_visuals": entry.get("constructors", []),
+                    "datoviz_visuals": entry.get("constructors", [])
+                    if entry.get("surface_status", "attached") == "attached"
+                    else [],
                     "native_items": position["shape"][0]
                     if position and position["shape"]
                     else None,
@@ -992,7 +1126,13 @@ class DatovizRecorder:
                     "other_calls": entry["calls"],
                 }
             )
-        return {
+        for visual, key in zip(visuals, (k for k in self.order if k[0] == id(adapter))):
+            entry = self.visuals[key]
+            if "surface_status" in entry:
+                visual["surface_status"] = entry["surface_status"]
+                visual["constructor_attempts"] = entry.get("constructor_attempts", [])
+                visual["physical_frameplan_trace"] = "unavailable"
+        result = {
             "observed": self.installed and bool(visuals),
             "error": self.error,
             "visuals": visuals,
@@ -1000,6 +1140,43 @@ class DatovizRecorder:
             "unattributed_constructor_calls": self.other,
             "draw_calls": "not measured",
         }
+        attempts = [a for a in self.surface_attempts if a["adapter"] == id(adapter)]
+        if attempts:
+            batches = []
+            for attempt in attempts:
+                batch = {k: v for k, v in attempt.items() if k != "adapter"}
+                attached = batch["status"] == "attached"
+                batch["logical_emitter_witness"] = attached
+                batch["native_constructor_trace"] = bool(batch.get("constructor_attempts"))
+                batch["constructor_trace_scope"] = "Datoviz array facade call"
+                batch["c_constructor_trace"] = "unavailable"
+                batch["physical_frameplan_trace"] = "unavailable"
+                batch["datoviz_visuals"] = batch.get("constructors", []) if attached else []
+                batches.append(batch)
+                if attached:
+                    for member in batch.get("members", []):
+                        visuals.append(
+                            {
+                                "gsp_visual": member["visual_id"],
+                                "gsp_type": "SurfaceQuadVisual",
+                                "adapter_method": "emit_surface_draw",
+                                "datoviz_visuals": [],
+                                "native_items": None,
+                                "native_item_unit": "shared batch; see surface_batch_ref",
+                                "uploads": {},
+                                "other_calls": [],
+                                "surface_batch_ref": batch["batch_ref"],
+                                "surface_slice": member,
+                            }
+                        )
+            result["surface_batches"] = batches
+            result["physical_frameplan_trace"] = {
+                "available": False,
+                "reason": "ordinary gallery capture has no physical ID trace",
+            }
+            result["native_visual_objects"] += sum(len(b["datoviz_visuals"]) for b in batches)
+            result["observed"] = self.installed and bool(visuals)
+        return result
 
 
 def _scene_adapter(session: Any, scene_id: str) -> Any:

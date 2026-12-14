@@ -93,7 +93,11 @@ def test_source_bytes_must_match_the_manifest(tmp_path):
 
 
 def doc(shot, digest="d1"):
-    return {"capture": {"screenshot_sha256": shot}, "data_digest": digest}
+    return {
+        "capture": {"screenshot_sha256": shot},
+        "data_digest": digest,
+        "matplotlib": {"axes": [{}], "figure_artists": []},
+    }
 
 
 SAVED = {
@@ -123,7 +127,7 @@ def test_correspondence_requires_identical_screenshots_and_data():
 
 
 def test_unreproducible_capture_gets_no_analysis(tmp_path):
-    analysis = {"matplotlib": {"axes": []}, "data_digest": "d2"}
+    analysis = {"matplotlib": {"axes": [{}], "figure_artists": []}, "data_digest": "d2"}
     replays = {
         "agg": {"figures": [{"index": 0, "analysis_doc": {**doc("fresh", "d2"), **analysis}}]},
         "native": {"figures": [{"index": 0, "analysis_doc": {**doc("fresh2", "d2"), **analysis}}]},
@@ -676,3 +680,28 @@ def test_contour3d_digest_tracks_source_geometry_across_projection(triangular):
             assert an.data_digest(fig) != before
     finally:
         plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    "bad", ["zero", "omitted", "axes_mismatch", "one_role", "session", "damaged"]
+)
+def test_unproved_composition_cannot_downgrade_to_ordinary(bad):
+    a = doc("ref")
+    b = doc("nat")
+    native = {"analysis_doc": b}
+    if bad == "zero":
+        a["matplotlib"]["axes"] = b["matplotlib"]["axes"] = []
+    elif bad == "omitted":
+        a.pop("matplotlib")
+    elif bad == "axes_mismatch":
+        b["matplotlib"]["axes"] = []
+    elif bad == "one_role":
+        b["composition"] = {}
+    elif bad == "session":
+        native["session_type"] = "unknown.FigureCompositionSession"
+    else:
+        b["matplotlib"]["axes"] = None
+    checks = replay.correspond(SAVED, {"analysis_doc": a}, native)
+    assert checks == dict(
+        agg_screenshot=True, native_screenshot=True, data_digest=True, figure_composition=False
+    )

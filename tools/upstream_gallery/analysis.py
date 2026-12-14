@@ -1274,7 +1274,10 @@ def _scene_adapter(session: Any, scene_id: str) -> Any:
 class Analyzer:
     """Installed by the harness before the script runs; one sidecar per figure."""
 
-    def __init__(self, mode: str) -> None:
+    def __init__(self, mode: str, script_sha256: str | None = None) -> None:
+        self.script_sha256 = script_sha256
+        self.composition = None
+        self.composition_error = None
         self.mode = mode
         self.tracer = RoleTracer()
         self.datoviz = DatovizRecorder() if mode == "native" else None
@@ -1283,6 +1286,13 @@ class Analyzer:
 
     def install(self) -> None:
         self.tracer.install()
+        if self.script_sha256 is not None:
+            try:
+                from vispy2.mpl_bridge._figure_observation import Observer
+
+                self.composition = Observer(self.mode, self.script_sha256)
+            except Exception as exc:  # noqa: BLE001 - unrelated axes retain their analyzer
+                self.composition_error = f"{type(exc).__name__}: {exc}"
         if self.mode != "native":
             return
         if self.datoviz is not None:
@@ -1345,6 +1355,22 @@ class Analyzer:
                         "draw_calls": "not measured",
                     }
                 )
+        if record.get("status") == "passed" and (
+            not figure.axes or getattr(figure.canvas, "_composition", None) is not None
+        ):
+            try:
+                if self.composition is None or not screenshot:
+                    raise ValueError(
+                        self.composition_error or "pre-source figure observer unavailable"
+                    )
+                proof = self.composition.describe(
+                    figure, index, record, (out / screenshot).read_bytes()
+                )
+                # Do not let the generic diagnostic serializer coerce evidence.
+                json.dumps(proof, allow_nan=False)
+                analysis["composition"] = proof
+            except Exception as exc:  # noqa: BLE001 - qualification separately rejects missing evidence
+                analysis["composition"] = {"error": f"{type(exc).__name__}: {exc}"}
         name = f"figure-{index:02d}.analysis.json"
         (out / name).write_text(json.dumps(analysis, indent=1, sort_keys=True, default=str))
         record["analysis"] = name
@@ -1367,7 +1393,7 @@ def _load_harness(path: str, expected_sha256: str) -> Any:
 def run_with_analysis(spec: dict[str, Any]) -> dict[str, Any]:
     """Run the harness unchanged, observing each captured figure."""
     harness = _load_harness(spec["analysis_harness"], spec["analysis_harness_sha256"])
-    analyzer = Analyzer(spec["mode"])
+    analyzer = Analyzer(spec["mode"], spec.get("expected_sha256"))
     capture_class = harness.Capture
     original_init, original_capture = capture_class.__init__, capture_class.capture
 

@@ -236,6 +236,9 @@ def _backend_record(
         boundary_seq=figure["boundary_seq"],
         native_diagnostics=figure.get("diagnostics", []),
     )
+    if figure.get("session_type", "").endswith("FigureCompositionSession"):
+        record["composition_session"] = figure["session_type"]
+        record["composition_count"] = figure.get("compile_count")
     if figure.get("analysis"):
         # Capture-time rendering analysis observed in the same child process.
         relative = f"{artifact_dir}/{figure['analysis']}"
@@ -446,6 +449,17 @@ def run_example(
                 contained(run_root, row["matplotlib"]["screenshot"]),
                 contained(run_root, native["screenshot"]),
             )
+        if native["status"] == "passed" and (analysis or "composition_session" in native):
+            from .composition import applies, saved_documents, validate
+
+            try:
+                docs = saved_documents(run_root, row)
+                if applies(row, docs, nat_fig.get("session_type") if nat_fig else None):
+                    validate(row, docs)
+                    row["composition_verified"] = True
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError) as exc:
+                native["status"] = "failed"
+                native["diagnostic"] = f"unauthenticated capture analysis: {exc}"
         rows.append(row)
     return rows, summary
 

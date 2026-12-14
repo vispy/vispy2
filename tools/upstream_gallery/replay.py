@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from .manifest import contained, sha256_file
+from . import composition
 from .runner import GPU_LOCK, HERE, gpu_lock, probe_runtime, run_child
 
 ANALYSIS = HERE / "analysis.py"
@@ -155,7 +156,13 @@ def _replay(
             result = {"status": "failed", "figures": [], "diagnostic": "replay timed out"}
         for figure in result.get("figures", []):
             name = figure.get("analysis")
-            figure["analysis_doc"] = json.loads((out / name).read_text()) if name else None
+            figure["analysis_doc"] = (
+                composition.read_document(contained(out, name)) if name else None
+            )
+            if figure.get("screenshot") and figure["analysis_doc"]:
+                png = contained(out, figure["screenshot"])
+                if sha256_file(png) != figure["analysis_doc"]["capture"]["screenshot_sha256"]:
+                    figure["analysis_doc"] = None
         return result
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -199,6 +206,21 @@ def correspond(saved: dict, agg: dict | None, native: dict | None) -> dict[str, 
     agg_digest = ((agg or {}).get("analysis_doc") or {}).get("data_digest")
     native_digest = ((native or {}).get("analysis_doc") or {}).get("data_digest")
     checks["data_digest"] = bool(agg_digest and agg_digest == native_digest)
+    if recorded.get("status") == "passed":
+        try:
+            docs = [agg["analysis_doc"], native["analysis_doc"]]
+            if composition.applies(saved, docs, native.get("session_type")):
+                composition.validate(saved, docs)
+                checks[composition.CHECK] = bool(
+                    native["compile_count"] == recorded["composition_count"]
+                    and native["native_render_verified"] is True
+                    and native["capture_method"] == "gsp_session_capture"
+                    and agg["capture_method"] == "agg_savefig"
+                    and native["status"] == agg["status"] == "passed"
+                    and native["index"] == agg["index"] == saved["figure_index"]
+                )
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+            checks[composition.CHECK] = False
     return checks
 
 
@@ -213,7 +235,7 @@ def analyze_ready(
     check_standalone: bool = True,
 ) -> Path:
     """Write an analysis bundle for every figure of a ready (frozen) manifest."""
-    ready = json.loads(ready_path.read_text())
+    ready = composition.read_document(ready_path)
     if output.exists():
         raise ValueError("analysis output already exists")
     output.mkdir(parents=True)
@@ -224,8 +246,8 @@ def analyze_ready(
         run_root, corpus_root = Path(item["run_root"]), Path(item["corpus_root"])
         if sha256_file(run_root / "run.json") != item["run_sha256"]:
             raise ValueError(f"run {run_index}: run.json differs from the ready manifest")
-        run = json.loads((run_root / "run.json").read_text())
-        corpus = json.loads((corpus_root / "corpus.json").read_text())
+        run = composition.read_document(run_root / "run.json")
+        corpus = composition.read_document(corpus_root / "corpus.json")
         provenance = run.get("provenance", {})
         interpreter = python or Path(provenance.get("runtime", {}).get("executable", ""))
         probed = probe_runtime(interpreter)
@@ -348,7 +370,8 @@ def _figure_record(
         result = replays.get(mode)
         if not result:
             return None
-        return next((f for f in result.get("figures", []) if f.get("index") == index), None)
+        matches = [f for f in result.get("figures", []) if f.get("index") == index]
+        return matches[0] if len(matches) == 1 else None
 
     agg, native = pick("agg"), pick("native")
     if native is None and replays.get("native"):
@@ -359,6 +382,26 @@ def _figure_record(
             "analysis_doc": None,
         }
     checks = correspond(saved, agg, native) if not runtime_problems else {}
+    if (
+        checks
+        and saved["datoviz"]["status"] == "passed"
+        and "run_root" in item
+        and (
+            saved["datoviz"].get("analysis")
+            or composition.CHECK in checks
+            or saved.get("composition_verified")
+        )
+    ):
+        try:
+            required = composition.verify_replay(
+                Path(item["run_root"]), saved, [agg["analysis_doc"], native["analysis_doc"]]
+            )
+            if required != (composition.CHECK in checks) or required != bool(
+                saved.get("composition_verified")
+            ):
+                checks[composition.CHECK] = False
+        except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+            checks[composition.CHECK] = False
     verified = bool(checks) and all(checks.values())
     if not native or native.get("analysis_doc") is None:
         verified = False
@@ -422,6 +465,8 @@ def _figure_record(
                 "analyzer_sha256",
             )
         }
+    if verified and checks.get(composition.CHECK) is True:
+        record["composition_inputs"] = [agg["analysis_doc"], native["analysis_doc"]]
     name = saved["id"].replace("/", "__").replace("#", "--") + ".json"
     target = output / "figures" / name
     target.parent.mkdir(parents=True, exist_ok=True)

@@ -12,7 +12,8 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
-from threading import get_ident
+from os import getpid
+from threading import get_ident, current_thread
 import time
 import warnings
 from typing import TYPE_CHECKING, Any, cast
@@ -92,6 +93,11 @@ class FigureCanvasNative(FigureCanvasBase):
     def __init__(self, figure: Any = None) -> None:
         super().__init__(figure)
         self._owner = get_ident()
+        self._creator = current_thread()
+        self._pid = getpid()
+        self._composition_owner: Any = None
+        self._composition: Any = None
+        self._composition_quarantined = False
         self._session: Any = None
         self._compiled: CompiledFigure | None = None
         self._shown = self._closed = self._drawing = self._pumping = False
@@ -108,7 +114,11 @@ class FigureCanvasNative(FigureCanvasBase):
         self.compile_seconds = 0.0
 
     def _require_owner(self) -> None:
-        if get_ident() != self._owner:
+        if (
+            get_ident() != self._owner
+            or self._creator is not current_thread()
+            or self._pid != getpid()
+        ):
             raise RuntimeError("native canvas operations require the owning GUI thread")
 
     def mpl_connect(self, s: str, func: Callable[..., Any]) -> int:
@@ -122,6 +132,8 @@ class FigureCanvasNative(FigureCanvasBase):
     def draw(self) -> None:
         """Compile an explicit authoring update; never called by native navigation."""
         self._require_owner()
+        if self._composition is not None or self._composition_quarantined:
+            raise SemanticImportError("detached figure capture is offscreen only")
         if self._closed or self._drawing:
             return
         if self._pumping:
@@ -487,6 +499,16 @@ class FigureCanvasNative(FigureCanvasBase):
 
     def print_figure(self, filename: Any, *args: Any, **kwargs: Any) -> Any:
         self._require_owner()
+        if (
+            self._composition is not None
+            or self._composition_quarantined
+            or (
+                self._composition_owner is not None
+                and not self.figure._localaxes
+                and (self.figure.texts or self.figure.images)
+            )
+        ):
+            raise SemanticImportError("detached figure capture does not support export")
         if self._drawing or self._pumping:
             raise RuntimeError("cannot export during a native canvas transaction")
         if kwargs.get("backend") == _BACKEND_NAME:
@@ -498,6 +520,23 @@ class FigureCanvasNative(FigureCanvasBase):
         self._require_owner()
         if self._closed or self._drawing or self._pumping:
             raise RuntimeError("cannot capture a closed or busy native canvas")
+        if self._composition is not None or (
+            self._composition_owner is not None
+            and self._compiled is None
+            and not self.figure._localaxes
+            and (self.figure.texts or self.figure.images)
+        ):
+            from .mpl_bridge import _figure_capture
+
+            self._drawing = True
+            try:
+                return _figure_capture.capture(self)
+            except ValueError as exc:
+                raise SemanticImportError(f"figure composition: {exc}") from exc
+            finally:
+                self._drawing = False
+                if self._close_requested:
+                    self.close()
         if self._compiled is None or self._pending_draw or self.figure.stale:
             self.draw()
         assert self._compiled is not None
@@ -519,6 +558,8 @@ class FigureCanvasNative(FigureCanvasBase):
                 self._session.close()
         finally:
             self._session = None
+            self._composition = None
+            self._composition_owner = None
             self._compiled = None
             for (index, signal), cid in self._limit_connections.items():
                 self._source_registries[index].disconnect(cid)
@@ -742,6 +783,9 @@ def _pump_all(extra: FigureCanvasNative | None = None) -> None:
 class FigureManagerNative(FigureManagerBase):
     def __init__(self, canvas: FigureCanvasNative, num: int | str) -> None:
         super().__init__(canvas, num)
+        from .mpl_bridge import _figure_capture
+
+        canvas._composition_owner = _figure_capture.bind(self, canvas)
         _live.add(canvas)
 
     def show(self) -> None:

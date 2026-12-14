@@ -118,6 +118,7 @@ VISUAL_CONSTRUCTORS = {
     "dvz_mesh",
     "dvz_text",
     "dvz_surface_quads",
+    "stock_marker_v1",
 }
 GUIDE_CONSTRUCTORS = {"dvz_panel_axis", "dvz_colorbar", "dvz_axis", "dvz_text"}
 
@@ -619,6 +620,7 @@ def extraction_record(snapshot: Any) -> dict[str, Any]:
 ITEM_UNITS = {
     "PointVisual": ("points", "positions"),
     "MarkerVisual": ("markers", "positions"),
+    "StockMarkerBatchV1": ("stock markers", "positions"),
     "PathVisual": ("paths", "path_lengths"),
     "SegmentVisual": ("segments", None),
     "PixelVisual": ("pixels", "positions"),
@@ -678,6 +680,15 @@ def visual_record(visual: Any) -> dict[str, Any]:
         "params": params,
     }
 
+    if name == "StockMarkerBatchV1":
+        record["coordinate_space"] = _value(visual.coordinate_space)
+        record["source_indices"] = visual.source_indices.tolist()
+        record["stock_arrays"] = {
+            name: DatovizRecorder._surface_array(data) if data is not None else None
+            for name, data in fields.items()
+            if name
+            in {"positions", "source_indices", "nominal_sizes_px", "face_rgba8", "edge_rgba8"}
+        }
     if name == "SurfaceQuadVisual" and items is not None:
         record.update(quads=items, source_corners=4 * items, expanded_rows=6 * items)
     return record
@@ -876,7 +887,7 @@ class _RecordingApi:
 
     def __getattr__(self, name: str) -> Any:
         value = getattr(self._real, name)
-        if not name.startswith("dvz_") or not callable(value):
+        if not (name.startswith("dvz_") or name == "stock_marker_v1") or not callable(value):
             return value
         return _RecordingCall(value, name, self._recorder)
 
@@ -938,6 +949,14 @@ class DatovizRecorder:
                 surfaces.add_surface_quad_visual = self._context(
                     "add_surface_quad_visual", surfaces.add_surface_quad_visual
                 )
+        try:
+            import gsp_datoviz._stock_markers as stock
+        except ImportError:
+            stock = None
+        if stock is not None and callable(getattr(stock, "add_stock_marker_visual", None)):
+            stock.add_stock_marker_visual = self._context(
+                "add_stock_marker_visual", stock.add_stock_marker_visual
+            )
         self.installed = True
 
     def _context(self, method: str, function: Any) -> Any:
@@ -963,10 +982,14 @@ class DatovizRecorder:
             except BaseException:
                 if method == "add_surface_quad_visual":
                     entry["surface_status"] = "failed"
+                elif method == "add_stock_marker_visual":
+                    entry["stock_status"] = "failed"
                 raise
             else:
                 if method == "add_surface_quad_visual":
                     entry["surface_status"] = "attached" if result else "null_return"
+                elif method == "add_stock_marker_visual":
+                    entry["stock_status"] = "attached" if result else "null_return"
                 return result
             finally:
                 recorder.context.pop()
@@ -1074,6 +1097,31 @@ class DatovizRecorder:
                 self.other[name] = self.other.get(name, 0) + 1
             return
         entry = self.visuals[current]
+        if name == "stock_marker_v1":
+            options = kwargs or {}
+            trace = {
+                "name": name,
+                "success": bool(result),
+                "source_count": int(args[4]),
+                "profile": int(options["profile"]),
+                "quarter_turns": options["quarter_turns"],
+                "revision": options["revision"],
+                "stroke_width_px": options["stroke_width_px"],
+                "canvas_to_logical_scale": options["canvas_to_logical_scale"],
+            }
+            trace["arrays"] = {
+                key: self._surface_array(value) if value is not None else None
+                for key, value in (
+                    ("positions", args[1]),
+                    ("source_indices", args[2]),
+                    ("nominal_sizes_px", args[3]),
+                    ("face_rgba8", options["face_rgba8"]),
+                    ("edge_rgba8", options["edge_rgba8"]),
+                )
+            }
+            entry.setdefault("constructor_attempts", []).append(trace)
+            if not result:
+                return
         if name == "dvz_surface_quads":
             trace = {"name": name, "success": bool(result), "count": (kwargs or {}).get("count")}
             trace["join"] = _value(args[5]) if len(args) > 5 else _value((kwargs or {}).get("join"))
@@ -1128,6 +1176,21 @@ class DatovizRecorder:
             )
         for visual, key in zip(visuals, (k for k in self.order if k[0] == id(adapter))):
             entry = self.visuals[key]
+            if "stock_status" in entry:
+                visual["stock_status"] = entry["stock_status"]
+                attempts = entry.get("constructor_attempts", [])
+                visual["constructor_attempts"] = attempts
+                visual["physical_frameplan_trace"] = "unavailable"
+                visual["native_constructor_trace"] = "array facade"
+                visual["native_item_unit"] = "submitted stock marker rows"
+                if (
+                    entry["stock_status"] == "attached"
+                    and len(attempts) == 1
+                    and attempts[0]["success"]
+                ):
+                    visual["native_items"] = attempts[0]["arrays"]["positions"]["shape"][0]
+                else:
+                    visual["datoviz_visuals"] = []
             if "surface_status" in entry:
                 visual["surface_status"] = entry["surface_status"]
                 visual["constructor_attempts"] = entry.get("constructor_attempts", [])

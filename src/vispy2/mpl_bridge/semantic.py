@@ -1651,7 +1651,7 @@ def _margins_note(margins: GridPlotMargins | None) -> str:
         if getattr(margins, name) > 0.0
     )
     return (
-        f" Script-set margins ({edges} of the figure) became GSP-VIEW-012 lower bounds "
+        f" Source margins ({edges} of the figure) became GSP-VIEW-012 lower bounds "
         "for the outer plot edges; guide bands may move plots further in."
     )
 
@@ -1664,7 +1664,8 @@ def _script_set_margins(
     An edge counts as script-set when the source grid's outer plot edge differs from
     Matplotlib's built-in default margin (``subplots_adjust``, GridSpec margins or a
     style's ``figure.subplot.*``). Default edges and figures placed by a layout engine
-    keep the native outer padding (no bound).
+    keep the native outer padding (no bound), except for the empty side left
+    behind when the script moves a single subplot's tick labels.
     """
     import matplotlib as mpl
 
@@ -1684,6 +1685,15 @@ def _script_set_margins(
         for name, (value, built_in) in margins.items()
         if (exact or abs(value - built_in) > 1e-6) and value > 0.0
     }
+    # Moving ticks to the opposite side removes the native guide band on the
+    # original edge. Preserve its subplot inset even if the value is the default.
+    if len(source.axes) == 1:
+        ax = source.axes[0]
+        if ax.axison and ax.name == "rectilinear" and ax.get_subplotspec() is not None:
+            if ax.xaxis.get_visible() and ax.xaxis.get_ticks_position() == "top" and bottom > 0:
+                chosen["bottom"] = bottom
+            if ax.yaxis.get_visible() and ax.yaxis.get_ticks_position() == "right" and left > 0:
+                chosen["left"] = left
     return GridPlotMargins(**chosen) if chosen else None
 
 

@@ -479,3 +479,22 @@ def test_full_figure_axis_off_preserves_explicit_zero_margins(placement):
     assert (rect.left, rect.top, rect.width, rect.height) == (0, 0, 1, 1)
     assert (ax.get_xlim(), ax.get_ylim()) == limits
     assert np.array_equal(image.get_array(), data)
+
+
+@pytest.mark.parametrize("top,right", [(True, False), (False, True), (True, True)])
+def test_moved_tick_labels_keep_vacated_subplot_margins(top, right):
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, axes = _figure(1, 1)
+    ax = axes[0, 0]
+    if top:
+        ax.xaxis.tick_top()
+        ax.xaxis.set_label_position("top")
+    if right:
+        ax.yaxis.tick_right()
+        ax.yaxis.set_label_position("right")
+    (grid,) = compile_figure(figure).scene.panel_layout.aligned_grids
+    margins = grid.min_plot_margins
+    assert margins.left == pytest.approx(ax.get_position().x0 if right else 0)
+    assert margins.bottom == pytest.approx(ax.get_position().y0 if top else 0)
+    assert margins.top == margins.right == 0

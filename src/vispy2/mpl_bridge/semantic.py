@@ -995,6 +995,7 @@ def _preflight(source: Any) -> Any:
         FillBetweenPolyCollection,
         LineCollection,
         PathCollection,
+        PatchCollection,
         PolyCollection,
         PolyQuadMesh,
         QuadMesh,
@@ -1160,6 +1161,7 @@ def _preflight(source: Any) -> Any:
                 FillBetweenPolyCollection,
                 QuadContourSet,
                 TriContourSet,
+                PatchCollection,
                 PolyCollection,
                 Text,  # Axes text and arrowless annotations; checked at extraction.
                 Annotation,

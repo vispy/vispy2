@@ -2726,12 +2726,19 @@ def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     opaque round stroke. Rectangle edges must repeat one opaque fill colour.
     Offsets and other polygons are refused.
     """
+    from matplotlib.collections import PatchCollection
     from matplotlib.path import Path
     from matplotlib.transforms import IdentityTransform
 
     reasons = []
     if artist.get_transform() is not ax.transData:
         reasons.append("polygons are not in data coordinates")
+    if type(artist) is PatchCollection and (
+        artist.colorbar is not None
+        or artist.get_transforms().size
+        or getattr(artist, "_offsets") is not None
+    ):
+        return ["patch collections require unscaled paths without offsets or a colorbar"], {}
     offsets = np.asarray(artist.get_offsets(), dtype=np.float64)
     if (offsets.size and np.any(offsets != 0)) or not isinstance(
         artist.get_offset_transform(), IdentityTransform
@@ -3438,6 +3445,7 @@ def _snapshot_axes(
         FillBetweenPolyCollection,
         LineCollection,
         PathCollection,
+        PatchCollection,
         PolyCollection,
         PolyQuadMesh,
         QuadMesh,
@@ -3535,7 +3543,7 @@ def _snapshot_axes(
                 if getattr(artist, "filled")
                 else (_contour_lines, "contour")
             )
-        elif type(artist) is PolyCollection:
+        elif type(artist) in (PolyCollection, PatchCollection):
             extractor, success_kind = _triangles, "triangles"
         elif id(artist) in user_texts:
             extractor, success_kind = _text_item, "text"

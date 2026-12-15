@@ -229,3 +229,31 @@ def test_triangle_edge_contacts_require_exact_separation_and_stable_native_windi
     ):
         with pytest.raises(SemanticImportError, match="verified disjoint"):
             build([t, other])
+
+
+def test_patch_collection_preserves_rectangle_geometry_and_translucent_order():
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import Rectangle
+
+    boxes = [Rectangle((0, 0), 2, 1), Rectangle((1, 0), 2, 1)]
+    collection = PatchCollection(boxes, facecolors=["red", "blue"], edgecolors="none", alpha=0.5)
+    compiled, _ = _compile(lambda ax: ax.add_collection(collection))
+    (visual,) = compiled.scene.visuals
+    for i, patch in enumerate(boxes):
+        corners = patch.get_corners()
+        np.testing.assert_array_equal(
+            visual.positions[i * 6 : (i + 1) * 6], corners[[0, 1, 2, 0, 2, 3]]
+        )
+    np.testing.assert_array_equal(
+        visual.colors, np.repeat([[255, 0, 0, 128], [0, 0, 255, 128]], 6, axis=0)
+    )
+
+
+def test_patch_collection_with_offsets_is_refused():
+    from matplotlib.collections import PatchCollection
+    from matplotlib.patches import Rectangle
+    from vispy2.mpl_bridge import SemanticImportError
+
+    collection = PatchCollection([Rectangle((0, 0), 2, 1)], offsets=[[0, 0], [1, 2]])
+    with pytest.raises(SemanticImportError, match="offsets"):
+        _compile(lambda ax: ax.add_collection(collection))

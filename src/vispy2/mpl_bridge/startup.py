@@ -35,6 +35,7 @@ _ARTIST_TYPES = frozenset(
         "collections.EventCollection",
         "collections.FillBetweenPolyCollection",
         "collections.LineCollection",
+        "collections.PatchCollection",
         "collections.PathCollection",
         "collections.PolyCollection",
         "collections.PolyQuadMesh",

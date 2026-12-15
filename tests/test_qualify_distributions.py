@@ -101,3 +101,33 @@ def test_wheel_license_is_mandatory(tmp_path):
         archive.writestr("gsp_core-1.dist-info/METADATA", "Name: gsp-core\nVersion: 1\n")
     with pytest.raises(ValueError, match="license metadata/files"):
         TOOL["wheel_metadata"](wheel)
+
+
+@pytest.mark.parametrize(
+    "module,source,allowed",
+    [
+        ("_matplotlib", "def enable():\n    import matplotlib", True),
+        ("mpl_bridge/extraction", "from matplotlib.figure import Figure", True),
+        ("mpl_native", "import matplotlib.pyplot", True),
+        ("mpl_native_inline", "import matplotlib", True),
+        ("__init__", "import matplotlib", False),
+        ("mpl_bridge_extra", "import matplotlib", False),
+        ("mpl_bridge/extraction", "from gsp_matplotlib import adapter", False),
+        ("mpl_native", "import gsp_datoviz", False),
+        ("mpl_native_inline", "import datoviz", False),
+    ],
+)
+def test_optional_bridge_import_boundary(tmp_path, module, source, allowed):
+    wheel = tmp_path / "producer.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr(
+            "vispy2-1.dist-info/METADATA",
+            "Metadata-Version: 2.4\nName: vispy2\nVersion: 1\nLicense-Expression: BSD-3-Clause\n\n",
+        )
+        archive.writestr("vispy2-1.dist-info/licenses/LICENSE", "BSD license")
+        archive.writestr(f"vispy2/{module}.py", source)
+    if allowed:
+        assert TOOL["wheel_metadata"](wheel)["name"] == "vispy2"
+    else:
+        with pytest.raises(ValueError, match="forbidden import"):
+            TOOL["wheel_metadata"](wheel)

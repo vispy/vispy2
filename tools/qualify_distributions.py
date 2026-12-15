@@ -74,6 +74,20 @@ def wheel_metadata(path: Path) -> dict:
                 if not name.endswith(".py"):
                     continue
                 tree = ast.parse(archive.read(name), filename=name)
+                # The optional bridge consumes Matplotlib artists. Concrete GSP
+                # adapters remain forbidden everywhere, including these modules.
+                optional_mpl = metadata["Name"] == "vispy2" and (
+                    name.startswith("vispy2/mpl_bridge/")
+                    or name
+                    in {
+                        "vispy2/_matplotlib.py",
+                        "vispy2/mpl_native.py",
+                        "vispy2/mpl_native_inline.py",
+                    }
+                )
+                blocked = set(forbidden)
+                if optional_mpl:
+                    blocked.remove("matplotlib")
                 for node in ast.walk(tree):
                     names = (
                         [alias.name for alias in node.names]
@@ -82,7 +96,7 @@ def wheel_metadata(path: Path) -> dict:
                         if isinstance(node, ast.ImportFrom)
                         else []
                     )
-                    if any(value.split(".")[0] in forbidden for value in names):
+                    if any(value.split(".")[0] in blocked for value in names):
                         raise ValueError(f"forbidden import in {name}: {names}")
     return {
         "name": metadata["Name"],
@@ -103,6 +117,9 @@ if mode == 'combined': modules += ['gsp_datoviz', 'datoviz']
 result = {'prefix': sys.prefix, 'imports': {}, 'versions': {}, 'pngs': []}
 for name in modules:
     module = importlib.import_module(name)
+    if name == 'vispy2':
+        for optional in ('matplotlib', 'datoviz', 'gsp_matplotlib', 'gsp_datoviz'):
+            assert optional not in sys.modules, f'eager import of {optional}'
     path = pathlib.Path(module.__file__).resolve()
     assert path.is_relative_to(pathlib.Path(sys.prefix).resolve()), (name, str(path))
     result['imports'][name] = str(path)

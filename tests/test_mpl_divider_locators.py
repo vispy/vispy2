@@ -82,3 +82,30 @@ def test_stock_automatic_margins_reject_foreign_or_modified_measures():
             divider.get_horizontal()[0]._a.get_size = lambda renderer: pytest.fail("dispatched")
         with pytest.raises(SemanticImportError, match="locator"):
             compile_figure(fig)
+
+
+@pytest.mark.parametrize("vertical", [True, False])
+def test_box_dividers_replace_the_original_grid_and_keep_image_aspects(vertical):
+    import numpy as np
+    from matplotlib.figure import Figure
+    from mpl_toolkits.axes_grid1 import Size
+    from mpl_toolkits.axes_grid1.axes_divider import HBoxDivider, VBoxDivider
+    from vispy2.mpl_bridge import compile_figure
+
+    fig = Figure()
+    a, b = fig.subplots(2, 1) if vertical else fig.subplots(1, 2)
+    a.imshow(np.arange(20).reshape(4, 5))
+    b.imshow(np.arange(20).reshape(5, 4))
+    divider = (VBoxDivider if vertical else HBoxDivider)(
+        fig,
+        111,
+        horizontal=[Size.AxesX(a), Size.Scaled(1) if vertical else Size.Fixed(0.5), Size.AxesX(b)],
+        vertical=[Size.AxesY(a), Size.Fixed(0.5) if vertical else Size.Scaled(1), Size.AxesY(b)],
+    )
+    a.set_axes_locator(divider.new_locator(0))
+    b.set_axes_locator(divider.new_locator(2))
+    scene = compile_figure(fig).scene
+    assert len(scene.views2d) == 2 and all(view.fixed_aspect for view in scene.views2d)
+    (grid,) = scene.panel_layout.aligned_grids
+    first, second = grid.cells
+    assert first.row > second.row if vertical else first.col < second.col

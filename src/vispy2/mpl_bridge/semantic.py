@@ -1012,7 +1012,21 @@ def _static_locator(ax: Any) -> bool:
         )
 
     sizes = [*getattr(owner, "get_horizontal")(), *getattr(owner, "get_vertical")()]
-    return ax.get_aspect() == "auto" and all(supported(size) for size in sizes)
+    # Equal-height/width image strips use the drawn divider slots as
+    # track weights and retain each view's live fixed data aspect.
+    box_strip = (
+        type(owner) in (divider.HBoxDivider, divider.VBoxDivider)
+        and locator.func.__func__ is type(owner)._locate
+        and ax.get_adjustable() == "box"
+        and ax.get_box_aspect() is None
+        and ax.get_xscale() == ax.get_yscale() == "linear"
+        and all(
+            size._axes in ax.figure.axes
+            for size in sizes
+            if type(size) in (sizes_module.AxesX, sizes_module.AxesY)
+        )
+    )
+    return (ax.get_aspect() == "auto" or box_strip) and all(supported(size) for size in sizes)
 
 
 def _resolved_divider_bounds(source: Any, axis: Any) -> Any:
@@ -1025,11 +1039,22 @@ def _resolved_divider_bounds(source: Any, axis: Any) -> Any:
         return axis
     owner = locator.func.__self__
     sizes = import_module("mpl_toolkits.axes_grid1.axes_size")
-    if not any(type(s) is sizes.Add for s in (*owner.get_horizontal(), *owner.get_vertical())):
+    if ax.get_aspect() == "auto" and not any(
+        type(s) is sizes.Add for s in (*owner.get_horizontal(), *owner.get_vertical())
+    ):
         return axis
     box = _located_box(ax)
+    if ax.get_aspect() != "auto" and not np.allclose(
+        box.transformed(source.transFigure).extents, ax.bbox.extents, rtol=0, atol=0.01
+    ):
+        _reject(f"{axis.id}: fixed aspect does not fill the divider slot")
     if not np.all(np.isfinite(box.extents)) or min(box.width, box.height) <= 0:
         _reject(f"{axis.id}: invalid automatic divider margins")
+    if ax.get_aspect() != "auto":
+        # The divider replaces the original subplot grid. A VBoxDivider
+        # numbers rows from the bottom. Partition by the actual rectangles
+        # and run the ordinary gap, span and overlap checks on those.
+        axis = replace(axis, grid=None, grid_levels=None)
     return replace(
         axis, bounds=(float(box.x0), 1.0 - float(box.y1), float(box.width), float(box.height))
     )

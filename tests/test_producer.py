@@ -48,6 +48,31 @@ def test_direct_color_alpha_preserves_input(kind: str, dtype: Any, opacity: floa
     assert colors[0, 3] == opacity
 
 
+@pytest.mark.parametrize("kind", ["scatter", "markers", "mesh"])
+@pytest.mark.parametrize("channel", [-1, 256])
+def test_direct_integer_color_rejects_overflow(kind: str, channel: int) -> None:
+    _, axes = vp.subplots()
+    rgba = [255, 0, 0, channel]
+    with pytest.raises(ValueError, match="0 to 255"):
+        if kind == "mesh":
+            axes.mesh([[0, 0], [1, 0], [0, 1]], [[0, 1, 2]], color=rgba)
+        elif kind == "markers":
+            axes.markers([0], [1], fill_color=rgba)
+        else:
+            axes.scatter([0, 1], [1, 0], color=[[0, 0, 0, 255], rgba])
+    assert not axes.visuals
+
+
+def test_direct_unsigned_color_validates_before_narrowing() -> None:
+    _, axes = vp.subplots()
+    rgba = np.array([256, 1, 0, 255], dtype=np.uint16)
+    with pytest.raises(ValueError, match="0 to 255"):
+        axes.scatter([0], [1], color=rgba)
+    rgba[0] = 255
+    visual = axes.scatter([0], [1], color=rgba)
+    np.testing.assert_array_equal(visual.colors, [[255, 1, 0, 255]])
+
+
 @pytest.mark.parametrize("alpha", [-0.1, 1.1, np.nan, np.inf])
 def test_invalid_direct_alpha_leaves_axes_empty(alpha: float) -> None:
     _, axes = vp.subplots()

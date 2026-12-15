@@ -254,11 +254,7 @@ def _colors(
         array = np.tile(array.reshape(1, 4), (count_, 1))
     if array.ndim != 2 or array.shape != (count_, 4):
         raise ValueError("color must be RGBA with shape (4,) or (N, 4)")
-    if array.dtype == np.dtype(np.uint8):
-        return np.ascontiguousarray(array)
-    if np.issubdtype(array.dtype, np.integer):
-        return np.ascontiguousarray(array.astype(np.uint8))
-    return np.ascontiguousarray(array.astype(np.float32))
+    return _rgba_array(array)
 
 
 def _fill_colors(
@@ -342,11 +338,20 @@ def _mesh_color(
             raise ValueError("mesh color must be RGBA with shape (4,), (M, 4), or (N, 4)")
     else:
         raise ValueError("mesh color must be RGBA with shape (4,), (M, 4), or (N, 4)")
+    return _rgba_array(array)
+
+
+def _rgba_array(
+    array: npt.NDArray[Any],
+) -> npt.NDArray[np.uint8] | npt.NDArray[np.float32]:
+    """Convert direct RGBA channels without wrapping out-of-range integers."""
     if array.dtype == np.dtype(np.uint8):
         return np.ascontiguousarray(array)
     if np.issubdtype(array.dtype, np.integer):
-        return np.ascontiguousarray(array.astype(np.uint8))
-    return np.ascontiguousarray(array.astype(np.float32))
+        if array.size and (array.min() < 0 or array.max() > 255):
+            raise ValueError("integer RGBA channels must be in the range 0 to 255")
+        return np.ascontiguousarray(array, dtype=np.uint8)
+    return np.ascontiguousarray(array, dtype=np.float32)
 
 
 def _sizes(value: npt.ArrayLike | float, count_: int) -> npt.NDArray[np.float32] | float:

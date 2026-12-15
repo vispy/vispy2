@@ -290,3 +290,14 @@ def test_rotated_or_realigned_tick_labels_are_refused(configure):
     configure(ax)
     with pytest.raises(SemanticImportError, match="(rotated|realigned) tick labels|xtick"):
         compile_figure(figure)
+
+
+def test_plain_axes_watermark_preserves_alpha():
+    from gsp.protocol import CoordinateSpace
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, ax = _axes()
+    ax.text(0.5, 0.5, "proof", transform=ax.transAxes, rotation=30, alpha=0.5, color="gray")
+    (text,) = _texts(compile_figure(figure).scene)
+    assert text.coordinate_space is CoordinateSpace.AXES
+    assert text.rgba.tolist() == [128, 128, 128, 128]

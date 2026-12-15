@@ -3305,7 +3305,13 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if props.get_weight() not in ("normal", "regular", 400):
         reasons.append("non-normal font weight")
     rgba = to_rgba(artist.get_color(), artist.get_alpha())
-    if rgba[3] != 1.0:
+    if rgba[3] != 1.0 and not (
+        type(artist) is Text
+        and artist.get_transform() is ax.transAxes
+        and not reasons
+        and markup is TextMarkup.PLAIN
+        and 0 < rgba[3] < 1
+    ):
         reasons.append("translucent text")
     offset = (0.0, 0.0)
     space = "data"

@@ -87,7 +87,7 @@ def test_stackplot_layers_keep_order_and_colours():
 @pytest.mark.parametrize(
     ("kwargs", "match"),
     [
-        ({"edgecolor": "black", "linewidth": 1, "alpha": 0.5}, "edge"),
+        ({"edgecolor": "black", "linewidth": -1}, "edge"),
         ({"hatch": "//"}, "hatch"),
     ],
 )
@@ -185,6 +185,7 @@ def test_nonmonotone_bands_fail_closed(case, monkeypatch):
             band.get_paths()[0] = Path.make_compound_path(path, path)
         elif case == "stroke":
             band.set_edgecolor("black")
+            band.set_linestyle("--")
         elif case == "budget":
             monkeypatch.setattr(patches, "MAX_VERTICES", 7)
         else:
@@ -277,7 +278,7 @@ def test_violin_body_keeps_opaque_edge():
     "style,reason",
     [
         ({"linestyle": "--"}, "dashed"),
-        ({"edgecolor": (0, 0, 0, 0.7)}, "transparent"),
+        ({"edgecolor": (0, 0, 0, 0.7), "linestyle": ":"}, "dashed"),
         ({"where": [False, True, False]}, "isolated"),
         ({"snap": True}, "snap"),
         ({"antialiased": False}, "non-antialiased"),

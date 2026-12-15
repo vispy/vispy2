@@ -143,7 +143,7 @@ def test_horizontal_stairs_and_stacked_step_histograms():
 @pytest.mark.parametrize(
     ("build", "match"),
     [
-        (lambda ax: ax.stairs([1, 2], alpha=0.5), "transparent"),
+        (lambda ax: ax.stairs([1, 2], alpha=0.5, ls="--"), "transparent"),
         (lambda ax: ax.stairs([1, 2], hatch="//"), "hatch"),
         (lambda ax: ax.bar([0], [0], width=0, edgecolor="black"), "no segment"),
     ],

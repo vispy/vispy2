@@ -2074,7 +2074,7 @@ def _patch_dash(artist: Any) -> tuple[list[str], Any]:
 def _patch_stroke(
     artist: Any, *, dashes: bool = False
 ) -> tuple[list[str], npt.NDArray[np.float64] | None, float]:
-    """Return an opaque patch edge colour and width in points, or reasons.
+    """Return a resolved patch edge colour and width in points, or reasons.
 
     ``None`` means no visible stroke. Dashed edges are refused unless the caller
     maps them (``dashes=True``, see ``_patch_dash``).
@@ -2086,8 +2086,10 @@ def _patch_stroke(
     if width == 0 or edge[3] == 0:
         return [], None, 0.0
     reasons = []
-    if not np.all(np.isfinite(edge)) or edge[3] != 1:
-        reasons.append("transparent edge strokes are unsupported")
+    if not np.all(np.isfinite(edge)) or np.any((edge < 0) | (edge > 1)):
+        reasons.append("invalid patch edge colour")
+    elif edge[3] != 1 and artist.get_linestyle() not in ("-", "solid"):
+        reasons.append("transparent dashed edge strokes are unsupported")
     if not dashes and artist.get_linestyle() not in ("-", "solid"):
         reasons.append("dashed edge strokes are unsupported")
     return reasons, edge, width
@@ -2124,7 +2126,7 @@ def _path_rectangle(artist: Any) -> Any:
 
 
 def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """Extract one opaque axis-aligned bar/histogram rectangle and its edge stroke.
+    """Extract one axis-aligned bar/histogram rectangle and its edge stroke.
 
     Corners keep the authored baseline, signed width/height and orientation;
     the fill is emitted as two DATA-space triangles in a stable corner order. A
@@ -2201,6 +2203,11 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         # empty histogram bin, is painted by Agg as one butt-capped band between its
         # two distinct corners (the 180-degree turns add no miter extension).
         loop = corners[[0, 1, 2, 3, 0]] if w != 0 and h != 0 else corners[[0, 1 if w else 3]]
+        if edge[3] != 1 and len(loop) == 5:
+            # Square caps overlap at the first corner. Split a straight side
+            # instead so that the translucent edge is composited only once.
+            middle = loop[0] + 0.5 * (loop[1] - loop[0])
+            loop = np.vstack((middle, loop[1:], middle))
         if dash is not None:
             # Agg dashes the closed path from its first vertex in path order, with
             # the patch cap at every dash end and no join across that start.
@@ -2250,14 +2257,14 @@ _MITER_LIMIT = 4.0
 
 
 def _patch(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """Extract a general opaque patch in DATA coordinates (see ``patches``).
+    """Extract a general patch in DATA coordinates (see ``patches``).
 
     Stock Polygon, Wedge, Circle, Ellipse, RegularPolygon, Arrow, FancyArrow,
     FancyBboxPatch, rotated Rectangle and PathPatch paths (all drawn by
     ``Patch.draw`` from ``get_path()`` and ``get_transform()``) are mapped by
     their affine patch transform, Bezier curves are flattened below
     ``TOLERANCE_PX`` source pixels, and the face is filled with Agg's nonzero
-    rule as verified DATA triangles. A solid opaque edge becomes DATA polylines
+    rule as verified DATA triangles. A solid edge becomes DATA polylines
     (see ``patches.stroke_runs``) painted after the face.
     """
     from .patches import fill_triangles, flatten_path, stroke_runs
@@ -2586,8 +2593,8 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             reasons.append("non-antialiased band edge strokes are unsupported")
         if not np.all(np.isfinite(edges)) or not np.all(np.isfinite(widths)) or np.any(widths < 0):
             reasons.append("invalid band edge strokes")
-        if np.any(edges[active, 3] != 1):
-            reasons.append("transparent band edge strokes are unsupported")
+        if np.any((edges < 0) | (edges > 1)):
+            reasons.append("invalid band edge colour")
         if any(dash is not None for _, dash in artist.get_linestyles()):
             reasons.append("dashed band edge strokes are unsupported")
         if join not in ("round", "miter", "bevel") or artist.get_snap():

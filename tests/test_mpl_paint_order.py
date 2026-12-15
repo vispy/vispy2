@@ -118,3 +118,48 @@ def test_multi_line_x_labels_are_refused_not_clipped():
         _scene(lambda ax: (ax.bar([0, 1], [1, 2], alpha=0.3), ax.set_xlabel("two\nlines")))
     # One-line x labels and multi-line y labels are unchanged.
     _scene(lambda ax: (ax.bar([0, 1], [1, 2]), ax.set_ylabel("two\nlines")))
+
+
+def test_translucent_bar_outlines_do_not_double_paint_closure_or_cross_fills():
+    from gsp.protocol import PathVisual, PrimitiveVisual
+    from vispy2.mpl_bridge.paint_order import scene_needs_paint_order
+
+    scene = _scene(
+        lambda ax: ax.bar(
+            [0, 0.5], [2, -1], width=1, color="red", edgecolor=(0, 0, 1, 0.5), linewidth=4
+        )
+    )
+    assert scene_needs_paint_order(scene)
+    first, edge1, second, edge2 = scene.visuals
+    for fill, edge in ((first, edge1), (second, edge2)):
+        assert isinstance(fill, PrimitiveVisual) and isinstance(edge, PathVisual)
+        assert tuple(fill.colors[0]) == (255, 0, 0, 255)
+        assert tuple(edge.colors[0]) == (0, 0, 255, 128)
+        assert edge.cap.value == "butt" and edge.path_lengths == (6,)
+        np.testing.assert_array_equal(edge.positions[0], edge.positions[-1])
+        np.testing.assert_allclose(edge.positions[0], edge.positions[[1, -2]].mean(axis=0))
+
+
+@pytest.mark.parametrize("kind", ["circle", "stairs", "band", "nonmonotone"])
+def test_solid_patch_and_band_strokes_preserve_alpha(kind):
+    from gsp.protocol import PathVisual
+    from matplotlib.patches import Circle
+
+    def draw(ax):
+        if kind == "circle":
+            ax.add_patch(Circle((0, 0), 1, ec=(0, 0, 0, 0.5)))
+        elif kind == "stairs":
+            ax.stairs([1, 2], color="black", alpha=0.5)
+        elif kind == "band":
+            ax.fill_between([0, 1, 2], [0, 1, 0], edgecolor="black", alpha=0.5)
+        else:
+            ax.fill_between(
+                [0, 5, 4, 8], [9, 4, 6, 1], [10, 8, 11, 2], edgecolor="black", alpha=0.5
+            )
+
+    scene = _scene(draw)
+    edge = scene.visuals[-1]
+    assert isinstance(edge, PathVisual)
+    np.testing.assert_array_equal(edge.colors, [[0, 0, 0, 128]])
+    if kind in {"band", "nonmonotone"}:
+        assert set(scene.visuals[0].colors[:, 3]) == {128}

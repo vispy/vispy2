@@ -2247,6 +2247,12 @@ def _mergeable(group: list[Any], artist: Any) -> bool:
     blending of one colour commutes, antialiased coverage included).
     """
     edges = [a for a in group if a.outline is not None]
+    # Keep translucent strokes in separate paths, in source order even
+    # after zooming out makes previously disjoint edges touch.
+    if any(e.outline_color[3] < 1 for e in edges) or (
+        artist.outline is not None and artist.outline_color[3] < 1
+    ):
+        return False
     if artist.outline is not None and edges:
         if _outline_style(edges[0]) != _outline_style(artist):
             return False
@@ -2264,7 +2270,7 @@ def _mergeable(group: list[Any], artist: Any) -> bool:
 
 
 def _bar_groups(artists: list[Any], *, merge: bool = True) -> list[list[Any]]:
-    """Group painter-adjacent opaque rectangles and patches; others start a new group.
+    """Group painter-adjacent rectangles and patches; others start a new group.
 
     Each group becomes one DATA triangle list of faces and one path of edges
     (see ``_mergeable``), which keeps the scene's visual count bounded. ``merge=False``
@@ -2328,7 +2334,7 @@ def _outlined_bands(snapshot: Any, artist: Any, visual_id: str) -> tuple[Any, ..
 
 
 def _compile_bars(snapshot: Any, artists: list[Any]) -> list[PrimitiveVisual | PathVisual]:
-    """Concatenate faces in painter order as one opaque triangle list, then all edges."""
+    """Concatenate faces in painter order as one triangle list, then all edges."""
     visuals: list[PrimitiveVisual | PathVisual] = []
     filled = [a for a in artists if a.positions is not None]
     if filled:
@@ -3630,7 +3636,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         report.append(
                             SemanticDiagnostic(
                                 "native-bars",
-                                f"{len(bars)} painter-adjacent opaque rectangles became one DATA triangle list; corners, baselines, signed widths and orientation preserved. Native triangles are not pixel-snapped or edge-antialiased.",
+                                f"{len(bars)} painter-adjacent rectangles became one DATA triangle list; corners, baselines, signed widths and orientation preserved. Native triangles are not pixel-snapped or edge-antialiased.",
                                 group[0].id,
                             )
                         )
@@ -3638,7 +3644,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         report.append(
                             SemanticDiagnostic(
                                 "native-outlines",
-                                "Mitred rectangle edge became a closed DATA corner loop with square end caps and a point-sized width, painted after its own fill and before later fills that can reach it. Agg pixel-snaps rectilinear strokes; native strokes are not snapped.",
+                                "Mitred rectangle edge became a DATA path with square corner closure or butt caps at a side midpoint for translucent loops and a point-sized width, painted after its own fill and before later fills that can reach it. Agg pixel-snaps rectilinear strokes; native strokes are not snapped.",
                                 next(a for a in bars if a.outline is not None).id,
                             )
                         )
@@ -3646,7 +3652,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         report.append(
                             SemanticDiagnostic(
                                 "native-patches",
-                                f"{len(patches)} opaque patches (polygon, wedge, circle, ellipse, regular polygon, arrow, fancy box or path) became exact DATA geometry: the affine patch transform applied, Bezier curves flattened with Matplotlib's path segments to within 0.05 source pixels, faces filled by the nonzero rule as verified triangles, solid edges as DATA paths with the source width (points), join and cap, closed rings joined at their start. Faces of painter-adjacent patches share one triangle list and edges one path only when no later face reaches an earlier edge. Native triangles are not edge-antialiased; strokes are not pixel-snapped.",
+                                f"{len(patches)} patches (polygon, wedge, circle, ellipse, regular polygon, arrow, fancy box or path) became exact DATA geometry: the affine patch transform applied, Bezier curves flattened with Matplotlib's path segments to within 0.05 source pixels, faces filled by the nonzero rule as verified triangles, solid edges as DATA paths with the source width (points), join and cap, closed rings joined at their start. Faces of painter-adjacent patches share one triangle list and edges one path only when no later face reaches an earlier edge. Native triangles are not edge-antialiased; strokes are not pixel-snapped.",
                                 patches[0].id,
                             )
                         )

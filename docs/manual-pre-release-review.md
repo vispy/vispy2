@@ -1140,10 +1140,10 @@ uv build --wheel --out-dir "$VISPY2_REVIEW_OUTPUT/wheels" .
   --output-dir "$VISPY2_REVIEW_OUTPUT/exact-wheel-gallery" \
   --gsp-source ../gsp \
   --vispy2-source . \
-  --gsp-core-wheel "$VISPY2_REVIEW_OUTPUT/wheels/gsp_core-0.2.0a1-py3-none-any.whl" \
-  --gsp-matplotlib-wheel "$VISPY2_REVIEW_OUTPUT/wheels/gsp_matplotlib-0.2.0a1-py3-none-any.whl" \
-  --gsp-datoviz-wheel "$VISPY2_REVIEW_OUTPUT/wheels/gsp_datoviz-0.2.0a1-py3-none-any.whl" \
-  --vispy2-wheel "$VISPY2_REVIEW_OUTPUT/wheels/vispy2-0.2.0a1-py3-none-any.whl"
+  --gsp-core-wheel "$VISPY2_REVIEW_OUTPUT/wheels/gsp_core-1.0.0a1-py3-none-any.whl" \
+  --gsp-matplotlib-wheel "$VISPY2_REVIEW_OUTPUT/wheels/gsp_matplotlib-1.0.0a1-py3-none-any.whl" \
+  --gsp-datoviz-wheel "$VISPY2_REVIEW_OUTPUT/wheels/gsp_datoviz-1.0.0a1-py3-none-any.whl" \
+  --vispy2-wheel "$VISPY2_REVIEW_OUTPUT/wheels/vispy2-2.0.0a1-py3-none-any.whl"
 ```
 
 Expected:

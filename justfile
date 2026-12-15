@@ -40,10 +40,10 @@ qualification_datoviz_runtime_wheel := env("VISPY2_DATOVIZ_RUNTIME_WHEEL", "")
 qualification_pre_rc3 := env("VISPY2_PRE_RC3_RUNTIME", "0")
 qualification_runtime_source_revision := env("VISPY2_DATOVIZ_RUNTIME_SOURCE_REVISION", "")
 qualification_allow_dirty := env("VISPY2_QUALIFICATION_ALLOW_DIRTY", "0")
-qualification_gsp_core_wheel := env("VISPY2_GSP_CORE_WHEEL", qualification_wheel_dir + "/gsp_core-0.2.0a1-py3-none-any.whl")
-qualification_gsp_matplotlib_wheel := env("VISPY2_GSP_MATPLOTLIB_WHEEL", qualification_wheel_dir + "/gsp_matplotlib-0.2.0a1-py3-none-any.whl")
-qualification_gsp_datoviz_wheel := env("VISPY2_GSP_DATOVIZ_WHEEL", qualification_wheel_dir + "/gsp_datoviz-0.2.0a1-py3-none-any.whl")
-qualification_vispy2_wheel := env("VISPY2_WHEEL", qualification_wheel_dir + "/vispy2-0.2.0a1-py3-none-any.whl")
+qualification_gsp_core_wheel := env("VISPY2_GSP_CORE_WHEEL", qualification_wheel_dir + "/gsp_core-1.0.0a1-py3-none-any.whl")
+qualification_gsp_matplotlib_wheel := env("VISPY2_GSP_MATPLOTLIB_WHEEL", qualification_wheel_dir + "/gsp_matplotlib-1.0.0a1-py3-none-any.whl")
+qualification_gsp_datoviz_wheel := env("VISPY2_GSP_DATOVIZ_WHEEL", qualification_wheel_dir + "/gsp_datoviz-1.0.0a1-py3-none-any.whl")
+qualification_vispy2_wheel := env("VISPY2_WHEEL", qualification_wheel_dir + "/vispy2-2.0.0a1-py3-none-any.whl")
 
 lint:
     @uvx --from 'ruff==0.16.1' ruff check src tests examples tools

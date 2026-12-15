@@ -223,10 +223,10 @@ jobs:
               --gsp-source ../_gsp \
               --vispy2-source . \
               "${runtime_args[@]}" \
-              --gsp-core-wheel "$RUNNER_TEMP/vispy2-dist/gsp_core-0.2.0a1-py3-none-any.whl" \
-              --gsp-matplotlib-wheel "$RUNNER_TEMP/vispy2-dist/gsp_matplotlib-0.2.0a1-py3-none-any.whl" \
-              --gsp-datoviz-wheel "$RUNNER_TEMP/vispy2-dist/gsp_datoviz-0.2.0a1-py3-none-any.whl" \
-              --vispy2-wheel "$RUNNER_TEMP/vispy2-dist/vispy2-0.2.0a1-py3-none-any.whl"
+              --gsp-core-wheel "$RUNNER_TEMP/vispy2-dist/gsp_core-1.0.0a1-py3-none-any.whl" \
+              --gsp-matplotlib-wheel "$RUNNER_TEMP/vispy2-dist/gsp_matplotlib-1.0.0a1-py3-none-any.whl" \
+              --gsp-datoviz-wheel "$RUNNER_TEMP/vispy2-dist/gsp_datoviz-1.0.0a1-py3-none-any.whl" \
+              --vispy2-wheel "$RUNNER_TEMP/vispy2-dist/vispy2-2.0.0a1-py3-none-any.whl"
       - name: Run native Datoviz query and live-update binding tests
         env:
           GSP_DATOVIZ_SOURCE: ${{ env.DATOVIZ_WHEEL_URL == '' && format('{0}/_datoviz', github.workspace) || 'none' }}

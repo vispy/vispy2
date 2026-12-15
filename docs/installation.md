@@ -1,7 +1,8 @@
 # Installation
 
 VisPy2 declares Python 3.13 or newer; current qualification uses Python 3.13. It is an
-unpublished `0.2.0a1` candidate. Until ordinary
+unpublished `2.0.0a1` preview that pins `gsp-core==1.0.0a1` and, through its extras,
+`gsp-matplotlib==1.0.0a1` or `gsp-datoviz==1.0.0a1`. Until ordinary
 package publication, install freshly built local wheels for VisPy2, `gsp-core`, and any selected
 adapter together. Do not mix source-tree imports with an environment intended to qualify wheels.
 
@@ -31,8 +32,8 @@ A producer-only environment proves that semantic scene construction does not req
 ```console
 python -m venv .venv-producer
 .venv-producer/bin/python -m pip install \
-  ../wheels/gsp_core-0.2.0a1-py3-none-any.whl \
-  ../wheels/vispy2-0.2.0a1-py3-none-any.whl
+  ../wheels/gsp_core-1.0.0a1-py3-none-any.whl \
+  ../wheels/vispy2-2.0.0a1-py3-none-any.whl
 .venv-producer/bin/python examples/semantic_scene.py
 ```
 
@@ -45,9 +46,9 @@ Install all three wheels in one resolver transaction:
 ```console
 python -m venv .venv-matplotlib
 .venv-matplotlib/bin/python -m pip install \
-  ../wheels/gsp_core-0.2.0a1-py3-none-any.whl \
-  ../wheels/gsp_matplotlib-0.2.0a1-py3-none-any.whl \
-  ../wheels/vispy2-0.2.0a1-py3-none-any.whl
+  ../wheels/gsp_core-1.0.0a1-py3-none-any.whl \
+  ../wheels/gsp_matplotlib-1.0.0a1-py3-none-any.whl \
+  ../wheels/vispy2-2.0.0a1-py3-none-any.whl
 .venv-matplotlib/bin/python examples/static_mesh3d.py matplotlib
 ```
 
@@ -68,9 +69,9 @@ The first alpha targets a compatible `gsp-datoviz` adapter and `datoviz>=0.4.0rc
 python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-datoviz
 python -m venv .venv-datoviz
 .venv-datoviz/bin/python -m pip install \
-  ../wheels/gsp_core-0.2.0a1-py3-none-any.whl \
-  ../wheels/gsp_datoviz-0.2.0a1-py3-none-any.whl \
-  ../wheels/vispy2-0.2.0a1-py3-none-any.whl \
+  ../wheels/gsp_core-1.0.0a1-py3-none-any.whl \
+  ../wheels/gsp_datoviz-1.0.0a1-py3-none-any.whl \
+  ../wheels/vispy2-2.0.0a1-py3-none-any.whl \
   "datoviz==0.4.0rc3"
 
 GSP_DATOVIZ_SOURCE=none \

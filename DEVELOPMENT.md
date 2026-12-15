@@ -66,7 +66,7 @@ just exact-wheel-qualification
 ```
 
 The recipe invokes `examples/validate_gallery.py`; it does not duplicate the
-qualification harness. By default it expects the four `0.2.0a1` wheel names
+qualification harness. By default it expects the `gsp_*-1.0.0a1` and `vispy2-2.0.0a1` wheel names
 under `../wheels`. Override `VISPY2_GSP_CORE_WHEEL`,
 `VISPY2_GSP_MATPLOTLIB_WHEEL`, `VISPY2_GSP_DATOVIZ_WHEEL`, or `VISPY2_WHEEL`
 when testing candidate artifacts with different filenames. Set

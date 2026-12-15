@@ -79,7 +79,12 @@ def label_format(formatter: Any, source_id: str) -> TickLabelFormat | None:
             return None
         return TickLabelFormat.fixed(int(match.group(1)), ascii_minus=ascii_minus)
     if type(formatter) is PercentFormatter:
-        if set(vars(formatter)) - {"axis", "locs", "_locs"} != {"xmax", "decimals", "_symbol", "_is_latex"}:
+        if set(vars(formatter)) - {"axis", "locs", "_locs"} != {
+            "xmax",
+            "decimals",
+            "_symbol",
+            "_is_latex",
+        }:
             return None
         if formatter._is_latex or matplotlib.rcParams["text.usetex"]:  # noqa: SLF001
             raise MultipleTicksRefused(f"{source_id}: LaTeX percent labels are unsupported")

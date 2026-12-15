@@ -1,13 +1,13 @@
 [project]
 name = "vispy2"
-version = "0.2.0a1"
+version = "2.0.0a1"
 description = "High-level scientific plotting producer for GSP."
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 authors = [{ name = "VisPy developers" }]
 requires-python = ">=3.13,<4"
-dependencies = ["gsp-core==0.2.0a1", "numpy>=2.3,<3"]
+dependencies = ["gsp-core==1.0.0a1", "numpy>=2.3,<3"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
@@ -18,8 +18,8 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-matplotlib = ["gsp-matplotlib==0.2.0a1"]
-datoviz = ["gsp-datoviz==0.2.0a1"]
+matplotlib = ["gsp-matplotlib==1.0.0a1"]
+datoviz = ["gsp-datoviz==1.0.0a1"]
 
 [project.urls]
 Homepage = "https://github.com/vispy/vispy2"

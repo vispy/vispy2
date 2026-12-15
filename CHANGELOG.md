@@ -1,9 +1,13 @@
 # Changelog
 
-This file records user-visible VisPy2 changes. The project is not yet published; the version below
-describes the current experimental candidate rather than a package-index release.
+This file records user-visible VisPy2 changes. The project is not yet published; the versions below
+describe experimental candidates rather than package-index releases.
 
 ## Unreleased
+
+- Set the first preview version to `2.0.0a1`, with exact `gsp-core==1.0.0a1` and
+  `gsp-matplotlib==1.0.0a1` / `gsp-datoviz==1.0.0a1` extra pins. The `0.2.0a1` section below
+  and earlier qualification records remain historical.
 
 - Import nested Matplotlib GridSpecs (`GridSpecFromSubplotSpec`, `subgridspec`) as
   one aligned grid per GridSpec instead of one grid inferred from every axes box.

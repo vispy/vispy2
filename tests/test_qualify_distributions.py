@@ -15,11 +15,12 @@ def test_inputs_requires_one_archive_and_wheel_per_distribution(tmp_path):
     runtime.touch()
     for project in TOOL["PROJECTS"]:
         for suffix in (".tar.gz", ".whl"):
-            (tmp_path / f"{project}-0.2.0a1{suffix}").touch()
+            version = "2.0.0a1" if project == "vispy2" else "1.0.0a1"
+            (tmp_path / f"{project}-{version}{suffix}").touch()
     selected = TOOL["inputs"](tmp_path, runtime)
     assert set(selected) == set(TOOL["PROJECTS"])
     assert all(path.is_absolute() for files in selected.values() for path in files.values())
-    (tmp_path / "gsp_core-0.2.0a2.tar.gz").touch()
+    (tmp_path / "gsp_core-1.0.0a2.tar.gz").touch()
     with pytest.raises(ValueError, match="exactly one gsp_core .tar.gz, found 2"):
         TOOL["inputs"](tmp_path, runtime)
 

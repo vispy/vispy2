@@ -77,10 +77,10 @@ python examples/validate_gallery.py \
   --gsp-source ../gsp \
   --vispy2-source . \
   --datoviz-source ../datoviz \
-  --gsp-core-wheel "$wheel_dir/gsp_core-0.2.0a1-py3-none-any.whl" \
-  --gsp-matplotlib-wheel "$wheel_dir/gsp_matplotlib-0.2.0a1-py3-none-any.whl" \
-  --gsp-datoviz-wheel "$wheel_dir/gsp_datoviz-0.2.0a1-py3-none-any.whl" \
-  --vispy2-wheel "$wheel_dir/vispy2-0.2.0a1-py3-none-any.whl"
+  --gsp-core-wheel "$wheel_dir/gsp_core-1.0.0a1-py3-none-any.whl" \
+  --gsp-matplotlib-wheel "$wheel_dir/gsp_matplotlib-1.0.0a1-py3-none-any.whl" \
+  --gsp-datoviz-wheel "$wheel_dir/gsp_datoviz-1.0.0a1-py3-none-any.whl" \
+  --vispy2-wheel "$wheel_dir/vispy2-2.0.0a1-py3-none-any.whl"
 ```
 
 This is a shell template; adjust the relative interpreter and wheel locations if needed. The harness copies scripts to a temporary directory outside the source checkouts and unpacks exactly
@@ -119,7 +119,7 @@ The [pinned-main qualification workflow](../.github/workflows/datoviz-main-quali
 Datoviz commit `066a7451195b38c5e95dcf7af7383b89ec5ec903` with Mesa lavapipe and runs the exact-wheel
 gallery plus available native query and live-update binding checks. Its manual `gsp_ref` input selects
 the GSP branch, tag, or commit paired with the VisPy2 candidate. Use the matching candidate when the
-new VisPy2 API requires a GSP core extension: GSP's published `0.2.0a1` version is unchanged, so the
+new VisPy2 API requires a GSP core extension: the pinned GSP `1.0.0a1` version is unchanged, so the
 wheel version alone does not identify that source capability. The default `main` ref is suitable
 only when it contains the required GSP change.
 

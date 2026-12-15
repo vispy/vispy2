@@ -136,3 +136,22 @@ def test_cpu_adapter_clips_crossing_glyphs_at_plot_edge():
     right = int(np.ceil(target_ax.bbox.x1))
     assert np.all(pixels[:, right:, :3] == 255)
     assert np.any(pixels[:, right - 25 : right, :3] < 128)
+
+
+def test_axes_fraction_annotation_without_clip_can_use_panel_padding():
+    from gsp.protocol import ClipScope
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    figure, ax = _figure()
+    label = ax.annotate(
+        "title", (0.5, 1), xycoords="axes fraction", xytext=(0, 4), textcoords="offset points"
+    )
+    assert label.get_clip_on() and label.get_clip_box() is None
+    assert compile_figure(figure).scene.attachments[0].clip_scope is ClipScope.PANEL
+    label.set_clip_box(ax.bbox)
+    with pytest.raises(SemanticImportError, match="clipped text"):
+        compile_figure(figure)
+    label.set_clip_box(None)
+    label.set_position((0, 500))
+    with pytest.raises(SemanticImportError, match="outside its native panel"):
+        compile_figure(figure)

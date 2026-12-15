@@ -3356,17 +3356,18 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     box, axes_box = artist.get_window_extent(renderer), ax.bbox
     inside = axes_box.contains(box.x0, box.y0) and axes_box.contains(box.x1, box.y1)
     rectangular = ax.name == "rectilinear" and type(ax.patch) is Rectangle
-    if artist.get_clip_on() and rectangular:
+    no_clip = artist.get_clip_box() is None and artist.get_clip_path() is None
+    clipped = artist.get_clip_on() and not (no_clip and rectangular and space == "axes")
+    if clipped and rectangular:
         # Stock Annotation has clip_on=True but no configured raster clip.
         # Plot clipping is harmless only while its full extent stays inside.
-        no_clip = artist.get_clip_box() is None and artist.get_clip_path() is None
         if not (inside and no_clip):
             clip = _clip_reasons(artist, ax)
             if clip:
                 return [f"clipped text: {reason}" for reason in clip], {}
     unclipped_box = None
     if not inside:
-        if artist.get_clip_on():
+        if clipped:
             # DATA placement uses the plot scissor. AXES placement anchors to the
             # plot but uses the panel scissor, so it cannot clip crossing glyphs.
             if not rectangular or space != "data":

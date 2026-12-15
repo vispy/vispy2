@@ -23,6 +23,34 @@ import time
 import weakref
 
 
+def navigation_state(renderer):
+    """Sample the solved plot bounds in X11 coordinates, even before the first press."""
+    snapshot = renderer.resolve_partial_layout_snapshot()
+    result = []
+    for nav in renderer.live_navigations.values():
+        view = nav.view
+        rect = snapshot.panel(view.panel_id).plot_rect_px
+        result.append(
+            {
+                "x": list(view.x_range),
+                "y": list(view.y_range),
+                "rect": [rect.x, rect.y, rect.width, rect.height],
+            }
+        )
+    return result
+
+
+def panel_checks(initial, rows, injection):
+    """Check independent cameras and the two aligned cells of the example grid."""
+    isolated = stable = True
+    for row in rows:
+        first, second = row["state"]
+        isolated &= second["x"] == initial[1]["x"] and second["y"] == initial[1]["y"]
+        if row["t"] < injection["resize"]:
+            stable &= first["rect"] == initial[0]["rect"] and second["rect"] == initial[1]["rect"]
+    return {"panel_isolation": isolated, "pre_resize_geometry": stable}
+
+
 class XInput:
     """XTest on the dedicated display; no synthetic GSP/Matplotlib callbacks."""
 
@@ -214,8 +242,8 @@ def inject(args):
     wheel = time.perf_counter()
     time.sleep(0.4)
     geo = geometry(window)
-    x.resize(window, geo["width"] + 64, geo["height"] + 48)
     resize = time.perf_counter()
+    x.resize(window, geo["width"] + 64, geo["height"] + 48)
     time.sleep(0.5)
     resized_geometry = geometry(window)
     x.motion(cx, cy)
@@ -310,22 +338,7 @@ def run(args):
         native = renderer.dvz
         canvas = native.dvz_view_canvas(renderer.live_view)
 
-        def state():
-            return [
-                {
-                    "x": list(n.view.x_range),
-                    "y": list(n.view.y_range),
-                    "rect": [
-                        n.panel_rect.x,
-                        n.panel_rect.y,
-                        n.panel_rect.width,
-                        n.panel_rect.height,
-                    ],
-                }
-                for n in renderer.live_navigations.values()
-            ]
-
-        initial = state()
+        initial = navigation_state(renderer)
         window = find_window()
         geo = geometry(window)
         rect = initial[0]["rect"]
@@ -352,9 +365,9 @@ def run(args):
 
         def app_run(*a):
             nonlocal last
-            t = time.perf_counter()
             result = old_run(*a)
-            value = state()
+            t = time.perf_counter()
+            value = navigation_state(renderer)
             if time.perf_counter() - start > args.duration + 0.65 and "drag" not in capture_phases:
                 capture_phases.add("drag")
                 (args.output / "after-drag.png").write_bytes(
@@ -422,9 +435,7 @@ def run(args):
         endpoint_ok = bool(np.all(np.max(abs(after - expected), axis=1) <= tolerance + 1e-6))
         zoom = np.asarray([zoomed[0]["x"], zoomed[0]["y"]])
         wheel_ok = bool(np.all(abs(zoom[:, 1] - zoom[:, 0]) < abs(after[:, 1] - after[:, 0])))
-        secondary_ok = all(
-            r["state"][1:] == initial[1:] for r in rows if r["t"] < injection["resize"]
-        )
+        panels = panel_checks(initial, rows, injection)
         final_state = at(injection["post_resize_release"] + 0.2)
         resized_rect = final_state[0]["rect"]
         resize_ok = resized_rect != rect
@@ -458,7 +469,9 @@ def run(args):
             "resize_ok": resize_ok,
             "post_resize_endpoint_ok": post_resize_ok,
             "diagnostics": list(session._diagnostics),
-            "secondary_unchanged": secondary_ok,
+            "secondary_unchanged": panels["panel_isolation"],
+            "panels": panels,
+            "post_drag_rects": [panel["rect"] for panel in dragged],
             "blocked_mpl_calls": blocked_calls,
             "source_collected": reference() is None,
             "producer_count": len(session._frame_coordinators),
@@ -472,7 +485,7 @@ def run(args):
         checks = {
             "endpoint": endpoint_ok,
             "wheel": wheel_ok,
-            "panel_isolation": secondary_ok,
+            **panels,
             "resize": resize_ok,
             "post_resize_endpoint": post_resize_ok,
             "no_matplotlib_calls": not blocked_calls,

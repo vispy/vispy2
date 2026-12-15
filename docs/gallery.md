@@ -115,13 +115,9 @@ HEAD of a source candidate before probing. For galleries 2–4, exact shared `pl
 proves that Datoviz's
 explicitly unsupported title neither resizes nor shifts the data viewport.
 
-The [pinned-main qualification workflow](../.github/workflows/datoviz-main-qualification.yml) builds
-Datoviz commit `066a7451195b38c5e95dcf7af7383b89ec5ec903` with Mesa lavapipe and runs the exact-wheel
-gallery plus available native query and live-update binding checks. Its manual `gsp_ref` input selects
-the GSP branch, tag, or commit paired with the VisPy2 candidate. Use the matching candidate when the
-new VisPy2 API requires a GSP core extension: the pinned GSP `1.0.0a1` version is unchanged, so the
-wheel version alone does not identify that source capability. The default `main` ref is suitable
-only when it contains the required GSP change.
+The [candidate workflow](../.github/workflows/datoviz-main-qualification.yml) pairs the four project wheels with the GSP revision in `.github/gsp-revision` and a pinned Datoviz RC4 source build on Mesa lavapipe. RC3 can run the gallery but lacks the aligned grid reserves used by the two-panel interaction checks. Source runs establish development compatibility only.
+
+For release qualification, supply the exact candidate wheel URL and SHA256 together. The manual `gsp_ref` override selects a different GSP commit when testing a candidate pair. Multiple GSP commits share the same `1.0.0a1` version.
 
 ## Live flat-Lambert navigation
 

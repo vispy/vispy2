@@ -11,15 +11,15 @@ on:
       datoviz_revision:
         description: "Full Datoviz source SHA (source mode only; not exact runtime-wheel evidence)"
         required: true
-        default: 8508abfe464e808cda7409b7ec27e82cb82eac8e
+        default: de5132439eff138c1d0137a43362deb7447f0b26
         type: string
       datoviz_wheel_url:
-        default: "https://github.com/datoviz/datoviz/releases/download/v0.4.0rc3/datoviz-0.4.0rc3-py3-none-manylinux_2_34_x86_64.whl"
+        default: ""
         description: "Exact runtime wheel URL; clear URL and SHA256 for source-build qualification"
         required: false
         type: string
       datoviz_wheel_sha256:
-        default: ee760631a8e8f4382c710fd4be62aa4655d275d6b5d9621ce288e24df41eef95
+        default: ""
         description: "Required SHA256 when supplying a runtime wheel URL"
         required: false
         type: string
@@ -59,9 +59,10 @@ jobs:
       run:
         working-directory: vispy2
     env:
-      DATOVIZ_REVISION: ${{ inputs.datoviz_revision || '8508abfe464e808cda7409b7ec27e82cb82eac8e' }}
-      DATOVIZ_WHEEL_URL: ${{ github.event_name != 'workflow_dispatch' && 'https://github.com/datoviz/datoviz/releases/download/v0.4.0rc3/datoviz-0.4.0rc3-py3-none-manylinux_2_34_x86_64.whl' || inputs.datoviz_wheel_url }}
-      DATOVIZ_WHEEL_SHA256: ${{ github.event_name != 'workflow_dispatch' && 'ee760631a8e8f4382c710fd4be62aa4655d275d6b5d9621ce288e24df41eef95' || inputs.datoviz_wheel_sha256 }}
+      DATOVIZ_REVISION: ${{ inputs.datoviz_revision || 'de5132439eff138c1d0137a43362deb7447f0b26' }}
+      # RC3 lacks aligned grid reserves. Use the paired RC4 source until a candidate wheel exists.
+      DATOVIZ_WHEEL_URL: ${{ inputs.datoviz_wheel_url || '' }}
+      DATOVIZ_WHEEL_SHA256: ${{ inputs.datoviz_wheel_sha256 || '' }}
       GSP_REVIEW_SOURCE: ${{ github.workspace }}/_gsp
       DVZ_CMAKE_ARGS: >-
         -DDVZ_ENABLE_SHADERC=ON
@@ -162,7 +163,10 @@ jobs:
       - name: Build pinned Datoviz source engine (not runtime-wheel qualification)
         if: env.DATOVIZ_WHEEL_URL == ''
         working-directory: ${{ github.workspace }}/_datoviz
-        run: just build
+        run: |
+          python -m pip install PyYAML
+          just configure
+          cmake --build build --target datoviz
       - name: Install Python build tools and Datoviz source dependencies
         run: |
           python -m pip install --upgrade pip build uv

@@ -21,9 +21,25 @@ import time
 import weakref
 
 try:
-    from .check_mpl_semantic import XInput, find_window, geometry, inject, observe
+    from .check_mpl_semantic import (
+        XInput,
+        find_window,
+        geometry,
+        inject,
+        navigation_state,
+        observe,
+        panel_checks,
+    )
 except ImportError:
-    from check_mpl_semantic import XInput, find_window, geometry, inject, observe
+    from check_mpl_semantic import (
+        XInput,
+        find_window,
+        geometry,
+        inject,
+        navigation_state,
+        observe,
+        panel_checks,
+    )
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -179,6 +195,16 @@ def authored_updates(figure, canvas, session, renderer):
     line = axes.plot([0, 1], [0, 1], linestyle="--")[0]
     try:
         canvas.draw()
+    except ValueError as exc:
+        if "retained 2D update cannot change attachments" not in str(exc):
+            raise
+        checks["topology_rejected"] = True
+    else:
+        checks["topology_rejected"] = False
+    line.remove()
+    line = axes.plot([0, 1], [0, 1], marker="o", drawstyle="steps-post")[0]
+    try:
+        canvas.draw()
     except SemanticImportError:
         checks["unsupported_rejected"] = True
     else:
@@ -239,19 +265,9 @@ def run(args):
     window = find_window()
     geo = geometry(window)
 
-    def state():
-        return [
-            {
-                "x": list(n.view.x_range),
-                "y": list(n.view.y_range),
-                "rect": [n.panel_rect.x, n.panel_rect.y, n.panel_rect.width, n.panel_rect.height],
-            }
-            for n in renderer.live_navigations.values()
-        ]
-
     startup_compile_s = canvas.compile_seconds
     authored_checks = authored_updates(figure, canvas, session, renderer)
-    initial = state()
+    initial = navigation_state(renderer)
     (args.output / "initial.png").write_bytes(canvas.capture_png_bytes())
     counts = {}
     originals = {}
@@ -277,7 +293,7 @@ def run(args):
 
     def app_run(*a):
         result = old_run(*a)
-        rows.append({"t": time.perf_counter(), "state": state()})
+        rows.append({"t": time.perf_counter(), "state": navigation_state(renderer)})
         count = C.c_size_t()
         timings = native.dvz_canvas_timings(native_canvas, C.byref(count))
         if timings:
@@ -380,10 +396,7 @@ def run(args):
     checks = {
         "endpoint": endpoint,
         "wheel": abs(np.diff(zoomed[0]["x"])[0]) < abs(np.diff(dragged[0]["x"])[0]),
-        "panel_isolation": all(
-            s[1]["x"] == initial[1]["x"] and s[1]["y"] == initial[1]["y"]
-            for s in (dragged, zoomed, after_post)
-        ),
+        **panel_checks(initial, rows, injection),
         "resize": post_rect[2] > rect[2] and post_rect[3] > rect[3],
         "post_resize_endpoint": post_ok,
         "native_close": canvas._closed and session._closed and not plt.get_fignums(),

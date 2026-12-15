@@ -182,6 +182,21 @@ def test_unsupported_legends_are_refused_with_a_reason(build, reason):
         _compile(_figure(build))
 
 
+def test_legend_between_lines_is_refused_but_equal_top_order_is_representable():
+    from vispy2.mpl_bridge.semantic import SemanticImportError
+
+    def build(ax):
+        ax.plot([0, 1], label="below", zorder=2)
+        ax.plot([1, 0], label="above", zorder=3)
+        ax.legend().set_zorder(2.5)
+
+    figure = _figure(build)
+    with pytest.raises(SemanticImportError, match="legend below a plotted artist"):
+        _compile(figure)
+    figure.axes[0].get_legend().set_zorder(3)
+    _compile(figure)
+
+
 def test_refused_entries_do_not_also_report_an_empty_legend():
     from vispy2.mpl_bridge.semantic import SemanticImportError
 

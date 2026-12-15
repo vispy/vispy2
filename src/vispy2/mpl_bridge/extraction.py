@@ -3831,6 +3831,10 @@ def _with_legend(fig: Figure, ax: Axes, snapshot: AxesSnapshot) -> AxesSnapshot:
     ids = {id(child): f"artist:{snapshot.source_index}:{i}" for i, child in enumerate(children)}
     try:
         reasons, record = legend_record(legend, ax, fig, ids)
+        # guide.legend.v1 paints in the overlay phase. Equal zorders keep the
+        # axes child order, with the legend after the plotted artists.
+        if record is not None and any(a.zorder > legend.get_zorder() for a in snapshot.artists):
+            reasons.append("legend below a plotted artist is unsupported by the overlay guide")
     except Exception as error:  # Fail closed: the compiler rejects this axes.
         reasons, record = [f"legend extraction failed: {type(error).__name__}: {error}"], None
     if reasons:

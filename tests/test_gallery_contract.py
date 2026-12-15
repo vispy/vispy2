@@ -978,3 +978,23 @@ def test_gallery_title_evidence_accepts_only_consistent_capability(
         validate("datoviz-gallery-02-perspective-3d", {**record, "render_diagnostics": []})
     with pytest.raises(RuntimeError, match="qualified status"):
         validate("datoviz-gallery-02-perspective-3d", {**record, "title_status": "native"})
+
+
+@pytest.mark.parametrize("supports_ticks", [True, False])
+def test_mixed_panel_diagnostics_match_tick_support(supports_ticks: bool) -> None:
+    validator = _load("validate_gallery.py")
+    validate = cast(Callable[..., None], validator["_assert_title_evidence"])
+    title = "panel_text_title_adapted_native_reserve_or_consumed_title_box"
+    tick = validator["TICK_DIRECTION_ADAPTATION"]
+    name = "datoviz-gallery-mixed-panels"
+    record = {
+        "backend": "datoviz",
+        "title_status": "adapted",
+        "layout_diagnostics": [title],
+        "supports_tick_direction": supports_ticks,
+    }
+    diagnostics = [title, title] if supports_ticks else [title, tick, title]
+    validate(name, {**record, "render_diagnostics": diagnostics})
+    for invalid in ([], [title, "unknown"], [title, tick] if supports_ticks else [title]):
+        with pytest.raises(RuntimeError, match="unexpected diagnostics"):
+            validate(name, {**record, "render_diagnostics": invalid})

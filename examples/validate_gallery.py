@@ -32,6 +32,10 @@ import zipfile
 from PIL import Image
 
 
+TICK_DIRECTION_ADAPTATION: Final = (
+    "axis_tick_direction_adapted: this Datoviz runtime draws tick marks inside the plot "
+    "whatever AxisGuideStyle.tick_direction requests (GSP-SCENE-032)"
+)
 CAPTURE_SCRIPTS: Final = (
     "gallery_01_priority_2d.py",
     "gallery_02_perspective_3d.py",
@@ -735,7 +739,13 @@ def _assert_title_evidence(evidence_name: str, value: dict[str, object]) -> None
         if set(diagnostics).intersection(title_diagnostics.values()) != {expected_title_diagnostic}:
             raise RuntimeError("Datoviz title diagnostics contradict its capability")
         if evidence_name.endswith("gallery-mixed-panels"):
-            if set(render_diagnostics) - {expected_title_diagnostic}:
+            supports_ticks = value.get("supports_tick_direction")
+            if not isinstance(supports_ticks, bool):
+                raise RuntimeError("Missing mixed-panel tick direction capability")
+            expected = {expected_title_diagnostic}
+            if not supports_ticks:
+                expected.add(TICK_DIRECTION_ADAPTATION)
+            if set(render_diagnostics) != expected:
                 raise RuntimeError("Datoviz mixed-panel render recorded unexpected diagnostics")
         elif render_diagnostics != [expected_title_diagnostic]:
             raise RuntimeError(

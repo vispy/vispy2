@@ -43,7 +43,7 @@ The examples are independently authored adaptations of gallery themes, not copie
 | `tricontour` | [tricontour demo](https://matplotlib.org/stable/gallery/images_contours_and_fields/tricontour_demo.html) | Colour-mapped and single-colour tricontours, tricontours over tripcolor and over triplot. Solid unlabelled lines only; no `tricontourf`. |
 | `segments` | [hlines and vlines](https://matplotlib.org/stable/gallery/lines_bars_and_markers/vline_hline_demo.html), [Line collections](https://matplotlib.org/stable/gallery/shapes_and_collections/line_collection.html) | `hlines`/`vlines` with cycled colors and widths, a zero baseline, and a direct `LineCollection`. No dashes, color mapping or offsets. |
 
-```sh
+```console
 python examples/matplotlib_gallery.py --case steps
 python examples/matplotlib_gallery.py --case steps --backend matplotlib
 python examples/matplotlib_gallery.py --case images --output build/gallery/images-native.png

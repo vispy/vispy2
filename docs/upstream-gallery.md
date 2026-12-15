@@ -157,7 +157,7 @@ Pixel-identical output is not required.
 
 ## Commands
 
-```bash
+```console
 PY=<candidate venv>/bin/python
 $PY -m tools.upstream_gallery corpus --pages upstream-pages.json --root OUT/corpus
 $PY -m tools.upstream_gallery fixtures --root OUT/fixtures-corpus --revision REV

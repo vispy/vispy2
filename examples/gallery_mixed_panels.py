@@ -105,6 +105,11 @@ def render(
             ),
         )
         diagnostics = list(session.diagnostics)
+        supports_tick_direction = (
+            session.capabilities.axis_providers[0].supports_tick_direction
+            if backend == "datoviz"
+            else None
+        )
         title_status = session.capabilities.guide_layout_capability.panel_text_title
         layout_diagnostics = list(session.capabilities.layout_capability.diagnostics)
 
@@ -195,6 +200,7 @@ def render(
                 "diagnostic": invalid_panel_query.diagnostic,
             },
             "session_teardown": "closed",
+            "supports_tick_direction": supports_tick_direction,
             "title_status": title_status,
             "layout_diagnostics": layout_diagnostics,
             "render_diagnostics": diagnostics,

@@ -17,6 +17,7 @@ def save_matplotlib(path: str | Path) -> None:
 
 
 def show_datoviz() -> None:
-    """Keep an interactive Datoviz session explicitly owned by the caller."""
+    """Run the Datoviz event loop until the window closes."""
     with vp.open_session("datoviz", require={"visual.points"}) as session:
-        figure.display(session, block=True, frame_count=2)
+        figure.display(session, block=False)
+        session.run()

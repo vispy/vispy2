@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from matplotlib.axis import Axis, Tick
 
 import numpy as np
 from gsp.protocol import AxisDimension, AxisSide, TickSpec
@@ -79,15 +82,15 @@ def is_maxn_profile(locator: Any) -> bool:
         return False
     if _shadowed(locator):
         return False
-    steps = np.asarray(locator._steps)  # noqa: SLF001 - normalised by MaxNLocator
+    steps = np.asarray(getattr(locator, "_steps"))  # normalised by MaxNLocator
     return (
-        locator._nbins == 9  # noqa: SLF001
+        getattr(locator, "_nbins") == 9
         and steps.shape == (4,)
         and steps.tolist() == [1, 2, 5, 10]
-        and locator._integer is True  # noqa: SLF001
-        and locator._symmetric is False  # noqa: SLF001
-        and locator._prune is None  # noqa: SLF001
-        and locator._min_n_ticks == 2  # noqa: SLF001
+        and getattr(locator, "_integer") is True
+        and getattr(locator, "_symmetric") is False
+        and getattr(locator, "_prune") is None
+        and getattr(locator, "_min_n_ticks") == 2
     )
 
 
@@ -105,7 +108,7 @@ def maxn_tick_spec(axis: Any, source_id: str) -> TickSpec:
         raise MatrixTicksRefused(f"{source_id}: integer matrix ticks need a stock ScalarFormatter")
     if _shadowed(formatter) or formatter.get_useMathText() or formatter.get_useLocale():
         raise MatrixTicksRefused(f"{source_id}: math text or locale tick labels are unsupported")
-    if formatter._usetex:  # noqa: SLF001
+    if getattr(formatter, "_usetex"):
         raise MatrixTicksRefused(f"{source_id}: usetex tick labels are unsupported")
     start, end = (float(v) for v in axis.get_view_interval())
     lo, hi = min(start, end), max(start, end)
@@ -143,7 +146,7 @@ _SIDES = {
 
 
 def _tick_markers(dimension: AxisDimension, direction: str) -> tuple[Any, Any]:
-    from matplotlib.lines import TICKDOWN, TICKLEFT, TICKRIGHT, TICKUP
+    from matplotlib.markers import TICKDOWN, TICKLEFT, TICKRIGHT, TICKUP
 
     if dimension is AxisDimension.X:
         inner, outer = TICKUP, TICKDOWN
@@ -200,7 +203,7 @@ def _check_spine(ax: Any, name: str, context: str) -> bool:
         or _shadowed(spine)
         or spine.get_data_transform() != spine.get_spine_transform()
         or spine.get_position() not in (("outward", 0.0), ("outward", 0))
-        or spine._bounds is not None  # noqa: SLF001
+        or getattr(spine, "_bounds") is not None  # private state, absent from the stubs
         or spine.get_clip_path() is not None
     ):
         raise MatrixTicksRefused(f"{context}: custom, moved or bounded {name} spine")
@@ -208,9 +211,15 @@ def _check_spine(ax: Any, name: str, context: str) -> bool:
         ax.get_frame_on()
         and spine.get_visible()
         and spine.get_linewidth() > 0
-        and spine.get_edgecolor()[3] > 0
+        and getattr(spine, "get_edgecolor")()[3] > 0
         and spine.get_linestyle() not in (None, "None", "none", " ", "")
     )
+
+
+def _drawn_ticks(axis: Axis) -> list[Tick]:
+    """The ticks Matplotlib actually draws (private ``Axis._update_ticks``, unstubbed)."""
+    ticks: list[Tick] = getattr(axis, "_update_ticks")()
+    return ticks
 
 
 def mirror_plan(axis: Any, dimension: AxisDimension, context: str) -> MirrorPlan:
@@ -235,7 +244,7 @@ def mirror_plan(axis: Any, dimension: AxisDimension, context: str) -> MirrorPlan
         raise MatrixTicksRefused(f"{context}: mirrored marks are qualified for matrix axes only")
     if _shadowed(axis):
         raise MatrixTicksRefused(f"{context}: instance-overridden axis behavior")
-    drawn = axis._update_ticks()  # noqa: SLF001 - the ticks Matplotlib actually draws
+    drawn = _drawn_ticks(axis)
     major_ids = {id(t) for t in axis.majorTicks}
     majors = [t for t in drawn if id(t) in major_ids]
     minors = [t for t in drawn if id(t) not in major_ids]

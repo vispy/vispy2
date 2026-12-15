@@ -39,7 +39,7 @@ def guide_label_position(axis: Any, *, colorbar: bool = False) -> GuideLabelPosi
     if not axis._autolabelpos or label.get_transform() != transform:  # noqa: SLF001
         raise ValueError("custom label coordinates or transform are unsupported")
     along = label.get_position()[0 if horizontal else 1]
-    anchors = {
+    anchors: dict[tuple[float, str | None], GuideLabelPosition] = {
         (0.0, "left"): GuideLabelPosition.START,
         (0.5, "center"): GuideLabelPosition.CENTER,
         (1.0, "right"): GuideLabelPosition.END,

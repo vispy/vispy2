@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -28,6 +29,13 @@ def _stock(obj: Any, cls: type) -> bool:
     return type(obj) is cls and not any(callable(getattr(cls, key, None)) for key in vars(obj))
 
 
+def _codes_equal(left: npt.ArrayLike | None, right: npt.ArrayLike | None) -> bool:
+    """Compare optional path codes; absent codes only match absent codes."""
+    if left is None or right is None:
+        return left is None and right is None
+    return np.array_equal(left, right)
+
+
 def stock_geometry(style: Any, key: str) -> bool:
     """Authenticate the original Path and local affine before calling transformed()."""
     from matplotlib.markers import MarkerStyle
@@ -46,7 +54,7 @@ def stock_geometry(style: Any, key: str) -> bool:
         type(path.vertices) is np.ndarray
         and (path.codes is None or type(path.codes) is np.ndarray)
         and np.array_equal(path.vertices, expected.vertices)
-        and np.array_equal(path.codes, expected.codes)
+        and _codes_equal(path.codes, expected.codes)
         and type(transform._mtx) is np.ndarray
         and np.array_equal(transform._mtx, canonical.get_transform().get_matrix())
     )
@@ -60,7 +68,7 @@ def _path_match(path: Any, key: str) -> bool:
     expected = style.get_path().transformed(style.get_transform())
     return (
         _stock(path, Path)
-        and np.array_equal(path.codes, expected.codes)
+        and _codes_equal(path.codes, expected.codes)
         and np.array_equal(path.vertices, expected.vertices)
     )
 

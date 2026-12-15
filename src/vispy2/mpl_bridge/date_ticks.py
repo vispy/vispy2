@@ -43,7 +43,7 @@ def _fixed_labels(fmt: Any) -> bool:
         return (
             type(fmt.offset_string) is str
             and type(fmt.seq) in (list, tuple, np.ndarray)
-            and (type(fmt.seq) is not np.ndarray or fmt.seq.ndim == 1)
+            and (type(getattr(fmt, "seq")) is not np.ndarray or getattr(fmt, "seq").ndim == 1)
             and all(type(label) in (str, np.str_) for label in fmt.seq)
         )
     if type(fmt) is ticker.FuncFormatter:
@@ -51,7 +51,7 @@ def _fixed_labels(fmt: Any) -> bool:
         return (
             type(func) is partial
             and type(fmt.offset_string) is str
-            and func.func is Axis._format_with_dict  # noqa: SLF001
+            and func.func is getattr(Axis, "_format_with_dict")  # noqa: SLF001
             and len(func.args) == 1
             and type(func.args[0]) is dict
             and not func.keywords
@@ -116,13 +116,15 @@ def check_date_axis(axis: Any, source_id: str) -> None:
     for line in axis.axes.lines:
         if type(line) is not Line2D:
             raise SemanticImportError(f"{source_id}: custom date line is unsupported")
-        original = line.get_xdata(orig=True) if axis.axis_name == "x" else line.get_ydata(orig=True)
-        if type(original) in (np.ndarray, np.ma.MaskedArray):
+        original: object = (
+            line.get_xdata(orig=True) if axis.axis_name == "x" else line.get_ydata(orig=True)
+        )
+        if type(original) is np.ndarray or type(original) is np.ma.MaskedArray:
             if original.dtype.kind in "Miuf":
                 continue
             if original.dtype.kind != "O" or original.ndim != 1:
                 raise SemanticImportError(f"{source_id}: unsupported date line values")
-        elif type(original) not in (list, tuple):
+        elif type(original) is not list and type(original) is not tuple:
             raise SemanticImportError(f"{source_id}: unsupported date line container")
         for value in original:
             if type(value) is datetime:
@@ -188,7 +190,10 @@ def check_date_range(values: Any, source_id: str, tz: Any = timezone.utc) -> Non
         days = np.asarray(values, dtype=float)
         if not np.isfinite(days).all() or np.any(np.abs(days) > date.max.toordinal()):
             raise ValueError("outside the span of years 1 through 9999")
-        dates.num2date(values, tz)
+        from collections.abc import Callable
+
+        convert: Callable[[object, object], object] = dates.num2date
+        convert(values, tz)
     except (ValueError, OverflowError) as exc:
         raise SemanticImportError(f"{source_id}: dates outside calendar range") from exc
 

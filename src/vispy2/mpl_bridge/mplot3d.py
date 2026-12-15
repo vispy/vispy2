@@ -139,7 +139,7 @@ def _preflight_line_legend(ax: Any, legend: Any, context: str) -> None:
     from matplotlib.patches import FancyBboxPatch
     from matplotlib.text import Text
 
-    if type(legend) is not Legend or legend._custom_handler_map:
+    if type(legend) is not Legend or getattr(legend, "_custom_handler_map"):
         _refuse("legend", f"{context}: only stock 3D line legends are supported")
     # The global map may override a specific line, Line3D or its Line2D base.
     handlers = legend.get_legend_handler_map()
@@ -153,7 +153,9 @@ def _preflight_line_legend(ax: Any, legend: Any, context: str) -> None:
     # An explicit proxy or a handler installed when the legend was created
     # can leave custom artists behind even after the global map is restored.
     stock = (Legend, DrawingArea, HPacker, TextArea, VPacker, FancyBboxPatch, Text, Line2D)
-    pending = [legend]
+    from matplotlib.artist import Artist
+
+    pending: list[Artist] = [legend]
     while pending:
         artist = pending.pop()
         if (
@@ -258,14 +260,16 @@ def _preflight_ticks(axis: Any, context: str) -> None:
         count = locator.numticks
         if type(count) is not int or not 1 <= count <= _MAX_EXPLICIT_TICKS:
             _refuse("ticks", f"{context}: LinearLocator requires 1 to {_MAX_EXPLICIT_TICKS} ticks")
-        if type(axis.get_minor_locator()) is not NullLocator:
+        if type(getattr(axis, "get_minor_locator")()) is not NullLocator:
             _refuse("ticks", f"{context}: minor ticks are unsupported in 3D")
 
 
 def _preflight(source: Any) -> list[Any]:
     from matplotlib.figure import Figure
     from matplotlib.layout_engine import PlaceHolderLayoutEngine
-    from mpl_toolkits.mplot3d.axes3d import Axes3D
+    from importlib import import_module
+
+    Axes3D = import_module("mpl_toolkits.mplot3d.axes3d").Axes3D
 
     from .mplot3d_camera import untested_version_reason
 
@@ -310,12 +314,12 @@ def _preflight(source: Any) -> list[Any]:
             _refuse("axes", f"{context}: hidden axes are unsupported")
         if ax.get_axes_locator() is not None:
             _refuse("layout", f"{context}: axes locators are unsupported")
-        if ax._vertical_axis != 2:
+        if getattr(ax, "_vertical_axis") != 2:
             raise Mplot3DImportError(
                 "mpl.mplot3d.vertical_axis.unsupported",
                 f"{context}: only the z axis may be vertical",
             )
-        if not ax.computed_zorder:
+        if not getattr(ax, "computed_zorder"):
             raise Mplot3DImportError(
                 "mpl.mplot3d.computed_zorder.unsupported",
                 f"{context}: computed_zorder=False (artist-order drawing without depth) has "
@@ -337,8 +341,10 @@ def _preflight(source: Any) -> list[Any]:
         if ax.patch.get_visible() and ax.patch.get_facecolor() != (1.0, 1.0, 1.0, 1.0):
             _refuse("axes_face", f"{context}: a non-white 3D axes face is unsupported")
         infrastructure = {id(legend), id(ax.patch), *(id(s) for s in ax.spines.values())}
-        infrastructure |= {id(ax.xaxis), id(ax.yaxis), id(ax.zaxis)}
-        infrastructure |= {id(t) for t in (ax.title, ax._left_title, ax._right_title)}
+        infrastructure |= {id(ax.xaxis), id(ax.yaxis), id(getattr(ax, "zaxis"))}
+        infrastructure |= {
+            id(t) for t in (ax.title, getattr(ax, "_left_title"), getattr(ax, "_right_title"))
+        }
         for child in ax.get_children():
             if id(child) in infrastructure:
                 continue
@@ -356,7 +362,7 @@ def _preflight(source: Any) -> list[Any]:
                 )
             if family == "contour":
                 _preflight_contour(child, ax, context)
-            if family == "scatter" and child.get_depthshade():
+            if family == "scatter" and getattr(child, "get_depthshade")():
                 raise Mplot3DImportError(
                     "mpl.mplot3d.depthshade.unsupported",
                     f"{context}: depthshade=True fades markers by depth and has no native "
@@ -396,7 +402,7 @@ def _translucent(visual: Any) -> bool:
     return (
         isinstance(visual, MeshVisual)
         and visual.color is not None
-        and bool(np.any(np.asarray(visual.color)[..., 3] < 255))
+        and bool(np.any(np.asarray(visual.color, dtype=np.float64)[..., 3] < 255))
     )
 
 
@@ -1183,7 +1189,8 @@ def _guide(
             "translucent Matplotlib pane colours are pre-blended with the background "
             "(native panes are opaque in v1)"
         )
-    guide = Axes3DGuide(guide_id, view.id, view.data_box.limits, axes=tuple(specs), style=style)
+    x, y, z = specs
+    guide = Axes3DGuide(guide_id, view.id, view.data_box.limits, axes=(x, y, z), style=style)
     return guide, notes
 
 
@@ -1205,7 +1212,7 @@ class _Panel3D:
 
 def _panel_rects(
     axes: list[Any], width: float, height: float
-) -> tuple[list[tuple[float, ...]], list[bool]]:
+) -> tuple[list[tuple[float, float, float, float]], list[bool]]:
     """Native panels in display pixels ``(x0, y0, w, h)``, y up, one per axes.
 
     Matplotlib draws 3D tick labels, axis labels and titles outside the square axes box,
@@ -1225,7 +1232,7 @@ def _panel_rects(
 
     boxes = [tuple(float(v) for v in ax.bbox.extents) for ax in axes]  # x0, y0, x1, y1
     cells = []
-    exact = []
+    exact: list[bool] = []
     for i, (x0, y0, x1, y1) in enumerate(boxes):
         if not (x0 < x1 and y0 < y1):
             _refuse("layout", f"axes:{i}: 3D axes must have positive extent")
@@ -1275,8 +1282,8 @@ def _panel_rects(
 
 
 def _snap_to_target(
-    rect: tuple[float, ...], size: tuple[float, float], target_px: tuple[int, int]
-) -> tuple[tuple[float, ...], NormalizedRenderTargetRect]:
+    rect: tuple[float, float, float, float], size: tuple[float, float], target_px: tuple[int, int]
+) -> tuple[tuple[float, float, float, float], NormalizedRenderTargetRect]:
     """``rect`` (display px, y up) with the edges GSP resolves for its placement.
 
     GSP quantizes normalized panel edges to whole logical pixels
@@ -1310,7 +1317,7 @@ def _snap_to_target(
 
 
 def _title(
-    ax: Any, visual_id: str, rect: tuple[float, ...], dpi: float, context: str
+    ax: Any, visual_id: str, rect: tuple[float, float, float, float], dpi: float, context: str
 ) -> TextVisual | None:
     """The axes title as native text at Matplotlib's own anchor in the panel.
 
@@ -1320,7 +1327,7 @@ def _title(
     """
     from matplotlib.colors import to_rgba
 
-    for side in (ax._left_title, ax._right_title):
+    for side in (getattr(ax, "_left_title"), getattr(ax, "_right_title")):
         if side.get_visible() and side.get_text():
             _refuse("title", f"{context}: left/right titles are unsupported on 3D axes")
     title = ax.title
@@ -1413,7 +1420,11 @@ def _line_legend(
 
 
 def _compile_axes(
-    ax: Any, index: int, dpi: float, rect: tuple[float, ...], allocation: NormalizedRenderTargetRect
+    ax: Any,
+    index: int,
+    dpi: float,
+    rect: tuple[float, float, float, float],
+    allocation: NormalizedRenderTargetRect,
 ) -> tuple[_Panel3D, list[SemanticDiagnostic]]:
     from .mplot3d_camera import axes_data_box, axes_view3d
 

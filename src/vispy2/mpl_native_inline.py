@@ -170,9 +170,9 @@ def _display_figure(figure: Any) -> None:
     except Exception:
         _refused.add(figure)
         raise
-    import IPython.display
+    from importlib import import_module
 
-    display: Any = IPython.display.display
+    display = import_module("IPython.display").display
     bundle = {"image/png": base64.b64encode(data).decode("ascii"), "text/plain": repr(figure)}
     display(bundle, raw=True, metadata={"image/png": size})
     _mark_displayed(figure)

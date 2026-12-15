@@ -16,19 +16,21 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Final, Literal
 
 DashPoints = tuple[float, tuple[float, ...]]
 """``(offset, even on/off pattern)`` in points, offset in ``[0, period)``."""
 
-INVISIBLE = "invisible"
+INVISIBLE: Final = "invisible"
 """A pattern whose dashes all have zero length: Agg paints nothing."""
 
 MAX_ENTRIES = 16
 """GSP-VIS-022 ``STROKE_DASH_MAX_ENTRIES``."""
 
 
-def resolve(offset: Any, dashes: Sequence[Any] | None) -> tuple[list[str], DashPoints | str | None]:
+def resolve(
+    offset: Any, dashes: Sequence[Any] | None
+) -> tuple[list[str], DashPoints | Literal["invisible"] | None]:
     """Normalize one resolved Matplotlib dash pattern.
 
     Returns reasons and ``None`` (solid), ``INVISIBLE`` or a ``DashPoints`` value.
@@ -51,7 +53,7 @@ def resolve(offset: Any, dashes: Sequence[Any] | None) -> tuple[list[str], DashP
 
 def resolve_gaps(
     offset: Any, dashes: Sequence[Any] | None
-) -> tuple[list[str], DashPoints | str | None]:
+) -> tuple[list[str], DashPoints | Literal["invisible"] | None]:
     """The stroke Matplotlib paints in a line's ``gapcolor``: exactly its gaps.
 
     Like ``lines._get_inverse_dash_pattern``, the last gap moves to the front and
@@ -65,7 +67,9 @@ def resolve_gaps(
     return resolve(float(offset) + values[-1], (values[-1], *values[:-1]))
 
 
-def _drop_zero_dashes(offset: float, values: list[float]) -> tuple[list[str], Any]:
+def _drop_zero_dashes(
+    offset: float, values: list[float]
+) -> tuple[list[str], DashPoints | Literal["invisible"] | None]:
     period = math.fsum(values)
     edges = [0.0]
     for v in values:

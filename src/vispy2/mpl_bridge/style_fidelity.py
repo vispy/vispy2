@@ -20,7 +20,8 @@ _COLOR_TOLERANCE = 1.0 / 255.0
 def _default(key: str) -> Any:
     import matplotlib
 
-    return matplotlib.rcParamsDefault[key]
+    # Matplotlib's stubs enumerate literal rc keys. Guide keys are built per axis.
+    return getattr(matplotlib.rcParamsDefault, "__getitem__")(key)
 
 
 def _same_color(a: Any, b: Any) -> bool:
@@ -84,7 +85,7 @@ def default_font_points(key: str) -> float:
     import matplotlib
     from matplotlib.font_manager import font_scalings
 
-    value = matplotlib.rcParamsDefault[key]
+    value = _default(key)
     if isinstance(value, str):
         base = float(matplotlib.rcParamsDefault["font.size"])
         return base * float(font_scalings[value]) if value in font_scalings else float(value)

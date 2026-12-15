@@ -253,7 +253,7 @@ def clip_reasons(artist: Any, ax: Any) -> list[str]:
     if not artist.get_clip_on():
         return [f"{POLAR_CLIP}: clipping disabled on a polar axes"]
     path = artist.get_clip_path()
-    if not isinstance(path, TransformedPatchPath) or path._patch is not ax.patch:  # noqa: SLF001
+    if not isinstance(path, TransformedPatchPath) or getattr(path, "_patch") is not ax.patch:  # noqa: SLF001
         return [f"{POLAR_CLIP}: clip path other than the polar axes patch"]
     box = artist.get_clip_box()
     if box is not None and not np.allclose(box.extents, ax.bbox.extents, rtol=0, atol=0.01):
@@ -315,10 +315,10 @@ def region_contains(frame: PolarFrame, theta: Any, r: Any) -> npt.NDArray[np.boo
     t0, t1 = frame.theta_range
     theta = np.asarray(theta, dtype=np.float64)
     r = np.asarray(r, dtype=np.float64)
-    inside_r = (r >= frame.r_range[0]) & (r <= frame.r_range[1])
+    inside_r: npt.NDArray[np.bool_] = (r >= frame.r_range[0]) & (r <= frame.r_range[1])
     if frame.full:
         return inside_r
-    wrapped = t0 + np.mod(theta - t0, _TWO_PI)
+    wrapped: npt.NDArray[np.float64] = t0 + np.mod(theta - t0, _TWO_PI)
     return inside_r & (wrapped <= t1)
 
 
@@ -330,7 +330,8 @@ def region_contains(frame: PolarFrame, theta: Any, r: Any) -> npt.NDArray[np.boo
 def _default(key: str) -> Any:
     import matplotlib
 
-    return matplotlib.rcParamsDefault[key]
+    # Matplotlib's stubs enumerate literal rc keys. Guide keys are built per axis.
+    return getattr(matplotlib.rcParamsDefault, "__getitem__")(key)
 
 
 def _same_color(a: Any, b: Any) -> bool:
@@ -378,7 +379,9 @@ def _theta_ticks(ax: Any, source_id: str, notes: list[tuple[str, str]]) -> Any:
 
     axis = ax.xaxis
     locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
-    if type(locator) is NullLocator or (type(locator) is FixedLocator and not len(locator.locs)):
+    if type(locator) is NullLocator or (
+        type(locator) is FixedLocator and not len(getattr(locator, "locs"))
+    ):
         return TickSpec(kind=TickSpecKind.NONE, target_count=None)
     if type(locator) is ThetaLocator and type(locator.base) is AutoLocator:
         if type(formatter) is not ThetaFormatter:
@@ -394,7 +397,7 @@ def _theta_ticks(ax: Any, source_id: str, notes: list[tuple[str, str]]) -> Any:
         return TickSpec()
     if type(locator) is not FixedLocator:
         raise _refuse(source_id, f"angle locator {type(locator).__name__} is unsupported")
-    values = tuple(float(v) for v in locator.locs)
+    values = tuple(float(v) for v in getattr(locator, "locs"))
     if not np.all(np.isfinite(values)):
         raise _refuse(source_id, "nonfinite angle ticks")
     labels = tuple(str(v) for v in formatter.format_ticks(list(values)))
@@ -426,7 +429,7 @@ def _r_ticks(ax: Any, frame: PolarFrame, source_id: str, notes: list[tuple[str, 
     axis = ax.yaxis
     locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
     base = locator.base if type(locator) is RadialLocator else locator
-    if type(base) is NullLocator or (type(base) is FixedLocator and not len(base.locs)):
+    if type(base) is NullLocator or (type(base) is FixedLocator and not len(getattr(base, "locs"))):
         return TickSpec(kind=TickSpecKind.NONE, target_count=None)
     if type(locator) is not RadialLocator:
         raise _refuse(source_id, f"radius locator {type(locator).__name__} is unsupported")
@@ -476,7 +479,7 @@ def _r_ticks(ax: Any, frame: PolarFrame, source_id: str, notes: list[tuple[str, 
         FormatStrFormatter,
     ):
         raise _refuse(source_id, f"radius formatter {type(formatter).__name__} is unsupported")
-    values = tuple(float(v) for v in base.locs)
+    values = tuple(float(v) for v in getattr(base, "locs"))
     if not np.all(np.isfinite(values)):
         raise _refuse(source_id, "nonfinite radius ticks")
     labels = tuple(str(v) for v in formatter.format_ticks(list(values)))
@@ -539,6 +542,8 @@ def _grid_style(line: Any, source_id: str, dpi: float) -> dict[str, Any]:
             found, dash = dashes.project(dash, float(line.get_linewidth()))
             if found:
                 raise _refuse(source_id, f"grid dash: {found[0]}")
+        if dash is None:
+            return style
         offset, pattern = dash
         style["grid_dash"] = StrokeDash(tuple(v * px for v in pattern), offset * px)
     return style
@@ -623,10 +628,16 @@ def _check_label_layout(ax: Any, source_id: str) -> None:
     for tick in ax.xaxis.get_major_ticks():
         if type(tick) is not ThetaTick:
             raise _refuse(source_id, "custom angle tick class")
-        if tick._labelrotation[0] != "auto" and float(tick._labelrotation[1]) % 360.0:  # noqa: SLF001
+        if (
+            getattr(tick, "_labelrotation")[0] != "auto"
+            and float(getattr(tick, "_labelrotation")[1]) % 360.0
+        ):  # noqa: SLF001
             raise _refuse(source_id, "rotated angle tick labels are unsupported")
     for tick in ax.yaxis.get_major_ticks():
-        if tick._labelrotation[0] != "auto" and float(tick._labelrotation[1]) % 360.0:  # noqa: SLF001
+        if (
+            getattr(tick, "_labelrotation")[0] != "auto"
+            and float(getattr(tick, "_labelrotation")[1]) % 360.0
+        ):  # noqa: SLF001
             raise _refuse(source_id, "rotated radius tick labels are unsupported")
 
 

@@ -1,6 +1,19 @@
 """Private source compiler for authenticated zero-axes figure artists."""
 
+from __future__ import annotations
+
 import inspect
+from types import ModuleType
+from typing import TYPE_CHECKING, TypedDict
+from numpy.typing import NDArray
+
+if TYPE_CHECKING:
+    from matplotlib.artist import Artist
+    from matplotlib.figure import Figure
+    from matplotlib.image import FigureImage
+    from matplotlib.text import Text
+    from matplotlib.colors import ListedColormap
+    from matplotlib.backend_bases import FigureCanvasBase
 import locale
 import math
 import weakref
@@ -10,13 +23,58 @@ from pathlib import Path
 import numpy as np
 from gsp.protocol import figure_composition as fc
 
-from gsp._composition.evidence import array_record, digest, REGULAR_SHA, require, sha
+from gsp._composition.evidence import (
+    REGULAR_SHA,
+    array_record as array_record,
+    digest as digest,
+    require as require,
+    sha as sha,
+)
 from gsp._composition.session import _profile
 from threading import current_thread
 from os import getpid
 
 
-def regular_path():
+_Item = fc.FigureImageV1 | fc.FigureTextV1
+_Header = tuple[str, float, int, bool]
+_Ref = tuple[weakref.ReferenceType[object], str]
+_Pixels = NDArray[np.int64 | np.float32 | np.float64 | np.uint8]
+_Lut = NDArray[np.float64]
+_Mask = NDArray[np.bool_] | np.bool_
+
+
+class _Row(TypedDict, total=False):
+    id: str
+    z: float
+    ordinal: int
+    visible: bool
+    source: str
+    proof: dict[str, object]
+    normalized: str
+    sorted_index: int
+    owner: str
+    transform: str
+    outcome: str
+
+
+class _Witness(TypedDict):
+    schema: str
+    program_id: str
+    revision: int
+    width: int
+    height: int
+    dpi: float
+    locale: str
+    font: str
+    packages: dict[str, str]
+    background: list[float]
+    items: list[_Row]
+    order: list[str]
+    required: list[str]
+    semantic: str
+
+
+def regular_path() -> Path:
     import matplotlib as mpl
 
     font = Path(mpl.get_data_path()) / "fonts" / "ttf" / "DejaVuSans.ttf"
@@ -24,15 +82,13 @@ def regular_path():
     return font
 
 
-def _real(v):
-    require(
-        (type(v) is float or type(v) is int) and math.isfinite(v),
-        "plain finite numeric source",
-    )
+def _real(v: object) -> float:
+    if not (type(v) is float or type(v) is int) or not math.isfinite(v):
+        raise ValueError("private figure composition: plain finite numeric source")
     return float(v)
 
 
-def _plain(obj, kind):
+def _plain(obj: object, kind: type) -> None:
     require(type(obj) is kind, "unsupported source class")
     fields = vars(obj)
     require(all(type(k) is str for k in fields), "unexpected source field")
@@ -63,7 +119,7 @@ def _plain(obj, kind):
             raise ValueError(f"source method replaced: {k}")
 
 
-def _clean(item):
+def _clean(item: Artist) -> None:
     require(
         item.get_alpha() is None or type(item.get_alpha()) in (int, float),
         "unsupported alpha",
@@ -83,15 +139,20 @@ def _clean(item):
     require(type(item.get_visible()) is bool, "invalid visibility")
 
 
-def _package_pins():
+def _package_pins() -> dict[str, str]:
     from matplotlib import _image
     from matplotlib import colorizer
     from matplotlib import colors
     from matplotlib import font_manager
     import matplotlib as mpl
 
+    def pin(module: ModuleType) -> str:
+        if module.__file__ is None:
+            raise ValueError("missing source module path")
+        return sha(Path(module.__file__).read_bytes())
+
     return {
-        f.__name__: sha(Path(f.__file__).read_bytes())
+        f.__name__: pin(f)
         for f in (
             mpl,
             _image,
@@ -106,22 +167,25 @@ def _package_pins():
     }
 
 
-def _lut():
+def _lut() -> _Lut:
     import matplotlib as mpl
 
     known = mpl.colormaps["viridis"]
     known(np.array((0.0, 1.0)))
-    return known._lut.copy()
+    lut: _Lut = getattr(known, "_lut")
+    return lut.copy()
 
 
-def _image_input(o):
+def _image_input(
+    o: FigureImage,
+) -> tuple[_Pixels, _Mask, list[float] | None, float | None, ListedColormap]:
     from matplotlib.transforms import IdentityTransform
     from matplotlib import colorizer
     from matplotlib import colors
 
-    _plain(o._colorizer, colorizer.Colorizer)
-    norm = o._colorizer._norm
-    cmap = o._colorizer._cmap
+    _plain(getattr(o, "_colorizer"), colorizer.Colorizer)
+    norm = getattr(o, "_colorizer")._norm
+    cmap = getattr(o, "_colorizer")._cmap
     _plain(norm, colors.Normalize)
     _plain(cmap, colors.ListedColormap)
     for value in (norm._vmin, norm._vmax):
@@ -139,16 +203,16 @@ def _image_input(o):
     require(
         type(cmap.name) is str
         and type(cmap.N) is int
-        and type(cmap._isinit) is bool
-        and type(cmap._rgba_bad) is tuple
-        and all(type(v) is float for v in cmap._rgba_bad),
+        and type(getattr(cmap, "_isinit")) is bool
+        and type(getattr(cmap, "_rgba_bad")) is tuple
+        and all(type(v) is float for v in getattr(cmap, "_rgba_bad")),
         "palette state",
     )
-    if cmap._isinit:
+    if getattr(cmap, "_isinit"):
         require(
-            type(cmap._lut) is np.ndarray
-            and cmap._lut.dtype == np.float64
-            and cmap._lut.shape == (259, 4),
+            type(getattr(cmap, "_lut")) is np.ndarray
+            and getattr(cmap, "_lut").dtype == np.float64
+            and getattr(cmap, "_lut").shape == (259, 4),
             "palette LUT",
         )
     for value in (cmap._i_bad, cmap._i_under, cmap._i_over):
@@ -161,13 +225,15 @@ def _image_input(o):
         norm._clip is False
         and norm._scale is None
         and o.magnification == 1
-        and o._transformSet is False
-        and (o._transform is None or type(o._transform) is IdentityTransform),
+        and getattr(o, "_transformSet") is False
+        and (
+            getattr(o, "_transform") is None or type(getattr(o, "_transform")) is IdentityTransform
+        ),
         "image transform",
     )
-    if o._transform is not None:
-        _plain(o._transform, IdentityTransform)
-    require(type(o._A) is np.ma.MaskedArray, "ordinary source image required")
+    if getattr(o, "_transform") is not None:
+        _plain(getattr(o, "_transform"), IdentityTransform)
+    require(type(getattr(o, "_A")) is np.ma.MaskedArray, "ordinary source image required")
     require(
         type(o.ox) is int
         and type(o.oy) is int
@@ -176,16 +242,16 @@ def _image_input(o):
         "image placement",
     )
     require(
-        o._interpolation == "auto"
-        and o._interpolation_stage == "auto"
-        and o._filternorm is True
-        and o._filterrad == 4
-        and o._resample is False,
+        getattr(o, "_interpolation") == "auto"
+        and getattr(o, "_interpolation_stage") == "auto"
+        and getattr(o, "_filternorm") is True
+        and getattr(o, "_filterrad") == 4
+        and getattr(o, "_resample") is False,
         "unsupported sampling",
     )
     alpha = o.get_alpha()
     require(alpha is None or _real(alpha) in (0.0, 0.5, 0.8), "unsupported image opacity")
-    a = np.asarray(o._A)
+    a = np.asarray(getattr(o, "_A"))
     scalar = a.ndim == 2
     require(scalar or a.ndim == 3 and a.shape[-1] in (3, 4), "unsupported channels")
     require(
@@ -205,7 +271,7 @@ def _image_input(o):
         0 < min(a.shape[:2]) and max(a.shape[:2]) <= 8192 and math.prod(a.shape[:2]) <= 4_000_000,
         "source side/pixel budget",
     )
-    mask = o._A._mask
+    mask = getattr(o, "_A")._mask
     require(
         mask is np.ma.nomask
         or type(mask) is np.ndarray
@@ -238,7 +304,9 @@ def _image_input(o):
     return a, mask, limits, alpha, cmap
 
 
-def _unit_convert(raw, alpha, limits, lut):
+def _unit_convert(
+    raw: _Pixels, alpha: float | None, limits: list[float] | None, lut: _Lut
+) -> NDArray[np.uint8]:
     # Reproduce the pinned compiled unit-scale conversion on source texels.
     # No figure, output screenshot, artist raster or reference readback enters.
     from matplotlib.transforms import Affine2D
@@ -248,7 +316,7 @@ def _unit_convert(raw, alpha, limits, lut):
     a = raw.copy(order="C")
     if limits is not None:
         cm = colors.ListedColormap(lut[:-3])
-        a = cm(colors.Normalize(*limits)(a))
+        a = cm(colors.Normalize(limits[0], limits[1])(a))
     if a.dtype == np.uint8:
         a = np.divide(a, 255, dtype=np.float32)
     post = alpha is not None and a.shape[2] == 4
@@ -262,30 +330,34 @@ def _unit_convert(raw, alpha, limits, lut):
         a = a * al[..., None]
         a[:, :, 3] = al
     result = np.zeros_like(a)
-    _image.resample(a, result, Affine2D(), _image.NEAREST, True, 1.0, True, 4.0)
-    result /= np.where(al != 0, al, 1)[..., None]
+    getattr(_image, "resample")(
+        a, result, Affine2D(), getattr(_image, "NEAREST"), True, 1.0, True, 4.0
+    )
+    np.divide(result, np.where(al != 0, al, 1)[..., None], out=result)
     result[:, :, 3] = al
-    if post:
-        result[:, :, 3] *= alpha
+    if post and alpha is not None:
+        np.multiply(result[:, :, 3], alpha, out=result[:, :, 3])
     return (result * 255).astype(np.uint8)
 
 
-def _material(art, header, lut):
+def _material(
+    art: FigureImage, header: _Header, lut: _Lut
+) -> tuple[fc.FigureImageV1, dict[str, object]]:
     a, mask, limits, alpha, cmap = _image_input(art)
     require(
         cmap.name == "viridis"
         and cmap.N == 256
-        and type(cmap.colors) is list
+        and type(getattr(cmap, "colors")) is list
         and np.array_equal(cmap.colors, lut[:256, :3])
-        and cmap._rgba_under is None
-        and cmap._rgba_over is None
-        and cmap._rgba_bad == (0.0, 0.0, 0.0, 0.0)
-        and (not cmap._isinit or np.array_equal(cmap._lut, lut)),
+        and getattr(cmap, "_rgba_under") is None
+        and getattr(cmap, "_rgba_over") is None
+        and getattr(cmap, "_rgba_bad") == (0.0, 0.0, 0.0, 0.0)
+        and (not getattr(cmap, "_isinit") or np.array_equal(getattr(cmap, "_lut"), lut)),
         "modified palette",
     )
-    record = dict(
+    record: dict[str, object] = dict(
         source=array_record(a),
-        mask=None if mask is np.ma.nomask else array_record(mask),
+        mask=array_record(mask) if isinstance(mask, np.ndarray) else None,
         norm="linear" if limits is not None else "bypass",
         limits=limits,
         clip=False,
@@ -297,16 +369,19 @@ def _material(art, header, lut):
         sampling="nearest-identity",
     )
     rgba = _unit_convert(a, alpha, limits, lut)
-    item = fc.FigureImageV1(*header, art.ox, art.oy, fc.Origin(art.origin), rgba)
+    ox, oy = art.ox, art.oy
+    if type(ox) is not int or type(oy) is not int:
+        raise ValueError("private figure composition: image placement")
+    item = fc.FigureImageV1(*header, ox, oy, fc.Origin(art.origin), rgba)
     record["material"] = array_record(item.rgba8)
     return item, record
 
 
-def _text(artist, header, fig):
+def _text(artist: Text, header: _Header, fig: Figure) -> tuple[fc.FigureTextV1, dict[str, object]]:
     from matplotlib import colors
     from matplotlib import font_manager
 
-    prop = artist._fontproperties
+    prop = getattr(artist, "_fontproperties")
     _plain(prop, font_manager.FontProperties)
     require(
         type(prop._family) is tuple
@@ -321,10 +396,10 @@ def _text(artist, header, fig):
         "font storage",
     )
     require(
-        type(artist._color) is str
-        or type(artist._color) is tuple
-        and len(artist._color) in (3, 4)
-        and all(type(v) is int or type(v) is float for v in artist._color),
+        type(getattr(artist, "_color")) is str
+        or type(getattr(artist, "_color")) is tuple
+        and len(getattr(artist, "_color")) in (3, 4)
+        and all(type(v) is int or type(v) is float for v in getattr(artist, "_color")),
         "text color",
     )
     require(
@@ -340,8 +415,8 @@ def _text(artist, header, fig):
         "substituted source face",
     )
     require(
-        artist._transform is fig.transFigure
-        and type(artist._rotation_mode) is str
+        getattr(artist, "_transform") is fig.transFigure
+        and type(getattr(artist, "_rotation_mode")) is str
         and artist.get_rotation_mode() == "default"
         and not artist.get_rotation()
         and not artist.get_transform_rotates_text()
@@ -349,8 +424,8 @@ def _text(artist, header, fig):
         and not artist.get_wrap()
         and artist.get_bbox_patch() is None
         and artist.get_antialiased() is True
-        and artist._language is None
-        and artist._features is None,
+        and getattr(artist, "_language") is None
+        and getattr(artist, "_features") is None,
         "unsupported text style",
     )
     value = artist.get_text()
@@ -358,8 +433,10 @@ def _text(artist, header, fig):
         type(value) is str and (not artist.get_parse_math() or "$" not in value),
         "nonliteral label",
     )
-    color = tuple(map(float, colors.to_rgba(artist.get_color(), artist.get_alpha())))
-    anchor = tuple(_real(v) for v in artist.get_position())
+    red, green, blue, opacity = map(float, colors.to_rgba(artist.get_color(), artist.get_alpha()))
+    color = red, green, blue, opacity
+    x, y = artist.get_position()
+    anchor = _real(x), _real(y)
     size = _real(prop.get_size_in_points())
     item = fc.FigureTextV1(
         *header,
@@ -368,8 +445,8 @@ def _text(artist, header, fig):
         fc.Markup.PLAIN,
         fc.Font.DEJAVU_SANS_REGULAR,
         size,
-        fc.Horizontal(artist.get_ha()),
-        fc.Vertical(artist.get_va()),
+        fc.Horizontal(getattr(artist, "get_ha")()),
+        fc.Vertical(getattr(artist, "get_va")()),
         color,
     )
     return item, dict(
@@ -386,15 +463,15 @@ def _text(artist, header, fig):
 
 @dataclass(frozen=True)
 class _Extraction:
-    program: object
-    witness: dict
+    program: fc.FigureCompositionV1
+    witness: _Witness
     key: str
 
 
 class _Authority:
     """Capture only in the trusted pre-source phase."""
 
-    def __init__(self, canvas_type=None):
+    def __init__(self, canvas_type: type[FigureCanvasBase] | None = None) -> None:
         from matplotlib.transforms import Affine2D
         from matplotlib.transforms import Bbox
         from matplotlib.transforms import BboxTransformTo
@@ -427,7 +504,7 @@ class _Authority:
             (colors, "to_rgba"),
             (_image, "resample"),
         ]
-        self.fns = []
+        self.fns: list[tuple[ModuleType | type, str, object, object]] = []
         for mod, name in self.modules:
             op = vars(mod)[name]
             self.fns.append((mod, name, op, getattr(op, "__code__", None)))
@@ -459,7 +536,7 @@ class _Authority:
                 if callable(fn) or type(fn) in (property, classmethod, staticmethod):
                     self.fns.append((cls, name, fn, getattr(fn, "__code__", None)))
 
-    def check(self):
+    def check(self) -> None:
         require(
             self.creator is current_thread() and self.process == getpid(),
             "inherited or foreign source authority",
@@ -479,7 +556,7 @@ class _Authority:
 class _Source:
     """One trusted authority and one stable local namespace per logical figure."""
 
-    def __init__(self, authority, figure, ident="figure"):
+    def __init__(self, authority: _Authority, figure: Figure, ident: str = "figure") -> None:
         from matplotlib.figure import Figure
 
         require(
@@ -489,10 +566,10 @@ class _Source:
         self.authority = authority
         self.figure = figure
         self.ident = ident
-        self.refs = {}
+        self.refs: dict[int, _Ref] = {}
         self.next = 0
 
-    def _identity(self, artist):
+    def _identity(self, artist: Artist) -> str:
         found = self.refs.get(id(artist))
         if found is not None and found[0]() is artist:
             return found[1]
@@ -501,7 +578,7 @@ class _Source:
         self.refs[id(artist)] = (weakref.ref(artist), name)
         return name
 
-    def extract(self, revision):
+    def extract(self, revision: int) -> _Extraction:
         from matplotlib.transforms import Affine2D
         from matplotlib.transforms import Bbox
         from matplotlib.transforms import BboxTransformTo
@@ -532,7 +609,11 @@ class _Source:
                 "unexpected root content",
             )
         require(
-            not f._layout_engine and f._suptitle is f._supxlabel is f._supylabel is None,
+            not getattr(f, "_layout_engine")
+            and getattr(f, "_suptitle")
+            is getattr(f, "_supxlabel")
+            is getattr(f, "_supylabel")
+            is None,
             "layout authority",
         )
         require(
@@ -543,16 +624,16 @@ class _Source:
             len(f.images) + len(f.texts) <= 16 and not (f.images and f.texts),
             "supported root families",
         )
-        require(f._root_figure is f and f.get_visible(), "invalid root")
+        require(getattr(f, "_root_figure") is f and f.get_visible(), "invalid root")
         _plain(f.canvas, self.authority.canvas_type)
         require(
             f.canvas.figure is f and f.canvas.device_pixel_ratio == 1 and f.figbbox is f.bbox,
             "source target basis",
         )
         require(
-            type(f._canvas_callbacks) is mpl.cbook.CallbackRegistry
-            and type(f._canvas_callbacks.callbacks) is dict
-            and not f._canvas_callbacks.callbacks.get("draw_event"),
+            type(getattr(f, "_canvas_callbacks")) is mpl.cbook.CallbackRegistry
+            and type(getattr(f, "_canvas_callbacks").callbacks) is dict
+            and not getattr(f, "_canvas_callbacks").callbacks.get("draw_event"),
             "custom draw callback",
         )
         _plain(f.patch, Rectangle)
@@ -562,9 +643,9 @@ class _Source:
         _plain(f.dpi_scale_trans, Affine2D)
         require(
             f.transFigure is f.transSubfigure
-            and f.transFigure._boxout is f.bbox
-            and f.bbox._bbox is f.bbox_inches
-            and f.bbox._transform is f.dpi_scale_trans,
+            and getattr(f.transFigure, "_boxout") is f.bbox
+            and getattr(f.bbox, "_bbox") is f.bbox_inches
+            and getattr(f.bbox, "_transform") is f.dpi_scale_trans,
             "invalid transform hierarchy",
         )
         width, height = f.canvas.get_width_height()
@@ -583,7 +664,7 @@ class _Source:
         require(
             f.get_frameon()
             and f.patch.get_visible()
-            and f.patch._transform is f.transFigure
+            and getattr(f.patch, "_transform") is f.transFigure
             and f.patch.get_fill()
             and f.patch.get_width() == f.patch.get_height() == 1
             and f.patch.get_xy() == (0, 0)
@@ -597,35 +678,39 @@ class _Source:
         require(
             type(path) is MplPath
             and np.array_equal(path.vertices, ((0, 0), (1, 0), (1, 1), (0, 1), (0, 0)))
+            and path.codes is not None
             and np.array_equal(path.codes, [1, 2, 2, 2, 79]),
             "patch shape",
         )
         _clean(f)
         _clean(f.patch)
-        raws = [*f.texts, *f.images]
+        raws: list[Artist] = [*f.texts, *f.images]
         pixels = 0
         nbytes = 0
         for o in raws:
             _plain(o, Text if f.texts else FigureImage)
             if type(o) is FigureImage:
-                require(type(o._A) is np.ma.MaskedArray, "untrusted image storage")
-                pixels += math.prod(o._A.shape[:2])
+                require(type(getattr(o, "_A")) is np.ma.MaskedArray, "untrusted image storage")
+                pixels += math.prod(getattr(o, "_A").shape[:2])
             else:
-                require(type(o._text) is str, "untrusted text")
-                nbytes += len(o._text.encode("utf8"))
+                require(type(getattr(o, "_text")) is str, "untrusted text")
+                nbytes += len(getattr(o, "_text").encode("utf8"))
         require(pixels <= 4_000_000 and nbytes <= 1024, "aggregate source budget")
         # No conversion before validating every stored array, including hidden nodes.
         for value in f.images:
+            if type(value) is not FigureImage:
+                raise ValueError("private figure composition: unsupported source class")
             _image_input(value)
         require(
             len(set(map(id, raws))) == len(raws)
             and list(map(id, f.get_children())) == list(map(id, [f.patch, *raws])),
             "source order or extra artists",
         )
-        bg = tuple(map(float, f.patch.get_facecolor()))
+        red, green, blue, opacity = map(float, getattr(f.patch, "get_facecolor")())
+        bg = red, green, blue, opacity
         dims = fc.FigureCanvasV1(width, height, _real(f.dpi))
-        drawn = []
-        items = []
+        drawn: list[_Row] = []
+        items: list[_Item] = []
         for i, art in enumerate(raws):
             require(
                 art.get_figure() is f and art.get_figure(root=True) is f and art.axes is None,
@@ -638,11 +723,9 @@ class _Source:
                 i,
                 art.get_visible(),
             )
+            item: _Item
             if type(art) is FigureImage:
                 item, detail = _material(art, header, self.authority.lut)
-            else:
-                item, detail = _text(art, header, f)
-            if type(art) is FigureImage:
                 h, w, _ = item.rgba8.shape
                 x, y = art.ox, height - art.oy - h
                 left, t, r, b = (
@@ -660,6 +743,10 @@ class _Source:
                             np.ascontiguousarray(rows[t - y : b - y, left - x : r - x])
                         ),
                     )
+            elif type(art) is Text:
+                item, detail = _text(art, header, f)
+            else:
+                raise ValueError("private figure composition: unsupported source class")
             items.append(item)
             drawn.append(
                 dict(
@@ -676,19 +763,24 @@ class _Source:
             fc.FigureProgramV1(self.ident, revision, dims, bg, tuple(items)), None
         )
         caps = _profile(comp)
-        identities = [o.id for o in fc._paint_order(comp.program)]
+        ordered = fc._paint_order(comp.program)
+        if any(isinstance(o, fc.FigurePanelV1) for o in ordered):
+            raise ValueError("detached figure requires independent artists")
+        identities = [o.id for o in ordered if not isinstance(o, fc.FigurePanelV1)]
         for row in drawn:
             row.update(
-                sorted_index=identities.index(row["id"]),
-                owner=self.ident,
-                transform="transFigure" if row["source"] == "Text" else "device_pixels",
-                outcome="hidden"
-                if not row["visible"]
-                else "empty-clip"
-                if row["source"] == "FigureImage" and not row["proof"]["visible_edges"]
-                else "painted",
+                _Row(
+                    sorted_index=identities.index(row["id"]),
+                    owner=self.ident,
+                    transform="transFigure" if row["source"] == "Text" else "device_pixels",
+                    outcome="hidden"
+                    if not row["visible"]
+                    else "empty-clip"
+                    if row["source"] == "FigureImage" and not row["proof"]["visible_edges"]
+                    else "painted",
+                )
             )
-        record = dict(
+        record: _Witness = dict(
             schema="figure-private-source-1",
             program_id=self.ident,
             revision=revision,
@@ -707,7 +799,7 @@ class _Source:
         self.authority.check()
         return _Extraction(comp, record, digest(record))
 
-    def verify(self, prior):
+    def verify(self, prior: _Extraction) -> None:
         now = self.extract(prior.program.program.revision)
         require(
             now.key == prior.key == digest(prior.witness)

@@ -38,6 +38,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from typing import Any
+from collections.abc import Callable
 
 import numpy as np
 import numpy.typing as npt
@@ -117,7 +118,7 @@ class StaticTransformAdaptation:
         """GSP inverse status of the panel's source coordinates under the cursor."""
         from gsp.protocol import InverseStatus
 
-        return (InverseStatus.UNSUPPORTED if self.projected else InverseStatus.EXACT).value
+        return str((InverseStatus.UNSUPPORTED if self.projected else InverseStatus.EXACT).value)
 
     def message(self) -> str:
         if not self.projected:
@@ -182,8 +183,12 @@ def _function_scale_name(axis: Any) -> str | None:
 
 def _curvilinear_axisartist(ax: Any) -> bool:
     try:
-        from mpl_toolkits.axisartist.axislines import Axes as ArtistAxes
-        from mpl_toolkits.axisartist.grid_helper_curvelinear import GridHelperCurveLinear
+        from importlib import import_module
+
+        ArtistAxes = import_module("mpl_toolkits.axisartist.axislines").Axes
+        GridHelperCurveLinear = import_module(
+            "mpl_toolkits.axisartist.grid_helper_curvelinear"
+        ).GridHelperCurveLinear
     except ImportError:  # pragma: no cover - ships with Matplotlib
         return False
     return (
@@ -266,7 +271,7 @@ def static_frame(ax: Any) -> StaticFrame | None:
         transform=name,
         x_range=(float(x_range[0]), float(x_range[1])),
         y_range=(float(y_range[0]), float(y_range[1])),
-        affine=tuple(tuple(float(v) for v in row) for row in matrix),
+        affine=tuple((float(row[0]), float(row[1]), float(row[2])) for row in matrix),
         pan=bool(ax.can_pan()),
         zoom=bool(ax.can_zoom()),
         separable=rectilinear,
@@ -754,7 +759,7 @@ def record_guides(
             return True
         return None
 
-    class Recorder(RendererAgg):  # type: ignore[misc]
+    class Recorder(RendererAgg):
         def _update_methods(self) -> None:
             # RendererAgg binds its C++ drawing calls as instance attributes; keep the
             # recording methods below instead (text measurement stays Agg's).
@@ -850,7 +855,8 @@ def record_guides(
             (px, py) = to_plane([(x, y)])[0]
             # Measure the drawn string here: Text.get_window_extent would re-run the layout
             # of axisartist's shared label object and move the labels drawn after it.
-            w, h, d = self.get_text_width_height_descent(str(s), prop, ismath)
+            measure: Callable[..., tuple[float, float, float]] = self.get_text_width_height_descent
+            w, h, d = measure(str(s), prop, ismath)
             plain = plain_number_label(str(s)) if ismath else None
             if plain is not None:
                 s, ismath = plain, False
@@ -885,7 +891,8 @@ def record_guides(
         def draw_gouraud_triangles(self, *args: Any, **kwargs: Any) -> None:
             reasons.append("gouraud triangles in guides")
 
-    renderer = Recorder(width, height, dpi)
+    create: Callable[[int, int, float], Recorder] = Recorder
+    renderer = create(width, height, dpi)
     for artist in _guide_artists(ax):
         if artist.get_path_effects() or artist.get_agg_filter() is not None:
             reasons.append(f"effects on guide artist {type(artist).__name__}")

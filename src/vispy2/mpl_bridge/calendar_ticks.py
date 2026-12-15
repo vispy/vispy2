@@ -75,7 +75,11 @@ def calendar_descriptor(axis: Any, source_id: str) -> CalendarTickSpecV1:
         or locale.setlocale(locale.LC_TIME) not in ("C", "POSIX", "C.UTF-8", "C.utf8")
     ):
         raise SemanticImportError(f"{source_id}: automatic calendar ticks require UTC and C locale")
-    expected = dates.AutoDateLocator(tz=timezone.utc)
+    from collections.abc import Callable
+
+    make_locator: Callable[..., dates.AutoDateLocator] = dates.AutoDateLocator
+    epoch: Callable[[], str] = dates.get_epoch
+    expected = make_locator(tz=timezone.utc)
     if (
         loc.axis is not axis
         or fmt.axis is not axis
@@ -92,10 +96,15 @@ def calendar_descriptor(axis: Any, source_id: str) -> CalendarTickSpecV1:
     ):
         raise SemanticImportError(f"{source_id}: unsupported automatic calendar overrides")
     try:
+        if any(
+            type(values) not in (tuple, list) or len(values) > 64
+            for values in loc.intervald.values()
+        ):
+            raise ValueError("intervals must be a bounded plain sequence")
         locator = CalendarLocatorV1(
             minticks=loc.minticks,
             maxticks=tuple(loc.maxticks.items()),
-            intervals=tuple(loc.intervald.items()),
+            intervals=tuple((key, tuple(values)) for key, values in loc.intervald.items()),
             interval_multiples=loc.interval_multiples,
         )
         if not locator.interval_multiples:
@@ -126,7 +135,7 @@ def calendar_descriptor(axis: Any, source_id: str) -> CalendarTickSpecV1:
                 show_offset=fmt.show_offset,
             )
         return CalendarTickSpecV1(
-            coordinates=CalendarCoordinatesV1(epoch=dates.get_epoch()),
+            coordinates=CalendarCoordinatesV1(epoch=epoch()),
             locator=locator,
             formatter=formatter,
         )
@@ -140,8 +149,10 @@ def checked_calendar(axis: Any, source_id: str) -> CalendarTickSpecV1:
     """Check the current source reading without making those ticks the retained authority."""
     descriptor = calendar_descriptor(axis, source_id)
     pixels = axis.axes.bbox.width if axis.axis_name == "x" else axis.axes.bbox.height
-    limits = tuple(map(float, axis.get_view_interval()))
-    data = tuple(map(float, axis.get_data_interval()))
+    left, right = map(float, axis.get_view_interval())
+    limits = left, right
+    low, high = map(float, axis.get_data_interval())
+    data = low, high
     if not np.isfinite(data).all() or data[0] == data[1]:
         data = limits
     try:

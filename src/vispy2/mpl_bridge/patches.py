@@ -23,10 +23,15 @@ Importing this module does not import Matplotlib.
 from __future__ import annotations
 
 import math
-from typing import Any
+from collections.abc import Iterator
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
+
+if TYPE_CHECKING:
+    from matplotlib.bezier import BezierSegment
+    from matplotlib.path import Path
 
 TOLERANCE_PX = 0.05
 MAX_VERTICES = 4096
@@ -34,6 +39,16 @@ MAX_EAR_TESTS = 2 * MAX_VERTICES**2
 _AREA_RTOL = 1e-9
 
 Array = npt.NDArray[np.float64]
+
+
+def _bezier_pieces(path: Path) -> Iterator[tuple[BezierSegment, int]]:
+    """Yield ``(segment, code)`` pairs from ``Path.iter_bezier``.
+
+    Matplotlib's bundled stubs declare bare segments, while the runtime yields
+    pairs. Read that method dynamically to preserve the runtime signature.
+    """
+    for segment, code in getattr(path, "iter_bezier")(simplify=False, remove_nans=False):
+        yield segment, code
 
 
 def flatten_path(
@@ -61,7 +76,7 @@ def flatten_path(
     data_path = Path(mapped, codes)
     subpaths: list[tuple[list[Array], bool]] = []
     total = 0
-    for segment, code in data_path.iter_bezier(simplify=False, remove_nans=False):
+    for segment, code in _bezier_pieces(data_path):
         control = np.asarray(segment.control_points, dtype=np.float64)
         if code == Path.MOVETO:
             subpaths.append(([control[0]], False))
@@ -165,7 +180,7 @@ def _inside(point: Array, ring: Array) -> bool:
 
 
 def _box(ring: Array) -> Array:
-    return np.r_[ring.min(axis=0), ring.max(axis=0)]
+    return np.concatenate([ring.min(axis=0), ring.max(axis=0)])
 
 
 def _triangles_overlap(t: Array, u: Array) -> bool:
@@ -300,8 +315,8 @@ def _bridge(points: Array, outer: list[int], hole: list[int]) -> list[int] | Non
     edges += [(hole[k], hole[(k + 1) % len(hole)]) for k in range(len(hole))]
     edges = [e for e in edges if m not in e and p not in e]
     if edges:
-        e = np.array(edges)
-        if np.any(_contacts(seg0, seg1, points[e[:, 0]], points[e[:, 1]], _eps(points))):
+        pairs = np.array(edges)
+        if np.any(_contacts(seg0, seg1, points[pairs[:, 0]], points[pairs[:, 1]], _eps(points))):
             return None
     start = hole.index(m)
     loop = hole[start:] + hole[:start]
@@ -337,7 +352,7 @@ def _triangulate_region(outer: Array, holes: list[Array]) -> Array | None:
         triangles = found
     if not triangles:
         return None
-    tris = points[np.asarray(triangles)]
+    tris: Array = points[np.asarray(triangles)]
     areas = 0.5 * _orient(tris[:, 0], tris[:, 1], tris[:, 2])
     expected = signed_area(outer) + sum(signed_area(h) for h in holes)
     if np.any(areas < -_eps(points)) or not math.isclose(
@@ -392,9 +407,10 @@ def fill_triangles(rings: list[Array]) -> tuple[list[str], Array]:
                 parent_candidates[i].append(j)
     areas = [abs(signed_area(r)) for r in rings]
     parent = [min(c, key=lambda k: areas[k]) if c else None for c in parent_candidates]
-    winding = []
+    winding: list[int] = []
     for k in range(count):
-        w, node = 0, k
+        w = 0
+        node: int | None = k
         while node is not None:
             w += 1 if signed_area(rings[node]) > 0 else -1
             node = parent[node]

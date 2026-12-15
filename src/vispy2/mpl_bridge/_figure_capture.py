@@ -1,32 +1,70 @@
 """Transactional capture of detached artists on managed, zero-axes canvases."""
 
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING, Protocol
+from threading import Thread
 from dataclasses import dataclass
 from os import getpid
 from threading import current_thread
+from types import ModuleType
 
-from gsp._composition.evidence import digest, require
+from ._figure_source import _Authority, _Extraction, _Ref, _Source, _plain, digest, require
+
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
+    from ..mpl_native import FigureCanvasNative, FigureManagerNative
+    from gsp._composition.session import _Published
+    from gsp.protocol.figure_composition import FigureCompositionV1
 
 
-from ._figure_source import _Authority, _Source, _plain
+class _Verifier(Protocol):
+    def verify(self) -> None: ...
+
+
+class _Session(Protocol):
+    _record: _Published | None
+    _source_bound: bool
+    _failed: bool
+
+    def _observation(self) -> bytes: ...
+    def capture(self) -> bytes: ...
+    def _guard(self) -> None: ...
+    def close(self) -> None: ...
+    def _stage(
+        self,
+        program: FigureCompositionV1,
+        revision: int | None,
+        dpi: float,
+        scale: int,
+        /,
+        *,
+        check_source: Callable[[], None],
+    ) -> _Published: ...
+
+
+class _Binding(Protocol):
+    def resolve(self) -> type[_Session]: ...
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class _Startup:
-    api: object
+    api: ModuleType
     authority: _Authority
-    canvas_type: type
-    manager_type: type
-    registry: object
-    live: object
-    binding: object
-    dispatch: object
-    files: object
+    canvas_type: type[FigureCanvasNative]
+    manager_type: type[FigureManagerNative]
+    registry: Mapping[int, object]
+    live: set[FigureCanvasNative]
+    binding: _Binding
+    dispatch: _Verifier
+    files: _Verifier
 
 
-_startup = None
+_startup: _Startup | None = None
 
 
-def activate(api):
+def activate(api: ModuleType) -> None:
     """Pin upstream methods before pyplot runs. Opening a session remains lazy."""
     from matplotlib._pylab_helpers import Gcf
     from gsp.backends import BackendError
@@ -38,6 +76,9 @@ def activate(api):
     import sys
 
     _startup = None
+    pin: Callable[[str], _Binding] = pin_default
+    dispatch: Callable[[ModuleType, ModuleType, type, type], _Verifier] = Dispatch
+    files: Callable[[str, tuple[ModuleType, ...]], _Verifier] = _ExecutionFiles
     try:
         authority = _Authority(api.FigureCanvasNative)
         _startup = _Startup(
@@ -47,14 +88,14 @@ def activate(api):
             api.FigureManagerNative,
             Gcf.figs,
             api._live,
-            pin_default(api._backend),
-            Dispatch(
+            pin(api._backend),
+            dispatch(
                 sys.modules[__name__],
                 _figure_source,
                 api.FigureCanvasNative,
                 api.FigureManagerNative,
             ),
-            _ExecutionFiles("vispy2", (sys.modules[__name__], _figure_source, api)),
+            files("vispy2", (sys.modules[__name__], _figure_source, api)),
         )
     except (ValueError, ImportError, OSError, BackendError):
         # Absence of the optional profile must not disable ordinary axes.
@@ -64,14 +105,14 @@ def activate(api):
 @dataclass(frozen=True, slots=True, eq=False)
 class _Owner:
     startup: _Startup
-    canvas: object
-    figure: object
-    manager: object
-    number: int
-    thread: object
+    canvas: FigureCanvasNative
+    figure: Figure
+    manager: FigureManagerNative
+    number: int | str
+    thread: Thread
     process: int
 
-    def check(self):
+    def check(self) -> None:
         from matplotlib._pylab_helpers import Gcf
 
         require(
@@ -124,7 +165,7 @@ class _Owner:
         )
 
 
-def bind(manager, canvas):
+def bind(manager: FigureManagerNative, canvas: FigureCanvasNative) -> _Owner | None:
     if _startup is None or type(canvas) is not _startup.canvas_type:
         return None
     return _Owner(_startup, canvas, canvas.figure, manager, manager.num, current_thread(), getpid())
@@ -133,20 +174,20 @@ def bind(manager, canvas):
 @dataclass(frozen=True, slots=True, eq=False)
 class _Publication:
     owner: _Owner
-    session: object
-    record: object
-    ticket: object
-    entries: tuple
+    session: _Session
+    record: _Published
+    ticket: _Extraction
+    entries: tuple[tuple[int, _Ref], ...]
     counter: int
     count: int
 
-    def trial(self):
+    def trial(self) -> _Source:
         source = _Source(self.owner.startup.authority, self.owner.figure)
         source.refs = dict(self.entries)
         source.next = self.counter
         return source
 
-    def check(self):
+    def check(self) -> None:
 
         self.owner.check()
         c = self.owner.canvas
@@ -164,22 +205,19 @@ class _Publication:
         )
 
 
-def _owner(canvas):
+def _owner(canvas: FigureCanvasNative) -> _Owner:
     owner = canvas._composition_owner
-    require(
-        type(owner) is _Owner and canvas is owner.canvas, "trusted managed composition required"
-    )
+    if type(owner) is not _Owner or canvas is not owner.canvas:
+        raise ValueError("private figure composition: trusted managed composition required")
     owner.check()
     return owner
 
 
-def observe(canvas):
+def observe(canvas: FigureCanvasNative) -> tuple[_Extraction, bytes]:
     owner = _owner(canvas)
     prior = canvas._composition
-    require(
-        type(prior) is _Publication and owner is prior.owner and not canvas._drawing,
-        "no idle committed composition",
-    )
+    if type(prior) is not _Publication or owner is not prior.owner or canvas._drawing:
+        raise ValueError("private figure composition: no idle committed composition")
     canvas._drawing = True
     try:
         return _observe_idle(owner, prior)
@@ -189,7 +227,7 @@ def observe(canvas):
             canvas.close()
 
 
-def _observe_idle(owner, prior):
+def _observe_idle(owner: _Owner, prior: _Publication) -> tuple[_Extraction, bytes]:
     prior.check()
     require(
         owner.startup.binding.resolve() is type(prior.session),
@@ -206,11 +244,11 @@ def _observe_idle(owner, prior):
     return copy, evidence
 
 
-def capture(canvas):
+def capture(canvas: FigureCanvasNative) -> bytes:
     owner = _owner(canvas)
     startup = owner.startup
     prior = canvas._composition
-    current = canvas._session
+    current: _Session | None = canvas._session
     count = canvas.compile_count
     require(type(count) is int and canvas._drawing, "invalid composition transaction")
     if prior is not None:
@@ -229,7 +267,8 @@ def capture(canvas):
     owner.check()
     session_type = startup.binding.resolve()
     if prior is not None:
-        require(type(current) is session_type, "untrusted session")
+        if current is None or type(current) is not session_type:
+            raise ValueError("private figure composition: untrusted session")
         if ticket.key == prior.ticket.key:
             trial.verify(prior.ticket)
             png = current.capture()
@@ -244,7 +283,7 @@ def capture(canvas):
         session = session_type()
         session._source_bound = True
 
-    def check():
+    def check() -> None:
         owner.check()
         require(
             canvas._session is current

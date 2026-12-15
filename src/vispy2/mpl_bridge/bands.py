@@ -22,7 +22,9 @@ import numpy as np
 import numpy.typing as npt
 
 
-def _chains(points: npt.NDArray[np.float64]) -> tuple[npt.NDArray, npt.NDArray] | None:
+def _chains(
+    points: npt.NDArray[np.float64],
+) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]] | None:
     """Split a closed ring (no repeated closing vertex) into two a-monotone chains."""
     a = points[:, 0]
     start = int(np.argmin(a))
@@ -43,7 +45,7 @@ def _chains(points: npt.NDArray[np.float64]) -> tuple[npt.NDArray, npt.NDArray] 
     return first, second
 
 
-def _right_limit(chain: npt.NDArray, x: float) -> float:
+def _right_limit(chain: npt.NDArray[np.float64], x: float) -> float:
     cx = chain[:, 0]
     k = int(np.searchsorted(cx, x, side="right")) - 1
     x0, y0 = chain[k]
@@ -51,7 +53,7 @@ def _right_limit(chain: npt.NDArray, x: float) -> float:
     return float(y0 + (y1 - y0) * (x - x0) / (x1 - x0))
 
 
-def _left_limit(chain: npt.NDArray, x: float) -> float:
+def _left_limit(chain: npt.NDArray[np.float64], x: float) -> float:
     cx = chain[:, 0]
     k = int(np.searchsorted(cx, x, side="left"))
     x0, y0 = chain[k - 1]

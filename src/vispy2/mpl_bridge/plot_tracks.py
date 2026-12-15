@@ -3,6 +3,23 @@
 from __future__ import annotations
 
 import functools
+from importlib import import_module
+from typing import TYPE_CHECKING, Literal
+from collections.abc import Callable, Sequence
+
+if TYPE_CHECKING:
+    from matplotlib.artist import Artist
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
+    from matplotlib.text import Text
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.spines import Spine
+    from matplotlib.patches import Patch
+    from matplotlib.transforms import Transform
+    from gsp import Scene
+    from gsp.protocol import AxisGuide, Panel
+    from gsp.protocol.plot_tracks import TrackBoxV1, TrackRequestV1
+
 import math
 import types
 from dataclasses import astuple, dataclass, replace
@@ -23,8 +40,14 @@ from gsp.protocol.plot_tracks import (
     resolve_track_plots,
 )
 
+_Track = tuple[Literal["fixed-pt", "weight"], float]
+_Cell = tuple[int, int, int, int]
+_Shape = tuple[
+    tuple[float, float, float, float], tuple[_Track, ...], tuple[_Track, ...], tuple[_Cell, ...]
+]
 
-def _stock(cls, name):
+
+def _stock(cls: type, name: str) -> object:
     return next((base.__dict__[name] for base in cls.__mro__ if name in base.__dict__), None)
 
 
@@ -45,15 +68,15 @@ class _PaintTypes:
 class StockMethods:
     """Capture original method objects and code before evaluating the source program."""
 
-    classes: tuple
-    methods: tuple
-    descriptors: tuple
-    faces: tuple
-    findfont: object
+    classes: tuple[type, type, type, type, type]
+    methods: tuple[tuple[type, str, object, types.CodeType], ...]
+    descriptors: tuple[tuple[type, str, object], ...]
+    faces: tuple[str, ...]
+    findfont: Callable[..., str]
     paint_types: _PaintTypes
 
     @classmethod
-    def before_source(cls):
+    def before_source(cls) -> StockMethods:
         from matplotlib.spines import Spine, Spines
         from matplotlib.patches import Rectangle
         from matplotlib.path import Path
@@ -61,16 +84,19 @@ class StockMethods:
         from matplotlib import font_manager
         from matplotlib.axes import Axes
         from matplotlib.figure import Figure
-        from mpl_toolkits.axes_grid1 import Divider, Size
+
+        grid = import_module("mpl_toolkits.axes_grid1")
+        Divider, Size = grid.Divider, grid.Size
 
         classes = (Figure, Axes, Divider, Size.Fixed, Size.Scaled)
-        methods = []
+        methods: list[tuple[type, str, object, types.CodeType]] = []
         for name in ("_calc_k", "_calc_offsets"):
             descriptor = _stock(Divider, name)
             if type(descriptor) is not staticmethod:
                 raise ValueError("unsupported stock calculation")
-            fn = descriptor.__func__
-            methods.append((Divider, name, descriptor, fn.__code__))
+            wrapped = descriptor.__func__
+            methods.append((Divider, name, descriptor, wrapped.__code__))
+        names: tuple[str, ...]
         for owner, names in (
             (Figure, ("get_axes",)),
             (Axes, ("get_axes_locator", "set_axes_locator")),
@@ -99,7 +125,7 @@ class StockMethods:
                 methods.append((owner, name, fn, fn.__code__))
         # Save the paint protocol before source code has an opportunity to
         # replace getters. Use raw descriptors, never an artist attribute lookup.
-        descriptors = []
+        descriptors: list[tuple[type, str, object]] = []
         for owner in (Rectangle, Spine, Text, Path, font_manager.FontProperties):
             keys = {key for base in owner.__mro__ for key in vars(base)}
             for key in sorted(keys):
@@ -154,19 +180,19 @@ class StockMethods:
             classes, tuple(methods), tuple(descriptors), faces, font_manager.findfont, paint_types
         )
 
-    def verify(self):
+    def verify(self) -> None:
         for owner, name, descriptor in self.descriptors:
             if _stock(owner, name) is not descriptor:
                 raise ValueError("changed stock attribute")
         for owner, name, fn, code in self.methods:
             if (
                 _stock(owner, name) is not fn
-                or (fn.__func__ if type(fn) is staticmethod else fn).__code__ is not code
+                or getattr(fn.__func__ if type(fn) is staticmethod else fn, "__code__") is not code
             ):
                 raise ValueError("changed stock method")
 
 
-def _attributes(record, expected):
+def _attributes(record: object, expected: tuple[str, ...]) -> dict[str, object]:
     fields = vars(record)
     if (
         type(fields) is not dict
@@ -178,7 +204,7 @@ def _attributes(record, expected):
     return fields
 
 
-def _real(value):
+def _real(value: object) -> float:
     if type(value) is int:
         try:
             if value.bit_length() > 1024 or int(float(value)) != value:
@@ -191,7 +217,7 @@ def _real(value):
     return value
 
 
-def _track(methods, size):
+def _track(methods: StockMethods, size: object) -> _Track:
     fixed = type(size) is methods.classes[3]
     if not fixed and type(size) is not methods.classes[4]:
         raise ValueError("custom track size")
@@ -202,11 +228,11 @@ def _track(methods, size):
     return ("fixed-pt", value * 72) if fixed else ("weight", value)
 
 
-def _bound(fn, owner, func):
+def _bound(fn: object, owner: object, func: object) -> bool:
     return type(fn) is types.MethodType and fn.__self__ is owner and fn.__func__ is func
 
 
-def inspect_shape(methods, figure, axes):
+def inspect_shape(methods: StockMethods, figure: Figure, axes: tuple[Axes, ...]) -> _Shape:
     if type(methods) is not StockMethods:
         raise ValueError("trusted pre-source identities unavailable")
     methods.verify()
@@ -214,8 +240,8 @@ def inspect_shape(methods, figure, axes):
     if type(figure) is not Figure or type(axes) is not tuple or not 1 <= len(axes) <= 31:
         raise ValueError("unsupported source figure")
     owner = None
-    positions = []
-    occupied = set()
+    positions: list[_Cell] = []
+    occupied: set[tuple[int, int]] = set()
     for ax in axes:
         if (
             type(ax) is not Axes
@@ -258,22 +284,26 @@ def inspect_shape(methods, figure, axes):
                 )
             ):
                 raise ValueError("unsupported Divider owner")
-            if type(fields["_pos"]) is not tuple or len(fields["_pos"]) != 4:
+            position = fields["_pos"]
+            if type(position) is not tuple or len(position) != 4:
                 raise ValueError("unsupported Divider bounds")
-            x, y, w, h = map(_real, fields["_pos"])
+            x, y, w, h = map(_real, position)
             if not (0 <= x < x + w <= 1 and 0 <= y < y + h <= 1):
                 raise ValueError("outside source bounds")
-            if any(
-                type(fields[k]) is not list or not 1 <= len(fields[k]) <= 32
-                for k in ("_horizontal", "_vertical")
+            horizontal, vertical = fields["_horizontal"], fields["_vertical"]
+            if (
+                type(horizontal) is not list
+                or not 1 <= len(horizontal) <= 32
+                or type(vertical) is not list
+                or not 1 <= len(vertical) <= 32
             ):
                 raise ValueError("track limits")
-            columns = tuple(_track(methods, size) for size in fields["_horizontal"])
-            rows = tuple(_track(methods, size) for size in reversed(fields["_vertical"]))
-        if not _bound(locator.func, owner, Divider._locate) or not _bound(
+            columns = tuple(_track(methods, size) for size in horizontal)
+            rows = tuple(_track(methods, size) for size in reversed(vertical))
+        if not _bound(locator.func, owner, getattr(Divider, "_locate")) or not _bound(
             _attributes(locator, ("get_subplotspec",))["get_subplotspec"],
             owner,
-            Divider.get_subplotspec,
+            getattr(Divider, "get_subplotspec"),
         ):
             raise ValueError("wrong stock locator binding")
         if (
@@ -295,33 +325,40 @@ def inspect_shape(methods, figure, axes):
     return (x, 1 - (y + h), w, h), columns, rows, tuple(positions)
 
 
-_authority = None
+_authority: StockMethods | None = None
 
 
-def activate():
+def _stock_methods() -> StockMethods:
+    if _authority is None:
+        raise ValueError("trusted pre-source identities unavailable")
+    return _authority
+
+
+def activate() -> None:
     """Capture identities during backend selection, before application figure creation."""
     global _authority
     if _authority is None:
         _authority = StockMethods.before_source()
 
 
-def need(value, why):
+def need(value: object, why: str) -> None:
     if not value:
         raise ValueError(why)
 
 
-def inspect(figure):
-    paint = _authority.paint_types
-    _authority.verify()
+def inspect(figure: Figure) -> _Shape:
+    methods = _stock_methods()
+    paint = methods.paint_types
+    methods.verify()
     axes = tuple(figure.axes)
     _paint_owners(figure, axes)
-    shape = inspect_shape(_authority, figure, axes)
+    shape = inspect_shape(methods, figure, axes)
     _patch(figure.patch, figure.transFigure, False)
     need(
         not figure.subfigs and figure.get_layout_engine() is None and figure.get_visible(),
         "layout engine",
     )
-    title = figure._suptitle
+    title: Text = getattr(figure, "_suptitle")
     need(
         type(title) is paint.text and title.get_visible() and len(figure.texts) == 1,
         "one visible title",
@@ -329,7 +366,7 @@ def inspect(figure):
 
     _text_paint(title)
 
-    def children(obj, expected):
+    def children(obj: Artist, expected: list[Artist]) -> None:
         actual = obj.get_children()
         need(
             len(actual) == len(expected) and set(map(id, actual)) == set(map(id, expected)),
@@ -349,7 +386,7 @@ def inspect(figure):
             "invalid axes",
         )
         need(
-            len(ax.texts) == 1 and len(ax._children) == 1 and ax.patch.get_visible(),
+            len(ax.texts) == 1 and len(getattr(ax, "_children")) == 1 and ax.patch.get_visible(),
             "extra axes data",
         )
         for group in ax.get_shared_x_axes(), ax.get_shared_y_axes():
@@ -362,7 +399,7 @@ def inspect(figure):
             and text.get_visible()
             and text.get_transform() is ax.transAxes
             and text.get_position() == (0.5, 0.5)
-            and text.get_ha() == text.get_va() == "center"
+            and getattr(text, "get_ha")() == getattr(text, "get_va")() == "center"
             and not text.get_clip_on()
             and not text.get_rotation()
             and text.get_zorder() == 3,
@@ -377,8 +414,8 @@ def inspect(figure):
                 ax.yaxis,
                 *ax.spines.values(),
                 ax.title,
-                ax._left_title,
-                ax._right_title,
+                getattr(ax, "_left_title"),
+                getattr(ax, "_right_title"),
             ],
         )
         for owner in ax.xaxis, ax.yaxis:
@@ -417,12 +454,14 @@ def inspect(figure):
     return shape
 
 
-def build(source, shape, panels, guides, dpi):
+def build(
+    source: Figure, shape: _Shape, panels: Sequence[Panel], guides: Sequence[AxisGuide], dpi: float
+) -> tuple[PlotTrackLayoutV1, list[AxisGuide]]:
     from vispy2.mpl_bridge.semantic import _opposite_label_guide
 
     rect, columns, rows, assignments = shape
 
-    def tracks(xl):
+    def tracks(xl: tuple[_Track, ...]) -> tuple[TrackV1, ...]:
         return tuple(
             TrackV1(TrackKind.FIXED_PT if k == "fixed-pt" else TrackKind.WEIGHT, w) for k, w in xl
         )
@@ -445,9 +484,10 @@ def build(source, shape, panels, guides, dpi):
             _opposite_label_guide(ax, ax.yaxis, y, AxisSide.RIGHT, dpi, spine_only=True),
         ):
             spine = ax.spines[g.side.value]
+            r, green, b, a = map(float, getattr(spine, "get_edgecolor")())
             style = AxisGuideStyle(
                 spine_width_px=float(spine.get_linewidth()) * dpi / 72,
-                spine_rgba=tuple(map(float, spine.get_edgecolor())),
+                spine_rgba=(r, green, b, a),
             )
             result.append(
                 replace(g, tick_spec=TickSpec(TickSpecKind.NONE, target_count=None), style=style)
@@ -455,11 +495,13 @@ def build(source, shape, panels, guides, dpi):
     return layout, result
 
 
-def check(source, scene):
-    req, _ = request_for(scene, 1)
+def check(source: Figure, scene: Scene) -> None:
+    request: Callable[[Scene, int], tuple[TrackRequestV1, object]] = request_for
+    resolve: Callable[[TrackRequestV1], tuple[TrackBoxV1, ...]] = resolve_track_plots
+    req, _ = request(scene, 1)
     target = req.target
     height = target.logical_height_px
-    for box, ax in zip(resolve_track_plots(req), source.axes, strict=True):
+    for box, ax in zip(resolve(req), source.axes, strict=True):
         left, t, r, b = ax.bbox.extents
         need(
             astuple(box) == tuple(math.floor(z + 0.5) for z in (left, height - b, r, height - t)),
@@ -467,10 +509,10 @@ def check(source, scene):
         )
 
 
-def before_getters(figure):
+def before_getters(figure: Figure) -> _Shape | None:
     """Check stock divider partials directly, before any possible locator evaluation."""
 
-    from mpl_toolkits.axes_grid1 import Size
+    Size = import_module("mpl_toolkits.axes_grid1").Size
 
     if _authority is None:
         return None
@@ -518,10 +560,10 @@ def before_getters(figure):
     return None
 
 
-def _spine_geometry(ax, side, spine):
+def _spine_geometry(ax: Axes, side: str, spine: Spine) -> None:
     # The source transaction has already resolved positions. A stock transform
     # and the actual path must both describe this exact side of the drawn plot.
-    paint = _authority.paint_types
+    paint = _stock_methods().paint_types
     from matplotlib.transforms import BlendedGenericTransform
     import numpy as np
 
@@ -530,14 +572,16 @@ def _spine_geometry(ax, side, spine):
         "unexpected spine owner",
     )
     horizontal = side in ("bottom", "top")
-    source_transform = ax._xaxis_transform if horizontal else ax._yaxis_transform
+    source_transform = (
+        getattr(ax, "_xaxis_transform") if horizontal else getattr(ax, "_yaxis_transform")
+    )
     need(
         spine.axis is (ax.xaxis if horizontal else ax.yaxis)
         and type(source_transform) is BlendedGenericTransform
-        and spine._transform is source_transform,
+        and getattr(spine, "_transform") is source_transform,
         "spine transform",
     )
-    path = spine._path
+    path = getattr(spine, "_path")
     need(
         type(path) is paint.path
         and path is spine.get_path()
@@ -580,15 +624,15 @@ def _spine_geometry(ax, side, spine):
         and not spine.get_path_effects()
         and spine.get_sketch_params() is None
         and spine.get_facecolor()[-1] == 0
-        and spine._dash_pattern == (0.0, None),
+        and getattr(spine, "_dash_pattern") == (0.0, None),
         "spine paint",
     )
 
 
-def _paint_owners(figure, axes):
-    paint = _authority.paint_types
+def _paint_owners(figure: Figure, axes: tuple[Axes, ...]) -> None:
+    paint = _stock_methods().paint_types
 
-    def stock(value, kind):
+    def stock(value: object, kind: type) -> None:
         need(type(value) is kind, "unsupported painted artist")
         fields = vars(value)
         need(
@@ -619,6 +663,7 @@ def _paint_owners(figure, axes):
             and set(sides) == {"left", "right", "top", "bottom"},
             "unexpected sides",
         )
+        assert isinstance(sides, dict)
         for spine in sides.values():
             stock(spine, paint.spine)
             stock(vars(spine).get("_path"), paint.path)
@@ -627,7 +672,7 @@ def _paint_owners(figure, axes):
                 stock(obj, paint.text)
 
 
-def _plain(artist):
+def _plain(artist: Artist) -> None:
     need(
         artist.get_visible()
         and not artist.get_animated()
@@ -642,7 +687,7 @@ def _plain(artist):
     )
 
 
-def _text_paint(text):
+def _text_paint(text: Text) -> None:
     _plain(text)
     need(
         text.get_antialiased() is True and text.get_bbox_patch() is None and not text.get_wrap(),
@@ -650,13 +695,17 @@ def _text_paint(text):
     )
 
 
-def _patch(value, transform, antialiased):
-    paint = _authority.paint_types
+def _patch(value: Patch, transform: Transform, antialiased: bool) -> None:
+    paint = _stock_methods().paint_types
     import numpy as np
 
+    from matplotlib.patches import Rectangle
+
+    if type(value) is not Rectangle:
+        raise ValueError("unsupported painted artist")
     _plain(value)
     need(
-        value._transform is transform
+        getattr(value, "_transform") is transform
         and value.get_xy() == (0, 0)
         and value.get_width() == value.get_height() == 1
         and value.angle == 0,
@@ -666,6 +715,7 @@ def _patch(value, transform, antialiased):
     need(
         type(path) is paint.path
         and np.array_equal(path.vertices, ((0, 0), (1, 0), (1, 1), (0, 1), (0, 0)))
+        and path.codes is not None
         and np.array_equal(path.codes, (1, 2, 2, 2, 79)),
         "patch vertices",
     )
@@ -682,12 +732,13 @@ def _patch(value, transform, antialiased):
     )
 
 
-def _title_face(prop):
+def _title_face(prop: FontProperties) -> None:
     # Family names and defaults cannot prove the selected physical face.
     # An explicit file bypasses all family, stretch and weight matching.
     from .figure_title import BOLD_WEIGHTS
 
-    paint = _authority.paint_types
+    methods = _stock_methods()
+    paint = methods.paint_types
     fields = vars(prop)
     need(
         type(fields.get("_family")) is tuple
@@ -699,7 +750,7 @@ def _title_face(prop):
         and type(fields.get("_weight")) in (str, int, float)
         and type(fields.get("_size")) in (float, int)
         and fields.get("_file") is None
-        and paint.font_manager.findfont is _authority.findfont,
+        and paint.font_manager.findfont is methods.findfont,
         "unsupported title font properties",
     )
     need(
@@ -711,9 +762,9 @@ def _title_face(prop):
         "non-stock title face",
     )
     weight = prop.get_weight()
-    bold = weight in BOLD_WEIGHTS if type(weight) is str else weight >= 600
+    bold = weight in BOLD_WEIGHTS if isinstance(weight, str) else weight >= 600
     need(
-        _authority.findfont(prop, fallback_to_default=False, rebuild_if_missing=False)
-        == _authority.faces[int(bold)],
+        methods.findfont(prop, fallback_to_default=False, rebuild_if_missing=False)
+        == methods.faces[int(bold)],
         "unavailable title face",
     )

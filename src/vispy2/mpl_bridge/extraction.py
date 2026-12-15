@@ -42,6 +42,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from numbers import Integral, Real
 from typing import TYPE_CHECKING, Any
+from collections.abc import Callable, Iterable
 
 import numpy as np
 import numpy.typing as npt
@@ -153,6 +154,11 @@ def unscaled_coordinates(scale: AxisScaleSnapshot, values: Any) -> npt.NDArray[n
         return np.power(scale.base, data)
 
 
+def _float_pair(values: Iterable[float]) -> tuple[float, float]:
+    first, second = map(float, values)
+    return first, second
+
+
 def scaled_projection_error_px(
     scale: AxisScaleSnapshot, limits: tuple[float, float], pixels: float, values: Any = ()
 ) -> float:
@@ -169,13 +175,13 @@ def scaled_projection_error_px(
         return float32_projection_error_px(limits, pixels, float(np.max(np.abs(values))))
     if scale.kind == "symlog":  # Defined everywhere: no sentinel, no excluded values.
         finite = values[np.isfinite(values)]
-        symlog_limits = tuple(float(v) for v in scaled_coordinates(scale, limits))
+        symlog_limits = _float_pair(scaled_coordinates(scale, limits))
         scaled = scaled_coordinates(scale, finite)
         extent = (float(np.max(np.abs(scaled))),) if scaled.size else ()
         return float32_projection_error_px(symlog_limits, pixels, *extent)
     if not all(float(v) > 0.0 and math.isfinite(float(v)) for v in limits):
         return float("inf")
-    scaled_limits = tuple(float(v) for v in scaled_coordinates(scale, limits))
+    scaled_limits = _float_pair(scaled_coordinates(scale, limits))
     positive = values[values > 0.0]
     extra = scaled_coordinates(scale, positive)
     extra = extra[np.isfinite(extra)]
@@ -411,11 +417,12 @@ def _axes_reasons(fig: Figure, ax: Axes) -> list[str]:
         return [*reasons, f"unsupported projection: {ax.name}"]
     if type(ax.patch) is not Rectangle:
         reasons.append("non-rectangular axes patch")
-    scales = (axis_scale(ax.xaxis), axis_scale(ax.yaxis))
-    if None in scales:
+    x_scale, y_scale = axis_scale(ax.xaxis), axis_scale(ax.yaxis)
+    if x_scale is None or y_scale is None:
         return [*reasons, f"nonlinear scale: {ax.get_xscale()}/{ax.get_yscale()}"]
     reasons += _effect_reasons(ax) + _effect_reasons(fig)
 
+    scales = x_scale, y_scale
     (x0, x1), (y0, y1), box = ax.get_xlim(), ax.get_ylim(), ax.bbox
     if not all(
         s.kind != "log" or (a > 0 and b > 0) for s, (a, b) in zip(scales, ((x0, x1), (y0, y1)))
@@ -424,7 +431,7 @@ def _axes_reasons(fig: Figure, ax: Axes) -> list[str]:
     # Corners pin the affine part; on a log axis the scaled midpoint must land on the
     # box centre, which pins the per-axis function to the represented scale.
     mx, my = (
-        float(unscaled_coordinates(s, np.mean(scaled_coordinates(s, lim))))
+        float(unscaled_coordinates(s, scaled_coordinates(s, lim).mean()))
         for s, lim in zip(scales, ((x0, x1), (y0, y1)))
     )
     mapped = ax.transData.transform([(x0, y0), (x1, y1), (x1, y0), (x0, y1), (mx, my)])
@@ -755,13 +762,13 @@ def _texel_scale(artist: Any, data: Any) -> float:
     rows, columns = data.shape[:2]
     left, right, bottom, top = artist.get_extent()
     disp = artist.get_transform().transform(np.array([[left, bottom], [right, top]]))
-    return min(abs(disp[1, 0] - disp[0, 0]) / columns, abs(disp[1, 1] - disp[0, 1]) / rows)
+    return float(min(abs(disp[1, 0] - disp[0, 0]) / columns, abs(disp[1, 1] - disp[0, 1]) / rows))
 
 
 def _data_stage(artist: Any, data: Any) -> bool:
     if data.ndim != 2:
         return False
-    stage = artist.get_interpolation_stage()
+    stage: str = artist.get_interpolation_stage()
     if stage in ("auto", "antialiased"):
         return _texel_scale(artist, data) >= 3
     return stage == "data"
@@ -1123,14 +1130,14 @@ def _mixed_mapping(ax: Axes, transform: Any) -> CoordinateMapping2D | None:
     fraction = CoordinateChannel.PLOT_FRACTION
     if (
         transform is ax.get_xaxis_transform()
-        and transform._x is ax.transData
-        and transform._y is ax.transAxes
+        and getattr(transform, "_x") is ax.transData
+        and getattr(transform, "_y") is ax.transAxes
     ):
         return CoordinateMapping2D(data, fraction)
     if (
         transform is ax.get_yaxis_transform()
-        and transform._x is ax.transAxes
-        and transform._y is ax.transData
+        and getattr(transform, "_x") is ax.transAxes
+        and getattr(transform, "_y") is ax.transData
     ):
         return CoordinateMapping2D(fraction, data)
     return None
@@ -1277,13 +1284,13 @@ def _axline_witness(artist: Any) -> npt.NDArray[np.float64] | None:
     t = artist.get_transform()
     if (
         type(t) is not mt.CompositeGenericTransform
-        or type(t._a) is not mt.CompositeGenericTransform
+        or type(getattr(t, "_a")) is not mt.CompositeGenericTransform
     ):
         return None
-    inner = t._a._a  # noqa: SLF001 - the class chain is checked above
+    inner = getattr(t, "_a")._a  # noqa: SLF001 - the class chain is checked above
     if type(inner) is not mt.BboxTransformTo:
         return None
-    points = np.array(inner._boxout.get_points(), dtype=np.float64)  # noqa: SLF001
+    points = np.array(getattr(inner, "_boxout").get_points(), dtype=np.float64)  # noqa: SLF001
     return points if points.shape == (2, 2) else None
 
 
@@ -1317,9 +1324,9 @@ def _axline(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             None
             if space is None
             else InfiniteLineSpec(
-                tuple(map(float, xy1)),
+                _float_pair(xy1),
                 space,
-                through=None if xy2 is None else tuple(map(float, xy2)),
+                through=None if xy2 is None else _float_pair(xy2),
                 slope=None if slope is None else float(slope),
             )
         )
@@ -1377,10 +1384,11 @@ def _stroke_dashes(pattern: Any, gapcolor: Any) -> tuple[list[str], Any, Any, An
     return reasons, dash, gap, gap_dash
 
 
-_collection_transform_methods = None
+_TransformMethods = tuple[dict[type, tuple[str, ...]], tuple[tuple[type, str, object, object], ...]]
+_collection_transform_methods: _TransformMethods | None = None
 
 
-def _pin_collection_transform_methods() -> tuple:
+def _pin_collection_transform_methods() -> _TransformMethods:
     """Snapshot class dispatch before pyplot can evaluate gallery code."""
     from inspect import getattr_static
     from matplotlib import transforms as tr
@@ -1392,7 +1400,7 @@ def _pin_collection_transform_methods() -> tuple:
     if _collection_transform_methods is None:
         # The nested scene graph is closed. Freeze dispatch separately for each
         # class so that an override on a child cannot hide behind its parent.
-        children = {
+        children: dict[type, tuple[str, ...]] = {
             tr.BlendedGenericTransform: ("_x", "_y", "_affine"),
             tr.BlendedAffine2D: ("_x", "_y"),
             tr.CompositeGenericTransform: ("_a", "_b"),
@@ -1407,6 +1415,7 @@ def _pin_collection_transform_methods() -> tuple:
             LogTransform: (),
         }
         records = []
+        names: tuple[str, ...]
         for cls in (*children, Axes, LineCollection):
             if cls is LineCollection:
                 names = (
@@ -1506,14 +1515,22 @@ def _stock_collection_transforms(artist: Any, ax: Axes, *, raw_only: bool = Fals
         and type(offset) is not tr.IdentityTransform
     ):
         return False
-    if blend is vars(ax).get("_xaxis_transform") and blend._x is data and blend._y is axes:
+    if (
+        blend is vars(ax).get("_xaxis_transform")
+        and getattr(blend, "_x") is data
+        and getattr(blend, "_y") is axes
+    ):
         fraction = 1
-    elif blend is vars(ax).get("_yaxis_transform") and blend._x is axes and blend._y is data:
+    elif (
+        blend is vars(ax).get("_yaxis_transform")
+        and getattr(blend, "_x") is axes
+        and getattr(blend, "_y") is data
+    ):
         fraction = 0
     else:
         return False
 
-    def stock(node, depth=0):
+    def stock(node: object, depth: int = 0) -> bool:
         cls = type(node)
         if depth > 16 or not any(cls is candidate for candidate in graph):
             return False
@@ -1565,22 +1582,26 @@ def _stock_collection_transforms(artist: Any, ax: Axes, *, raw_only: bool = Fals
         data._a is not wrapper
         or type(wrapper) is not tr.TransformWrapper
         or type(data._b) is not tr.CompositeGenericTransform
-        or data._b._a is not limits
-        or data._b._b is not axes
+        or getattr(data, "_b")._a is not limits
+        or getattr(data, "_b")._b is not axes
         or type(limits) is not tr.BboxTransformFrom
-        or type(limits._boxin) is not tr.TransformedBbox
-        or limits._boxin._bbox is not parts.get("_viewLim")
-        or limits._boxin._transform is not wrapper
-        or axes._boxout is not target
+        or type(getattr(limits, "_boxin")) is not tr.TransformedBbox
+        or getattr(limits, "_boxin")._bbox is not parts.get("_viewLim")
+        or getattr(limits, "_boxin")._transform is not wrapper
+        or getattr(axes, "_boxout") is not target
         or type(target) is not tr.TransformedBbox
-        or target._bbox is not parts.get("_position")
-        or target._transform is not vars(ax._parent_figure).get("transSubfigure")
-        or type(wrapper._child) not in (tr.BlendedAffine2D, tr.BlendedGenericTransform)
+        or getattr(target, "_bbox") is not parts.get("_position")
+        or getattr(target, "_transform")
+        is not vars(getattr(ax, "_parent_figure")).get("transSubfigure")
+        or type(getattr(wrapper, "_child")) not in (tr.BlendedAffine2D, tr.BlendedGenericTransform)
     ):
         return False
     from matplotlib.scale import LinearScale, LogScale, SymmetricalLogScale
 
-    for name, child in (("xaxis", wrapper._child._x), ("yaxis", wrapper._child._y)):
+    for name, child in (
+        ("xaxis", getattr(wrapper, "_child")._x),
+        ("yaxis", getattr(wrapper, "_child")._y),
+    ):
         scale = vars(parts[name])["_scale"]
         if type(scale) is LinearScale:
             if type(child) is not tr.IdentityTransform:
@@ -1591,6 +1612,7 @@ def _stock_collection_transforms(artist: Any, ax: Axes, *, raw_only: bool = Fals
         return True
     if offset is not None and not np.array_equal(offset.get_matrix(), np.eye(3)):
         return False
+    assert blend is not None
     affine = blend.get_affine()
     if type(affine) is not tr.Affine2D or any(
         callable(getattr(type(affine), name, None)) for name in vars(affine)
@@ -1792,7 +1814,7 @@ def _positive_contour_faces(vertices: np.ndarray) -> bool:
     return bool(np.all(np.isfinite(areas) & (areas > 0)))
 
 
-def _contour_boundary(vertices: np.ndarray) -> Counter:
+def _contour_boundary(vertices: np.ndarray) -> Counter[tuple[tuple[float, ...], tuple[float, ...]]]:
     """Cancel only opposing edges. Keep multiplicity and orientation, including holes."""
     end = np.roll(vertices.reshape(-1, 3, 2), -1, axis=1).reshape(-1, 2)
     edges = Counter((tuple(a), tuple(b)) for a, b in zip(vertices, end, strict=True))
@@ -1979,7 +2001,8 @@ def _contour_lines(
     # Monochrome contours dash negative levels (contour.negative_linestyle).
     found, level_styles = _collection_dashes(artist, count)
     reasons += found
-    runs, run_colors, run_widths, closed, run_styles = [], [], [], [], []
+    closed: list[bool] = []
+    runs, run_colors, run_widths, run_styles = [], [], [], []
     for level, (points, codes) in enumerate(paths):
         if level_styles[level] is None:
             continue  # Only zero-length dashes: Agg paints nothing for this level.
@@ -2121,7 +2144,7 @@ def _rectangle(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         w, h = float(artist.get_width()), float(artist.get_height())
         corners = np.array([(x0, y0), (x0 + w, y0), (x0 + w, y0 + h), (x0, y0 + h)])
         if mapping is not None:
-            unit = artist.get_path().vertices
+            unit = np.asarray(artist.get_path().vertices)
             local = artist.get_patch_transform()
             if (
                 w == 0
@@ -2411,6 +2434,7 @@ def _outline(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             reasons.append("outline vertices exceed float32 precision")
     if reasons:
         return reasons, {}
+    assert edge is not None
     return [], {
         "positions": _frozen(positions, np.float64),
         "colors": _frozen(np.tile(edge, (len(runs), 1)), np.float64),
@@ -2456,6 +2480,7 @@ def _filled_steps(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     found, edge, _ = _patch_stroke(artist)
     if found or edge is not None:
         reasons.append("edge strokes on filled steps are unsupported")
+    positions: npt.NDArray[np.float64] | None
     if type(artist) is StepPatch:
         values, edges, baseline = artist.get_data()
         values = np.asarray(values, dtype=np.float64)
@@ -2575,7 +2600,8 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if reasons:
         return reasons, {}
     triangles, colors = [], []
-    strokes = []
+    strokes: list[npt.NDArray[np.float64] | None] = []
+    found: npt.NDArray[np.float64] | None
     fallback_vertices = 0
     for path, face, stroked in zip(paths, faces, active, strict=True):
         codes = None if path.codes is None else np.asarray(path.codes)
@@ -2758,10 +2784,10 @@ def _triangle_winding(triangles: Any) -> list[int] | None:
         n, q = float(value).as_integer_ratio()
         return n * (denominator // q)
 
-    def turn(a: Any, b: Any, c: Any) -> int:
+    def turn(a: tuple[int, int], b: tuple[int, int], c: tuple[int, int]) -> int:
         return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
-    def separates(left: Any, right: Any) -> bool:
+    def separates(left: list[tuple[int, int]], right: list[tuple[int, int]]) -> bool:
         return any(
             all(turn(a, b, p) <= 0 for p in right)
             for a, b in zip(left, left[1:] + left[:1], strict=True)
@@ -3166,7 +3192,7 @@ def _stock_bar_label_centre(artist: Any, ax: Axes) -> tuple[float, float] | None
     from matplotlib.patches import Rectangle
 
     coords = artist.xycoords
-    defaults = getattr(coords, "__defaults__", None) or ()
+    defaults: tuple[object, ...] = getattr(coords, "__defaults__", None) or ()
     if (
         not callable(coords)
         or getattr(coords, "__qualname__", "") != "Axes.bar_label.<locals>.<lambda>"
@@ -3202,7 +3228,7 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     from matplotlib.patches import Rectangle
     from matplotlib.text import Annotation, Text
 
-    renderer = ax.figure.canvas.get_renderer()
+    renderer = getattr(ax.figure.canvas, "get_renderer")()
     string = str(artist.get_text())
     if not string:
         return [], {"invisible": True}
@@ -3260,7 +3286,7 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             reasons.append(f"annotation text coordinates {artist.anncoords!r}")
         if reasons:
             return reasons, {}
-        if not artist._check_xy(renderer):
+        if not getattr(artist, "_check_xy")(renderer):
             return [], {"invisible": True}  # annotation_clip: Matplotlib paints nothing.
         if space == "axes":
             # Axes fraction: no unit conversion; the point is relative to the plot.
@@ -3268,11 +3294,13 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             if units is None:
                 point = (float(artist.xyann[0]), float(artist.xyann[1]))
         else:
-            point = (ax.convert_xunits(artist.xy[0]), ax.convert_yunits(artist.xy[1]))
+            convert_x: Callable[[object], float] = ax.convert_xunits
+            convert_y: Callable[[object], float] = ax.convert_yunits
+            point = (convert_x(artist.xy[0]), convert_y(artist.xy[1]))
             if bar is not None:
                 point = bar
             if units is None:
-                point = (ax.convert_xunits(artist.xyann[0]), ax.convert_yunits(artist.xyann[1]))
+                point = (convert_x(artist.xyann[0]), convert_y(artist.xyann[1]))
         if units is not None:
             scale = ax.figure.dpi / 72.0 if units == "points" else 1.0
             offset = (float(artist.xyann[0]) * scale, float(artist.xyann[1]) * scale)
@@ -3474,7 +3502,9 @@ def _snapshot_axes(
             extractor, success_kind = _band, "band"
         elif type(artist) in (QuadContourSet, TriContourSet):
             extractor, success_kind = (
-                (_contour_filled, "contour-fill") if artist.filled else (_contour_lines, "contour")
+                (_contour_filled, "contour-fill")
+                if getattr(artist, "filled")
+                else (_contour_lines, "contour")
             )
         elif type(artist) is PolyCollection:
             extractor, success_kind = _triangles, "triangles"
@@ -3557,7 +3587,7 @@ def _snapshot_axes(
     box = ax.bbox
     if ax.get_aspect() != "auto" or ax.get_box_aspect() is not None:
         # A fixed data or box aspect shrinks the drawn box. Allocate the original slot.
-        box = ax.get_position(original=True).transformed(ax.get_figure(root=True).transFigure)
+        box = ax.get_position(original=True).transformed(_root_figure(ax).transFigure)
     x0, x1 = (float(v) for v in ax.get_xlim())
     y0, y1 = (float(v) for v in ax.get_ylim())
     if frame is not None:
@@ -3629,7 +3659,7 @@ def _polar_artist(
     if kind == "text":
         if data["text"].get("unclipped_box_px") is not None:
             return [f"{_polar.POLAR_CLIP}: text extends outside the polar axes box"], {}
-        box = artist.get_window_extent(ax.figure.canvas.get_renderer())
+        box = artist.get_window_extent(getattr(ax.figure.canvas, "get_renderer")())
         corners = ax.transData.inverted().transform(
             [(box.x0, box.y0), (box.x1, box.y0), (box.x1, box.y1), (box.x0, box.y1)]
         )
@@ -3639,6 +3669,13 @@ def _polar_artist(
     return [], data
 
 
+def _root_figure(ax: Axes) -> Figure:
+    figure = ax.get_figure(root=True)
+    if figure is None:
+        raise ValueError("detached axes")
+    return figure
+
+
 def _grid_cell(ax: Axes) -> tuple[Any, ...] | None:
     """The axes' cell span in a top-level ``GridSpec`` with its cell edges, if any."""
     from matplotlib.gridspec import GridSpec
@@ -3646,7 +3683,7 @@ def _grid_cell(ax: Axes) -> tuple[Any, ...] | None:
     spec = ax.get_subplotspec()
     if spec is None or type(spec.get_gridspec()) is not GridSpec:
         return None  # add_axes, nested grids (e.g. gridspec colorbars): geometric check.
-    return _cell_record(spec, ax.get_figure(root=True))
+    return _cell_record(spec, _root_figure(ax))
 
 
 def _grid_levels(ax: Axes) -> tuple[tuple[Any, ...], ...] | None:
@@ -3659,7 +3696,7 @@ def _grid_levels(ax: Axes) -> tuple[tuple[Any, ...], ...] | None:
     from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
 
     spec = ax.get_subplotspec()
-    figure = ax.get_figure(root=True)
+    figure = _root_figure(ax)
     levels = []
     while spec is not None:
         grid = spec.get_gridspec()
@@ -3690,7 +3727,9 @@ def _cell_record(spec: Any, figure: Figure) -> tuple[Any, ...]:
     )
 
 
-def _colour_scaled(artist: Any, kind: str, data: dict[str, Any]) -> tuple[list[str], dict]:
+def _colour_scaled(
+    artist: Any, kind: str, data: dict[str, Any]
+) -> tuple[list[str], dict[str, Any]]:
     """Bind a supported scalar mappable to its colorbar's GSP colour scale."""
     from .colorbars import (
         check_scalar_mapping,
@@ -3801,6 +3840,7 @@ def _with_legend(fig: Figure, ax: Axes, snapshot: AxesSnapshot) -> AxesSnapshot:
             reasons=(*snapshot.reasons, *(f"legend: {reason}" for reason in reasons)),
         )
     # The analysis maps the legend artist itself to its guide.
+    assert record is not None
     return replace(snapshot, legend={**record, "artist_id": ids[id(legend)]})
 
 
@@ -3825,7 +3865,7 @@ def extract_figure(fig: Figure) -> FigureSnapshot:
             continue  # Becomes a guide of its mappable's panel, not a panel.
         snapshot = _snapshot_axes(fig, ax, index, width, height)
         linked = [
-            (child_index, child.colorbar)
+            (child_index, getattr(child, "colorbar"))
             for child_index, child in enumerate(ax.get_children())
             if getattr(child, "colorbar", None) is not None
         ]

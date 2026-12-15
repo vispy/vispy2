@@ -103,7 +103,11 @@ def axes_view3d(
     perspective panel centred on :func:`principal_point_px` is exact; one centred
     elsewhere is aimed at (W3, sub-pixel).
     """
-    from mpl_toolkits.mplot3d import art3d, proj3d
+    from importlib import import_module
+
+    # mpl_toolkits ships neither stubs nor a py.typed marker: a dynamic boundary.
+    art3d = import_module("mpl_toolkits.mplot3d.art3d")
+    proj3d = import_module("mpl_toolkits.mplot3d.proj3d")
 
     dist = float(ax._dist)
     focal = float(ax._focal_length)
@@ -124,7 +128,9 @@ def axes_view3d(
         eye = centre + dist * toward_eye
         target = centre
 
-        def window(lo: float, hi: float, start: float, size: float, p0: float, ps: float):
+        def window(
+            lo: float, hi: float, start: float, size: float, p0: float, ps: float
+        ) -> tuple[float, float]:
             per_px = (hi - lo) * dist / size
             return (lo * dist + (p0 - start) * per_px, lo * dist + (p0 + ps - start) * per_px)
 

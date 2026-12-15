@@ -8,7 +8,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 import math
-from typing import Any, Never
+from typing import Any, Never, TYPE_CHECKING
+from collections.abc import Sequence
+
+if TYPE_CHECKING:
+    from gsp.protocol import StockMarkerBatchV1
+    from gsp.protocol.plot_tracks import PlotTrackLayoutV1
+    from matplotlib.ticker import Formatter, Locator
+    from matplotlib.axis import Axis
 
 import numpy as np
 from gsp import Scene
@@ -100,6 +107,18 @@ from .figure_title import touching_extent, below_band, figure_title_artist, impo
 from .legends import legend_guide
 from .source import source_transaction
 from .startup import _full_agg_reason, initial_draw
+
+
+if TYPE_CHECKING:
+    _Visual = (
+        PointVisual
+        | MarkerVisual
+        | ImageVisual
+        | PathVisual
+        | TextVisual
+        | PrimitiveVisual
+        | StockMarkerBatchV1
+    )
 
 
 class SemanticImportError(ValueError):
@@ -291,7 +310,7 @@ def _check_tick_callbacks(axis: Any, source_id: str) -> None:
                 component is formatter
                 and type(locator) is ticker.FixedLocator
                 and type(func) is partial
-                and func.func is Axis._format_with_dict  # noqa: SLF001
+                and func.func is getattr(Axis, "_format_with_dict")  # noqa: SLF001
                 and len(func.args) == 1
                 and type(func.args[0]) is dict
                 and not func.keywords
@@ -301,7 +320,7 @@ def _check_tick_callbacks(axis: Any, source_id: str) -> None:
         not math.isfinite(formatter.xmax) or formatter.xmax == 0
     ):
         _reject(f"{source_id}: percent formatter requires a finite, nonzero xmax")
-    if type(locator) is ticker.FixedLocator and not np.all(np.isfinite(locator.locs)):
+    if type(locator) is ticker.FixedLocator and not np.all(np.isfinite(getattr(locator, "locs"))):
         _reject(f"{source_id}: nonfinite explicit ticks")
 
 
@@ -414,7 +433,7 @@ def _ticks(
     if date and type(locator) is not FixedLocator:
         from .calendar_ticks import checked_calendar
 
-        spec = checked_calendar(axis, source_id)
+        calendar = checked_calendar(axis, source_id)
         report.append(
             SemanticDiagnostic(
                 "native-utc-calendar",
@@ -422,8 +441,10 @@ def _ticks(
                 source_id,
             )
         )
-        return TickSpec.calendar_spec(spec)
-    if type(locator) is NullLocator or (type(locator) is FixedLocator and not len(locator.locs)):
+        return TickSpec.calendar_spec(calendar)
+    if type(locator) is NullLocator or (
+        type(locator) is FixedLocator and not len(getattr(locator, "locs"))
+    ):
         if minor is not None:
             _reject(f"{source_id}: minor ticks without major ticks are unsupported")
         report.append(
@@ -559,6 +580,11 @@ def _check_minor_labels(axis: Any, shown: tuple[float, ...], source_id: str) -> 
         _reject(f"{source_id}: labelled minor ticks are unsupported")
 
 
+def _view_interval(axis: Axis) -> tuple[float, float]:
+    start, end = axis.get_view_interval()
+    return float(start), float(end)
+
+
 def _linear_minor_ticks(
     axis: Any, source_id: str, report: list[SemanticDiagnostic]
 ) -> MinorTickSpec | None:
@@ -590,11 +616,11 @@ def _linear_minor_ticks(
             f"{source_id}: {len(shown)} minor ticks in view exceed the "
             f"{MAX_EXPLICIT_MINOR_TICKS} a native axis draws"
         )
-    view = tuple(float(v) for v in axis.get_view_interval())
+    view = _view_interval(axis)
     if type(locator) is AutoMinorLocator:
-        ndivs = locator.ndivs
+        ndivs: int | str | None = getattr(locator, "ndivs")
         if ndivs is None:
-            ndivs = matplotlib.rcParams[f"{axis.axis_name}tick.minor.ndivs"]
+            ndivs = getattr(matplotlib.rcParams, "__getitem__")(f"{axis.axis_name}tick.minor.ndivs")
         if ndivs == "auto":
             divisions = None
         elif isinstance(ndivs, (int, np.integer)) and 1 <= int(ndivs) <= 100:
@@ -635,7 +661,7 @@ def _linear_minor_ticks(
         # Extend the lattice past the view (up to one view span per side, within the
         # native cap) so panning and zooming out keep showing Matplotlib's positions.
         lo, hi = sorted(view)
-        step = float(locator._edge.step)  # noqa: SLF001 - MultipleLocator base
+        step = float(getattr(locator, "_edge").step)  # noqa: SLF001 - MultipleLocator base
         spare = (MAX_EXPLICIT_MINOR_TICKS - len(lattice)) // 2
         pad = min(hi - lo, spare * step)
         tolerance = 1e-10 * (hi - lo)
@@ -736,7 +762,7 @@ def _symlog_ticks(
     spec = TickSpec.auto_symlog(minor=minor)
     if not resolved:
         return spec
-    view = tuple(float(v) for v in axis.get_view_interval())
+    view = _view_interval(axis)
     result = resolve_ticks(spec, view, scale=scale.gsp())
     majors = _in_view(axis.get_majorticklocs(), axis, scale)
     if len(result.values) != len(majors) or not np.allclose(result.values, majors, rtol=1e-12):
@@ -846,7 +872,7 @@ def _log_ticks(
         and (blank or float(getattr(formatter, "_base")) == scale.base)
     ):
         _reject(f"{source_id}: log locator/formatter base or subs differ from the axis scale")
-    numticks = locator.numticks
+    numticks: int | str = getattr(locator, "numticks")
     if numticks != "auto" and not (isinstance(numticks, (int, np.integer)) and numticks > 0):
         _reject(f"{source_id}: unsupported LogLocator numticks {numticks!r}")
     minor_visible = bool(shown_minor)
@@ -872,19 +898,19 @@ def _log_ticks(
     spec = TickSpec.auto_log(numticks=budget, minor_visible=minor_visible)
     if not resolved:  # Preflight: class checks only; layout has not set the axis length.
         return spec
-    resolved = resolve_ticks(
+    ticks = resolve_ticks(
         spec,
-        tuple(float(v) for v in axis.get_view_interval()),
+        _view_interval(axis),
         scale=AxisScale.log(scale.base, scale.nonpositive),
         tick_space=int(axis.get_tick_space()),
     )
     majors = _in_view(axis.get_majorticklocs(), axis, scale)
-    if resolved.values != majors:
+    if ticks.values != majors:
         _reject(
             f"{source_id}: automatic log ticks differ from GSP-SCENE-030 "
-            f"({list(resolved.values)} vs Matplotlib {list(majors)})"
+            f"({list(ticks.values)} vs Matplotlib {list(majors)})"
         )
-    if minor_visible and resolved.minor_values != shown_minor:
+    if minor_visible and ticks.minor_values != shown_minor:
         _reject(
             f"{source_id}: log minor ticks differ from GSP-SCENE-030 (Matplotlib AutoLocator minors?)"
         )
@@ -914,33 +940,36 @@ def _static_locator(ax: Any) -> bool:
     """An axes_grid1 divider locator: its drawn box is imported as a static allocation."""
     import functools
 
-    from mpl_toolkits.axes_grid1.axes_divider import Divider
+    from importlib import import_module
 
-    from mpl_toolkits.axes_grid1.axes_size import AxesX, AxesY, Fixed, Scaled
+    divider = import_module("mpl_toolkits.axes_grid1.axes_divider")
+    sizes_module = import_module("mpl_toolkits.axes_grid1.axes_size")
 
     locator = ax.get_axes_locator()
     from types import MethodType
-    from mpl_toolkits.axes_grid1.axes_divider import (
-        AxesDivider,
-        SubplotDivider,
-        HBoxDivider,
-        VBoxDivider,
-    )
 
     if type(locator) is not functools.partial or type(locator.func) is not MethodType:
         return False
     owner = locator.func.__self__
     if not any(
         type(owner) is cls
-        for cls in (Divider, AxesDivider, SubplotDivider, HBoxDivider, VBoxDivider)
+        for cls in (
+            divider.Divider,
+            divider.AxesDivider,
+            divider.SubplotDivider,
+            divider.HBoxDivider,
+            divider.VBoxDivider,
+        )
     ):
         return False
     # Only static size arithmetic: label-driven sizes (make_axes_area_auto_adjustable)
     # and fixed-aspect axes (whose equal-size intent native reserves cannot keep) stay
     # refused.
-    sizes = [*owner.get_horizontal(), *owner.get_vertical()]
+    sizes = [*getattr(owner, "get_horizontal")(), *getattr(owner, "get_vertical")()]
     return ax.get_aspect() == "auto" and all(
-        type(size) in (AxesX, AxesY, Fixed, Scaled) for size in sizes
+        type(size)
+        in (sizes_module.AxesX, sizes_module.AxesY, sizes_module.Fixed, sizes_module.Scaled)
+        for size in sizes
     )
 
 
@@ -1105,8 +1134,8 @@ def _preflight(source: Any) -> Any:
             infrastructure |= {id(a) for a in _guide_artists(ax, visible_only=False)}
         for child in ax.get_children():
             if type(child) is AxesImage and child.get_visible():
-                if reason := image_alpha_refusal(child):
-                    _reject(f"{context}: {reason}")
+                if alpha_reason := image_alpha_refusal(child):
+                    _reject(f"{context}: {alpha_reason}")
             if id(child) not in infrastructure and type(child) not in (
                 PathCollection,
                 AxesImage,
@@ -1143,7 +1172,7 @@ def _preflight(source: Any) -> Any:
                 tuple(artist.get_position()) != (x, 1.0)
                 or not getattr(ax, "_autotitlepos", True)
                 or not np.isclose(
-                    ax.titleOffsetTrans.get_matrix()[1, 2],
+                    getattr(ax, "titleOffsetTrans").get_matrix()[1, 2],
                     matplotlib.rcParams["axes.titlepad"] * ax.figure.dpi / 72,
                 )
             ):
@@ -1334,7 +1363,10 @@ def _opposite_label_guide(
         not spine_only
         and ax.title.get_visible()
         and ax.title.get_text()
-        and (not getattr(ax, "_autotitlepos", True) or ax.titleOffsetTrans.get_matrix()[1, 2] < 0)
+        and (
+            not getattr(ax, "_autotitlepos", True)
+            or getattr(ax, "titleOffsetTrans").get_matrix()[1, 2] < 0
+        )
     ):
         _reject(f"{guide.id}: split axis labels with manual title placement are unsupported")
     sizes = axis_style_sizes(ax, axis.axis_name, dpi, spine=spine)
@@ -1970,7 +2002,15 @@ def _allocations(
         tracks[offset] = list(zip(starts, ends))
         return list(zip(boundaries, np.diff(boundaries))), assignments
 
-    def from_grid() -> tuple[list, dict, list, dict] | None:
+    def from_grid() -> (
+        tuple[
+            list[tuple[float, float]],
+            dict[str, tuple[int, int]],
+            list[tuple[float, float]],
+            dict[str, tuple[int, int]],
+        ]
+        | None
+    ):
         """Cells of one shared top-level GridSpec, verified against the axes bounds."""
         grids = [axis.grid for axis in axes]
         if any(g is None for g in grids) or len({(g[0], g[3], g[4]) for g in grids}) != 1:
@@ -2443,7 +2483,7 @@ def _compile_stock(
     visual_id: str,
     positions: Any,
     colors: Any,
-) -> Any:
+) -> StockMarkerBatchV1:
     from gsp.protocol import StockMarkerBatchV1, StockMarkerProfile, StockMarkerStyleV1
 
     paint = artist.stock_paint
@@ -2595,11 +2635,7 @@ def _mesh_with_outline(
     )
 
 
-def _compile_visuals(
-    snapshot: Any, axis: Any, artist: Any
-) -> tuple[
-    PointVisual | MarkerVisual | ImageVisual | PathVisual | TextVisual | PrimitiveVisual, ...
-]:
+def _compile_visuals(snapshot: Any, axis: Any, artist: Any) -> tuple[_Visual, ...]:
     if artist.kind == "text":
         return (_compile_text(snapshot, axis, artist),)
     """Compile one artist in its own painter order: a line before its markers."""
@@ -2755,7 +2791,7 @@ def _compile_visuals(
         visuals += contour_paths("", colors, dashes, list(range(len(artist.path_lengths))))
         return tuple(visuals)
     if artist.kind in ("line", "segments", "outline"):
-        markers = ()
+        markers: tuple[PointVisual | MarkerVisual | StockMarkerBatchV1, ...] = ()
         if artist.stock_paint is not None:
             markers = (
                 _compile_stock(
@@ -2999,6 +3035,13 @@ def _line_strokes(
         for index, runs in enumerate(groups):
             whole = len(runs) == count
             run_widths = None if widths is None else widths[runs]
+            run_encoding = None if colors is not None else encoding
+            if colors is None and not whole:
+                if encoding is None:
+                    _reject("missing scalar encoding for stroke runs")
+                run_encoding = replace(
+                    encoding, values=_frozen(np.asarray(encoding.values)[runs], np.float64)
+                )
             visuals.append(
                 PathVisual(
                     f"{visual_id}{suffix}" if len(groups) == 1 else f"{visual_id}{suffix}:{index}",
@@ -3024,16 +3067,7 @@ def _line_strokes(
                     coordinate_space=CoordinateSpace.DATA,
                     coordinate_mapping=artist.coordinate_mapping,
                     infinite_line=artist.infinite_line,
-                    color_encoding=None
-                    if colors is not None
-                    else (
-                        encoding
-                        if whole
-                        else replace(
-                            encoding,
-                            values=_frozen(np.asarray(encoding.values)[runs], np.float64),
-                        )
-                    ),
+                    color_encoding=run_encoding,
                     dash=_stroke_dash(dashes[runs[0]], snapshot.dpi),
                 )
             )
@@ -3061,7 +3095,8 @@ def _image_interpolation(artist: Any) -> ImageInterpolation:
 
 
 def _color_scale(axis: Any, artist: Any) -> ColorScale:
-    return replace(artist.color_scale, id=_scale_id(axis))
+    scale: ColorScale = artist.color_scale
+    return replace(scale, id=_scale_id(axis))
 
 
 def _static_view_fields(ax: Any, axis: Any) -> dict[str, Any] | None:
@@ -3082,7 +3117,7 @@ _STATIC_CAPS = {"butt": StrokeCap.BUTT, "projecting": StrokeCap.SQUARE, "round":
 
 def _static_guide_visuals(
     ax: Any, axis: Any, dpi: float, report: list[SemanticDiagnostic]
-) -> tuple[tuple[float, Any, ClipScope], ...]:
+) -> tuple[tuple[float, _Visual, ClipScope], ...]:
     """Curved guides recorded from Matplotlib's own draw, with their painter zorder."""
     from .patches import fill_triangles
     from .static_xform import STATIC_GUIDE, GuidePath, GuideText, record_guides
@@ -3091,7 +3126,7 @@ def _static_guide_visuals(
     items, reasons = record_guides(ax, frame, dpi)
     if reasons:
         _reject(f"{STATIC_GUIDE}: {axis.id}: {'; '.join(reasons)}")
-    out: list[tuple[float, Any, ClipScope]] = []
+    out: list[tuple[float, _Visual, ClipScope]] = []
     counts = {"paths": 0, "fills": 0, "texts": 0}
     for index, (zorder, item) in enumerate(items):
         base = f"mpl:static:{axis.source_index}:{index}"
@@ -3212,7 +3247,7 @@ def _polar_view_diagnostic(axis: Any) -> SemanticDiagnostic:
 
 
 def _polar_data_strokes(
-    group: list[Any], produced: list[Any], report: list[SemanticDiagnostic]
+    group: Sequence[ArtistSnapshot], produced: Sequence[_Visual], report: list[SemanticDiagnostic]
 ) -> set[str]:
     """Ids of the strokes Matplotlib curves between vertices (``interpolation=DATA``)."""
     curved = [a for a in group if a.interpolation_steps > 1]
@@ -3267,8 +3302,10 @@ def _polar_grid_order(axis: Any, drawn: list[Any], guide: Any) -> list[SemanticD
 
 
 def _static_paint_order(
-    compiled: list[Any], drawn: list[Any], guides: tuple[tuple[float, Any, ClipScope], ...]
-) -> list[tuple[Any, ClipScope | None]]:
+    compiled: Sequence[_Visual],
+    drawn: Sequence[ArtistSnapshot],
+    guides: tuple[tuple[float, _Visual, ClipScope], ...],
+) -> list[tuple[_Visual, ClipScope | None]]:
     """Merge recorded guides into the data painter order as Matplotlib sorts them.
 
     Axes.draw sorts its children by zorder, stably, with data artists before the axis
@@ -3276,13 +3313,15 @@ def _static_paint_order(
     """
     zorders = {f"mpl:{a.id}": float(a.zorder) for a in drawn}
 
-    def data_z(visual: Any) -> float:
+    def data_z(visual: _Visual) -> float:
         for prefix, z in zorders.items():
             if visual.id == prefix or visual.id.startswith(prefix + ":"):
                 return z
         return math.inf  # pragma: no cover - every compiled visual comes from a drawn artist
 
-    entries = [((data_z(v), 0, i), v, None) for i, v in enumerate(compiled)]
+    entries: list[tuple[tuple[float, int, int], _Visual, ClipScope | None]] = [
+        ((data_z(v), 0, i), v, None) for i, v in enumerate(compiled)
+    ]
     entries += [((z, 1, i), v, clip) for i, (z, v, clip) in enumerate(guides)]
     return [(v, clip) for _, v, clip in sorted(entries, key=lambda e: e[0])]
 
@@ -3324,17 +3363,19 @@ def compile_figure(source: Any) -> CompiledFigure:
     from .colorbars import colorbar_axes
     from .date_ticks import is_date_axis, preserve_date_formatters
 
-    date_formatters = []
+    date_formatters: list[Formatter | Locator] = []
     colorbars = colorbar_axes(source)
     for index, ax in enumerate(source.axes):
         if type(ax) is not Axes or id(ax) in colorbars:
             continue
         secondary = secondary_axis_ids(ax)
         for owner in [ax, *(child for child in ax.child_axes if id(child) in secondary)]:
-            for axis in (owner.xaxis, owner.yaxis):
-                _check_tick_callbacks(axis, f"axes:{index}:{axis.axis_name}")
-                if is_date_axis(axis):
-                    date_formatters.extend((axis.get_major_formatter(), axis.get_major_locator()))
+            for mpl_axis in (owner.xaxis, owner.yaxis):
+                _check_tick_callbacks(mpl_axis, f"axes:{index}:{mpl_axis.axis_name}")
+                if is_date_axis(mpl_axis):
+                    date_formatters.extend(
+                        (mpl_axis.get_major_formatter(), mpl_axis.get_major_locator())
+                    )
     with preserve_date_formatters(date_formatters), source_transaction(source) as canvas:
         axes2 = _preflight(source)
         from .static_xform import static_transform_name
@@ -3473,6 +3514,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                 # GSP reports any device-specific sample-count adaptation.
                 panels.append(Panel(panel_id, msaa_samples=4))
                 placements.append(PanelPlacement(panel_id, NormalizedRenderTargetRect(*allocation)))
+            fields = None
             if axis.polar is not None:
                 from .polar import view_fields as polar_view_fields
 
@@ -3545,7 +3587,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                     )
                 )
             ordered = sorted(axis.artists, key=lambda a: a.draw_index)
-            compiled: list[Any] = []
+            compiled: list[_Visual] = []
             # ARCH-POLAR-1 P7: strokes Matplotlib curves between vertices (DATA).
             data_interpolated: set[str] = set()
             # Source draw_index span of the group behind each compiled visual (GSP-SCENE-037).
@@ -3767,7 +3809,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                 ax.axison
                 and ax.get_frame_on()
                 and ax.patch.get_visible()
-                and float(ax.patch.get_facecolor()[3]) > 0.0
+                and float(getattr(ax.patch, "get_facecolor")()[3]) > 0.0
             ):
                 # The shared plot face cannot cover artists from an earlier Axes.
                 twins.check_face(ax)
@@ -3779,7 +3821,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         axis.id,
                     )
                 )
-            painted: list[tuple[Any, ClipScope | None]] = [(v, None) for v in compiled]
+            painted: list[tuple[_Visual, ClipScope | None]] = [(v, None) for v in compiled]
             if curved:
                 guides_z = _static_guide_visuals(ax, axis, snapshot.dpi, report)
                 painted = _static_paint_order(compiled, drawn, guides_z)
@@ -3802,11 +3844,9 @@ def compile_figure(source: Any) -> CompiledFigure:
                         if visual.id in panel_clipped
                         else ClipScope.PLOT,
                         **twins.binding(ax, visual),
-                        **(
-                            {"interpolation": Interpolation.DATA}
-                            if visual.id in data_interpolated
-                            else {}
-                        ),
+                        interpolation=Interpolation.DATA
+                        if visual.id in data_interpolated
+                        else Interpolation.CHORD,
                     )
                 )
                 twins.order(ax, len(attachments) - 1, order)
@@ -4088,7 +4128,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                         )
             elif axis.colorbar is not None or any(
                 _text(t, f"{axis.id}:title")
-                for t in (ax.title, ax._left_title, ax._right_title)  # noqa: SLF001
+                for t in (ax.title, getattr(ax, "_left_title"), getattr(ax, "_right_title"))  # noqa: SLF001
             ):
                 twins.refuse_decoration(ax, "a colorbar or title on a twin axes")
             if axis.colorbar is not None:
@@ -4104,6 +4144,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                     high = ends.side in (ColorbarExtend.MAX, ColorbarExtend.BOTH)
                     interior = slice(int(low), -1 if high else None)
                     reps = linked_artist.contour_values
+                    if reps is None or linked_artist.contour_boundaries is None:
+                        _reject(f"{axis.id}: missing contour band data")
                     bands = ContourBands(
                         f"mpl:bands:{axis.source_index}",
                         linked_artist.contour_boundaries[interior],
@@ -4179,31 +4221,31 @@ def compile_figure(source: Any) -> CompiledFigure:
                         axis.id,
                     )
                 )
-            for suffix, artist, alignment in (
+            for suffix, title_artist, alignment in (
                 ("", ax.title, TitleAlignment.CENTER),
                 (":left", getattr(ax, "_left_title"), TitleAlignment.LEFT),
                 (":right", getattr(ax, "_right_title"), TitleAlignment.RIGHT),
             ):
-                title = _text(artist, f"{axis.id}:title{suffix}", size_key="axes.titlesize")
+                title = _text(title_artist, f"{axis.id}:title{suffix}", size_key="axes.titlesize")
                 if "\r" in title:
                     _reject(f"{axis.id}:title: carriage returns in axes titles are unsupported")
                 if "\n" in title:
                     # GSP-SCENE-022 lines: 1.2 x font size, each aligned like the title.
                     # Text has no public multialignment getter; None follows the alignment.
-                    multialign = getattr(artist, "_multialignment", None)
+                    multialign = getattr(title_artist, "_multialignment", None)
                     # Matplotlib 3.11 'normal' spacing is the font's line height (about
                     # 1.22 x size for DejaVu Sans): within 0.4 px per line of 1.2 x size.
-                    if artist.get_linespacing() not in ("normal", 1.2):
+                    if title_artist.get_linespacing() not in ("normal", 1.2):
                         _reject(f"{axis.id}:title: multi-line titles need default linespacing")
-                    if multialign not in (None, artist.get_horizontalalignment()):
+                    if multialign not in (None, title_artist.get_horizontalalignment()):
                         _reject(
                             f"{axis.id}:title: realigned multi-line title lines are unsupported"
                         )
                     if any(not line.strip() for line in title.split("\n")):
                         _reject(f"{axis.id}:title: blank multi-line title lines are unsupported")
                 if title:
-                    size_px = _font_px(artist, "axes.titlesize", snapshot.dpi)
-                    color = title_rgba(artist)
+                    size_px = _font_px(title_artist, "axes.titlesize", snapshot.dpi)
+                    color = title_rgba(title_artist)
                     titles.append(
                         PanelTextGuide(
                             f"mpl:title:{axis.source_index}{suffix}",
@@ -4211,16 +4253,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                             PanelTextRole.TITLE,
                             title,
                             alignment=alignment,
-                            markup=_markup(artist, f"{axis.id}:title{suffix}"),
-                            **(
-                                {}
-                                if size_px is None and color is None
-                                else {
-                                    "style": PanelTextGuideStyle(
-                                        title_font_size_px=size_px, title_rgba=color
-                                    )
-                                }
-                            ),
+                            markup=_markup(title_artist, f"{axis.id}:title{suffix}"),
+                            style=PanelTextGuideStyle(title_font_size_px=size_px, title_rgba=color),
                         )
                     )
         attachments = twins.finish(attachments)
@@ -4262,7 +4296,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                     "figure",
                 )
             )
-        aligned_grids = ()
+        aligned_grids: tuple[AlignedPanelGridV1, ...] = ()
         if source_grids:
             datalim = [
                 view.id
@@ -4379,10 +4413,11 @@ def compile_figure(source: Any) -> CompiledFigure:
             )
             if slots > _GRID_VISUAL_BUDGET:
                 _reject(f"panel grid needs {slots} visual slots, budget is {_GRID_VISUAL_BUDGET}")
+        layout: PlotTrackLayoutV1 | ExplicitPanelLayoutV1
         if shape:
             if figure_title is None:
                 _reject("plot tracks require a plain centered title")
-            font_px = float(source._suptitle.get_fontsize()) * snapshot.dpi / 72
+            font_px = float(getattr(source, "_suptitle").get_fontsize()) * snapshot.dpi / 72
             guide = figure_title.guide
             figure_title = replace(
                 figure_title, guide=replace(guide, style=replace(guide.style, font_size_px=font_px))

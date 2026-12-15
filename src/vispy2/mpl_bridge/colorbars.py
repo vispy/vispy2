@@ -9,7 +9,7 @@ import numpy as np
 from .label_position import guide_label_position, colorbar_title_direction
 
 if TYPE_CHECKING:
-    from gsp.protocol import ColorScale
+    from gsp.protocol import ColorScale, ContourBands
 
 # Children of a stock colorbar axes; anything else (lines, texts) is refused.
 _COLORBAR_CHILD_TYPES = frozenset(
@@ -51,7 +51,7 @@ def _extension_reasons(bar: Any) -> list[str]:
         [i for i, shown in enumerate((lower, upper)) if shown], patches, strict=True
     ):
         tip = end + (1 if end else -1) * lengths[end]
-        points = (
+        points = np.asarray(
             [[0, end], [0, tip], [1, tip], [1, end]]
             if bar.extendrect
             else [[0, end], [0.5, tip], [1, end]]
@@ -138,7 +138,7 @@ def _guide_geometry(bar: Any) -> dict[str, Any]:
     )
 
 
-def _explicit_bands(bar: Any):
+def _explicit_bands(bar: Any) -> ContourBands | None:
     """Snapshot the resolved guide-only intervals of a continuous mappable."""
     from matplotlib.colors import Normalize, LogNorm
     from matplotlib.contour import ContourSet
@@ -175,7 +175,7 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     side = colorbar.ticklocation
     vertical = colorbar.orientation == "vertical"
     short_axis = cax.xaxis if vertical else cax.yaxis
-    if axis.get_ticks_position() != side or axis.get_label_position() != side:
+    if getattr(axis, "get_ticks_position")() != side or axis.get_label_position() != side:
         reasons.append("colorbar ticks and label must face the placement side")
     from matplotlib.colors import BoundaryNorm, LogNorm
     from matplotlib.contour import ContourSet
@@ -186,8 +186,10 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     reasons += _extension_reasons(colorbar)
     if contour:
         if not (
-            np.array_equal(colorbar.boundaries, artist._levels)
-            and np.array_equal(colorbar.values, artist.cvalues)
+            colorbar.boundaries is not None
+            and np.array_equal(colorbar.boundaries, getattr(artist, "_levels"))
+            and colorbar.values is not None
+            and np.array_equal(colorbar.values, getattr(artist, "cvalues"))
         ):
             reasons.append("colorbar intervals differ from the contour source")
     explicit = None
@@ -196,14 +198,15 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     except ValueError as exc:
         reasons.append(str(exc))
     if type(colorbar.norm) is LogNorm and explicit is None:
-        if axis.get_scale() != "log" or colorbar.vmin <= 0:
+        if axis.get_scale() != "log" or getattr(colorbar, "vmin") <= 0:
             reasons.append("LogNorm guide requires a positive logarithmic axis")
     elif (contour or bins or explicit is not None) and colorbar.spacing == "uniform":
         edges = (
             explicit.edges
             if explicit is not None
             else np.asarray(
-                artist.levels if contour else colorbar.norm.boundaries, dtype=np.float64
+                getattr(artist, "levels") if contour else getattr(colorbar.norm, "boundaries"),
+                dtype=np.float64,
             )
         )
         # Uniform source guides interpolate data positions between equally spaced edges.
@@ -233,7 +236,7 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     if any(
         type(child).__name__ not in _COLORBAR_CHILD_TYPES
         for child in cax.get_children()
-        if child not in colorbar._extend_patches
+        if child not in getattr(colorbar, "_extend_patches")
     ):
         reasons.append("extra artists on the colorbar axes are unsupported")
     if cax.texts or cax.get_title() or short_axis.label.get_text():
@@ -422,8 +425,8 @@ def check_scalar_mapping(
                 return ["source BoundaryNorm differs from emitted palette rows"]
             continue
         if isinstance(scale.normalize, LogNormalize):
-            norm = scale.normalize
-            bad = (chunk <= 0) & (not norm.clip)
+            log_norm = scale.normalize
+            bad = (chunk <= 0) & (not log_norm.clip)
             if not np.array_equal(np.ma.getmaskarray(artist.norm(original)), bad):
                 return ["logarithmic source validity differs at scalar precision"]
             if not np.allclose(
@@ -433,10 +436,11 @@ def check_scalar_mapping(
             u = u[~bad]
             chunk = chunk[~bad]
             original = original[~bad]
-            low, high = np.log10(norm.vmin), np.log10(norm.vmax)
-            v = (np.log10(np.where(chunk > 0, chunk, norm.vmin)) - low) / (high - low)
-            if not norm.clip and (
-                np.any((chunk < norm.vmin) != (u < 0)) or np.any((chunk > norm.vmax) != (u > 1))
+            low, high = np.log10(log_norm.vmin), np.log10(log_norm.vmax)
+            v = (np.log10(np.where(chunk > 0, chunk, log_norm.vmin)) - low) / (high - low)
+            if not log_norm.clip and (
+                np.any((chunk < log_norm.vmin) != (u < 0))
+                or np.any((chunk > log_norm.vmax) != (u > 1))
             ):
                 return ["logarithmic source rounds an exterior sample onto an endpoint"]
         else:
@@ -494,7 +498,7 @@ def mesh_scalar_values(
     if type(artist) is TriMesh:
         # Gouraud tripcolor has one input per point. Masking removes whole
         # triangles, not points, and the same point may appear many times.
-        tri = artist._triangulation
+        tri = getattr(artist, "_triangulation")
         reasons, values = scalar_values(artist, len(tri.x))
         if reasons:
             return reasons, None
@@ -502,7 +506,7 @@ def mesh_scalar_values(
     elif type(artist) is PolyCollection:
         # Flat tripcolor has already averaged point data and removed masked faces.
         paths = artist.get_paths()
-        if any(len(path.vertices) != 4 for path in paths):
+        if any(len(np.asarray(path.vertices)) != 4 for path in paths):
             return ["colour-scaled polygons must be flat triangles"], None
         reasons, values = scalar_values(artist, len(paths))
         if reasons:
@@ -581,7 +585,7 @@ def _readings(colorbar: Any) -> tuple[list[str], dict[str, Any]]:
 
     axis = colorbar.long_axis
     reasons = []
-    readings = {}
+    readings: dict[str, object] = {}
     try:
         readings["label"], readings["label_markup"] = source_text(axis.label, "colorbar label")
     except MathTextImportError as exc:

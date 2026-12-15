@@ -64,9 +64,9 @@ def legend_record(
         return [f"legend subclass {type(legend).__name__} is unsupported"], None
     reasons: list[str] = []
     px = float(fig.dpi) / 72.0
-    if legend._bbox_to_anchor is not None:
+    if getattr(legend, "_bbox_to_anchor") is not None:
         reasons.append("legend bbox_to_anchor is unsupported")
-    if legend._mode is not None:
+    if getattr(legend, "_mode") is not None:
         reasons.append("legend mode='expand' is unsupported")
     if legend.shadow:
         reasons.append("legend shadows are unsupported")
@@ -74,7 +74,7 @@ def legend_record(
         reasons.append("legend markerfirst=False is unsupported")
     if getattr(legend, "_outside_loc", None):
         reasons.append("legend 'outside' locations are unsupported")
-    if legend._alignment != "center":
+    if getattr(legend, "_alignment") != "center":
         reasons.append("legend title alignment other than center is unsupported")
     if legend.get_draggable():
         reasons.append("draggable legends are unsupported")
@@ -93,8 +93,8 @@ def legend_record(
         colors.add(_rgba_key(title_text.get_color(), title_text.get_alpha()))
     if len(colors) > 1:
         reasons.append("legend text colours must all match")
-    font_px = float(legend._fontsize) * px
-    if any(abs(text.get_fontsize() * px - font_px) > 1e-6 for text in texts):
+    font_px = float(getattr(legend, "_fontsize")) * px
+    if any(abs(float(text.get_fontsize()) * px - font_px) > 1e-6 for text in texts):
         reasons.append("legend labels must share the legend font size")
 
     handles, source_labels = ax.get_legend_handles_labels()
@@ -161,7 +161,7 @@ def legend_record(
             "handle_height_px": legend.handleheight * font_px,
             "handle_text_pad_px": legend.handletextpad * font_px,
             "border_axes_pad_px": legend.borderaxespad * font_px,
-            "columns": int(legend._ncols),
+            "columns": int(getattr(legend, "_ncols")),
             "column_spacing_px": legend.columnspacing * font_px,
         },
     }
@@ -205,7 +205,7 @@ def _location(legend: Any, ax: Any, px: float, reasons: list[str]) -> str | None
         return _LOCATIONS[loc]
     # Matplotlib already chose a location when it drew; find which named one it was.
     box = legend.get_window_extent()
-    pad = legend.borderaxespad * float(legend._fontsize) * px
+    pad = legend.borderaxespad * float(getattr(legend, "_fontsize")) * px
     parent = ax.bbox
     for code in _LOCATIONS:
         fx, fy = _FRACTIONS[code]
@@ -218,7 +218,7 @@ def _location(legend: Any, ax: Any, px: float, reasons: list[str]) -> str | None
 
 
 def _plain(text: Any, what: str, reasons: list[str]) -> str:
-    value = text.get_text()
+    value: str = text.get_text()
     if "\n" in value:
         reasons.append(f"multi-line {what} is unsupported")
     if text.get_rotation() != 0:
@@ -312,15 +312,17 @@ def _line_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> dict[
     dash = None
     if stroked:
         # GSP-VIS-022: the handle repeats the line's resolved dash from its left end.
-        found, dash = dashes.resolve(*drawn._dash_pattern)  # noqa: SLF001 - resolved pattern
+        found, resolved_dash = dashes.resolve(*drawn._dash_pattern)  # noqa: SLF001 - resolved pattern
         if found:
             reasons += [f"{where}: {reason}" for reason in found]
             return None
-        if dash is not None and drawn.get_gapcolor() is not None:
+        if resolved_dash is not None and drawn.get_gapcolor() is not None:
             reasons.append(f"{where}: gap-coloured dashed handles are unsupported")
             return None
-        if dash == dashes.INVISIBLE:
-            stroked, dash = False, None  # Zero-length dashes paint nothing.
+        if resolved_dash == dashes.INVISIBLE:
+            stroked = False  # Zero-length dashes paint nothing.
+        else:
+            dash = resolved_dash
     # A legend line handle has constant y (HandlerLine2D), so every step drawstyle
     # paints exactly the default straight segment; anything else stays refused.
     if drawn.get_drawstyle() not in ("default", "steps", "steps-pre", "steps-mid", "steps-post"):

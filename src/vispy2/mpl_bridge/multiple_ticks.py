@@ -49,11 +49,16 @@ def _shadowed(obj: Any) -> bool:
 def _stock_multiple(locator: Any) -> bool:
     from matplotlib.ticker import MultipleLocator, _Edge_integer
 
+    if type(locator) is not MultipleLocator or not set(vars(locator)) <= {
+        "_edge",
+        "_offset",
+        "axis",
+    }:
+        return False
+    edge = getattr(locator, "_edge")
     return (
-        type(locator) is MultipleLocator
-        and set(vars(locator)) <= {"_edge", "_offset", "axis"}
-        and type(locator._edge) is _Edge_integer  # noqa: SLF001
-        and locator._edge._offset == 0  # noqa: SLF001 - MultipleLocator uses edge offset 0
+        type(edge) is _Edge_integer
+        and getattr(edge, "_offset") == 0  # MultipleLocator uses edge offset 0
         and not _shadowed(locator)
     )
 
@@ -86,7 +91,7 @@ def label_format(formatter: Any, source_id: str) -> TickLabelFormat | None:
             "_is_latex",
         }:
             return None
-        if formatter._is_latex or matplotlib.rcParams["text.usetex"]:  # noqa: SLF001
+        if getattr(formatter, "_is_latex") or matplotlib.rcParams["text.usetex"]:
             raise MultipleTicksRefused(f"{source_id}: LaTeX percent labels are unsupported")
         decimals = formatter.decimals
         if decimals is not None and (
@@ -145,9 +150,9 @@ def multiple_tick_spec(axis: Any, source_id: str) -> TickSpec:
     minor_locator = axis.get_minor_locator()
     minor_base = None
     if type(minor_locator) is MultipleLocator:
-        if not _stock_multiple(minor_locator) or minor_locator._offset != 0:  # noqa: SLF001
+        if not _stock_multiple(minor_locator) or getattr(minor_locator, "_offset") != 0:
             raise MultipleTicksRefused(f"{source_id}: offset or custom minor MultipleLocator")
-        minor_base = float(minor_locator._edge.step)  # noqa: SLF001
+        minor_base = float(getattr(minor_locator, "_edge").step)
     elif type(minor_locator) is not NullLocator:
         raise MultipleTicksRefused(
             f"{source_id}: MultipleLocator majors take no minors or MultipleLocator minors"

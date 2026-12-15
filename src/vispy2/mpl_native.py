@@ -26,7 +26,9 @@ from .mpl_bridge.semantic import CompiledFigure, SemanticImportError, compile_fi
 from .mpl_bridge.source import source_transaction
 
 if TYPE_CHECKING:
-    from gsp import PathRenderingOptions
+    from gsp import PathRenderingOptions, Scene
+    from gsp.protocol import CapabilitySnapshot
+    from .mpl_bridge._figure_capture import _Owner, _Publication
 
 __all__ = ["FigureCanvas", "FigureManager", "configure"]
 _BACKEND_NAME = "module://vispy2.mpl_native"
@@ -95,8 +97,8 @@ class FigureCanvasNative(FigureCanvasBase):
         self._owner = get_ident()
         self._creator = current_thread()
         self._pid = getpid()
-        self._composition_owner: Any = None
-        self._composition: Any = None
+        self._composition_owner: _Owner | None = None
+        self._composition: _Publication | None = None
         self._composition_quarantined = False
         self._session: Any = None
         self._compiled: CompiledFigure | None = None
@@ -504,7 +506,7 @@ class FigureCanvasNative(FigureCanvasBase):
             or self._composition_quarantined
             or (
                 self._composition_owner is not None
-                and not self.figure._localaxes
+                and not getattr(self.figure, "_localaxes")
                 and (self.figure.texts or self.figure.images)
             )
         ):
@@ -523,7 +525,7 @@ class FigureCanvasNative(FigureCanvasBase):
         if self._composition is not None or (
             self._composition_owner is not None
             and self._compiled is None
-            and not self.figure._localaxes
+            and not getattr(self.figure, "_localaxes")
             and (self.figure.texts or self.figure.images)
         ):
             from .mpl_bridge import _figure_capture
@@ -638,7 +640,8 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
     layout = scene.panel_layout
     if isinstance(layout, PlotTrackLayoutV1):
         try:
-            require_plot_track_support(scene, host.capabilities)
+            check_support: Callable[[Scene, CapabilitySnapshot], None] = require_plot_track_support
+            check_support(scene, host.capabilities)
         except (ValueError, TypeError) as error:
             raise SemanticImportError(str(error)) from error
         return compiled

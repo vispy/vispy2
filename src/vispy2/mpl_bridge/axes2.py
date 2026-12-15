@@ -152,8 +152,8 @@ class ConverterRecognition:
 def _call(function: Callable[[Any], Any], values: np.ndarray) -> np.ndarray:
     with np.errstate(all="ignore"), warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        out = function(np.array(values, dtype=np.float64))
-    out = np.asarray(out, dtype=np.float64)
+        result = function(np.array(values, dtype=np.float64))
+    out = np.asarray(result, dtype=np.float64)
     if out.shape != values.shape:
         out = np.broadcast_to(out, values.shape).astype(np.float64)
     return out
@@ -718,11 +718,11 @@ def secondary_log_ticks(record: SecondaryRecord, mpl_axis: Any, source_id: str) 
     locator, formatter = mpl_axis.get_major_locator(), mpl_axis.get_major_formatter()
     stock = (
         type(locator) is LogLocator
-        and float(locator._base) == 10.0  # noqa: SLF001
-        and np.array_equal(np.asarray(locator._subs, dtype=float), [1.0])  # noqa: SLF001
-        and locator.numticks == "auto"
+        and float(getattr(locator, "_base")) == 10.0  # noqa: SLF001
+        and np.array_equal(np.asarray(getattr(locator, "_subs"), dtype=float), [1.0])  # noqa: SLF001
+        and getattr(locator, "numticks") == "auto"
         and type(formatter) is LogFormatterSciNotation
-        and float(formatter._base) == 10.0  # noqa: SLF001
+        and float(getattr(formatter, "_base")) == 10.0  # noqa: SLF001
     )
     if not stock:
         _refuse(
@@ -789,7 +789,7 @@ def unoccupied_spines(
             if (
                 not spine.get_visible()
                 or spine.get_linewidth() <= 0
-                or spine.get_edgecolor()[3] <= 0
+                or getattr(spine, "get_edgecolor")()[3] <= 0
                 or spine.get_linestyle() in (None, "None", "none", " ", "")
             ):
                 continue

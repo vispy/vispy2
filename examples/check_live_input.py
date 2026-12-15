@@ -88,7 +88,8 @@ def check() -> None:
             if mixed:
                 window_width, window_height = 960, 720
                 assert dvz.dvz_view_emit_resize(renderer.live_view, 960, 720, 960, 720, 1, 1) == 0
-                # The engine updates native layout after dispatching resize callbacks.
+                # Navigation consumes the resized layout after a native frame solves it.
+                renderer.show(frame_count=1)
                 emit("MOVE", 10, 10)
                 assert nav2d.panel_rect.width > 400, nav2d.panel_rect
                 assert nav3d is not None

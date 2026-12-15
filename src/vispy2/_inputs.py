@@ -261,6 +261,23 @@ def _colors(
     return np.ascontiguousarray(array.astype(np.float32))
 
 
+def _fill_colors(
+    value: npt.ArrayLike | None, count_: int, alpha: float
+) -> npt.NDArray[np.uint8] | npt.NDArray[np.float32]:
+    """Apply the same opacity multiplier as scalar color mapping to direct RGBA."""
+    alpha = float(alpha)
+    if not np.isfinite(alpha) or not 0 <= alpha <= 1:
+        raise ValueError("alpha must be finite and in [0, 1]")
+    colors = _colors(value, count_)
+    if alpha == 1:
+        return colors
+    # _colors can return the caller's contiguous array.
+    result = colors.copy()
+    opacity = colors[:, 3] * alpha
+    result[:, 3] = np.rint(opacity) if colors.dtype == np.uint8 else opacity
+    return result
+
+
 def _mesh_color_mode(value: str | MeshColorMode | None) -> MeshColorMode | None:
     if value is None or isinstance(value, MeshColorMode):
         return value

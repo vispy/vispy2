@@ -34,6 +34,28 @@ import vispy2 as vp
 import vispy2.session as session_module
 
 
+@pytest.mark.parametrize("kind", ["scatter", "markers"])
+@pytest.mark.parametrize("dtype,opacity", [(np.uint8, 255), (np.float32, 0.75)])
+def test_direct_color_alpha_preserves_input(kind: str, dtype: Any, opacity: float) -> None:
+    _, axes = vp.subplots()
+    colors = np.array([[1, 0, 0, opacity], [0, 1, 0, 0]], dtype=dtype)
+    colors.setflags(write=False)
+    visual = getattr(axes, kind)([0, 1], [1, 0], color=colors, alpha=0.5)
+    result = visual.colors if kind == "scatter" else visual.fill_colors
+    assert result.dtype == colors.dtype
+    np.testing.assert_array_equal(result[:, :3], colors[:, :3])
+    np.testing.assert_array_equal(result[:, 3], [128 if dtype == np.uint8 else 0.375, 0])
+    assert colors[0, 3] == opacity
+
+
+@pytest.mark.parametrize("alpha", [-0.1, 1.1, np.nan, np.inf])
+def test_invalid_direct_alpha_leaves_axes_empty(alpha: float) -> None:
+    _, axes = vp.subplots()
+    with pytest.raises(ValueError, match="alpha"):
+        axes.scatter([0], [1], alpha=alpha)
+    assert not axes.visuals
+
+
 def test_subplots_emits_backend_neutral_scene_records() -> None:
     figure, axes = vp.subplots()
     axes.set_xlim(-2.0, 2.0)

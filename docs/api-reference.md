@@ -142,6 +142,8 @@ Accepts separate `x`, `y` values or one `(N, 2)` positions array. `c` takes prec
 `color`; `size` takes precedence over `s`. Color may be RGBA or scalar values paired with
 `color_scale`, or with `cmap` plus `clim`.
 
+For both `scatter` and `markers`, `alpha` multiplies the opacity of each point or marker fill, including any opacity already in the RGBA colors. Use a finite value between 0 and 1. Marker strokes keep their own color and opacity.
+
 `markers` uses the same position and scalar-color conventions and adds `shape="disc"`,
 `fill_color`, `angle=0.0`, `stroke_color`, and `stroke_width=0.0`. Shapes, angles, and sizes may
 be scalar or per item.

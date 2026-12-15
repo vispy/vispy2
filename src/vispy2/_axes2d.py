@@ -78,6 +78,7 @@ from ._inputs import (
     _colormap,
     _colormap_id,
     _colors,
+    _fill_colors,
     _coordinate_space,
     _explicit_tick_spec,
     _faces,
@@ -420,7 +421,11 @@ class Axes:
                 clim=clim,
                 alpha=alpha,
             )
-            colors = None if encoding is not None else _colors(color_value, positions.shape[0])
+            colors = (
+                None
+                if encoding is not None
+                else _fill_colors(color_value, positions.shape[0], alpha)
+            )
             sizes = _sizes(size if size is not None else s, positions.shape[0])
             visual = PointVisual(
                 id=id or _visual_id("points"),
@@ -663,7 +668,11 @@ class Axes:
                 clim=clim,
                 alpha=alpha,
             )
-            fill_colors = None if encoding is not None else _colors(color_value, positions.shape[0])
+            fill_colors = (
+                None
+                if encoding is not None
+                else _fill_colors(color_value, positions.shape[0], alpha)
+            )
             sizes = _sizes(size if size is not None else s, positions.shape[0])
             visual = MarkerVisual(
                 id=id or _visual_id("markers"),

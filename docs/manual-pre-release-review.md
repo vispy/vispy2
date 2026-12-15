@@ -719,10 +719,10 @@ print("session context exited")
 Expected:
 
 - VisPy2 owns semantic state;
-- the caller owns the session lifetime;
+- the caller owns the lifetime of explicitly opened sessions;
 - the adapter owns native resources and releases them on context exit;
-- `Figure.show()` is the simple blocking Matplotlib path, while explicit sessions support
-  capabilities, queries, controlled display lifetime, and Datoviz.
+- `Figure.show()` defaults to Datoviz and `Figure.savefig()` defaults to Matplotlib.
+  Both accept `backend=`. Explicit sessions support queries and non-blocking display.
 
 Review:
 

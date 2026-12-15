@@ -40,6 +40,8 @@ def require_session(
             return open_session(backend, require=require)
         return open_session(backend, require=require, path_rendering=path_rendering)
     except BackendError as exc:
+        if extra not in {"matplotlib", "datoviz"}:
+            raise
         raise RuntimeError(
             f"the {backend!r} backend is unavailable; install vispy2[{extra}] "
             f"and inspect gsp.discover_backends(probe=True): {exc}"

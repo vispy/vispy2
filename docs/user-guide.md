@@ -292,17 +292,26 @@ path. Textures and explicit lighting are mutually exclusive in the current mesh 
 
 ## Output and session ownership
 
-`Figure.savefig()` and blocking `Figure.show()` are Matplotlib one-shot conveniences. They create
-and close a session internally:
+Use `show()` for an interactive Datoviz window and `savefig()` for a Matplotlib export.
+Each call manages its own session. Close the window to continue the script.
 
 ```python
 figure, axes = vp.subplots()
 axes.scatter([0.0], [0.0])
-figure.savefig("point.png")
+figure.savefig("point.png")  # Matplotlib
+figure.show()  # Datoviz
+
+# Choose a different backend for either operation.
+figure.savefig("point-gpu.png", backend="datoviz")
+figure.show(backend="matplotlib")
 ```
 
-Use an explicit caller-owned session for Datoviz, backend selection, non-blocking display, layout
-queries, or interactive lifecycle control:
+Install the corresponding extra, `vispy2[datoviz]` or `vispy2[matplotlib]`. If the selected
+backend is unavailable, the call raises an error. It never silently switches renderers.
+
+### Advanced session control
+
+Use an explicit session for non-blocking display, layout queries or retained updates.
 
 ```python
 with vp.open_session("datoviz", require={"visual.points"}) as session:
@@ -332,12 +341,10 @@ axes.fit_camera()
 figure.savefig("approximate-depth.png", depth_order="approximate")
 ```
 
-For interactive Matplotlib, pass the same option through the caller-owned session:
+For interactive Matplotlib, pass the same option to `show()`.
 
 ```python
-with vp.open_session("matplotlib") as session:
-    figure.display(session, block=False, depth_order="approximate")
-    session.run()
+figure.show(backend="matplotlib", depth_order="approximate")
 ```
 
 The adapter sorts mesh faces, individual spheres, complete vectors and their caps, pixels,

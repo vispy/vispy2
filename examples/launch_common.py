@@ -23,6 +23,5 @@ def arguments(description: str, name: str) -> argparse.Namespace:
 
 def run(make_figure: Callable[[], vp.Figure], description: str, name: str) -> Path:
     args = arguments(description, name)
-    with vp.open_session(args.backend, require={"output.file"}) as session:
-        session.render(make_figure().to_scene(), target=args.output)
+    make_figure().savefig(args.output, backend=args.backend)
     return args.output

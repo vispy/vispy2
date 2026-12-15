@@ -511,3 +511,64 @@ def test_savefig_reports_actionable_missing_extra(
     figure, _ = vp.subplots()
     with pytest.raises(RuntimeError, match=r"install vispy2\[matplotlib\]"):
         figure.savefig(tmp_path / "figure.png")
+
+
+@pytest.mark.parametrize("backend", [None, "matplotlib", "datoviz"])
+def test_one_shot_backend_selection(monkeypatch: pytest.MonkeyPatch, backend: str | None) -> None:
+    from unittest.mock import MagicMock, call
+
+    opened = MagicMock()
+    session = opened.return_value.__enter__.return_value
+    monkeypatch.setattr(session_module, "_open_session", opened)
+    fig, _ = vp.subplots()
+    options = {} if backend is None else {"backend": backend}
+    fig.show(**options)
+    opened.assert_called_once_with(backend or "datoviz", require=(), adaptation=())
+    assert session.method_calls == [call.display(fig.to_scene(), block=False), call.run()]
+    opened.return_value.__exit__.assert_called_once_with(None, None, None)
+
+    opened.reset_mock()
+    fig.savefig("plot.png", **options)
+    opened.assert_called_once_with(backend or "matplotlib", require={"output.file"}, adaptation=())
+    assert session.method_calls == [call.render(fig.to_scene(), target="plot.png")]
+    opened.return_value.__exit__.assert_called_once_with(None, None, None)
+
+
+def test_show_preserves_caller_ownership() -> None:
+    from unittest.mock import MagicMock, call
+
+    fig, _ = vp.subplots()
+    session = MagicMock()
+    with pytest.raises(ValueError, match="either backend or session"):
+        fig.show(session=session, backend="matplotlib")
+    fig.show(session=session, block=False)
+    assert session.method_calls == [call.display(fig.to_scene(), block=False)]
+
+
+@pytest.mark.parametrize("failure", ["display", "run", "render"])
+def test_one_shot_closes_on_failure(monkeypatch: pytest.MonkeyPatch, failure: str) -> None:
+    from unittest.mock import MagicMock
+
+    opened = MagicMock()
+    monkeypatch.setattr(session_module, "_open_session", opened)
+    session = opened.return_value.__enter__.return_value
+    getattr(session, failure).side_effect = ValueError("provider failed")
+    fig, _ = vp.subplots()
+    with pytest.raises(ValueError, match="provider failed"):
+        if failure == "render":
+            fig.savefig("plot.png")
+        else:
+            fig.show()
+    opened.return_value.__exit__.assert_called_once()
+
+
+def test_show_reports_missing_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable(*args: Any, **kwargs: Any) -> Any:
+        raise BackendUnavailable("provider missing")
+
+    monkeypatch.setattr(session_module, "_open_session", unavailable)
+    fig, _ = vp.subplots()
+    with pytest.raises(RuntimeError, match=r"install vispy2\[datoviz\]"):
+        fig.show()
+    with pytest.raises(BackendUnavailable, match="provider missing"):
+        fig.show(backend="unknown")

@@ -19,11 +19,13 @@ import vispy2 as vp
 
 figure, axes = vp.subplots()
 axes.scatter([0, 1], [1, 0])
-scene = figure.to_scene()
-
-# Requires the optional Matplotlib provider.
-figure.savefig("figure.png")
+axes.autoscale(margin=1.5)
+figure.show()  # Datoviz
 ```
+
+Install `vispy2[datoviz]` for the default window and `vispy2[matplotlib]` for the default
+`figure.savefig("figure.png")` export. Override either with `figure.show(backend="matplotlib")`
+or `figure.savefig("figure.png", backend="datoviz")`.
 
 For supported Matplotlib scripts, select the [native backend](docs/matplotlib-native.md)
 before importing pyplot. Solid lines, circular scatter and nearest images compile
@@ -81,8 +83,7 @@ axes.spheres(
 axes.fit_camera()
 ```
 
-Use an explicit caller-owned session for Datoviz, non-blocking execution, or interactive lifecycle
-control. See [Producer and backend boundary](docs/producer-and-backends.md).
+Use an explicit caller-owned session for non-blocking display, retained updates, or queries. See [Producer and backend boundary](docs/producer-and-backends.md).
 
 For an end-to-end introduction, see the [user guide](docs/user-guide.md), the
 [public API reference](docs/api-reference.md), the [installed-wheel gallery](docs/gallery.md),

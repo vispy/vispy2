@@ -75,8 +75,8 @@ transform binding.
 | `panels()`, `views()`, `attachments()` | corresponding scene records |
 | `axis_guides()`, `panel_text_guides()` | guide intent |
 | `color_scales()`, `texture_resources()`, `colorbar_guides()` | resources and guides |
-| `savefig(path, **kwargs)` | renders through an ephemeral Matplotlib session |
-| `show(session=None, block=True, **kwargs)` | blocking Matplotlib convenience or explicit-session display |
+| `savefig(path, *, backend="matplotlib", **kwargs)` | exports once using the selected backend |
+| `show(*, backend=None, session=None, block=True, **kwargs)` | opens a Datoviz window by default, or displays through a supplied session |
 | `display(session, **kwargs)` | displays through a caller-owned session |
 | `resolve_layout(session, **kwargs)` | renders and returns a backend-neutral layout snapshot |
 | `query(session, request)` | queries this figure's stable scene ID |
@@ -86,6 +86,8 @@ an explicit layout; 2D and 3D axes may be mixed in any order. Ordinary `add_axes
 horizontal strips; `subplots()` allocates a grid. Overrides use GSP `NormalizedRenderTargetRect`
 with a top-left origin and coordinates inside `[0, 1]`. Positive, contained, non-overlapping
 allocations are required; overlap is checked by `panel_layout()` / `to_scene()`.
+`show()` manages the event loop until the window closes. Select a different provider with
+`show(backend="matplotlib")`. Pass either `backend` or `session`, never both.
 `show(block=False)` requires an explicit session. `display`, `resolve_layout`, and `query` do not
 close or retain the supplied session.
 
@@ -291,8 +293,8 @@ anchor_y="baseline", rotation_rad=0.0, z_order=0, id=None)` creates screen-facin
 ## Backend and lifecycle errors
 
 Provider discovery, capability errors, session-state errors, and query result statuses come from
-GSP. VisPy2 does not reinterpret them. The only one-shot convenience wrapping is for a missing
-Matplotlib extra, where `savefig` and implicit blocking `show` raise an actionable `RuntimeError`.
+GSP. VisPy2 does not reinterpret them. When opening a built-in backend fails, `savefig` and blocking
+`show` raise a `RuntimeError` with the corresponding installation extra.
 
 For backend-specific status, consult the [capability matrix](capability-matrix.md). For the
 session boundary, see [producer and backend ownership](producer-and-backends.md).

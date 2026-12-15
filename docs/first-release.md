@@ -4,7 +4,7 @@ VisPy2 `2.0.0a1`, the first preview, produces typed GSP scenes for Python 3.13 o
 
 The alpha covers measured lines and points, explicit text, histograms, filled bands, scalar images and colorbars, subplot grids, programmatic linked limits, static 3D geometry and camera fitting, and retained point updates. Figures hold semantic state; caller-owned GSP sessions hold rendering resources and control their lifetime. See the [capability matrix](capability-matrix.md) for the full supported surface and adaptations.
 
-Matplotlib writes PNG, SVG and PDF. Datoviz writes PNG through an explicit session and requires the compatible `gsp-datoviz` adapter and Datoviz runtime. These backends share scene semantics, but their pixels and native interaction behavior can differ. The Matplotlib 3D path uses documented adaptations; it is not a full native 3D renderer.
+Matplotlib writes PNG, SVG and PDF. Datoviz writes PNG with `figure.savefig(path, backend="datoviz")` and requires the compatible `gsp-datoviz` adapter and Datoviz runtime. These backends share scene semantics, but their pixels and native interaction behavior can differ. The Matplotlib 3D path uses documented adaptations; it is not a full native 3D renderer.
 
 ## Six examples
 

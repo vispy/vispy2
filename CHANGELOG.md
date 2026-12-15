@@ -5,6 +5,10 @@ describe experimental candidates rather than package-index releases.
 
 ## Unreleased
 
+- Blocking `Figure.show()` now defaults to Datoviz. Use `show(backend="matplotlib")`
+  for the previous behavior. Both `show()` and `savefig()` accept a backend name.
+  File export still defaults to Matplotlib.
+
 - Set the first preview version to `2.0.0a1`, with exact `gsp-core==1.0.0a1` and
   `gsp-matplotlib==1.0.0a1` / `gsp-datoviz==1.0.0a1` extra pins. The `0.2.0a1` section below
   and earlier qualification records remain historical.

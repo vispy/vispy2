@@ -283,9 +283,9 @@ class Figure:
             canvas_size=self.canvas_size,
         )
 
-    def savefig(self, path: str | Path, **kwargs: Any) -> None:
-        """Save through an ephemeral Matplotlib provider session."""
-        with require_session("matplotlib", extra="matplotlib", require={"output.file"}) as session:
+    def savefig(self, path: str | Path, *, backend: str = "matplotlib", **kwargs: Any) -> None:
+        """Save once using Matplotlib by default, or select a backend such as Datoviz."""
+        with require_session(backend, extra=backend, require={"output.file"}) as session:
             session.render(self.to_scene(), target=path, **kwargs)
 
     def resolve_layout(
@@ -318,17 +318,27 @@ class Figure:
     def show(
         self,
         *,
+        backend: str | None = None,
         session: BackendSession | None = None,
         block: bool = True,
         **kwargs: Any,
     ) -> Any:
-        """Show with Matplotlib, or use an explicit caller-owned session."""
+        """Show until closed with Datoviz by default, or use a caller-owned session.
+
+        Pass backend="matplotlib" to use Matplotlib. For non-blocking display,
+        supply a session instead of a backend and drive its event loop yourself.
+        """
         if session is not None:
+            if backend is not None:
+                raise ValueError("specify either backend or session, not both")
             return self.display(session, block=block, **kwargs)
         if not block:
             raise ValueError("non-blocking show requires an explicit caller-owned session")
-        with require_session("matplotlib", extra="matplotlib") as owned_session:
-            result = owned_session.display(self.to_scene(), **kwargs)
+        selected = "datoviz" if backend is None else backend
+        with require_session(selected, extra=selected) as owned_session:
+            # Datoviz's blocking display renders a bounded number of frames.
+            # Drive the event loop once, for the full lifetime of the window.
+            result = owned_session.display(self.to_scene(), block=False, **kwargs)
             owned_session.run()
             return result
 

@@ -9,8 +9,12 @@ import vispy2 as vp
 
 figure, axes = vp.subplots()
 axes.scatter([0, 1], [1, 0])
+axes.autoscale(margin=1.5)
 figure.show()
 ```
+
+The default window uses Datoviz (`vispy2[datoviz]`). With `vispy2[matplotlib]`, use
+`figure.show(backend="matplotlib")` or export with `figure.savefig("figure.png")`.
 
 ## Review the current implementation
 

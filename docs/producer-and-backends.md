@@ -24,9 +24,10 @@ with gsp.open_session("datoviz", require={"visual.points"}) as session:
     figure.display(session, block=True, frame_count=2)
 ```
 
-`Figure.savefig()` and blocking `Figure.show()` are deliberate one-shot conveniences that open and
-close a Matplotlib session. Install `vispy2[matplotlib]` for those methods. Non-blocking or
-interactive execution requires a caller-owned session so its lifecycle remains explicit.
+Blocking `Figure.show()` manages a Datoviz session by default and drives its event loop until
+the window closes. `Figure.savefig()` manages a Matplotlib session by default. Both accept
+`backend=` to override the default. Use a caller-owned session for non-blocking display or
+when subsequent operations need the same renderer.
 
 `Figure.to_scene()` requires at least one axes. Figures may contain multiple `Axes` and `Axes3D`
 instances in any order. Each axes retains its own panel, view, visuals, attachments, and guides;

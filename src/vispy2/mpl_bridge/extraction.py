@@ -1210,8 +1210,11 @@ def _line(artist: Any, ax: Axes, *, style_only: bool = False) -> tuple[list[str]
     if not np.isfinite(width) or width <= 0:
         reasons.append("line width must be finite and positive")
     rgba = np.asarray(rgba, dtype=np.float64)
-    if has_line and (not np.all(np.isfinite(rgba)) or rgba[3] != 1):
-        reasons.append("transparent lines are unsupported")
+    if has_line and (not np.all(np.isfinite(rgba)) or np.any((rgba < 0) | (rgba > 1))):
+        reasons.append("invalid line colour")
+    translucent = has_line and rgba[3] != 1
+    if translucent and (style_only or mapping is not None or gap is not None or rgba[3] == 0):
+        reasons.append("transparent lines require ordinary visible DATA strokes")
     # Matplotlib's public path already expands step corners in data space and
     # retains gap sentinels. Do not interpolate across missing samples ourselves.
     geometry = artist.get_xydata() if drawstyle == "default" else artist.get_path().vertices
@@ -1225,6 +1228,12 @@ def _line(artist: Any, ax: Axes, *, style_only: bool = False) -> tuple[list[str]
         for a, b in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1))
         if b - a >= 2
     ]
+    if translucent and runs:
+        # A self-crossing native path can composite twice at an intersection.
+        # Admit a single run with a strictly monotone coordinate.
+        delta = np.diff(runs[0], axis=0)
+        if len(runs) != 1 or not (np.all(delta > 0, axis=0) | np.all(delta < 0, axis=0)).any():
+            reasons.append("transparent lines require a single strictly monotone run")
     markers: dict[str, Any] = {}
     if has_markers:
         found, markers = _line_markers(

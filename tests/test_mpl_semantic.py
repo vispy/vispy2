@@ -238,7 +238,7 @@ def test_ordinary_triangle_line_retains_join_and_source_ids():
         {"marker": "o", "fillstyle": "left"},
         {"marker": "o", "markevery": (0, 0.2)},
         {"marker": "o", "drawstyle": "steps-pre"},
-        {"alpha": 0.5},
+        {"alpha": 0.0},
         {"linewidth": 0},
         {"antialiased": False},
     ],

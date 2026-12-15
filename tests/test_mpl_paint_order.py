@@ -93,7 +93,7 @@ def test_sessions_without_paint_order_refuse_with_a_code():
             ),
             "translucent pcolor cells with edges",
         ),
-        (lambda ax: ax.plot([0, 1], [0, 1], alpha=0.5), "transparent lines"),
+        (lambda ax: ax.plot([0, 1, 0, 1], [0, 1, 1, 0], alpha=0.5), "transparent lines"),
     ],
 )
 def test_translucent_strokes_stay_refused(build, match):
@@ -163,3 +163,27 @@ def test_solid_patch_and_band_strokes_preserve_alpha(kind):
     np.testing.assert_array_equal(edge.colors, [[0, 0, 0, 128]])
     if kind in {"band", "nonmonotone"}:
         assert set(scene.visuals[0].colors[:, 3]) == {128}
+
+
+def test_translucent_line_markers_and_unrelated_legend_keep_separate_paint():
+    from gsp.protocol import PathVisual, StockMarkerBatchV1
+
+    def draw(ax):
+        ax.step([0, 1, 2], [1, 0, 1], label="steps")
+        ax.plot([0, 1, 2], [1, 0, 1], "o--", color="grey", alpha=0.3)
+        ax.legend()
+
+    scene = _scene(draw)
+    step, line, markers = scene.visuals
+    assert isinstance(line, PathVisual) and isinstance(markers, StockMarkerBatchV1)
+    assert scene.legend_guides[0].linked_visual_ids == (step.id,)
+    assert line.dash is not None
+    assert set(line.colors[:, 3]) == {76}
+    assert set(markers.face_rgba8[:, 3]) == set(markers.edge_rgba8[:, 3]) == {76}
+
+
+@pytest.mark.parametrize("descending", [True, False])
+def test_translucent_line_accepts_one_strictly_monotone_coordinate(descending):
+    y = [2, 1, 0] if descending else [0, 1, 2]
+    scene = _scene(lambda ax: ax.plot([1, 0, 1], y, alpha=0.5))
+    np.testing.assert_array_equal(scene.visuals[0].colors[:, 3], [128])

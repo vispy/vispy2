@@ -2506,11 +2506,16 @@ def _compile_stock(
     assert paint is not None
     if (
         axis.colorbar is not None
-        or axis.legend is not None
+        or (
+            axis.legend is not None
+            and any(artist.id in entry["artist_ids"] for entry in axis.legend["entries"])
+        )
         or axis.calendar_origins != (None, None)
         or artist.coordinate_mapping is not None
     ):
-        _reject(f"{artist.id}: stock markers require Cartesian data without a colorbar or legend")
+        _reject(
+            f"{artist.id}: stock markers require Cartesian data without a colorbar or linked legend entry"
+        )
     _check_precision(snapshot, axis, artist.id, positions)
     scale = snapshot.dpi / 72.0
     style = StockMarkerStyleV1(

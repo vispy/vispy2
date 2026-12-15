@@ -73,13 +73,13 @@ def _path_match(path: Any, key: str) -> bool:
     )
 
 
-def _axes_ok(artist: Any) -> bool:
+def _axes_ok(artist: Any, *, allow_legend: bool = False) -> bool:
     ax = artist.axes
     return (
         ax is not None
         and ax.name == "rectilinear"
         and ax.get_xscale() == ax.get_yscale() == "linear"
-        and ax.get_legend() is None
+        and (allow_legend or ax.get_legend() is None)
         and artist.get_snap() is None
     )
 
@@ -147,7 +147,7 @@ def line_paint(artist: Any, xy: np.ndarray) -> dict[str, Any] | None:
 
     if (
         not _stock(artist, Line2D)
-        or not _axes_ok(artist)
+        or not _axes_ok(artist, allow_legend=True)
         or not _stock(artist._marker, MarkerStyle)
     ):
         return None

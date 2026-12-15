@@ -950,7 +950,8 @@ def _static_locator(ax: Any) -> bool:
 
     if type(locator) is not functools.partial or type(locator.func) is not MethodType:
         return False
-    owner = locator.func.__self__
+    owner: Any = locator.func.__self__
+    locate = locator.func.__func__
     if not any(
         type(owner) is cls
         for cls in (
@@ -977,7 +978,7 @@ def _static_locator(ax: Any) -> bool:
         if type(size) is sizes_module.Fraction:
             return (
                 type(owner) is divider.AxesDivider
-                and locator.func.__func__ is divider.Divider._locate
+                and locate is divider.Divider._locate
                 and type(size._fraction_ref) in (sizes_module.AxesX, sizes_module.AxesY)
                 and vars(size).keys() == {"_fraction_ref", "_fraction"}
                 and type(size._fraction) in (float, int)
@@ -986,7 +987,7 @@ def _static_locator(ax: Any) -> bool:
             )
         if (
             type(owner) is not divider.AxesDivider
-            or locator.func.__func__ is not divider.Divider._locate
+            or locate is not divider.Divider._locate
             or type(size) is not sizes_module.Add
             or vars(size).keys() != {"_a", "_b"}
             or type(size._a) is not sizes_module._AxesDecorationsSize
@@ -1016,7 +1017,7 @@ def _static_locator(ax: Any) -> bool:
     # track weights and retain each view's live fixed data aspect.
     box_strip = (
         type(owner) in (divider.HBoxDivider, divider.VBoxDivider)
-        and locator.func.__func__ is type(owner)._locate
+        and locate is getattr(type(owner), "_locate")
         and ax.get_adjustable() == "box"
         and ax.get_box_aspect() is None
         and ax.get_xscale() == ax.get_yscale() == "linear"

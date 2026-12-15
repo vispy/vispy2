@@ -2286,13 +2286,15 @@ def _patch(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if transform is not ax.transData:
         # Only fold a literal DATA-space affine. An arbitrary affine may
         # depend on the viewport, even if it matches transData at capture.
+        local = (
+            getattr(transform, "_a") if type(transform) is mt.CompositeGenericTransform else None
+        )
         if (
-            type(transform) is mt.CompositeGenericTransform
-            and type(transform._a) is mt.Affine2D
-            and transform._b is ax.transData
-            and np.array_equal(transform._a.get_matrix()[2], [0, 0, 1])
+            type(local) is mt.Affine2D
+            and getattr(transform, "_b") is ax.transData
+            and np.array_equal(local.get_matrix()[2], [0, 0, 1])
         ):
-            patch = patch + transform._a
+            patch = patch + local
         else:
             reasons.append("patch is not in data coordinates")
     if not patch.is_affine:
@@ -2747,7 +2749,7 @@ def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         reasons.append("polygons are not in data coordinates")
     if type(artist) is PatchCollection and (
         artist.colorbar is not None
-        or artist.get_transforms().size
+        or len(artist.get_transforms())
         or getattr(artist, "_offsets") is not None
     ):
         return ["patch collections require unscaled paths without offsets or a colorbar"], {}

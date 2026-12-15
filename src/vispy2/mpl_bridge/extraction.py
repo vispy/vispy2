@@ -2276,12 +2276,25 @@ def _patch(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     rule as verified DATA triangles. A solid edge becomes DATA polylines
     (see ``patches.stroke_runs``) painted after the face.
     """
+    import matplotlib.transforms as mt
+
     from .patches import fill_triangles, flatten_path, stroke_runs
 
     reasons = []
-    if artist.get_data_transform() is not ax.transData:
-        reasons.append("patch is not in data coordinates")
+    transform = artist.get_data_transform()
     patch = artist.get_patch_transform()
+    if transform is not ax.transData:
+        # Only fold a literal DATA-space affine. An arbitrary affine may
+        # depend on the viewport, even if it matches transData at capture.
+        if (
+            type(transform) is mt.CompositeGenericTransform
+            and type(transform._a) is mt.Affine2D
+            and transform._b is ax.transData
+            and np.array_equal(transform._a.get_matrix()[2], [0, 0, 1])
+        ):
+            patch = patch + transform._a
+        else:
+            reasons.append("patch is not in data coordinates")
     if not patch.is_affine:
         reasons.append("non-affine patch transforms are unsupported")
     if artist.get_hatch():

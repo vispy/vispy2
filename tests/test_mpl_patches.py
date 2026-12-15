@@ -341,3 +341,32 @@ def test_unsupported_patches_are_refused(build, match):
     build(axes, patches)
     with pytest.raises(SemanticImportError, match=match):
         _compile(figure)
+
+
+def test_patch_data_affine_precedes_live_projection():
+    from matplotlib.patches import Ellipse
+    from matplotlib.transforms import Affine2D
+
+    figure, axes = _figure()
+    local = Affine2D().rotate_deg(45).scale(1.7, 0.6).translate(0.7, -0.5)
+    patch = axes.add_patch(Ellipse((0.2, 0.1), 2, 1, angle=15, transform=local + axes.transData))
+    for bound in (3, 5):
+        axes.set_xlim(-bound, bound)
+        (fill,) = _compile(figure).scene.visuals
+        points = np.asarray(fill.positions)[:, :2]
+        mapped = local.inverted().transform(points)
+        unit = patch.get_patch_transform().inverted().transform(mapped)
+        np.testing.assert_allclose(np.linalg.norm(unit, axis=1), 1, atol=0.002)
+
+
+@pytest.mark.parametrize("post", [True, False])
+def test_patch_view_dependent_affines_stay_unsupported(post):
+    from matplotlib.patches import Circle
+    from matplotlib.transforms import Affine2D
+    from vispy2.mpl_bridge import SemanticImportError
+
+    figure, axes = _figure()
+    transform = axes.transData + Affine2D() if post else axes.transAxes + axes.transData
+    axes.add_patch(Circle((0, 0), 1, transform=transform))
+    with pytest.raises(SemanticImportError, match="data coordinates"):
+        _compile(figure)

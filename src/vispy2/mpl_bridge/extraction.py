@@ -2332,6 +2332,10 @@ def _patch(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             data["positions"] = _frozen(triangles, np.float64)
             data["colors"] = _frozen(np.tile(face, (len(triangles), 1)), np.float64)
     if edge is not None:
+        from .patches import simple_stroke
+
+        if edge[3] != 1 and (len(subpaths) != 1 or not simple_stroke(*subpaths[0])):
+            return ["translucent patch edges require one simple stroke"], {}
         join = str(artist.get_joinstyle())
         found, runs, cap = stroke_runs(
             subpaths, _CAPS[str(artist.get_capstyle())], join, dashed=dash is not None
@@ -2457,6 +2461,10 @@ def _outline(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             runs.append(run)
     if not runs:
         return [*reasons, "outline has no visible segment"], {}
+    from .patches import simple_stroke
+
+    if edge is not None and edge[3] != 1 and (len(runs) != 1 or not simple_stroke(runs[0], False)):
+        return ["translucent outlines require one simple stroke"], {}
     positions = np.concatenate(runs)
     for i in (0, 1):
         if _axis_error_px(ax, i, positions[:, i]) > MAX_PROJECTION_ERROR_PX:
@@ -2653,6 +2661,10 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         if stroked:
             if len(ring) < 3:
                 return ["isolated band edge strokes are unsupported"], {}
+            from .patches import simple_stroke
+
+            if edges[len(strokes), 3] != 1 and not simple_stroke(ring, True):
+                return ["translucent band edges require simple strokes"], {}
             errors, runs, _ = stroke_runs([(ring, True)], "butt", join)
             if errors:
                 return errors, {}

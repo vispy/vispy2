@@ -4522,7 +4522,10 @@ def compile_figure(source: Any) -> CompiledFigure:
                 + int(figure_title is not None)
                 + _FIGURE_BACKGROUND
                 + 3 * len(colorbar_guides)
-                + sum(3 + 3 * len(legend.entries) for legend in legend_guides)
+                + sum(
+                    3 + 3 * len(legend.entries) + 2 * bool(legend.frame.shadow_offset_px)
+                    for legend in legend_guides
+                )
             )
             if slots > _GRID_VISUAL_BUDGET:
                 _reject(f"panel grid needs {slots} visual slots, budget is {_GRID_VISUAL_BUDGET}")

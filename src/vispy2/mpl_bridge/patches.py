@@ -148,25 +148,32 @@ def _collinear(ring: Array) -> bool:
     return bool(np.all(np.abs(_orient(ring[0], far, ring)) <= _eps(ring)))
 
 
-def is_simple(ring: Array) -> bool:
-    """True when the closed ring has no self-contact and no zero-angle spike."""
-    n = len(ring)
-    if n < 3:
+def is_simple(ring: Array, *, closed: bool = True) -> bool:
+    """Check a closed ring or open stroke for self-contact or a zero-angle spike."""
+    n = len(ring) if closed else len(ring) - 1
+    if n < (3 if closed else 1):
         return False
-    ends = np.roll(ring, -1, axis=0)
+    starts = ring[:n]
+    ends = np.roll(ring, -1, axis=0) if closed else ring[1:]
     eps = _eps(ring)
-    # Bound temporary pairwise arrays even for a ring at MAX_VERTICES.
     idx = np.arange(n)
     for start in range(0, n, 64):
         block = slice(start, start + 64)
-        hits = _contacts(ring[block], ends[block], ring, ends, eps)
+        hits = _contacts(starts[block], ends[block], starts, ends, eps)
         distance = np.abs(idx[block, None] - idx[None])
-        if np.any(hits & (distance > 1) & (distance < n - 1)):
+        if np.any(hits & (distance > 1) & (distance < (n - 1 if closed else n))):
             return False
-    before, after = ring - np.roll(ring, 1, axis=0), ends - ring
-    turn = _orient(np.roll(ring, 1, axis=0), ring, ends)
-    reverse = (np.abs(turn) <= eps) & (np.sum(before * after, axis=1) < 0)
-    return not np.any(reverse)
+    prev = np.roll(ring, 1, axis=0) if closed else ring[:-2]
+    middle = ring if closed else ring[1:-1]
+    following = ends if closed else ring[2:]
+    turn = _orient(prev, middle, following)
+    dot = np.sum((middle - prev) * (following - middle), axis=1)
+    return not np.any((np.abs(turn) <= eps) & (dot < 0))
+
+
+def simple_stroke(points: Array, closed: bool) -> bool:
+    """Agg covers a stroke once, even where a native polyline could double-paint."""
+    return len(points) <= MAX_VERTICES and is_simple(points, closed=closed)
 
 
 def _inside(point: Array, ring: Array) -> bool:

@@ -187,3 +187,22 @@ def test_translucent_line_accepts_one_strictly_monotone_coordinate(descending):
     y = [2, 1, 0] if descending else [0, 1, 2]
     scene = _scene(lambda ax: ax.plot([1, 0, 1], y, alpha=0.5))
     np.testing.assert_array_equal(scene.visuals[0].colors[:, 3], [128])
+
+
+@pytest.mark.parametrize("kind", ["coincident", "crossing", "band"])
+def test_translucent_strokes_refuse_double_coverage(kind):
+    from matplotlib.path import Path
+    from matplotlib.patches import PathPatch
+    from vispy2.mpl_bridge import SemanticImportError
+
+    def draw(ax):
+        if kind == "band":
+            ax.fill_between([0, 1, 2], [1, -1, 1], edgecolor="black", alpha=0.5)
+            return
+        path = Path([(0, 0), (1, 1), (0, 1), (1, 0)])
+        if kind == "coincident":
+            path = Path.make_compound_path(path, path)
+        ax.add_patch(PathPatch(path, fill=False, edgecolor="black", alpha=0.5))
+
+    with pytest.raises(SemanticImportError, match="simple stroke"):
+        _scene(draw)

@@ -107,3 +107,12 @@ def test_nested_grid_count_is_independent_of_panel_count():
     figure.add_subplot(spec[1]).set_axis_off()
     with pytest.raises(SemanticImportError, match="16 aligned grids"):
         compile_figure(figure)
+
+
+def test_shadow_layers_count_toward_visual_budget():
+    figure, axes = _grid(4, 4)
+    for ax in axes.flat:
+        ax.lines[0].set_label("line")
+        ax.legend(shadow=True, loc="upper left", title="T")
+    with pytest.raises(SemanticImportError, match="visual slots"):
+        compile_figure(figure)

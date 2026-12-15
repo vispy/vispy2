@@ -962,14 +962,76 @@ def _static_locator(ax: Any) -> bool:
         )
     ):
         return False
-    # Only static size arithmetic: label-driven sizes (make_axes_area_auto_adjustable)
-    # and fixed-aspect axes (whose equal-size intent native reserves cannot keep) stay
-    # refused.
+
+    # Stock automatic margins measure neighbouring decorations plus fixed
+    # padding. Like other dividers, the source allocation is resolved once.
+    # Native axis guides reserve their own tick and label space on navigation.
+    def supported(size: Any) -> bool:
+        if type(size) in (
+            sizes_module.AxesX,
+            sizes_module.AxesY,
+            sizes_module.Fixed,
+            sizes_module.Scaled,
+        ):
+            return True
+        if type(size) is sizes_module.Fraction:
+            return (
+                type(owner) is divider.AxesDivider
+                and locator.func.__func__ is divider.Divider._locate
+                and type(size._fraction_ref) in (sizes_module.AxesX, sizes_module.AxesY)
+                and vars(size).keys() == {"_fraction_ref", "_fraction"}
+                and type(size._fraction) in (float, int)
+                and 0 < size._fraction < float("inf")
+                and (size._fraction_ref is owner._xref or size._fraction_ref is owner._yref)
+            )
+        if (
+            type(owner) is not divider.AxesDivider
+            or locator.func.__func__ is not divider.Divider._locate
+            or type(size) is not sizes_module.Add
+            or vars(size).keys() != {"_a", "_b"}
+            or type(size._a) is not sizes_module._AxesDecorationsSize
+            or type(size._b) is not sizes_module.Fixed
+            or vars(size._b).keys() != {"fixed_size"}
+            or type(size._b.fixed_size) not in (int, float)
+            or not 0 <= size._b.fixed_size < float("inf")
+        ):
+            return False
+        from matplotlib.axes import Axes
+
+        decorations = size._a
+        return (
+            vars(decorations).keys() == {"_direction", "_ax_list"}
+            and type(decorations._direction) is str
+            and decorations._direction in ("left", "bottom", "top", "right")
+            and type(decorations._ax_list) in (list, tuple)
+            and bool(decorations._ax_list)
+            and all(
+                type(peer) is Axes and peer in ax.figure.axes and peer.get_visible()
+                for peer in decorations._ax_list
+            )
+        )
+
     sizes = [*getattr(owner, "get_horizontal")(), *getattr(owner, "get_vertical")()]
-    return ax.get_aspect() == "auto" and all(
-        type(size)
-        in (sizes_module.AxesX, sizes_module.AxesY, sizes_module.Fixed, sizes_module.Scaled)
-        for size in sizes
+    return ax.get_aspect() == "auto" and all(supported(size) for size in sizes)
+
+
+def _resolved_divider_bounds(source: Any, axis: Any) -> Any:
+    """Measuring a peer's tight bbox can reset an earlier Axes to its original box."""
+    from importlib import import_module
+
+    ax = source.axes[axis.source_index]
+    locator = ax.get_axes_locator()
+    if locator is None or not _static_locator(ax):
+        return axis
+    owner = locator.func.__self__
+    sizes = import_module("mpl_toolkits.axes_grid1.axes_size")
+    if not any(type(s) is sizes.Add for s in (*owner.get_horizontal(), *owner.get_vertical())):
+        return axis
+    box = _located_box(ax)
+    if not np.all(np.isfinite(box.extents)) or min(box.width, box.height) <= 0:
+        _reject(f"{axis.id}: invalid automatic divider margins")
+    return replace(
+        axis, bounds=(float(box.x0), 1.0 - float(box.y1), float(box.width), float(box.height))
     )
 
 
@@ -1047,9 +1109,6 @@ def _preflight(source: Any) -> Any:
 
     for reason in figure_style_reasons(source):
         _reject(reason)
-    if _labels_off_canvas(source, colorbars):
-        # Matplotlib clips tick labels at the canvas; native reserves would show them.
-        _reject("axes at the figure edge with tick labels outside the canvas are unsupported")
     suptitle = figure_title_artist(source)
     for child in source.get_children():
         if child is not source.patch and child not in source.axes and child is not suptitle:
@@ -1199,6 +1258,9 @@ def _preflight(source: Any) -> Any:
             _reject(f"{context}: custom guide text is unsupported")
     from .axes2 import check_axes2_sides
 
+    if _labels_off_canvas(source, colorbars):
+        # Matplotlib clips tick labels at the canvas; native reserves would show them.
+        _reject("axes at the figure edge with tick labels outside the canvas are unsupported")
     check_axes2_sides(source, colorbars, axes2)
     return axes2
 
@@ -3413,6 +3475,9 @@ def compile_figure(source: Any) -> CompiledFigure:
         snapshot = extract_figure(source)
         background = figure_background_rgba(source)
         # Twins share the host allocation, including script-set single-panel margins.
+        snapshot = replace(
+            snapshot, axes=tuple(_resolved_divider_bounds(source, axis) for axis in snapshot.axes)
+        )
         grid_snapshot = axes2.snapshot_without_twins(snapshot)
         shape = None
         try:
@@ -3583,7 +3648,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                 report.append(
                     SemanticDiagnostic(
                         "native-divider-locator",
-                        "axes_grid1 divider locator (fixed, scaled and axes-proportional sizes) resolved once at import: the drawn box became a static panel allocation, so native resizing scales it instead of re-running the divider.",
+                        "axes_grid1 divider locator (fixed, scaled, axes-proportional and stock automatic decoration margins) resolved once at import: the drawn box became a static panel allocation, so native resizing scales it instead of re-running the divider.",
                         axis.id,
                     )
                 )

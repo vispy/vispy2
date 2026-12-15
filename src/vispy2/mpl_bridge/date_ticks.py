@@ -64,6 +64,27 @@ def _fixed_labels(fmt: Any) -> bool:
     return False
 
 
+def calendar_owner(axis: Any, owner: Any) -> bool:
+    """Only stock shared axes in this figure may own the same ticker."""
+    from matplotlib.axes import Axes
+
+    if axis is owner:
+        return True
+    if type(owner) is not type(axis) or type(owner.axes) is not Axes:
+        return False
+    ax = axis.axes
+    group = ax.get_shared_x_axes() if axis.axis_name == "x" else ax.get_shared_y_axes()
+    return (
+        owner.axes.figure is ax.figure
+        and owner.axes in ax.figure.axes
+        and owner is getattr(owner.axes, axis.axis_name + "axis")
+        and group.joined(ax, owner.axes)
+        and axis.major is owner.major
+        and axis.minor is owner.minor
+        and is_date_axis(owner)
+    )
+
+
 def check_date_axis(axis: Any, source_id: str) -> None:
     """Before findobj or autoscale, qualify every date-specific dispatch."""
     from matplotlib import dates, ticker
@@ -108,7 +129,9 @@ def check_date_axis(axis: Any, source_id: str) -> None:
             raise SemanticImportError(
                 f"{source_id}: overridden date converter, locator or formatter"
             )
-    if locator.axis is not axis or fmt.axis is not axis:
+    if (locator.axis is not axis or fmt.axis is not axis) and not (
+        automatic and locator.axis is fmt.axis and calendar_owner(axis, locator.axis)
+    ):
         raise SemanticImportError(f"{source_id}: unsupported shared date ticker")
     _timezone(axis.get_units(), source_id)
     # set_xdata/set_ydata can leave conversion pending until layout or get_xydata.

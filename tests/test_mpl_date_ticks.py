@@ -515,3 +515,28 @@ def test_auto_date_does_not_dispatch_dynamic_type_equality_or_conversions():
         for check in (calendar_descriptor, check_date_axis):
             with pytest.raises(SemanticImportError):
                 check(ax.xaxis, "date")
+
+
+@pytest.mark.parametrize("dimension", ["x", "y"])
+def test_shared_calendar_uses_live_ticks_on_both_panels(dimension):
+    figure = Figure(figsize=(10, 5))
+    axes = figure.subplots(1, 2, **{"share" + dimension: True})
+    days = np.arange("2020-01-01", "2024-01-01", 30, dtype="datetime64[D]")
+    for ax in axes:
+        coords = (days, np.arange(len(days)))
+        ax.plot(*(coords if dimension == "x" else coords[::-1]))
+    scene = compile_figure(figure).scene
+    ticks = [g.tick_spec for g in scene.axis_guides if g.dimension.value == dimension]
+    assert len(ticks) == 2
+    assert all(t.kind is TickSpecKind.CALENDAR_V1 for t in ticks)
+    assert ticks[0].calendar == ticks[1].calendar
+    assert len(scene.view2d_links) == 1
+
+
+def test_foreign_calendar_owner_is_refused():
+    figure, ax, _ = _line()
+    _, foreign, _ = _line()
+    ax.xaxis.get_major_locator().axis = foreign.xaxis
+    ax.xaxis.get_major_formatter().axis = foreign.xaxis
+    with pytest.raises(SemanticImportError, match="shared date ticker"):
+        compile_figure(figure)

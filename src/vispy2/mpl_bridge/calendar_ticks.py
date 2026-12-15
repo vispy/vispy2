@@ -27,7 +27,7 @@ def calendar_descriptor(axis: Any, source_id: str) -> CalendarTickSpecV1:
     """Copy plain stock configuration before calling into locator or formatter code."""
     from matplotlib import dates, rcParams
 
-    from .date_ticks import is_date_axis
+    from .date_ticks import calendar_owner, is_date_axis
     from matplotlib import ticker
     from matplotlib.axes import Axes
 
@@ -81,8 +81,8 @@ def calendar_descriptor(axis: Any, source_id: str) -> CalendarTickSpecV1:
     epoch: Callable[[], str] = dates.get_epoch
     expected = make_locator(tz=timezone.utc)
     if (
-        loc.axis is not axis
-        or fmt.axis is not axis
+        loc.axis is not fmt.axis
+        or not calendar_owner(axis, loc.axis)
         or fmt._usetex is not False
         or type(loc._freqs) is not list
         or any(type(x) is not int for x in loc._freqs)

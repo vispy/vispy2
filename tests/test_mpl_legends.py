@@ -170,7 +170,7 @@ def test_multi_column_legend_matches_matplotlib_column_geometry():
             lambda ax: (ax.scatter([0], [1], marker="d", linewidths=0, label="a"), ax.legend()),
             "thin diamond legend markers",
         ),
-        (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(shadow=True)), "shadow"),
+        (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(shadow={"ox": 4})), "shadow"),
         (lambda ax: (ax.plot([0, 1], label="a"), ax.legend(markerfirst=False)), "markerfirst"),
         (lambda ax: (ax.bar([0], [1], hatch="//", label="a"), ax.legend()), "hatch"),
     ],
@@ -315,3 +315,9 @@ def test_multi_artist_legend_handles_are_refused_not_reduced_to_the_first(build,
 
     with pytest.raises(SemanticImportError, match=match):
         _compile(_figure(build))
+
+
+def test_default_legend_shadow_uses_two_points():
+    figure = _figure(lambda ax: (ax.plot([0, 1], label="a"), ax.legend(shadow=True)))
+    (legend,) = _compile(figure).scene.legend_guides
+    assert legend.frame.shadow_offset_px == pytest.approx(2 * figure.dpi / 72)

@@ -68,8 +68,12 @@ def legend_record(
         reasons.append("legend bbox_to_anchor is unsupported")
     if getattr(legend, "_mode") is not None:
         reasons.append("legend mode='expand' is unsupported")
-    if legend.shadow:
-        reasons.append("legend shadows are unsupported")
+    if legend.shadow and (
+        getattr(legend, "_shadow_props", None) != {"ox": 2, "oy": -2}
+        or not legend.get_frame_on()
+        or not legend.get_frame().get_visible()
+    ):
+        reasons.append("custom or frameless legend shadows are unsupported")
     if not _marker_first(legend):
         reasons.append("legend markerfirst=False is unsupported")
     if getattr(legend, "_outside_loc", None):
@@ -494,6 +498,7 @@ def _frame(legend: Any, font_px: float, px: float, reasons: list[str]) -> dict[s
         "edge_rgba": tuple(float(c) for c in patch.get_edgecolor()),
         "edge_width_px": float(patch.get_linewidth()) * px,
         "corner_radius_px": radius,
+        **({"shadow_offset_px": 2 * px} if legend.shadow else {}),
     }
 
 

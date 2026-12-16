@@ -81,7 +81,7 @@ def extract(artist: Any, ax: Any) -> tuple[list[str], dict[str, Any]]:
     if reasons:
         return reasons, {}
 
-    fan = np.asarray([[0, i, i + 1] for i in range(1, sides - 1)]).ravel()
+    fan = np.asarray([[0, i, i + 1] for i in range(1, sides - 1)], dtype=np.intp).ravel()
     data: dict[str, Any] = {
         "positions": _frozen(cells[visible][:, fan].reshape(-1, 2), np.float64),
         "colors": _frozen(np.repeat(faces[visible], len(fan), axis=0), np.float64),

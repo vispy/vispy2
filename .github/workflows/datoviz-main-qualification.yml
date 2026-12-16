@@ -11,7 +11,7 @@ on:
       datoviz_revision:
         description: "Full Datoviz source SHA (source mode only; not exact runtime-wheel evidence)"
         required: true
-        default: de5132439eff138c1d0137a43362deb7447f0b26
+        default: 155d9966ed29afcc656a1488154b800a1e03b53d
         type: string
       datoviz_wheel_url:
         default: ""
@@ -59,7 +59,7 @@ jobs:
       run:
         working-directory: vispy2
     env:
-      DATOVIZ_REVISION: ${{ inputs.datoviz_revision || 'de5132439eff138c1d0137a43362deb7447f0b26' }}
+      DATOVIZ_REVISION: ${{ inputs.datoviz_revision || '155d9966ed29afcc656a1488154b800a1e03b53d' }}
       # RC3 lacks aligned grid reserves. Use the paired RC4 source until a candidate wheel exists.
       DATOVIZ_WHEEL_URL: ${{ inputs.datoviz_wheel_url || '' }}
       DATOVIZ_WHEEL_SHA256: ${{ inputs.datoviz_wheel_sha256 || '' }}

@@ -706,7 +706,7 @@ def record_guides(
 
     def to_plane(points: Any) -> npt.NDArray[np.float64]:
         pts = np.asarray(points, dtype=np.float64).reshape(-1, 2)
-        return pts @ inverse[:2, :2].T + inverse[:2, 2]
+        return np.asarray(pts @ inverse[:2, :2].T + inverse[:2, 2], dtype=np.float64)
 
     def colour(gc: Any, rgb: Any) -> tuple[float, float, float, float]:
         rgba = list(rgb) + [1.0] * (4 - len(rgb))

@@ -31,7 +31,7 @@ import numpy as np
 from gsp.protocol import AxisDimension, AxisSide
 
 from .extraction import AxisScaleSnapshot, axis_scale, scaled_coordinates, unscaled_coordinates
-from .semantic import SemanticImportError
+from .diagnostics import SemanticImportError
 
 TWIN_COUNT = "mpl.axes.twin.count.unsupported"
 TWIN_LINK = "mpl.axes.twin.link.unsupported"
@@ -1015,7 +1015,7 @@ class TwinBinder:
         """Group checks and Matplotlib's group draw order as dense ``z_order`` values."""
         from dataclasses import replace
 
-        from .semantic import SemanticImportError
+        from .diagnostics import SemanticImportError
 
         for host_id, drawn in self._drawn.items():
             ordered = sorted(drawn)
@@ -1062,7 +1062,7 @@ class TwinBinder:
     def secondary_guides(
         self, ax: Any, view_id: str, axis: Any, report: list[Any], build: Callable[..., Any]
     ) -> list[Any]:
-        from .semantic import SemanticDiagnostic
+        from .diagnostics import SemanticDiagnostic
 
         guides = []
         for number, record in enumerate(self.plan.secondaries.get(id(ax), ())):
@@ -1076,7 +1076,7 @@ class TwinBinder:
         return guides
 
     def diagnostic(self, ax: Any, axis: Any) -> Any:
-        from .semantic import SemanticDiagnostic
+        from .diagnostics import SemanticDiagnostic
 
         member = self.plan.twins[id(ax)]
         name = "twinx" if member.dimension is AxisDimension.Y else "twiny"

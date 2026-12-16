@@ -86,6 +86,84 @@ def test_hist_percent_axis_compiles_to_formatted_automatic_ticks():
     assert PERCENT_DIAGNOSTIC in {d.code for d in result.report}
 
 
+@pytest.mark.parametrize(
+    ("limits", "base", "decimals"),
+    [((-5, 5), 2, 0), ((0, 10), 2, 0), ((10, 0), 2, 0), ((0, 2), 0.25, 2), ((2.5, 4.5), 2, 0)],
+)
+@pytest.mark.parametrize("unicode_minus", [True, False])
+def test_default_scalar_labels_become_the_fixed_format(limits, base, decimals, unicode_minus):
+    import matplotlib
+    from matplotlib.ticker import MultipleLocator
+
+    def build(ax):
+        ax.plot([0, 1], [0, 1])
+        ax.set_xlim(limits)
+        ax.xaxis.set_major_locator(MultipleLocator(base))
+
+    with matplotlib.rc_context({"axes.unicode_minus": unicode_minus}):
+        figure, ax = _figure(build)
+        values, labels, _ = _drawn(ax.xaxis)
+        spec = _guide(compile_figure(figure), "x").tick_spec
+    assert spec.kind is TickSpecKind.AUTO_MULTIPLE_V1 and spec.multiple_base == base
+    assert spec.label_format == TickLabelFormat.fixed(decimals, ascii_minus=not unicode_minus)
+    assert (spec.source_values, spec.source_labels) == (values, labels)
+
+
+@pytest.mark.parametrize(
+    ("limits", "base", "options", "message"),
+    [
+        ((1e6, 1e6 + 10), 2, {}, "offset/scientific"),
+        ((0, 1e8), 2e7, {}, "offset/scientific"),
+        ((0, 10), 2, {"useOffset": 1.0}, "offset/scientific"),
+        ((0, 10), 2, {"useMathText": True}, "math text"),
+        ((0, 10), 2, {"useLocale": True}, "locale"),
+    ],
+)
+def test_scalar_labels_without_a_fixed_format_are_refused(limits, base, options, message):
+    from matplotlib.ticker import MultipleLocator, ScalarFormatter
+
+    def build(ax):
+        ax.plot([0, 1], [0, 1])
+        ax.set_xlim(limits)
+        ax.xaxis.set_major_locator(MultipleLocator(base))
+        ax.xaxis.set_major_formatter(ScalarFormatter(**options))
+
+    figure, _ = _figure(build)
+    with pytest.raises(SemanticImportError, match=message):
+        compile_figure(figure)
+
+
+def test_scalar_multiple_ticks_on_a_twin_host_are_imported():
+    from matplotlib.ticker import MultipleLocator
+
+    def build(ax):
+        ax.plot([0, 10], [0, 10])
+        ax.yaxis.set_major_locator(MultipleLocator(2))
+        ax.twinx().plot([0, 10], [0, 20])
+
+    figure, _ = _figure(build)
+    guide = _guide(compile_figure(figure), "y")
+    assert guide.domain_id is None and guide.tick_spec.kind is TickSpecKind.AUTO_MULTIPLE_V1
+
+
+@pytest.mark.parametrize("secondary", [False, True])
+def test_scalar_multiple_ticks_on_extra_axes_stay_refused(secondary):
+    from matplotlib.ticker import MultipleLocator
+
+    def build(ax):
+        ax.plot([0, 10], [0, 10])
+        if secondary:
+            extra = ax.secondary_yaxis("right", functions=(lambda v: 2 * v, lambda v: v / 2))
+        else:
+            extra = ax.twinx()
+            extra.plot([0, 10], [0, 20])
+        extra.yaxis.set_major_locator(MultipleLocator(2))
+
+    figure, _ = _figure(build)
+    with pytest.raises(SemanticImportError):
+        compile_figure(figure)
+
+
 def test_unicode_minus_choice_is_carried():
     import matplotlib
     from matplotlib.ticker import MultipleLocator, StrMethodFormatter
@@ -109,7 +187,7 @@ def test_unicode_minus_choice_is_carried():
 @pytest.mark.parametrize(
     "build, message",
     [
-        (lambda ax, t: ax.xaxis.set_major_formatter(t.ScalarFormatter()), "StrMethodFormatter"),
+        (lambda ax, t: ax.xaxis.set_major_formatter(t.LogFormatter()), "ScalarFormatter"),
         (lambda ax, t: ax.xaxis.set_major_formatter(t.StrMethodFormatter("{x:,.0f}")), "Str"),
         (lambda ax, t: ax.xaxis.set_major_formatter(t.StrMethodFormatter("{x:.0f} s")), "Str"),
         (lambda ax, t: ax.xaxis.set_minor_locator(t.AutoMinorLocator()), "minors"),

@@ -233,7 +233,7 @@ def axis_tick_direction(ax: Any, name: str, source_id: str) -> Any:
     """
     from gsp.protocol import TickDirection
 
-    from .semantic import SemanticImportError
+    from .diagnostics import SemanticImportError
 
     axis = ax.xaxis if name == "x" else ax.yaxis
     major = axis.get_major_ticks()

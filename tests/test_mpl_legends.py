@@ -201,7 +201,7 @@ def test_refused_entries_do_not_also_report_an_empty_legend():
     from vispy2.mpl_bridge.semantic import SemanticImportError
 
     def build(ax):
-        ax.errorbar([0, 1], [0, 1], yerr=0.1, label="err")
+        ax.stem([0, 1], [0, 1], label="stem")
         ax.legend()
 
     with pytest.raises(SemanticImportError) as caught:
@@ -321,3 +321,34 @@ def test_default_legend_shadow_uses_two_points():
     figure = _figure(lambda ax: (ax.plot([0, 1], label="a"), ax.legend(shadow=True)))
     (legend,) = _compile(figure).scene.legend_guides
     assert legend.frame.shadow_offset_px == pytest.approx(2 * figure.dpi / 72)
+
+
+@pytest.mark.parametrize("fmt", ["o-", "o", "none"])
+def test_errorbar_samples_preserve_interval_paint_and_links(fmt):
+    def build(ax):
+        ax.errorbar(
+            [0, 1], [0, 1], yerr=0.1, xerr=0.2, fmt=fmt, label="err", ecolor="red", elinewidth=2
+        )
+        ax.legend()
+
+    scene = _compile(_figure(build)).scene
+    (entry,) = scene.legend_guides[0].entries
+    assert len(entry.linked_visual_ids) >= 2
+    horizontal, vertical = entry.handle.strokes
+    assert horizontal.start == pytest.approx((-5 * 100 / 72, 0))
+    assert vertical.end == pytest.approx((0, 5 * 100 / 72))
+    assert horizontal.rgba == vertical.rgba == (1, 0, 0, 1)
+    assert vertical.width_px == pytest.approx(2 * 100 / 72)
+    assert (entry.handle.marker is not None) == (fmt != "none")
+    assert (entry.handle.width_px > 0) == (fmt == "o-")
+
+
+def test_errorbar_multi_point_samples_are_not_silently_truncated():
+    from vispy2.mpl_bridge import SemanticImportError
+
+    def build(ax):
+        ax.errorbar([0, 1], [0, 1], yerr=0.1, fmt="o", label="err")
+        ax.legend(numpoints=2)
+
+    with pytest.raises(SemanticImportError, match="error"):
+        _compile(_figure(build))

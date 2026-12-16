@@ -877,7 +877,13 @@ REFUSALS = [
     ("transparency", lambda ax: ax.plot([0, 1], [0, 1], [0, 1], alpha=0.5)),
     ("transparency", lambda ax: _scatter(ax, alpha=0.4, depthshade=False)),
     ("line", lambda ax: ax.plot([0, 1], [0, 1], [0, 1], "--")),
-    ("legend", lambda ax: (ax.plot([0, 1], [0, 1], [0, 1], label="a"), ax.legend(shadow=True))),
+    (
+        "legend",
+        lambda ax: (
+            ax.plot([0, 1], [0, 1], [0, 1], label="a"),
+            ax.legend(shadow={"ox": 3, "oy": -2}),
+        ),
+    ),
     ("poly3d", lambda ax: _surface(ax, edgecolor="k", linewidth=0.5)),
     (
         "transparency",

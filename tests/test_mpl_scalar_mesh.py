@@ -122,7 +122,7 @@ def test_mesh_guide_requires_advertised_primitive_scalar_support():
     ],
 )
 def test_mesh_guide_rejects_nonrepresentable_sources(case, reason):
-    from matplotlib.colors import PowerNorm
+    from matplotlib.colors import AsinhNorm
     from matplotlib.transforms import Affine2D
 
     figure, mesh, _, values = _trip("gouraud")
@@ -137,7 +137,7 @@ def test_mesh_guide_rejects_nonrepresentable_sources(case, reason):
         values[0] = np.nan
         mesh.set_array(values)
     elif case == "norm":
-        mesh.set_norm(PowerNorm(0.5, 0.1, 2.0))
+        mesh.set_norm(AsinhNorm(1, 0.1, 2.0))
     with pytest.raises(SemanticImportError, match=reason):
         compile_figure(figure)
 

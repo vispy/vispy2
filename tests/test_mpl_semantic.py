@@ -232,8 +232,8 @@ def test_ordinary_triangle_line_retains_join_and_source_ids():
 @pytest.mark.parametrize(
     "options",
     [
-        {"marker": "*"},
-        {"marker": "^", "markevery": 2},
+        {"marker": "*", "fillstyle": "right"},
+        {"marker": "^", "markevery": 0.1},
         {"marker": "s", "markeredgecolor": (0, 0, 0, 0.5)},
         {"marker": "o", "fillstyle": "left"},
         {"marker": "o", "markevery": (0, 0.2)},

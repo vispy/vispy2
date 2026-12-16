@@ -33,7 +33,7 @@ from typing import Any
 
 from gsp.protocol import TextMarkup
 
-from .semantic import SemanticImportError
+from .diagnostics import SemanticImportError
 
 USETEX = "mpl.text.usetex.unsupported"
 CAPABILITY_MISSING = "mpl.text.mathtext.capability.missing"

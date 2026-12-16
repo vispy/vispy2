@@ -691,6 +691,28 @@ class Axes:
             self._attach(visual.id)
             return visual
 
+    def errorbar(
+        self,
+        x: npt.ArrayLike,
+        y: npt.ArrayLike,
+        yerr: npt.ArrayLike | None = None,
+        xerr: npt.ArrayLike | None = None,
+        *,
+        capsize: float = 0.0,
+        width: float = 1.0,
+        color: npt.ArrayLike | None = None,
+        id: str | None = None,
+    ) -> tuple[SegmentVisual, ...]:
+        """Draw uncertainty intervals and optional caps, returning the segment visuals.
+
+        Pass a scalar, one nonnegative distance per point or two rows of lower
+        and upper distances per dimension. Width and cap half-length use canvas
+        pixels. Use scatter or plot to add the central measurements separately.
+        """
+        return _scientific.errorbar(
+            self, x, y, yerr, xerr, capsize=capsize, width=width, color=color, id=id
+        )
+
     def segments(
         self,
         start: npt.ArrayLike,

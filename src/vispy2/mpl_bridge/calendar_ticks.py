@@ -14,7 +14,7 @@ from gsp.protocol import (
     CalendarResolverInputV1,
     resolve_calendar_ticks,
 )
-from .semantic import SemanticImportError
+from .diagnostics import SemanticImportError
 
 
 def _utc(tz: Any) -> bool:

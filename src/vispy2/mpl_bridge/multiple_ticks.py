@@ -3,7 +3,8 @@
 Recognised exactly:
 
 - a stock ``MultipleLocator(base, offset)`` major locator on a linear primary axis,
-  labelled by ``StrMethodFormatter('{x:.Nf}')`` or a stock ``PercentFormatter``, with a
+  labelled by ``StrMethodFormatter('{x:.Nf}')``, a stock ``PercentFormatter`` or a
+  ``ScalarFormatter`` whose source view needs no offset or exponent, with a
   ``NullLocator`` or ``MultipleLocator(minor_base)`` minor locator and unlabelled minors;
 - a stock ``AutoLocator`` labelled by a stock ``PercentFormatter`` (positions are the
   native automatic ticks, a declared adaptation; labels follow Matplotlib's formatter).
@@ -33,6 +34,7 @@ _MAX_MINORS = 128
 _MAX_DECIMALS = 15
 _SYMBOL_BYTES = 7
 _FIXED_FORMAT = re.compile(r"\{x:\.(\d{1,2})f\}")
+_SCALAR_FORMAT = re.compile(r"%1\.(\d{1,2})f")
 
 
 class MultipleTicksRefused(ValueError):
@@ -110,11 +112,41 @@ def label_format(formatter: Any, source_id: str) -> TickLabelFormat | None:
     return None
 
 
+def _scalar_label_format(formatter: Any, source_id: str) -> TickLabelFormat:
+    """The fixed format a stock ScalarFormatter chose for the ticks it just formatted.
+
+    Its decimals depend on the view. That is exact here because the provider verifies
+    the labels of auto-multiple-v1 ticks and refuses a navigated view. Offsets,
+    exponents, math text and locale grouping have no TickLabelFormat and are refused.
+    """
+    import matplotlib
+
+    if _shadowed(formatter):
+        raise MultipleTicksRefused(f"{source_id}: custom ScalarFormatter state")
+    if formatter.get_offset():
+        raise MultipleTicksRefused(
+            f"{source_id}: offset/scientific MultipleLocator labels are unsupported"
+        )
+    state = vars(formatter)
+    # Matplotlib 3.11 made the resolved format string private.
+    match = _SCALAR_FORMAT.fullmatch(state.get("_format", state.get("format", "")))
+    if match is None or int(match.group(1)) > _MAX_DECIMALS or formatter.get_useLocale():
+        raise MultipleTicksRefused(
+            f"{source_id}: math text, locale or over-precise ScalarFormatter labels are unsupported"
+        )
+    return TickLabelFormat.fixed(
+        int(match.group(1)), ascii_minus=not bool(matplotlib.rcParams["axes.unicode_minus"])
+    )
+
+
 def _check_axis(axis: Any, source_id: str) -> tuple[float, float]:
     from matplotlib.axes import Axes
 
     if type(axis.axes) is not Axes or axis.get_scale() != "linear":
         raise MultipleTicksRefused(f"{source_id}: slice 3a ticks need a linear Axes")
+    twins = getattr(axis.axes, "_twinned_axes").get_siblings(axis.axes)  # noqa: SLF001 - no public getter
+    if len(twins) > 1 and min(twins, key=axis.axes.figure.axes.index) is not axis.axes:
+        raise MultipleTicksRefused(f"{source_id}: slice 3a ticks on a twin axis are unsupported")
     if axis.get_converter() is not None:
         raise MultipleTicksRefused(f"{source_id}: unit converters are unsupported")
     start, end = (float(v) for v in axis.get_view_interval())
@@ -135,17 +167,17 @@ def _check_reference(fmt: TickLabelFormat, values: Any, labels: Any, view: Any, 
 
 def multiple_tick_spec(axis: Any, source_id: str) -> TickSpec:
     """The auto-multiple-v1 spec of a recognised axis, with Matplotlib's drawn reading."""
-    from matplotlib.ticker import MultipleLocator, NullLocator
+    from matplotlib.ticker import MultipleLocator, NullLocator, ScalarFormatter
 
     locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
     if not _stock_multiple(locator):
         raise MultipleTicksRefused(f"{source_id}: not a stock MultipleLocator")
     start, end = _check_axis(axis, source_id)
     fmt = label_format(formatter, source_id)
-    if fmt is None:
+    if fmt is None and type(formatter) is not ScalarFormatter:
         raise MultipleTicksRefused(
             f"{source_id}: unsupported locator or formatter (MultipleLocator ticks need "
-            "StrMethodFormatter('{x:.Nf}') or PercentFormatter labels)"
+            "ScalarFormatter, StrMethodFormatter('{x:.Nf}') or PercentFormatter labels)"
         )
     minor_locator = axis.get_minor_locator()
     minor_base = None
@@ -181,6 +213,8 @@ def multiple_tick_spec(axis: Any, source_id: str) -> TickSpec:
             raise MultipleTicksRefused(f"{source_id}: unordered or nonfinite ticks")
     if any(not label or len(label.encode("utf-8")) >= _LABEL_BYTES for label in labels):
         raise MultipleTicksRefused(f"{source_id}: empty or oversized tick labels")
+    if fmt is None:  # ScalarFormatter resolves its precision while formatting the ticks.
+        fmt = _scalar_label_format(formatter, source_id)
     _check_reference(fmt, values, labels, (start, end), source_id)
     if minor_values:
         # C2: a kept minor within twice the removal tolerance of a major is ambiguous.

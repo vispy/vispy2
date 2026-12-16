@@ -41,7 +41,7 @@ def import_figure_title(source: Any, height_px: int, dpi: float) -> ImportedFigu
     from .style_fidelity import default_font_points
     from matplotlib.text import Text
 
-    from .semantic import SemanticImportError
+    from .diagnostics import SemanticImportError
 
     title = figure_title_artist(source)
     if title is None or not title.get_visible() or not title.get_text():

@@ -256,7 +256,6 @@ def test_segments_keep_painter_order_with_points():
 @pytest.mark.parametrize(
     ("kind", "match"),
     [
-        ("caps", "caps"),
         ("alpha", "transparent"),
         ("offsets", "offsets"),
         ("nan", "nonfinite"),
@@ -272,9 +271,7 @@ def test_unsupported_segment_styles_are_refused(kind, match):
     figure = Figure()
     ax = figure.subplots()
     segments = [[[0, 0], [1, 1]], [[1, 0], [2, 1]]]
-    if kind == "caps":
-        ax.errorbar([0, 1], [1, 2], yerr=0.2, capsize=3, fmt="none")
-    elif kind == "alpha":
+    if kind == "alpha":
         ax.vlines([0, 1], 0, 1, alpha=0.5)
     elif kind == "offsets":
         ax.add_collection(LineCollection(segments, offsets=[(1, 1)], offset_transform=ax.transData))

@@ -36,9 +36,90 @@ The manager closes its session on native window close or `plt.close()`.
 `plt.show()` services all native windows until closed, following Matplotlib's
 blocking defaults. `plt.show(block=False)` opens windows and returns. In a script,
 use `plt.pause(...)` or `figure.canvas.flush_events()` to service them while doing
-other work. There is no background GUI thread or automatic notebook/IPython input
-hook in this profile. Canvas operations require their owning thread. For static
+other work. There is no background GUI thread. Terminal IPython can service windows
+between commands; see [Interactive terminal IPython](#interactive-terminal-ipython).
+Canvas operations require their owning thread. For static
 native images in notebooks, see [Native figures in notebooks](matplotlib-native-notebook.md).
+
+## Interactive terminal IPython
+
+`vispy2.enable_ipython()` is an opt-in for terminal IPython. It keeps native windows
+responsive while the prompt waits for input:
+
+```python
+import vispy2
+vispy2.use_matplotlib_backend()
+vispy2.enable_ipython()
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+x = np.linspace(0, 10, 1000)
+figure, axes = plt.subplots()
+line, = axes.plot(x, np.sin(x))
+points = axes.scatter([2, 5, 8], [0, 0, 0], edgecolors="none")
+plt.show()
+```
+
+`plt.show()` returns immediately. Pan or zoom the window, then edit the same artists
+in later commands:
+
+```python
+line.set_ydata(np.cos(x))
+points.set_offsets([[2, 0.5], [5, -0.5], [8, 0.5]])
+```
+
+The same window updates when the prompt returns, with one draw per figure however many
+artists the command changed. No `draw()` or `plt.ion()` call is needed, and the current
+native pan and zoom are kept. `plt.show(block=True)` still blocks. Create every artist
+before `plt.show()`: the [update limits](#authored-updates-and-native-limits) below still
+apply, so adding a line or changing a point count is refused.
+
+A refused update prints one message above the prompt and leaves the last accepted scene
+in place. It is tried again after the next edit to that figure, or when you call
+`figure.canvas.draw()`, which raises the full error. If a window itself fails, it is no
+longer serviced, and other windows continue. Close it with `plt.close()`.
+
+`vispy2.disable_ipython()` removes the hook and leaves open windows alone. They freeze
+until the hook is enabled again or the event loop runs some other way.
+
+Limitations:
+
+- Windows are serviced only while the prompt is idle. During a long command, call
+  `plt.pause(...)` or `figure.canvas.flush_events()`.
+- IPython runs one GUI hook at a time. `enable_ipython()` raises an error if another
+  hook is active, such as one from `%gui qt`. Run `%gui` with no argument to remove that
+  hook first. If this hook is later removed or replaced, `plt.show()` blocks again.
+- Event processing shares the terminal thread, so a slow frame or a large update can
+  delay typing.
+- Jupyter, `--simple-prompt` and the plain Python prompt are not supported.
+  `enable_ipython()` raises `RuntimeError` there. VisPy2 does not depend on IPython.
+
+### Working directly with VisPy2 in terminal IPython
+
+For a native figure, keep the session in a variable. The hook services its windows
+while the prompt is idle. After showing the figure, run the update separately.
+
+```python
+import vispy2 as vp
+import numpy as np
+from dataclasses import replace
+
+vp.enable_ipython()
+session = vp.open_session("datoviz")
+fig, ax = vp.subplots()
+points = ax.scatter([.2, .8], [.2, .8], size=40)
+fig.show(session=session, block=False)
+```
+
+```python
+positions = np.array([[.2, .8], [.8, .2]], dtype=points.positions.dtype)
+fig.update_point(session, replace(points, positions=positions))
+```
+
+The session belongs to you. Run `vp.disable_ipython()` and `session.close()`
+when finished. After disabling and re-enabling, show the session again to resume
+event processing. A blocking `fig.show()` continues to manage its own session.
 
 ## Authored updates and native limits
 
@@ -70,11 +151,28 @@ Native resize does not rewrite the authored Figure size.
 
 The supported artists, layout, ticks and adaptations are exactly the bounded
 [semantic import contract](matplotlib-semantic.md#bounded-contract): qualified
-opaque solid lines, scatters and line markers with exact disc/square/diamond/thin diamond/triangle shapes, bars/bar histograms with optional opaque mitred edges, unfilled step histograms/stairs, flat rectilinear pcolormesh, [solid area fills](matplotlib-gallery.md#bands-and-stacked-areas) including translucent `fill_between`, `fill_betweenx` and `stackplot` bands, unlabelled line contours and tricontours, flat and Gouraud tripcolor triangles, [colour-scaled meshes, scatters and images](matplotlib-gallery.md#colorbars-and-colour-scales) and uncapped segment collections (error bars, hlines/vlines) (including multiple artists per axes), or
+opaque solid lines, scatters and line markers with exact disc/square/diamond/thin diamond/triangle shapes, bars/bar histograms with optional opaque mitred edges, unfilled step histograms/stairs, flat rectilinear pcolormesh, [solid area fills](matplotlib-gallery.md#bands-and-stacked-areas) including translucent `fill_between`, `fill_betweenx` and `stackplot` bands, unlabelled line contours and tricontours, flat and Gouraud tripcolor triangles, [colour-scaled meshes, scatters and images](matplotlib-gallery.md#colorbars-and-colour-scales) and segment collections (including capped error bars, hlines and vlines) (including multiple artists per axes), or
 nearest images with scalar or per-pixel alpha, regular or spanning (GridSpec/`subplot_mosaic`) nonoverlapping grids within the [layout limits](matplotlib-semantic.md#bounded-contract), linear/inverted
 views, native labels and guides. Lines preserve finite runs separated by NaN/masked
-gaps, widths, solid caps and joins. Step plots support pre, post and mid placement through expanded native path geometry. Dashed lines, other marker shapes,
-transparent lines and translucent bilinear or Hanning images are rejected.
+gaps, widths, solid caps and joins. Step plots support pre, post and mid placement through expanded native path geometry. Supported dashed strokes preserve their pattern. Translucent lines require one
+monotone run. A mixed-coordinate reference line must be axis-aligned. For conditional
+shading, rectangular bands can span a fraction of the plot in one dimension.
+
+Open crosses, plus signs, stars, polygons and limit carets can use additional
+pixel-sized strokes or triangles. Their shape stays fixed on zoom. Complex paths,
+partial fills and translucent overlapping outlines may be refused. Markers built
+from triangles can have different edge antialiasing from Agg.
+
+Standard error bars can combine a line, marker, intervals and caps in one legend
+entry. A two-value legend anchor can use an explicit outer margin on a single
+automatic-aspect plot. Reserve room with `fig.subplots_adjust(right=.7)` before
+`ax.legend(loc="upper left", bbox_to_anchor=(1, 1))`. Placement is checked at
+the initial size. Recreate the figure if a resize leaves too little room.
+
+For native VisPy2, `ax.errorbar(x, y, yerr=.2, capsize=4)` adds the intervals
+and returns their segment visuals. Cap half-length and stroke width are canvas
+pixels. Add the central measurements with `ax.scatter(x, y)` or `ax.plot(x, y)`.
+Use two rows of nonnegative distances for asymmetric errors.
 Unsupported plots raise a diagnostic; there is no implicit raster fallback.
 
 Matplotlib mouse/key/draw/resize callbacks, axes limit callbacks, toolbar/history

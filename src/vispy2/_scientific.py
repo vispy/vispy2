@@ -1,4 +1,4 @@
-"""Bounded scientific conveniences lowered to existing GSP triangle geometry."""
+"""Bounded scientific conveniences lowered to GSP primitives."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import numpy.typing as npt
 from gsp.protocol import PrimitiveVisual
 
 if TYPE_CHECKING:
+    from gsp.protocol import SegmentVisual
     from ._axes2d import Axes
 
 
@@ -155,3 +156,72 @@ def hist(
         values = values / total / widths
     visual = bar(axes, edges[:-1] + widths / 2, values, width=widths, color=color, id=id)
     return values, edges, visual
+
+
+def _errors(value: npt.ArrayLike, count: int, name: str) -> npt.NDArray[np.float64]:
+    errors = np.asarray(value, dtype=np.float64)
+    if errors.shape != (2, count):
+        errors = np.broadcast_to(_broadcast(value, count, name=name), (2, count))
+    if not np.all(np.isfinite(errors)) or np.any(errors < 0):
+        raise ValueError(f"{name} must contain finite nonnegative distances")
+    return errors
+
+
+def errorbar(
+    axes: Axes,
+    x: npt.ArrayLike,
+    y: npt.ArrayLike,
+    yerr: npt.ArrayLike | None,
+    xerr: npt.ArrayLike | None,
+    *,
+    capsize: float,
+    width: float,
+    color: npt.ArrayLike | None,
+    id: str | None,
+) -> tuple[SegmentVisual, ...]:
+    from gsp.protocol import CoordinateSpace, SegmentVisual
+
+    from ._inputs import _colors, _visual_id
+
+    xs = _finite_vector(x, name="x")
+    centers = np.column_stack((xs, _broadcast(y, len(xs), name="y")))
+    if not np.isfinite(capsize) or capsize < 0:
+        raise ValueError("capsize must be finite and nonnegative")
+    if xerr is None and yerr is None:
+        raise ValueError("provide xerr or yerr")
+    rgba = _colors(color, len(xs))
+    key = id or _visual_id("errorbar")
+    parts = []
+    for dim, err, name in ((0, xerr, "xerr"), (1, yerr, "yerr")):
+        if err is None:
+            continue
+        low, high = _errors(err, len(xs), name)
+        start, end = centers.copy(), centers.copy()
+        start[:, dim] -= low
+        end[:, dim] += high
+        parts.append(
+            SegmentVisual(
+                f"{key}:{name}", start, end, rgba, width, coordinate_space=CoordinateSpace.DATA
+            )
+        )
+        if capsize:
+            anchors = np.concatenate((start, end))
+            offset = np.zeros_like(anchors)
+            offset[:, 1 - dim] = capsize
+            parts.append(
+                SegmentVisual(
+                    f"{key}:{name}:caps",
+                    anchors,
+                    anchors,
+                    _colors(np.concatenate((rgba, rgba)), len(anchors)),
+                    width,
+                    coordinate_space=CoordinateSpace.DATA,
+                    start_offsets_px=-offset,
+                    end_offsets_px=offset,
+                )
+            )
+    # Attach only after validating both dimensions, including all cap styles.
+    for part in parts:
+        axes.visuals.append(part)
+        axes._attach(part.id)
+    return tuple(parts)

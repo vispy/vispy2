@@ -102,3 +102,15 @@ def band_area(triangles: npt.NDArray[np.float64]) -> float:
     t = np.asarray(triangles, dtype=np.float64).reshape(-1, 3, 2)
     u, v = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
     return float(np.sum(np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0])) / 2)
+
+
+def rectangular_span(ring: npt.NDArray[np.float64]) -> npt.NDArray[np.float64] | None:
+    """Remove redundant collinear samples without admitting backtracking or a second circuit."""
+    delta = np.roll(ring, -1, axis=0) - ring
+    if not np.all(np.count_nonzero(delta, axis=1) == 1):
+        return None
+    directions = np.sign(delta)
+    corners = ring[np.any(directions != np.roll(directions, 1, axis=0), axis=1)]
+    if corners.shape != (4, 2) or any(len(np.unique(col)) != 2 for col in corners.T):
+        return None
+    return np.asarray(corners[[0, 1, 2, 0, 2, 3]], dtype=np.float64)

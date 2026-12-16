@@ -132,3 +132,28 @@ def test_constrained_spanning_grid_with_suptitle_has_touching_not_overlapping_pa
     figure.canvas.draw()
     placements = _compile(figure).scene.panel_layout.placements
     assert len(placements) == 5
+
+
+@pytest.mark.parametrize("shape", [(1, 2), (2, 1), (2, 2)])
+def test_shared_images_keep_equal_aspect_both_links_and_inverted_y(shape):
+    from matplotlib.figure import Figure
+
+    f = Figure()
+    axes = f.subplots(*shape, sharex=True, sharey=True)
+    for a in axes.flat:
+        a.imshow(np.arange(24).reshape(4, 6), interpolation="nearest")
+    scene = _compile(f).scene
+    assert len(scene.view2d_links) == 2
+    assert all(len(link.view_ids) == axes.size for link in scene.view2d_links)
+    assert all(v.fixed_aspect and v.y_range == (3.5, -0.5) for v in scene.views2d)
+
+
+def test_shared_equal_aspect_requires_equal_tracks():
+    from matplotlib.figure import Figure
+
+    f = Figure()
+    axes = f.subplots(1, 2, sharex=True, sharey=True, width_ratios=[1, 2])
+    for a in axes:
+        a.set_aspect("equal")
+    with pytest.raises(SemanticImportError, match="fixed aspect"):
+        _compile(f)

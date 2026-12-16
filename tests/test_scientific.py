@@ -166,3 +166,26 @@ def test_fill_between_equal_endpoints_omits_zero_area_triangles() -> None:
     with pytest.raises(ValueError, match="non-zero area"):
         axes.fill_between([0, 1], [2, 2], [2, 2])
     assert len(axes.visuals) == before
+
+
+def test_errorbar_preserves_asymmetry_and_pixel_caps():
+    fig, ax = vp.subplots()
+    xs, xcaps, ys, ycaps = ax.errorbar(
+        [1, 4], [3, 7], xerr=0.5, yerr=[[1, 2], [3, 4]], capsize=4, width=2
+    )
+    np.testing.assert_array_equal(xs.start_positions, [[0.5, 3], [3.5, 7]])
+    np.testing.assert_array_equal(ys.end_positions, [[1, 6], [4, 11]])
+    np.testing.assert_array_equal(ys.start_positions, [[1, 2], [4, 5]])
+    np.testing.assert_array_equal(xcaps.end_offsets_px, [[0, 4]] * 4)
+    np.testing.assert_array_equal(ycaps.start_offsets_px, [[-4, 0]] * 4)
+    assert len(ax.visuals) == len(ax.attachments) == 4
+    ax.autoscale()
+    assert ax.get_ylim()[1] >= 11
+
+
+@pytest.mark.parametrize("bad", [-1, [0, np.nan], [0, 1, 2], [[0, 1], [-1, 0]]])
+def test_errorbar_validates_all_inputs_before_adding_any_part(bad):
+    _, ax = vp.subplots()
+    with pytest.raises(ValueError):
+        ax.errorbar([0, 1], [1, 2], xerr=0.1, yerr=bad, capsize=2)
+    assert not ax.visuals and not ax.attachments

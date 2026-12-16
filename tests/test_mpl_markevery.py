@@ -118,7 +118,7 @@ def test_display_distance_cannot_be_frozen_into_data_indices(every):
 @pytest.mark.parametrize(
     ("options", "reason"),
     [
-        ({"marker": "p"}, "no exact existing native"),
+        ({"marker": "p", "fillstyle": "left"}, "partially filled"),
         ({"marker": "o", "alpha": 0.5}, "translucent marker edges"),
         ({"marker": "o", "drawstyle": "steps-post"}, "step drawstyles"),
     ],
@@ -129,3 +129,20 @@ def test_subsampling_keeps_marker_refusals(options, reason):
     figure, _ = _figure(2, "-", **options)
     with pytest.raises(SemanticImportError, match=reason):
         compile_figure(figure)
+
+
+@pytest.mark.parametrize("marker", ["*", "^", "p", "P", 4, 5, 6, 7, 8, 9, 10, 11])
+def test_screen_space_markers_subsample_whole_glyphs(marker):
+    from vispy2.mpl_bridge import compile_figure
+    from gsp.protocol import PrimitiveVisual
+
+    figure, line = _figure(2, "-", marker=marker)
+    scene = compile_figure(figure).scene
+    (mesh,) = [
+        v for v in scene.visuals if isinstance(v, PrimitiveVisual) and v.offsets_px is not None
+    ]
+    xy = line.get_xydata()[::2]
+    xy = xy[np.isfinite(xy).all(axis=1)]
+    anchors = mesh.positions.reshape(len(xy), -1, 2)
+    np.testing.assert_array_equal(anchors, np.broadcast_to(xy[:, None, :], anchors.shape))
+    assert np.isfinite(mesh.offsets_px).all()

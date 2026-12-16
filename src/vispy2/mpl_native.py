@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any, cast
 from matplotlib._pylab_helpers import Gcf
 from matplotlib.backend_bases import CloseEvent, FigureCanvasBase, FigureManagerBase, _Backend
 
+from . import _ipython
 from ._matplotlib import DenseLinePerformanceWarning
 from .mpl_bridge.semantic import CompiledFigure, SemanticImportError, compile_figure
 from .mpl_bridge.source import source_transaction
@@ -104,6 +105,8 @@ class FigureCanvasNative(FigureCanvasBase):
         self._compiled: CompiledFigure | None = None
         self._shown = self._closed = self._drawing = self._pumping = False
         self._pending_draw = self._close_requested = self._looping = False
+        # Set only by the prompt hook, which reports a failure once instead of retrying.
+        self._draw_rejected = self._prompt_suspended = False
         self._source_axes: tuple[Any, ...] = ()
         self._source_registries: tuple[Any, ...] = ()
         self._limit_connections: dict[tuple[int, str], int] = {}
@@ -174,6 +177,7 @@ class FigureCanvasNative(FigureCanvasBase):
                 # Explicit draw acceptance clears stale state; polling never scans artists.
                 for artist in self.figure.findobj():
                     artist.stale = False
+                self._draw_rejected = self._prompt_suspended = False
         finally:
             self._drawing = False
             if self._close_requested:
@@ -417,7 +421,7 @@ class FigureCanvasNative(FigureCanvasBase):
         self._require_owner()
         if self._compiled is None or self._closed:
             raise RuntimeError("show the figure before synchronizing native limits")
-        if self._pending_draw or self.figure.stale or self._range_requests:
+        if self._source_changed() or self._range_requests:
             raise RuntimeError("draw pending authored changes before synchronizing native limits")
         projected = [a.source_id for a in self.adaptations if a.projected]
         if projected:
@@ -441,11 +445,15 @@ class FigureCanvasNative(FigureCanvasBase):
         if not self._closed and self._compiled is not None:
             self._pending_draw = True
 
+    def _source_changed(self) -> bool:
+        return bool(self._pending_draw or self.figure.stale or self._draw_rejected)
+
     def _show(self) -> None:
         self._require_owner()
         if self._closed:
             return
-        if self._compiled is None or self._pending_draw or self.figure.stale:
+        self._prompt_suspended = False
+        if self._compiled is None or self._source_changed():
             self.draw()
         if not self._shown and not self._closed:
             assert self._compiled is not None
@@ -539,7 +547,7 @@ class FigureCanvasNative(FigureCanvasBase):
                 self._drawing = False
                 if self._close_requested:
                     self.close()
-        if self._compiled is None or self._pending_draw or self.figure.stale:
+        if self._compiled is None or self._source_changed():
             self.draw()
         assert self._compiled is not None
         result = bytes(self._session.capture(scene_id=self._compiled.scene.id))
@@ -602,6 +610,33 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
             raise SemanticImportError(f"outlined scatter discs require {extension}")
 
     scene = compiled.scene
+    from gsp.protocol import (
+        SegmentVisual,
+        PRIMITIVE_VISUAL_PIXEL_OFFSET_CAPABILITY,
+        SEGMENT_VISUAL_PIXEL_OFFSET_CAPABILITY,
+        TEXT_VISUAL_ARROW_CAPABILITY,
+        TEXT_VISUAL_BOX_CAPABILITY,
+        FontRole,
+    )
+
+    required = set()
+    for visual in scene.visuals:
+        if isinstance(visual, PrimitiveVisual) and visual.offsets_px is not None:
+            required.add(PRIMITIVE_VISUAL_PIXEL_OFFSET_CAPABILITY)
+        if isinstance(visual, SegmentVisual) and visual.start_offsets_px is not None:
+            required.add(SEGMENT_VISUAL_PIXEL_OFFSET_CAPABILITY)
+        if isinstance(visual, TextVisual):
+            if visual.box is not None:
+                required.add(TEXT_VISUAL_BOX_CAPABILITY)
+            if visual.arrow is not None:
+                required.add(TEXT_VISUAL_ARROW_CAPABILITY)
+            if visual.font_role in (FontRole.MONOSPACE, FontRole.SERIF):
+                required.add(f"textvisual.font.{visual.font_role.value}.v1")
+    query_extension = getattr(host.capabilities, "supports_extension", None)
+    for name in sorted(required):
+        if not callable(query_extension) or not query_extension(name):
+            raise SemanticImportError(f"native scene requires {name}")
+
     if any(
         isinstance(v, PrimitiveVisual) and getattr(v, "color_encoding", None) is not None
         for v in scene.visuals
@@ -651,7 +686,7 @@ def _layout_for_host(host: Any, compiled: CompiledFigure) -> CompiledFigure:
         return compiled
     if any(item.code == SHARED_BOX_DIAGNOSTIC for item in compiled.report):
         raise SemanticImportError(
-            "box aspect on shared axes requires layout.aligned_reserves.v1 "
+            "fixed aspect on shared axes requires layout.aligned_reserves.v1 "
             "to preserve the linked plot edges"
         )
     if any(item.code == ZERO_GAP_DIAGNOSTIC for item in compiled.report):
@@ -776,11 +811,63 @@ def _has_windows() -> bool:
     return any(c._shown for c in _managed())
 
 
-def _pump_all(extra: FigureCanvasNative | None = None) -> None:
-    if any(c._pumping or c._drawing for c in _live if c._owner == get_ident()):
+def _busy() -> bool:
+    return any(c._pumping or c._drawing for c in _live if c._owner == get_ident())
+
+
+def _pump_all(
+    extra: FigureCanvasNative | None = None,
+    *,
+    on_error: Callable[[FigureCanvasNative, Exception], None] | None = None,
+) -> None:
+    if _busy():
         return
     for canvas in _managed(extra):
-        canvas._pump()
+        if on_error is not None and canvas._prompt_suspended:
+            continue
+        try:
+            canvas._pump()
+        except Exception as error:
+            if on_error is None:
+                raise
+            on_error(canvas, error)
+
+
+def _service_prompt(report: Callable[[str], None]) -> bool:
+    """Run one prompt-idle turn; return whether any window still needs servicing.
+
+    Never raises an ordinary exception: that would break the terminal prompt. A failed
+    draw is retried after the next source edit, and a failed window is suspended.
+    """
+    if _busy():
+        return False
+
+    def suspend(canvas: FigureCanvasNative, error: Exception) -> None:
+        canvas._prompt_suspended = True
+        report(
+            f"{_figure_name(canvas)} stopped responding ({type(error).__name__}: {error}); "
+            "close it with plt.close() and recreate the figure"
+        )
+
+    for canvas in _managed():
+        if not canvas._shown or not (canvas._pending_draw or canvas.figure.stale):
+            continue
+        try:
+            canvas.draw()
+        except Exception as error:
+            # Later artist edits mark the figure stale again and trigger one new attempt.
+            canvas._draw_rejected = True
+            canvas.figure.stale = False
+            report(
+                f"{_figure_name(canvas)} update failed ({type(error).__name__}: {error}); "
+                "call figure.canvas.draw() for the traceback"
+            )
+    _pump_all(on_error=suspend)
+    return any(c._shown and not c._prompt_suspended for c in _managed())
+
+
+def _figure_name(canvas: FigureCanvasNative) -> str:
+    return "figure" if canvas.manager is None else f"figure {canvas.manager.num}"
 
 
 class FigureManagerNative(FigureManagerBase):
@@ -816,6 +903,13 @@ class _BackendNative(_Backend):
     FigureCanvas = FigureCanvasNative
     FigureManager = FigureManagerNative
     mainloop = FigureManagerNative.start_main_loop
+
+    @classmethod
+    def show(cls, *, block: bool | None = None) -> None:
+        """Show all figures, returning at once when the IPython prompt services them."""
+        if block is None and _ipython.is_active():
+            block = False
+        super().show(block=block)
 
 
 FigureCanvas = FigureCanvasNative

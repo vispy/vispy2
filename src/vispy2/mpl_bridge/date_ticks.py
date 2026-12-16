@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from .semantic import SemanticImportError
+from .diagnostics import SemanticImportError
 
 
 def is_date_axis(axis: Any) -> bool:

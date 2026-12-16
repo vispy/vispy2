@@ -106,7 +106,7 @@ def test_empty_and_clipped_annotations_paint_nothing():
         ),
         (lambda ax: ax.text(5, 5, r"$\alpha$", math_fontfamily="cm"), "fontset"),
         (lambda ax: ax.text(5, 5, "two\r\nlines"), "carriage return"),
-        (lambda ax: ax.text(5, 5, "box", bbox={"fc": "w"}), "background box"),
+        (lambda ax: ax.text(5, 5, "box", bbox={"fc": "w", "hatch": "x"}), "background box"),
         (lambda ax: ax.text(5, 5, "bold", weight="bold"), "font weight"),
         (lambda ax: ax.text(5, 5, "it", style="italic"), "italic"),
         (lambda ax: ax.text(5, 5, "named", family="cmr10"), "font family"),
@@ -277,8 +277,8 @@ def test_default_mode_rotated_single_line_keeps_matplotlib_line_position():
 @pytest.mark.parametrize(
     "configure",
     [
-        # Rotated x labels import as GSP-SCENE-025 only with the xtick anchor.
-        lambda ax: ax.set_xticks([2, 5], ["a", "b"], rotation=30, ha="center"),
+        # Left alignment is incompatible with positive 30 degree rotation.
+        lambda ax: ax.set_xticks([2, 5], ["a", "b"], rotation=30, ha="left"),
         lambda ax: ax.set_xticks([2, 5], ["a", "b"], ha="right"),
         lambda ax: ax.tick_params("y", rotation=90),
     ],

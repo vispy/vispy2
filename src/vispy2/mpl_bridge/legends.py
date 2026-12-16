@@ -2,12 +2,15 @@
 
 Only the stock axes legend is accepted: one of the ten named locations
 (``"best"`` is resolved from the drawn position), one or more columns
-(GSP-SCENE-027), no ``bbox_to_anchor``, plain single-line labels and title, and entries whose
+(GSP-SCENE-027), plain single-line labels and title, and entries whose
 handles are solid lines (with an optional exactly matched marker), filled
 patches or scatter markers. Every entry must trace back to plotted artists of
 the same axes, so the guide can name the visuals it describes. Sizes are read
 from the legend Matplotlib drew and converted to canvas pixels at the figure
 DPI. Everything else is refused with a reason; nothing is rasterized.
+
+``bbox_to_anchor`` is accepted as a point in axes fractions. A legend that leaves the
+axes box also needs a margin the native layout keeps (see ``_margin_reasons``).
 """
 
 from __future__ import annotations
@@ -57,6 +60,8 @@ def legend_record(
     The figure must already be drawn so the legend layout and "best" location exist.
     """
     from matplotlib.legend import Legend
+    from matplotlib.container import ErrorbarContainer
+    from matplotlib.legend_handler import HandlerErrorbar
 
     if legend is None or not legend.get_visible():
         return [], None
@@ -64,8 +69,7 @@ def legend_record(
         return [f"legend subclass {type(legend).__name__} is unsupported"], None
     reasons: list[str] = []
     px = float(fig.dpi) / 72.0
-    if getattr(legend, "_bbox_to_anchor") is not None:
-        reasons.append("legend bbox_to_anchor is unsupported")
+    anchor = _anchor(legend, ax, fig, reasons)
     if getattr(legend, "_mode") is not None:
         reasons.append("legend mode='expand' is unsupported")
     if legend.shadow and (
@@ -126,13 +130,28 @@ def legend_record(
             for artist in box_artists.get(id(drawn), ())
             if artist is not drawn and artist.get_visible()
         ]
-        if siblings:
+        if (
+            traced
+            and type(handles[index]) is ErrorbarContainer
+            and type(legend.get_legend_handler(legend.get_legend_handler_map(), handles[index]))
+            is HandlerErrorbar
+            and len(box_artists.get(id(drawn), ())) >= 3
+        ):
+            handle = _errorbar_sample(
+                box_artists[id(drawn)],
+                px,
+                legend.handlelength * font_px / px,
+                f"legend entry {label!r}",
+                reasons,
+            )
+        elif siblings:
             reasons.append(
                 f"legend entry {label!r}: handle drawn as {len(siblings) + 1} artists "
                 "(tuple, compound or custom legend handler) is unsupported"
             )
             continue
-        handle = _handle(drawn, px, label, reasons)
+        else:
+            handle = _handle(drawn, px, label, reasons)
         if handle is not None:
             entries.append(
                 {
@@ -151,6 +170,7 @@ def legend_record(
     title_px = float(title_text.get_fontsize()) * px
     return [], {
         "location": location,
+        "anchor": anchor,
         "title": title or None,
         "title_markup": title_markup,
         "text_rgba": colors.pop(),
@@ -199,6 +219,74 @@ def _handle_box_artists(legend: Any) -> dict[int, list[Any]]:
     return boxes
 
 
+def _anchor(legend: Any, ax: Any, fig: Any, reasons: list[str]) -> tuple[float, float] | None:
+    """Return the ``bbox_to_anchor`` point as plot fractions, y from the top."""
+    from matplotlib.transforms import BboxTransformTo, TransformedBbox
+
+    bbox = getattr(legend, "_bbox_to_anchor")
+    if bbox is None:
+        return None
+    if ax.name == "3d":
+        reasons.append("legend bbox_to_anchor on 3D axes is unsupported")
+        return None
+    transform = getattr(bbox, "_transform", None)
+    if (
+        type(bbox) is not TransformedBbox
+        or type(transform) is not BboxTransformTo
+        or getattr(transform, "_boxout") is not ax.bbox
+    ):
+        reasons.append("legend bbox_to_anchor outside axes fractions is unsupported")
+        return None
+    x, y, width, height = (float(v) for v in getattr(bbox, "_bbox").bounds)
+    if width or height:
+        reasons.append("legend bbox_to_anchor with a width or height is unsupported")
+        return None
+    if not np.isfinite((x, y)).all():
+        reasons.append("legend bbox_to_anchor must be finite")
+        return None
+    reasons += _margin_reasons(legend, ax, fig)
+    return x, 1.0 - y
+
+
+def _margin_reasons(legend: Any, ax: Any, fig: Any) -> list[str]:
+    """Check that the native layout keeps every margin the drawn legend extends into.
+
+    Only margins the script set on a single 2D axes become lower bounds of the native
+    plot margins (GSP-VIEW-012). Others shrink to the measured guide text, so a legend
+    placed there could be cut or cover another panel.
+    """
+    from .panel_layout import _script_set_margins, _SourceGrid
+
+    box, tol = legend.get_window_extent(), _MATCH_TOLERANCE_PX
+
+    def crossed(outer: Any) -> list[str]:
+        sides = {
+            "left": box.x0 < outer.x0 - tol,
+            "right": box.x1 > outer.x1 + tol,
+            "top": box.y1 > outer.y1 + tol,
+            "bottom": box.y0 < outer.y0 - tol,
+        }
+        return [side for side, used in sides.items() if used]
+
+    outside = crossed(ax.bbox)
+    if not outside:
+        return []
+    where = "legend bbox_to_anchor outside the axes"
+    if crossed(fig.bbox):
+        return [f"{where} extends past the figure edge"]
+    if len(fig.axes) != 1 or ax.name != "rectilinear":
+        return [f"{where} requires a figure with one 2D axes"]
+    if ax.get_aspect() != "auto" or ax.get_box_aspect() is not None:
+        return [f"{where} requires an automatic aspect"]
+    x0, y0, x1, y1 = (float(v) for v in ax.get_position().extents)
+    grid = _SourceGrid(((x0, x1),), ((1.0 - y1, 1.0 - y0),), {})
+    margins = _script_set_margins(fig, grid)
+    lost = [side for side in outside if margins is None or not getattr(margins, side) > 0.0]
+    if lost:
+        return [f"{where} requires an explicit {' and '.join(lost)} margin (subplots_adjust)"]
+    return []
+
+
 def _location(legend: Any, ax: Any, px: float, reasons: list[str]) -> str | None:
     """Return the named location, resolving "best" from the drawn frame."""
     loc = legend._loc
@@ -210,7 +298,7 @@ def _location(legend: Any, ax: Any, px: float, reasons: list[str]) -> str | None
     # Matplotlib already chose a location when it drew; find which named one it was.
     box = legend.get_window_extent()
     pad = legend.borderaxespad * float(getattr(legend, "_fontsize")) * px
-    parent = ax.bbox
+    parent = legend.get_bbox_to_anchor()
     for code in _LOCATIONS:
         fx, fy = _FRACTIONS[code]
         x0 = parent.x0 + pad + fx * (parent.width - 2 * pad - box.width)
@@ -255,18 +343,104 @@ def _rgba_key(color: Any, alpha: Any) -> tuple[float, ...]:
 
 
 def _linked_artist_ids(source: Any, artist_ids: dict[int, str]) -> list[str]:
-    from matplotlib.container import BarContainer, Container
+    from matplotlib.container import BarContainer, Container, ErrorbarContainer
 
+    members: list[Any]
     if isinstance(source, BarContainer):
         members = list(source.patches)
+    elif type(source) is ErrorbarContainer:
+        members = list(source.get_children())
     elif isinstance(source, Container):
-        return []  # errorbar/stem containers have no supported handle yet
+        return []  # other containers have no supported handle yet
     else:
         members = [source]
     linked = [artist_ids.get(id(member)) for member in members]
     if any(item is None for item in linked):
         return []
     return [item for item in linked if item is not None]
+
+
+def _errorbar_sample(
+    artists: list[Any], px: float, width: float, where: str, reasons: list[str]
+) -> dict[str, Any] | None:
+    """Read the actual stock HandlerErrorbar sample, in DrawingArea points."""
+    from matplotlib.collections import LineCollection
+    from matplotlib.lines import Line2D
+
+    line, symbol = artists[-2:]
+    if (
+        type(line) is not Line2D
+        or type(symbol) is not Line2D
+        or any(a.get_path_effects() for a in artists)
+    ):
+        reasons.append(f"{where}: unsupported error bar sample artists")
+        return None
+    xy = np.asarray(line.get_xydata())
+    if xy.shape != (2, 2) or not np.allclose(xy[:, 0], [0, width]) or xy[0, 1] != xy[1, 1]:
+        reasons.append(f"{where}: expected one centred error bar sample")
+        return None
+    center = xy.mean(axis=0)
+    strokes = []
+    for part in artists[:-2]:
+        if not part.get_visible():
+            continue
+        if type(part) is LineCollection:
+            segments = part.get_segments()
+            widths = np.atleast_1d(part.get_linewidth())
+            colors = np.asarray(part.get_colors())
+            styles = getattr(part, "get_linestyles")()
+            if (
+                len(segments) != 1
+                or segments[0].shape != (2, 2)
+                or len(colors) != 1
+                or len(widths) != 1
+                or any(pattern is not None for _, pattern in styles)
+            ):
+                reasons.append(f"{where}: only a single solid error interval is supported")
+                return None
+            ends = segments[0]
+            rgba = tuple(float(c) for c in colors[0])
+            thickness = float(widths[0])
+            cap = _CAPS[part.get_capstyle() or "butt"]
+        elif (
+            type(part) is Line2D
+            and part.get_marker() in ("|", "_")
+            and len(np.asarray(part.get_xydata())) == 1
+        ):
+            half = float(part.get_markersize()) / 2
+            vec = np.array([half, 0] if part.get_marker() == "_" else [0, half])
+            ends = np.asarray(part.get_xydata())[0] + np.stack([-vec, vec])
+            rgba = _rgba_key(part.get_markeredgecolor(), part.get_alpha())
+            thickness = float(part.get_markeredgewidth())
+            cap = "butt"
+        else:
+            reasons.append(f"{where}: unsupported error bar decoration")
+            return None
+        if thickness > 0 and rgba[3] > 0 and not np.array_equal(ends[0], ends[1]):
+            start, end = (ends - center) * px
+            strokes.append(
+                (tuple(map(float, start)), tuple(map(float, end)), thickness * px, rgba, cap)
+            )
+    handle: dict[str, Any] = {"kind": "line", "rgba": (0.0,) * 4, "width_px": 0.0, "cap": "butt"}
+    if (
+        line.get_visible()
+        and line.get_linestyle() not in ("None", "none", " ", "")
+        and line.get_linewidth() > 0
+    ):
+        data = _line_handle(line, px, where, reasons)
+        if data is None:
+            return None
+        handle.update(data)
+    if symbol.get_visible():
+        marker = _marker(symbol, px, where, reasons)
+        if marker == "refused":
+            return None
+        handle["marker"] = marker
+    if not strokes and not handle["width_px"] and not handle.get("marker"):
+        reasons.append(f"{where}: empty error bar sample")
+        return None
+    handle["strokes"] = tuple(strokes)
+    return handle
 
 
 def _handle(drawn: Any, px: float, label: str, reasons: list[str]) -> dict[str, Any] | None:
@@ -359,7 +533,7 @@ def _marker(drawn: Any, px: float, where: str, reasons: list[str]) -> Any:
     from matplotlib.colors import to_rgba
     from matplotlib.markers import MarkerStyle
 
-    from .extraction import _marker_geometry, _stroke_extent
+    from .markers import _marker_geometry, _stroke_extent
 
     if drawn.get_marker() in ("None", "none", "", " ", None):
         return None
@@ -409,7 +583,7 @@ def _marker(drawn: Any, px: float, where: str, reasons: list[str]) -> Any:
 
 
 def _scatter_handle(drawn: Any, px: float, where: str, reasons: list[str]) -> dict[str, Any] | None:
-    from .extraction import _marker_geometry, _stroke_extent
+    from .markers import _marker_geometry, _stroke_extent
 
     paths = drawn.get_paths()
     sizes = np.asarray(drawn.get_sizes(), dtype=np.float64)
@@ -535,6 +709,7 @@ def legend_guide_from_record(
         LegendLayout,
         LegendLocation,
         LegendMarker,
+        LegendStroke,
         MarkerShape,
         StrokeCap,
         StrokeDash,
@@ -571,6 +746,10 @@ def legend_guide_from_record(
                 width_px=handle["width_px"],
                 marker=marker(handle.get("marker")),
                 cap=StrokeCap(handle["cap"]),
+                strokes=tuple(
+                    LegendStroke(start, end, width, color, StrokeCap(cap))
+                    for start, end, width, color, cap in handle.get("strokes", ())
+                ),
                 dash=None
                 if handle.get("dash") is None
                 else StrokeDash(handle["dash"][1], handle["dash"][0]),
@@ -584,6 +763,7 @@ def legend_guide_from_record(
         panel_id,
         tuple(entries),
         location=LegendLocation(record["location"]),
+        anchor=record["anchor"],
         title=record["title"],
         title_markup=TextMarkup(record["title_markup"]),
         text_rgba=record["text_rgba"],

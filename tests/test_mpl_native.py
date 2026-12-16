@@ -174,7 +174,7 @@ def test_rejected_update_preserves_last_valid_scene_and_window(native):
     native.plt.show(block=False)
     session = native.sessions[0]
     initial = session.scene
-    line = ax.plot([0, 1], [0, 1], marker="*")[0]
+    line = ax.plot([0, 1], [0, 1], marker="*", fillstyle="left")[0]
     with pytest.raises(SemanticImportError):
         fig.canvas.draw()
     assert session.scene is initial and not session.closed
@@ -819,3 +819,15 @@ def test_new_scatter_outline_cannot_reach_unqualified_retained_host(native):
     with pytest.raises(SemanticImportError, match=r"markervisual\.disc\.opaque_inset\.v1"):
         fig.canvas.draw()
     assert host.scene is original and host.updates == 0
+
+
+def test_host_must_have_requested_text_family(native):
+    from vispy2.mpl_bridge import SemanticImportError
+
+    fig, ax = native.plt.subplots()
+    ax.text(0.5, 0.5, "code", family="monospace")
+    fig.canvas.draw()
+    host = native.sessions[0]
+    host.capabilities.supports_extension = lambda name: name != "textvisual.font.monospace.v1"
+    with pytest.raises(SemanticImportError, match="monospace"):
+        native.backend._layout_for_host(host, fig.canvas._compiled)

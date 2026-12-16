@@ -109,9 +109,9 @@ def test_markers_interleave_with_other_artists_by_painter_order():
 @pytest.mark.parametrize(
     ("options", "match"),
     [
-        ({"marker": "*"}, "no exact existing native"),
-        ({"marker": "P"}, "no exact existing native"),
-        ({"marker": "+", "markevery": 2}, "unfilled"),
+        ({"marker": "*"}, None),
+        ({"marker": "P"}, None),
+        ({"marker": "+", "markevery": 2}, None),
         ({"marker": "^", "antialiased": False}, "stroked triangle"),
         # Line alpha also reaches the automatic edge, which Agg blends over the face.
         ({"marker": "o", "alpha": 0.5, "snap": True}, "translucent marker edges"),
@@ -386,7 +386,6 @@ def test_disc_scatter_legend_retains_face_and_edge():
     ("kwargs", "reason"),
     [
         ({"marker": "s"}, "non-disc scatter"),
-        ({"facecolors": "none"}, "unfilled markers"),
         ({"edgecolors": ["red", "black"]}, "uniform colour and width"),
         ({"linewidths": [2, 0]}, "uniform colour and width"),
         ({"linewidths": [2, 1]}, "uniform colour and width"),

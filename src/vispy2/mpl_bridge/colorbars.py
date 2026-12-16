@@ -10,6 +10,7 @@ from .label_position import guide_label_position, colorbar_title_direction
 
 if TYPE_CHECKING:
     from gsp.protocol import ColorScale, ContourBands
+    from gsp.protocol.color import TransformedNormalize
 
 # Children of a stock colorbar axes; anything else (lines, texts) is refused.
 _COLORBAR_CHILD_TYPES = frozenset(
@@ -31,6 +32,74 @@ def colorbar_axes(fig: Any) -> dict[int, Any]:
 def _opaque(alpha: Any) -> bool:
     """Matplotlib uses None for inherited alpha and can also store an explicit one."""
     return alpha is None or (np.ndim(alpha) == 0 and float(alpha) == 1.0)
+
+
+def _is_transformed(norm: Any) -> bool:
+    """Stock norms with a typed nonlinear counterpart; subclasses may redefine the mapping."""
+    from matplotlib.colors import PowerNorm, SymLogNorm, TwoSlopeNorm
+
+    return type(norm) in (PowerNorm, SymLogNorm, TwoSlopeNorm)
+
+
+def _transformed_normalize(norm: Any) -> TransformedNormalize:
+    """Detach a resolved stock norm, raising for parameters GSP cannot represent."""
+    from gsp.protocol.color import PowerNormalize, SymLogNormalize, TwoSlopeNormalize
+    from matplotlib.colors import PowerNorm, SymLogNorm
+
+    vmin, vmax, clip = float(norm.vmin), float(norm.vmax), bool(norm.clip)
+    if type(norm) is PowerNorm:
+        return PowerNormalize(vmin, vmax, float(norm.gamma), clip=clip)
+    if type(norm) is SymLogNorm:
+        # The transform maps the data; a later linthresh assignment only changes the scale.
+        mapping = getattr(norm, "_trf")
+        return SymLogNormalize(
+            vmin,
+            vmax,
+            float(mapping.linthresh),
+            float(mapping.linscale),
+            float(mapping.base),
+            clip=clip,
+        )
+    # TwoSlopeNorm documents that it ignores clip.
+    return TwoSlopeNormalize(vmin, float(norm.vcenter), vmax)
+
+
+def _has_transformed_body(bar: Any) -> bool:
+    """Whether the ramp has one cell per palette row of a nonlinear norm."""
+    return bar.boundaries is None and bar.values is None and _is_transformed(bar.norm)
+
+
+def _transformed_axis_reasons(bar: Any) -> list[str]:
+    """Accept only the norm's own spacing or linear data spacing over the whole domain."""
+    from gsp.protocol.color_mapping import inverse_normalize, transformed_coordinates
+
+    _, scale = scale_reasons(bar.mappable)
+    if scale is None or not _is_transformed(bar.norm):
+        return []  # The scale failure is reported with the mappable.
+    norm = _transformed_normalize(bar.norm)
+    axis = bar.long_axis
+    body = np.asarray(bar._boundaries[bar._inside], dtype=np.float64)
+    ends = transformed_coordinates(norm, body[[0, -1]])
+    if not np.allclose(ends, (0, 1), rtol=0, atol=1e-9) or not np.allclose(
+        np.sort(axis.get_view_interval()), body[[0, -1]], rtol=1e-12, atol=0
+    ):
+        return ["colorbar limits differ from its normalization domain"]
+    even = np.linspace(0, 1, 65)
+    edges = inverse_normalize(scale, np.linspace(0, 1, len(body)))
+    if np.any(np.diff(body) <= 0) or np.any(np.diff(edges) <= 0):
+        return ["normalization collapses adjacent colorbar cells"]
+    if axis.get_scale() == "linear":
+        return []
+    samples = np.r_[inverse_normalize(scale, even), norm.vmin + even * (norm.vmax - norm.vmin)]
+    samples = np.clip(samples, norm.vmin, norm.vmax)
+    with np.errstate(all="ignore"):
+        drawn = np.ma.filled(
+            axis.get_transform().transform(np.r_[norm.vmin, norm.vmax, samples]), np.nan
+        )
+        drawn = (drawn[2:] - drawn[0]) / (drawn[1] - drawn[0])
+    if not np.allclose(drawn, transformed_coordinates(norm, samples), rtol=0, atol=1e-9):
+        return ["colorbar axis scale differs from its normalization"]
+    return []
 
 
 def _extension_reasons(bar: Any) -> list[str]:
@@ -97,7 +166,9 @@ def _guide_geometry(bar: Any) -> dict[str, Any]:
         lengths = bar._proportional_y()[1]
         if isinstance(bar.extendfrac, str) and bar.extendfrac.lower() == "auto":
             if bar.boundaries is None and not isinstance(bar.norm, BoundaryNorm):
-                policy = GuideEndLength.AUTO_GUIDE
+                # Matplotlib measures these in normalized units, even on a linear axis.
+                if not (_has_transformed_body(bar) and bar.long_axis.get_scale() == "linear"):
+                    policy = GuideEndLength.AUTO_GUIDE
             elif bar.spacing == "uniform":
                 policy = GuideEndLength.AUTO_UNIFORM
             else:
@@ -146,7 +217,9 @@ def _explicit_bands(bar: Any) -> ContourBands | None:
 
     if isinstance(bar.mappable, ContourSet) or (bar.boundaries is None and bar.values is None):
         return None
-    if bar.boundaries is None or type(bar.norm) not in (Normalize, LogNorm):
+    if bar.boundaries is None or not (
+        type(bar.norm) in (Normalize, LogNorm) or _is_transformed(bar.norm)
+    ):
         raise ValueError("explicit guide bands require finite boundaries on a continuous mappable")
     edges = np.asarray(bar._boundaries[bar._inside], dtype=np.float64)
     values = np.asarray(bar._values, dtype=np.float64)
@@ -200,6 +273,8 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     if type(colorbar.norm) is LogNorm and explicit is None:
         if axis.get_scale() != "log" or getattr(colorbar, "vmin") <= 0:
             reasons.append("LogNorm guide requires a positive logarithmic axis")
+    elif _has_transformed_body(colorbar):
+        reasons += _transformed_axis_reasons(colorbar)
     elif (contour or bins or explicit is not None) and colorbar.spacing == "uniform":
         edges = (
             explicit.edges
@@ -320,8 +395,11 @@ def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
         return ["unsupported custom colormap implementation"], None
     if not 1 <= cmap.N <= 65536:
         return ["colorbar table must contain 1 to 65536 colors"], None
-    if type(norm) not in (Normalize, BoundaryNorm, LogNorm):
-        return ["only linear Normalize, LogNorm and BoundaryNorm colorbars are supported"], None
+    if type(norm) not in (Normalize, BoundaryNorm, LogNorm) and not _is_transformed(norm):
+        return [
+            "only linear Normalize, LogNorm, PowerNorm, SymLogNorm, TwoSlopeNorm and "
+            "BoundaryNorm colorbars are supported"
+        ], None
     vmin, vmax = norm.vmin, norm.vmax
     if vmin is None or vmax is None or not np.isfinite([vmin, vmax]).all() or vmin >= vmax:
         return ["colour limits must be finite with vmin < vmax"], None
@@ -350,7 +428,7 @@ def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
     extremes = ExtremeColors(
         under=special(under, rows[0]), over=special(over, rows[-1]), bad=special(bad, [0] * 4)
     )
-    normalize: BoundaryNormalize | LinearNormalize | LogNormalize
+    normalize: BoundaryNormalize | LinearNormalize | LogNormalize | TransformedNormalize
     if type(norm) is BoundaryNorm:
         edges = np.asarray(norm.boundaries, dtype=np.float64)
         if (
@@ -372,6 +450,11 @@ def scale_reasons(artist: Any) -> tuple[list[str], ColorScale | None]:
                 "logarithmic domain must remain positive and distinct at scalar precision"
             ], None
         normalize = LogNormalize(float(vmin), float(vmax), clip=bool(norm.clip))
+    elif _is_transformed(norm):
+        try:
+            normalize = _transformed_normalize(norm)
+        except (TypeError, ValueError) as error:
+            return [f"unsupported {type(norm).__name__} parameters: {error}"], None
     else:
         normalize = LinearNormalize(float(vmin), float(vmax), clip=bool(norm.clip))
     return [], ColorScale(
@@ -387,9 +470,14 @@ def check_scalar_mapping(
     artist: Any, values: Any, scale: ColorScale, valid: Any = None, *, source: Any = None
 ) -> list[str]:
     """Validate original precision and resolved row colors before promoting to binary64."""
-    from gsp.protocol.color_mapping import map_scalar_values, palette_lut
+    from gsp.protocol.color_mapping import (
+        map_scalar_values,
+        palette_lut,
+        transformed_coordinates,
+    )
 
     from gsp.protocol import BoundaryNormalize, LogNormalize
+    from gsp.protocol.color import TransformedNormalize
 
     raw = np.asarray(artist.get_array() if source is None else source).ravel()
     samples = np.asarray(values, dtype=np.float64).ravel()
@@ -443,6 +531,16 @@ def check_scalar_mapping(
                 or np.any((chunk > log_norm.vmax) != (u > 1))
             ):
                 return ["logarithmic source rounds an exterior sample onto an endpoint"]
+        elif isinstance(scale.normalize, TransformedNormalize):
+            transformed = scale.normalize
+            v = transformed_coordinates(transformed, chunk)
+            if not np.all(np.isfinite(v)):
+                return ["normalized source coordinates overflow binary64"]
+            if not transformed.clip and (
+                np.any((chunk < transformed.vmin) != (u < 0))
+                or np.any((chunk > transformed.vmax) != (u > 1))
+            ):
+                return ["source normalization moves a sample across a domain endpoint"]
         else:
             v = (chunk - scale.normalize.vmin) / (scale.normalize.vmax - scale.normalize.vmin)
         if scale.normalize.clip:
@@ -485,7 +583,10 @@ def mesh_scalar_values(
     from matplotlib.collections import PolyCollection, TriMesh
     from gsp.protocol.color_mapping import map_scalar_values
 
-    if data.get("outline") is not None:
+    # Repeated polygons already identify the source cell of each triangle, and their
+    # edges may follow the face mapping.
+    cells = data.get("source_cell_ids")
+    if data.get("outline") is not None and cells is None:
         # Only independent, constant strokes can survive a scale change.
         # The extractor verified disjoint triangles or rectilinear pcolor.
         if (
@@ -503,6 +604,11 @@ def mesh_scalar_values(
         if reasons:
             return reasons, None
         values = values[tri.get_masked_triangles().ravel()]
+    elif type(artist) is PolyCollection and cells is not None:
+        reasons, values = scalar_values(artist, len(np.asarray(artist.get_offsets())))
+        if reasons:
+            return reasons, None
+        values = values[np.repeat(cells, 3)]
     elif type(artist) is PolyCollection:
         # Flat tripcolor has already averaged point data and removed masked faces.
         paths = artist.get_paths()
@@ -559,6 +665,9 @@ def colorbar_record(colorbar: Any) -> dict[str, Any]:
     axis = colorbar.long_axis
     _, readings = _readings(colorbar)
     log = axis.get_scale() == "log"
+    transform = ColorbarAxisTransform.LOG if log else ColorbarAxisTransform.LINEAR
+    if _has_transformed_body(colorbar) and axis.get_scale() != "linear":
+        transform = ColorbarAxisTransform.NORM
     try:
         bands = _explicit_bands(colorbar)
     except ValueError:
@@ -570,7 +679,7 @@ def colorbar_record(colorbar: Any) -> dict[str, Any]:
         **readings,
         "orientation": colorbar.orientation,
         "spacing": "proportional" if log else colorbar.spacing,
-        "axis_transform": ColorbarAxisTransform.LOG if log else ColorbarAxisTransform.LINEAR,
+        "axis_transform": transform,
         "inverted": bool(axis.get_inverted()),
         "placement": colorbar.ticklocation,
         "label_position": guide_label_position(axis, colorbar=True),
@@ -592,6 +701,11 @@ def _readings(colorbar: Any) -> tuple[list[str], dict[str, Any]]:
         reasons.append(str(exc))
         readings.update(label=axis.label.get_text(), label_markup=TextMarkup.PLAIN)
     first = colorbar.ticklocation in ("left", "bottom")
+    low, high = colorbar.vmin, colorbar.vmax
+    snap = _has_transformed_body(colorbar)
+    if snap:
+        # The drawn limits went through the norm's inverse; readings use the exact domain.
+        low, high = colorbar.norm.vmin, colorbar.norm.vmax
     for minor in (False, True):
         ticks = axis.get_minor_ticks() if minor else axis.get_major_ticks()
         locs = axis.get_minorticklocs() if minor else axis.get_majorticklocs()
@@ -599,7 +713,11 @@ def _readings(colorbar: Any) -> tuple[list[str], dict[str, Any]]:
         labels = []
         modes = []
         for tick, value in zip(ticks, locs, strict=True):
-            if not tick.get_visible() or not colorbar.vmin <= value <= colorbar.vmax:
+            if snap:
+                # Matplotlib also draws ticks that miss an endpoint only by rounding.
+                nearest = low if value < low else high if value > high else value
+                value = nearest if np.isclose(value, nearest, rtol=1e-10, atol=0) else value
+            if not tick.get_visible() or not low <= value <= high:
                 continue
             line = tick.tick1line if first else tick.tick2line
             label = tick.label1 if first else tick.label2

@@ -422,7 +422,8 @@ def _line(artist: Any, visual_id: str, dpi: float, context: str) -> list[Any]:
     """Line3D: source vertices in float64, solid stroke and exact markers."""
     from matplotlib.colors import to_rgba
 
-    from .extraction import _CAPS, _line_markers
+    from .extraction import _CAPS
+    from .markers import _line_markers
 
     _check_artist(artist, context)
     if not artist.get_visible():
@@ -553,7 +554,7 @@ def _scatter(artist: Any, visual_id: str, dpi: float, context: str) -> list[Any]
     from matplotlib.collections import PathCollection
     from matplotlib.transforms import IdentityTransform
 
-    from .extraction import _marker_geometry, _stroke_extent
+    from .markers import _marker_geometry, _stroke_extent
 
     _check_artist(artist, context)
     if not artist.get_visible():

@@ -326,12 +326,18 @@ class Figure:
         """Show until closed with Datoviz by default, or use a caller-owned session.
 
         Pass backend="matplotlib" to use Matplotlib. For non-blocking display,
-        supply a session instead of a backend and drive its event loop yourself.
+        supply a session instead of a backend and drive its event loop yourself, or
+        enable the terminal IPython hook before showing a hosted session.
         """
         if session is not None:
             if backend is not None:
                 raise ValueError("specify either backend or session, not both")
-            return self.display(session, block=block, **kwargs)
+            result = self.display(session, block=block, **kwargs)
+            if not block:
+                from ._ipython import follow_session
+
+                follow_session(session)
+            return result
         if not block:
             raise ValueError("non-blocking show requires an explicit caller-owned session")
         selected = "datoviz" if backend is None else backend

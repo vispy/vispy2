@@ -264,3 +264,57 @@ def test_mixed_collection_authenticates_nested_graph_before_draw(case, fraction_
     with pytest.raises(SemanticImportError, match="mixed path collections|instance override"):
         compile_figure(fig)
     assert not calls
+
+
+@pytest.mark.parametrize("method", ["axhline", "axvline"])
+def test_transparent_reference_strokes_keep_fraction_mapping(method):
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+    import numpy as np
+
+    fig = Figure()
+    getattr(fig.subplots(), method)(0.5, alpha=0.25)
+    (line,) = compile_figure(fig).scene.visuals
+    assert line.coordinate_mapping is not None
+    np.testing.assert_allclose(line.colors[..., 3], 64)
+
+
+@pytest.mark.parametrize("vertical", [True, False])
+def test_conditional_bands_keep_independent_spans(vertical):
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure, SemanticImportError
+
+    fig = Figure()
+    ax = fig.subplots()
+    fill = ax.fill_between if vertical else ax.fill_betweenx
+    transform = ax.get_xaxis_transform() if vertical else ax.get_yaxis_transform()
+    fill(
+        range(6), 0, 1, where=[True, True, False, True, True, True], transform=transform, alpha=0.5
+    )
+    spans = compile_figure(fig).scene.visuals
+    assert len(spans) == 2
+    assert all(v.positions.shape == (6, 2) and v.coordinate_mapping is not None for v in spans)
+    fill(range(3), 0, [0, 1, 0], transform=transform)
+    with pytest.raises(SemanticImportError, match="rectangular spans"):
+        compile_figure(fig)
+
+
+def test_mixed_band_outline_keeps_fill_mapping_and_paint_order():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+    from gsp.protocol import PathVisual, PrimitiveVisual
+
+    fig = Figure()
+    ax = fig.subplots()
+    ax.fill_between(
+        range(6),
+        0,
+        1,
+        where=[True, True, False, True, True, True],
+        transform=ax.get_xaxis_transform(),
+        alpha=0.5,
+        color="green",
+    )
+    spans = compile_figure(fig).scene.visuals
+    assert [type(v) for v in spans] == [PrimitiveVisual, PathVisual] * 2
+    assert all(v.coordinate_mapping == spans[0].coordinate_mapping for v in spans)

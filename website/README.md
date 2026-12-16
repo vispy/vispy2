@@ -1,0 +1,102 @@
+# VisPy2 website preview
+
+The site is a static build. Search, filters, saved examples, reference images
+and the comparison slider work without Python. The independent WebGL cover
+has a static canvas fallback. **Live** runs the original source for the selected
+figure. **Edit code** opens a browser-local draft. Only run code you trust.
+Never host this on an origin with user credentials or other sensitive data.
+Python running in a worker still has access to browser APIs.
+
+## Assemble a local preview
+
+Start in the directory containing the VisPy2, GSP and Datoviz checkouts.
+Use the [browser lab prerequisites](../examples/browser/README.md), Node 22,
+Python with Pillow and the audited gallery candidate directory. The candidate
+must contain the render manifest and still have access to the corpus it names.
+Neither the corpus nor the generated site belongs in Git.
+
+Use a trusted Pyodide Matplotlib 3.11.2 wheel matching Python 3.14 and
+pyemscripten 2026.0. To build it, unpack the upstream Matplotlib 3.11.2 sdist
+(SHA-256 `cec596316640f2b394b8f0daa0ea61a8eae82d017b620b9f202befb972a59ea4`),
+activate the matching Emscripten 5.0.3 SDK and run in the unpacked source tree
+with a fresh Python 3.14 virtual environment.
+
+```sh
+uv pip install pyodide-build==0.39.4 pip
+pyodide xbuildenv install 314.0.8
+pyodide build --exports pyinit -Ccompile-args=-j6
+```
+
+Set `MPL_WHEEL` to the absolute wheel path under `dist/` and `CANDIDATE`
+to the absolute candidate path. Return to the parent of the three checkouts
+with the lab tools activated.
+
+```sh
+out=$(mktemp -d)
+site=$out/site
+npm install --prefix "$out" --ignore-scripts pyodide@314.0.8 playwright-core@1.66.0
+python datoviz/tools/build_pyodide.py "$out/build"
+python vispy2/examples/browser/build.py --datoviz datoviz --gsp gsp \
+  --library "$out/build/libdatoviz.so" --pyodide "$out/node_modules/pyodide" \
+  --matplotlib-wheel "$MPL_WHEEL" --out "$site/engine"
+cd vispy2/website
+npm ci --ignore-scripts
+node build.mjs "$site"
+python catalog.py "$CANDIDATE" "$site"
+python helpers.py "$CANDIDATE" "$site"
+printf '%s' '{"live":[],"reasons":{}}' > "$site/live.json"
+python serve.py "$site" &
+preview=$!
+```
+
+The preview serves only named build assets on loopback. Keep the output
+directory separate from the results directory. The server reads its allowed
+paths at startup, so restart it after changing package names or the catalog.
+Rebuild the UI with `node build.mjs "$site"`. Open
+[the preview](http://127.0.0.1:18320/) after qualifying the plots.
+
+## Check the live set
+
+Run on a display with a hardware WebGPU adapter. On Linux, add
+`--use-angle=vulkan --enable-features=Vulkan` to the Node commands if needed.
+Use a fresh results directory and the same build throughout. The scripts use
+the local preview on port 18320. Stop any previous preview before starting.
+
+```sh
+export CHROME="$(command -v google-chrome)"
+cp qualify.mjs check.mjs bench.cjs "$out/"
+node "$out/qualify.mjs" "$site" "$out/results"
+python qualify_results.py "$out/results" "$site"
+node "$out/check.mjs"
+node "$out/bench.cjs" > "$out/benchmark.jsonl"
+kill "$preview"
+```
+
+The inventory counts **figures**, including unavailable entries from the
+pinned plotting subset. The catalog checks source and screenshot hashes.
+The scan tries each desktop-supported target and three native templates. It
+runs the original Python, selects the requested output and checks for visible
+variation in a readback from the GPU. It does not evaluate visual parity,
+correct axis limits, interactivity or cross-browser support. Keep the JSONL
+diagnostics private. Only IDs, fixed explanations and native preview images
+are copied to the site. Requalify after changing the runtime or inputs.
+
+The interaction check exercises favorites, compare, 3D orbit, PNG export,
+fullscreen, all templates, output selection, edits, errors, stopping, recovery
+and narrow layouts. Benchmark times are individual worker-to-frame intervals,
+including checked GPU execution. They exclude page navigation and initial
+device acquisition. Heap capacity is distinct from live allocations.
+
+## Reusing the playground
+
+The [shared runtime](../examples/browser/runtime.js) owns one canvas, worker
+and GPU device. Pass source, mode and a zero-based output index to `run`.
+Use `select` for another output, `capture` for a PNG, and `stop` to release
+the session. The [templates](../examples/browser/templates.json) show the
+VisPy2, GSP and Datoviz conventions. A different site can use the engine
+directory without the gallery UI. Keep its worker, Pyodide assets, Python
+packages, C module and DRP2 scripts together on a dedicated origin.
+
+This build is for local evaluation. Distribution requires a separate review
+of runtime and gallery licenses, hosting isolation, package provenance,
+caching, browser support and accessibility.

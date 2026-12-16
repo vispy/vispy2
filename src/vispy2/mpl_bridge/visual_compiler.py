@@ -376,6 +376,7 @@ def _compile_markers(
     stroke_color: Any = None,
     stroke_width: float = 0.0,
     encoding: ScalarColorEncoding | None = None,
+    source_indices: Any = None,
 ) -> PointVisual | MarkerVisual:
     """Use points for plain discs and markers for outlined discs or other shapes.
 
@@ -395,6 +396,7 @@ def _compile_markers(
             stroke_color=_frozen(np.rint(np.clip(stroke_color, 0, 1) * 255), np.uint8),
             stroke_width=float(stroke_width * snapshot.dpi / 72.0),
             coordinate_space=CoordinateSpace.DATA,
+            source_indices=source_indices,
         )
     if shape is None:
         return PointVisual(
@@ -404,6 +406,7 @@ def _compile_markers(
             color_encoding=encoding,
             sizes=pixels,
             coordinate_space=CoordinateSpace.DATA,
+            source_indices=source_indices,
         )
     return MarkerVisual(
         visual_id,
@@ -413,6 +416,7 @@ def _compile_markers(
         sizes=pixels,
         angle=float(angle),
         coordinate_space=CoordinateSpace.DATA,
+        source_indices=source_indices,
     )
 
 
@@ -537,6 +541,7 @@ def _compile_visuals(snapshot: Any, axis: Any, artist: Any) -> tuple[_Visual, ..
                 artist.colors,
                 artist.sizes,
                 snapshot.dpi,
+                artist.marker_indices,
             )
         if artist.marker_mesh is not None:
             _check_precision(snapshot, axis, artist.id, artist.positions)
@@ -576,6 +581,7 @@ def _compile_visuals(snapshot: Any, axis: Any, artist: Any) -> tuple[_Visual, ..
                 artist.marker_stroke_color,
                 artist.marker_stroke_width,
                 encoding,
+                artist.marker_indices,
             ),
         )
     if artist.kind in ("mesh", "triangles", "contour-fill") and artist.color_scale is not None:
@@ -706,6 +712,7 @@ def _compile_visuals(snapshot: Any, axis: Any, artist: Any) -> tuple[_Visual, ..
                 artist.marker_colors,
                 artist.marker_sizes,
                 snapshot.dpi,
+                artist.marker_indices,
             )
         elif artist.marker_mesh is not None:
             _check_precision(snapshot, axis, artist.id, artist.marker_positions)
@@ -744,6 +751,7 @@ def _compile_visuals(snapshot: Any, axis: Any, artist: Any) -> tuple[_Visual, ..
                     artist.marker_sizes,
                     artist.marker_stroke_color,
                     artist.marker_stroke_width,
+                    source_indices=artist.marker_indices,
                 ),
             )
         if artist.positions is None:

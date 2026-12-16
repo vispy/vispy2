@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from ._arrays import _frozen
+from ._arrays import _frozen, source_rows
 import numpy.typing as npt
 
 
@@ -207,6 +207,7 @@ def line_paint(artist: Any, xy: np.ndarray) -> dict[str, Any] | None:
     return dict(
         marker=profile,
         marker_positions=_frozen(xy[valid], np.float64),
+        marker_indices=source_rows(np.flatnonzero(valid)),
         marker_colors=_frozen(np.tile(face, (n, 1)), np.float64),
         marker_sizes=_frozen(np.full(n, size**2), np.float64),
         stock_paint=paint,

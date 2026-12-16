@@ -185,7 +185,13 @@ def split_disc(
 
 
 def compile_symbol(
-    paint: SymbolPaint, visual_id: str, positions: Array, colors: Array, sizes: Array, dpi: float
+    paint: SymbolPaint,
+    visual_id: str,
+    positions: Array,
+    colors: Array,
+    sizes: Array,
+    dpi: float,
+    source_indices: npt.NDArray[np.int64] | None = None,
 ) -> tuple[MarkerVisual, ...]:
     """Lower one artist. ``sizes`` are squared marker sizes in points, without the stroke."""
     from gsp.protocol import CoordinateSpace, MarkerVisual
@@ -205,6 +211,7 @@ def compile_symbol(
         stroke_color=_frozen(_rgba8(edge), np.uint8),
         stroke_width=paint.width_points * unit,
         coordinate_space=CoordinateSpace.DATA,
+        source_indices=source_indices,
     )
     return (visual,)
 

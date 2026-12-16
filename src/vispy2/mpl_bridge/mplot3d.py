@@ -66,6 +66,7 @@ from gsp.protocol import (
     VisualAttachment,
 )
 
+from ._arrays import source_rows
 from .semantic import CompiledFigure, SemanticDiagnostic, SemanticImportError
 
 __all__ = [
@@ -501,6 +502,7 @@ def _line(artist: Any, visual_id: str, dpi: float, context: str) -> list[Any]:
                 dpi,
                 data["marker_stroke_color"],
                 data["marker_stroke_width"],
+                data["marker_indices"],
             )
         )
     return visuals
@@ -516,6 +518,7 @@ def _markers(
     dpi: float,
     stroke_color: Any = None,
     stroke_width: float = 0.0,
+    source_indices: npt.NDArray[np.int64] | None = None,
 ) -> PointVisual | MarkerVisual:
     """Screen-facing markers at DATA anchors; sizes are the source extents in pixels.
 
@@ -530,6 +533,7 @@ def _markers(
             colors=_rgba8(colors),
             sizes=pixels,
             coordinate_space=CoordinateSpace.DATA,
+            source_indices=source_indices,
         )
     if stroke_color is None:
         return MarkerVisual(
@@ -540,6 +544,7 @@ def _markers(
             sizes=pixels,
             angle=float(angle),
             coordinate_space=CoordinateSpace.DATA,
+            source_indices=source_indices,
         )
     return MarkerVisual(
         visual_id,
@@ -551,6 +556,7 @@ def _markers(
         stroke_color=_rgba8(stroke_color),
         stroke_width=float(stroke_width * dpi / 72.0),
         coordinate_space=CoordinateSpace.DATA,
+        source_indices=source_indices,
     )
 
 
@@ -622,7 +628,8 @@ def _scatter(artist: Any, visual_id: str, dpi: float, context: str) -> list[Any]
                 _refuse("marker", f"{context}: {grown}")
             # An opaque solid stroke in the face colour is exactly a larger marker.
             areas = np.where(stroked, np.asarray(grown) ** 2, areas)
-    return [_markers(visual_id, shape, angle, positions, faces, areas, dpi)]
+    rows = source_rows(np.flatnonzero(valid))
+    return [_markers(visual_id, shape, angle, positions, faces, areas, dpi, source_indices=rows)]
 
 
 def _surface_fan_safe(

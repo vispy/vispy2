@@ -682,6 +682,8 @@ def visual_record(visual: Any) -> dict[str, Any]:
         "params": params,
     }
 
+    if name in ("PointVisual", "MarkerVisual") and fields.get("source_indices") is not None:
+        record["source_indices"] = visual.source_indices.tolist()
     if name == "MarkerVisual" and getattr(visual, "symbol", None) is not None:
         # The renderer chooses the pipeline. Record the geometry separately from
         # observed native calls so an adapter fallback is visible in the report.

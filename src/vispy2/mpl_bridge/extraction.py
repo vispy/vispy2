@@ -53,6 +53,7 @@ from ._arrays import (
     _frozen,
     MAX_PROJECTION_ERROR_PX as MAX_PROJECTION_ERROR_PX,
     float32_projection_error_px as float32_projection_error_px,
+    source_rows,
 )
 from . import dashes as _dashes
 from .marker_mesh import MarkerMesh
@@ -273,6 +274,8 @@ class ArtistSnapshot:
     marker_positions: npt.NDArray[np.float64] | None = None
     marker_colors: npt.NDArray[np.float64] | None = None
     marker_sizes: npt.NDArray[np.float64] | None = None
+    # Original scatter offset or line vertex of each painted marker; None: the same index.
+    marker_indices: npt.NDArray[np.int64] | None = None
     # Distinct opaque marker edge (GSP-VIS-008 inset stroke), RGBA and width in points.
     # Scatter ``sizes`` and line ``marker_sizes`` store the outer painted extent squared.
     marker_stroke_color: npt.NDArray[np.float64] | None = None
@@ -479,6 +482,10 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if np.abs(positions).max() > np.finfo(np.float32).max:
         reasons.append("positions overflow float32")
     count = len(offsets)
+    anchors: dict[str, Any] = {
+        "positions": _frozen(positions, np.float64),
+        "marker_indices": source_rows(np.flatnonzero(valid)),
+    }
 
     sizes = np.ma.asarray(artist.get_sizes(), dtype=np.float64)
     faces = np.asarray(artist.get_facecolor(), dtype=np.float64)
@@ -494,7 +501,7 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         found, stroked = _stroked_scatter(artist, valid, strokes)
         if reasons or found:
             return [*reasons, *found], {}
-        return [], {"positions": _frozen(positions, np.float64)} | stroked
+        return [], anchors | stroked
     if len(paths) == 1 and (
         (not reasons and faces.size == 0)
         or (
@@ -512,7 +519,7 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     ):
         result = scatter_template(artist, paths[0], positions, valid, sizes.data, faces)
         if result is not None:
-            return [], result
+            return [], anchors | result
     if faces.size == 0:
         return [*reasons, "unfilled markers"], {}
     if not np.all(np.isfinite(faces)):
@@ -546,8 +553,7 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             ):
                 paint = collection_paint(artist, valid, extents, faces, edges, widths)
                 if paint is not None:
-                    return [], {
-                        "positions": _frozen(positions, np.float64),
+                    return [], anchors | {
                         "colors": _frozen(faces, np.float64),
                         "sizes": _frozen(areas, np.float64),
                         "marker": paint.profile,
@@ -589,8 +595,7 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
 
     if reasons:
         return reasons, {}
-    return [], {
-        "positions": _frozen(positions, np.float64),
+    return [], anchors | {
         "colors": _frozen(faces, np.float64),
         "sizes": _frozen(areas, np.float64),
         "marker": shape,

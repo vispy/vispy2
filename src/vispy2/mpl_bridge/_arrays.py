@@ -10,6 +10,11 @@ def _frozen(array: Any, dtype: type[np.generic]) -> np.ndarray:
     return np.frombuffer(data.tobytes(), dtype=dtype).reshape(data.shape)
 
 
+def source_rows(rows: Any) -> np.ndarray | None:
+    """Original item index of each painted marker, or None when they are ``0..N-1``."""
+    return None if np.array_equal(rows, np.arange(len(rows))) else _frozen(rows, np.int64)
+
+
 MAX_PROJECTION_ERROR_PX = 0.25
 
 

@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
-from ._arrays import _frozen
+from ._arrays import _frozen, source_rows
 from .stock_markers import line_paint, stock_geometry
 
 if TYPE_CHECKING:
@@ -139,8 +139,9 @@ def _stroke_extent(shape: str | None, extent: Any, width: Any, joinstyle: str) -
     return extent + np.hypot(1.0, 1.0 / ratio) * width
 
 
-def _marker_vertices(xy: Any, every: Any) -> Any:
-    """Apply Line2D index selectors to original vertices, including gap sentinels."""
+def _marker_rows(count: int, every: Any) -> Any:
+    """Apply Line2D index selectors to original vertex indices, including gap sentinels."""
+    rows = np.arange(count)
     if isinstance(every, Integral):
         every = (0, every)
     if isinstance(every, tuple):
@@ -158,40 +159,40 @@ def _marker_vertices(xy: Any, every: Any) -> Any:
 
     try:
         if isinstance(every, slice):
-            return xy[every]
-        if isinstance(every, range) and len(every) > 2 * len(xy):
+            return rows[every]
+        if isinstance(every, range) and len(every) > 2 * count:
             raise IndexError  # A range cannot repeat any of the valid signed indices.
         if isinstance(every, (list, range)) and not len(every):
-            return xy[:0]
+            return rows[:0]
         indices = np.asarray(every)
         if indices.ndim != 1 or indices.dtype.kind not in "biu":
             raise ValueError
         if indices.dtype.kind == "b":
-            if len(indices) != len(xy):
+            if len(indices) != count:
                 raise ValueError
-        elif np.any(indices >= len(xy)) or np.any(indices < -len(xy)):
+        elif np.any(indices >= count) or np.any(indices < -count):
             # Check before NumPy converts unsigned indices to signed pointer width.
             raise IndexError
-        return xy[indices]
+        return rows[indices]
     except (IndexError, TypeError, ValueError, OverflowError) as exc:
         raise ValueError("invalid markevery slice, indices or boolean mask") from exc
 
 
-def _marker_points(artist: Any, xy: Any) -> tuple[str | None, Any]:
-    """Return a refusal reason, and the painted positions (``None``: validly none)."""
+def _painted_rows(artist: Any, xy: Any) -> tuple[str | None, Any]:
+    """Return a refusal reason, and the painted vertex indices (``None``: validly none)."""
     every = artist.get_markevery()
     if every is not None:
         if xy.shape[1] != 2 or artist.get_drawstyle() != "default":
             return "markevery requires an ordinary 2D line", None
         try:
-            selected = _marker_vertices(xy, every)
+            selected = _marker_rows(len(xy), every)
         except ValueError as exc:
             return str(exc), None
     else:
-        selected = xy
-    points = selected[np.all(np.isfinite(selected), axis=1)]
-    if len(points):
-        return None, points
+        selected = np.arange(len(xy))
+    rows = selected[np.all(np.isfinite(xy[selected]), axis=1)]
+    if len(rows):
+        return None, rows
     if every is not None and np.isfinite(xy).all(axis=1).any():
         return None, None  # Valid selection with no painted markers.
     if every is None and xy.shape[1] == 2 and artist.get_linestyle() in _NO_STYLE:
@@ -312,8 +313,8 @@ def _stroked_line_markers(
     if not np.isfinite(size) or size <= 0:
         return ["marker size must be finite and positive"], {}
     edge = _edge_rgba(artist, to_rgba(artist.get_markerfacecolor(), artist.get_alpha())[3])
-    reason, points = _marker_points(artist, xy)
-    colors = _frozen(np.tile(edge, (len(points) if points is not None else 1, 1)), np.float64)
+    reason, rows = _painted_rows(artist, xy)
+    colors = _frozen(np.tile(edge, (len(rows) if rows is not None else 1, 1)), np.float64)
     source, angle = upright(style, style.get_path().transformed(style.get_transform()))
     unrotated = _open_strokes(source)
     reasons, data = _stroke_style(
@@ -329,12 +330,13 @@ def _stroked_line_markers(
         reasons.append("markers on step drawstyles are unsupported")
     if reason is not None:
         reasons.append(reason)
-    if reasons or points is None:
+    if reasons or rows is None:
         return reasons, {}
     return [], data | {
-        "marker_positions": _frozen(points, np.float64),
+        "marker_positions": _frozen(xy[rows], np.float64),
+        "marker_indices": source_rows(rows),
         "marker_colors": colors,
-        "marker_sizes": _frozen(np.full(len(points), size**2), np.float64),
+        "marker_sizes": _frozen(np.full(len(rows), size**2), np.float64),
     }
 
 
@@ -497,10 +499,10 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
             extent, stroke = float(grown), edge
     elif face[3] == 0:
         reasons.append("markers with no face and no edge paint nothing")
-    reason, points = _marker_points(artist, xy)
+    reason, rows = _painted_rows(artist, xy)
     if reason is not None:
         reasons.append(reason)
-    if points is None:
+    if rows is None:
         return reasons, {}
     areas = _marker_areas(extent, float(artist.figure.dpi))
     if isinstance(areas, str):
@@ -510,9 +512,10 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
     return [], {
         "marker": shape,
         "marker_angle": angle,
-        "marker_positions": _frozen(points, np.float64),
-        "marker_colors": _frozen(np.tile(face, (len(points), 1)), np.float64),
-        "marker_sizes": _frozen(np.full(len(points), areas), np.float64),
+        "marker_positions": _frozen(xy[rows], np.float64),
+        "marker_indices": source_rows(rows),
+        "marker_colors": _frozen(np.tile(face, (len(rows), 1)), np.float64),
+        "marker_sizes": _frozen(np.full(len(rows), areas), np.float64),
         "marker_stroke_color": None if stroke is None else _frozen(stroke, np.float64),
         "marker_stroke_width": 0.0 if stroke is None else width,
     }
@@ -530,19 +533,20 @@ def _line_template(artist: Any, xy: Any, style: Any, path: Any) -> dict[str, Any
         or artist.get_drawstyle() != "default"
     ):
         return None
-    reason, points = _marker_points(artist, xy)
-    if reason is not None or points is None:
+    reason, rows = _painted_rows(artist, xy)
+    if reason is not None or rows is None:
         return None
     face = np.asarray(to_rgba(artist.get_markerfacecolor(), artist.get_alpha()))
     edge = _edge_rgba(artist, face[3])
     width = float(artist.get_markeredgewidth()) if edge[3] else 0
     size = float(artist.get_markersize())
-    count = len(points)
+    count = len(rows)
     dpi = float(artist.figure.dpi)
     join, cap = str(style.get_joinstyle()), str(style.get_capstyle())
     faces, edges = np.tile(face, (count, 1)), np.tile(edge, (count, 1))
     data: dict[str, Any] = {
-        "marker_positions": _frozen(points, np.float64),
+        "marker_positions": _frozen(xy[rows], np.float64),
+        "marker_indices": source_rows(rows),
         "marker_colors": _frozen(faces, np.float64),
         "marker_sizes": _frozen(np.full(count, size**2), np.float64),
     }

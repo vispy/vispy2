@@ -160,3 +160,24 @@ def test_colorbar_linked_crosses_stay_refused():
     figure.colorbar(ax.scatter([0, 1], [0, 1], c=[0.0, 1.0], marker="x"), ax=ax)
     reasons = [r for a in extract_figure(figure).axes[0].artists for r in a.reasons]
     assert any("colorbar" in reason for reason in reasons), reasons
+
+
+@pytest.mark.parametrize("caret", range(4, 12))
+@pytest.mark.parametrize("face,vertices", [("red", 3), ("none", 0)])
+def test_caret_faces_follow_line_paint_independently_of_the_open_outline(caret, face, vertices):
+    (line,) = _artists(
+        lambda ax: ax.plot(
+            [0.5], [0.5], marker=caret, markerfacecolor=face, markeredgecolor="black", markersize=12
+        )
+    )
+    mesh = line.marker_mesh
+    assert mesh.face_count == vertices
+    if vertices:
+        from matplotlib.markers import MarkerStyle
+
+        style = MarkerStyle(caret)
+        assert not style.is_filled()
+        path = style.get_path().transformed(style.get_transform())
+        expected = path.vertices * 12 * PX
+        for vertex in expected:
+            assert np.any(np.all(np.isclose(mesh.offsets_px[:3], vertex), axis=1))

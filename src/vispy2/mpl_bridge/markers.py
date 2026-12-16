@@ -502,7 +502,9 @@ def _line_template(artist: Any, xy: Any, style: Any, path: Any) -> dict[str, Any
         width,
         str(style.get_joinstyle()),
         np.tile(edge, (len(points), 1)),
-        style.is_filled() and face[3] > 0,
+        # Line2D passes the resolved face paint even for open paths such as
+        # carets. Fill closes the path implicitly, while its outline stays open.
+        bool(face[3] > 0),
         float(artist.figure.dpi),
     )
     if mesh is None:

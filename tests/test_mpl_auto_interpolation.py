@@ -10,7 +10,7 @@ matplotlib.use("Agg")
 
 from gsp.protocol import ImageInterpolation  # noqa: E402
 
-from vispy2.mpl_bridge.extraction import _resolved_auto_interpolation  # noqa: E402
+from vispy2.mpl_bridge.image_extraction import _resolved_auto_interpolation  # noqa: E402
 from vispy2.mpl_bridge.semantic import compile_figure  # noqa: E402
 
 

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+from ._arrays import _frozen
 import numpy.typing as npt
 
 
@@ -18,11 +19,6 @@ class StockPaint:
     nominal_points: np.ndarray
     width_points: float
     edge_colors: np.ndarray
-
-
-def _snapshot(array: Any, dtype: Any) -> np.ndarray:
-    rows = np.asarray(array, dtype=dtype)
-    return np.frombuffer(rows.tobytes(), dtype=dtype).reshape(rows.shape)
 
 
 def _stock(obj: Any, cls: type) -> bool:
@@ -132,10 +128,10 @@ def collection_paint(
         "disc" if key == "o" else f"triangle-{join}",
         0 if key == "o" else "^<v>".index(key),
         len(valid),
-        _snapshot(np.flatnonzero(valid), np.uint32),
-        _snapshot(extents, np.float64),
+        _frozen(np.flatnonzero(valid), np.uint32),
+        _frozen(extents, np.float64),
         float(widths[0]),
-        _snapshot(edges, np.float64),
+        _frozen(edges, np.float64),
     )
 
 
@@ -198,15 +194,15 @@ def line_paint(artist: Any, xy: np.ndarray) -> dict[str, Any] | None:
         profile,
         0 if key in ("+", "o") else "^<v>".index(key),
         len(xy),
-        _snapshot(np.flatnonzero(valid), np.uint32),
-        _snapshot(np.full(n, size), np.float64),
+        _frozen(np.flatnonzero(valid), np.uint32),
+        _frozen(np.full(n, size), np.float64),
         width,
-        _snapshot(np.tile(edge, (n, 1)), np.float64),
+        _frozen(np.tile(edge, (n, 1)), np.float64),
     )
     return dict(
         marker=profile,
-        marker_positions=_snapshot(xy[valid], np.float64),
-        marker_colors=_snapshot(np.tile(face, (n, 1)), np.float64),
-        marker_sizes=_snapshot(np.full(n, size**2), np.float64),
+        marker_positions=_frozen(xy[valid], np.float64),
+        marker_colors=_frozen(np.tile(face, (n, 1)), np.float64),
+        marker_sizes=_frozen(np.full(n, size**2), np.float64),
         stock_paint=paint,
     )

@@ -90,3 +90,37 @@ def test_compile_time_transaction_restores_unresolved_source(fail):
     np.testing.assert_array_equal(points.get_facecolors(), colors)
     for norm, vmin, vmax in norms:
         assert (norm.vmin, norm.vmax) == (vmin, vmax)
+
+
+def test_extraction_failure_restores_source_after_layout(monkeypatch):
+    pytest.importorskip("matplotlib")
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import semantic
+
+    fig = Figure(layout="constrained")
+    ax = fig.subplots()
+    ax.plot([2, 4], [3, 5])
+    canvas, engine = fig.canvas, fig.get_layout_engine()
+    limits = ax.get_xlim(), ax.get_ylim()
+    position = ax.get_position().frozen()
+
+    def tick_state():
+        return tuple(
+            (ticks.locator, ticks.formatter)
+            for axis in (ax.xaxis, ax.yaxis)
+            for ticks in (axis.major, axis.minor)
+        )
+
+    original = tick_state()
+
+    def fail(source):
+        assert source.canvas is not canvas
+        raise semantic.SemanticImportError("extraction failed")
+
+    monkeypatch.setattr(semantic, "extract_figure", fail)
+    with pytest.raises(semantic.SemanticImportError, match="extraction failed"):
+        semantic.compile_figure(fig)
+    assert fig.canvas is canvas and fig.get_layout_engine() is engine
+    assert (ax.get_xlim(), ax.get_ylim()) == limits
+    np.testing.assert_array_equal(ax.get_position().bounds, position.bounds)
+    assert tick_state() == original

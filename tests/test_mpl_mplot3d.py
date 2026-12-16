@@ -31,6 +31,7 @@ from gsp.protocol import (  # noqa: E402
     PointVisual,
     StrokeCap,
     StrokeJoin,
+    SurfaceQuadVisual,
     TextVisual,
     TickSpecKind,
     project_view3d_data_point,
@@ -249,6 +250,30 @@ def test_trisurf_default_edges_remain_unstroked_and_seams_are_reported(antialias
     assert isinstance(compiled.scene.visuals[0], MeshVisual)
     notes = [d for d in compiled.report if d.code == "mpl.mplot3d.antialiased_polygon_seams"]
     assert len(notes) == int(antialiased)
+
+
+def test_colormapped_surface_only_strokes_explicit_edges():
+    fig, ax = _axes()
+    x, y = np.meshgrid(np.arange(3.0), np.arange(3.0))
+    surface = ax.plot_surface(x, y, x + y, cmap="YlGnBu_r")
+    compiled = compile_figure(fig)
+    (mesh,) = compiled.scene.visuals
+    assert isinstance(mesh, MeshVisual)
+    assert np.asarray(surface._edgecolor3d).size == 0
+    assert np.array_equal(mesh.positions, surface._faces.reshape(-1, 3))
+    assert len(mesh.faces) == 2 * len(surface._faces)
+    assert any(d.code == "mpl.mplot3d.antialiased_polygon_seams" for d in compiled.report)
+
+    surface.set_edgecolor("white")
+    stroked = compile_figure(fig)
+    (quads,) = stroked.scene.visuals
+    assert isinstance(quads, SurfaceQuadVisual)
+    assert np.array_equal(quads.positions, surface._faces)
+    assert np.all(quads.edge_rgba8 == 255)
+    assert np.all(quads.widths_px > 0)
+    codes = {d.code for d in stroked.report}
+    assert "mpl.mplot3d.surface_quad" in codes
+    assert "mpl.mplot3d.antialiased_polygon_seams" not in codes
 
 
 def test_trisurf_explicit_white_edges_are_still_refused():

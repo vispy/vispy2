@@ -14,7 +14,7 @@ import numpy as np
 import numpy.typing as npt
 
 from . import patches
-from .stock_markers import _snapshot as _frozen
+from ._arrays import _frozen
 
 Array = npt.NDArray[np.float64]
 _MAX_VERTICES = 600_000

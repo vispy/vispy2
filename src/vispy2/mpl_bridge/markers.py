@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
-from .stock_markers import _snapshot as _frozen, line_paint, stock_geometry
+from ._arrays import _frozen
+from .stock_markers import line_paint, stock_geometry
 
 if TYPE_CHECKING:
     from gsp.protocol import SegmentVisual

@@ -209,7 +209,10 @@ def axis_style_sizes(ax: Any, name: str, dpi: float, *, spine: str | None = None
         default_size = default_font_points(f"{prefix}.labelsize")
         if not _same_number(label.get_fontsize(), default_size):
             sizes["tick_label_font_size_px"] = float(label.get_fontsize()) * px
-        if not _same_color(label.get_color(), _default_tick_label_color(prefix)):
+        # Native labels inherit the tick colour unless explicitly set.
+        if "tick_rgba" in sizes or not _same_color(
+            label.get_color(), _default_tick_label_color(prefix)
+        ):
             sizes["tick_label_rgba"] = _rgba(label.get_color())
     gridline = tick.gridline
     if gridline.get_visible():

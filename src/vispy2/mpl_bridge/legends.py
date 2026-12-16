@@ -92,15 +92,14 @@ def legend_record(
     labels = [_plain(text, "legend label", reasons) for text in texts]
     # Source labels trace entries to artists; the drawn (display) copies go to GSP.
     readings = [_reading(text, "legend label", reasons) for text in texts]
-    colors = {_rgba_key(text.get_color(), text.get_alpha()) for text in texts}
+    colors = [_rgba_key(text.get_color(), text.get_alpha()) for text in texts]
+    title_rgba = None
     title_text = legend.get_title()
     title = title_text.get_text() if title_text.get_visible() else ""
     title, title_markup = _reading(title_text, "legend title", reasons) if title else ("", "plain")
     if title:
         _plain(title_text, "legend title", reasons)
-        colors.add(_rgba_key(title_text.get_color(), title_text.get_alpha()))
-    if len(colors) > 1:
-        reasons.append("legend text colours must all match")
+        title_rgba = _rgba_key(title_text.get_color(), title_text.get_alpha())
     font_px = float(getattr(legend, "_fontsize")) * px
     if any(abs(float(text.get_fontsize()) * px - font_px) > 1e-6 for text in texts):
         reasons.append("legend labels must share the legend font size")
@@ -159,6 +158,7 @@ def legend_record(
                     "markup": readings[index][1],
                     "handle": handle,
                     "artist_ids": tuple(linked),
+                    "text_rgba": _override(colors[index], colors[0]),
                 }
             )
     if not labels:
@@ -173,7 +173,8 @@ def legend_record(
         "anchor": anchor,
         "title": title or None,
         "title_markup": title_markup,
-        "text_rgba": colors.pop(),
+        "text_rgba": colors[0],  # Shared default; texts that differ carry their own.
+        "title_rgba": _override(title_rgba, colors[0]),
         "entries": tuple(entries),
         "frame": frame,
         "layout": {
@@ -340,6 +341,13 @@ def _rgba_key(color: Any, alpha: Any) -> tuple[float, ...]:
     from matplotlib.colors import to_rgba
 
     return tuple(float(c) for c in to_rgba(color, alpha))
+
+
+def _override(
+    rgba: tuple[float, ...] | None, default: tuple[float, ...]
+) -> tuple[float, ...] | None:
+    """Return ``rgba`` only where it differs from the legend's shared text colour."""
+    return None if rgba == default else rgba
 
 
 def _linked_artist_ids(source: Any, artist_ids: dict[int, str]) -> list[str]:
@@ -755,7 +763,13 @@ def legend_guide_from_record(
                 else StrokeDash(handle["dash"][1], handle["dash"][0]),
             )
         entries.append(
-            LegendEntry(entry["label"], gsp_handle, linked, markup=TextMarkup(entry["markup"]))
+            LegendEntry(
+                entry["label"],
+                gsp_handle,
+                linked,
+                markup=TextMarkup(entry["markup"]),
+                text_rgba=entry["text_rgba"],
+            )
         )
     frame = record["frame"]
     return LegendGuide(
@@ -767,6 +781,7 @@ def legend_guide_from_record(
         title=record["title"],
         title_markup=TextMarkup(record["title_markup"]),
         text_rgba=record["text_rgba"],
+        title_rgba=record["title_rgba"],
         frame=LegendFrame(**frame) if frame["visible"] else LegendFrame(visible=False),
         layout=LegendLayout(**record["layout"]),
     )
@@ -774,7 +789,7 @@ def legend_guide_from_record(
 
 def _bar_group_starts(axis: Any) -> dict[str, str]:
     """Map each bar artist id to the id of the first artist of its batched group."""
-    from .semantic import _bar_groups
+    from .visual_compiler import _bar_groups
 
     ordered = sorted(axis.artists, key=lambda a: a.draw_index)
     return {member.id: group[0].id for group in _bar_groups(ordered) for member in group}

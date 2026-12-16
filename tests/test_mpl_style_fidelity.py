@@ -231,6 +231,7 @@ def test_tick_mark_colours_and_minor_tick_style_are_carried():
     x = next(g for g in compiled.scene.axis_guides if g.dimension.value == "x")
     y = next(g for g in compiled.scene.axis_guides if g.dimension.value == "y")
     assert x.style.tick_rgba == (0.0, 0.0, 1.0, 1.0)
+    assert y.style.tick_label_rgba == (0.0, 0.0, 0.0, 1.0)
     assert x.style.minor_tick_rgba == (1.0, 0.0, 0.0, 1.0)
     assert x.style.minor_tick_length_px == pytest.approx(4 * 100 / 72)
     assert x.style.minor_tick_width_px == pytest.approx(2 * 100 / 72)

@@ -424,7 +424,8 @@ def _finish_projected(
     ax: Any, frame: StaticFrame, source: dict[str, Any], out: dict[str, Any]
 ) -> tuple[list[str], dict[str, Any]]:
     """Freeze projected arrays and check their float32 precision in the projected view."""
-    from .extraction import MAX_PROJECTION_ERROR_PX, _frozen, float32_projection_error_px
+    from ._arrays import _frozen
+    from ._arrays import MAX_PROJECTION_ERROR_PX, float32_projection_error_px
 
     pixels = (float(ax.bbox.width), float(ax.bbox.height))
     ranges = (frame.x_range, frame.y_range)

@@ -241,7 +241,7 @@ def _preflight_ticks(axis: Any, context: str) -> None:
     """Source capture can already evaluate tickers while traversing the artist tree."""
     from matplotlib.ticker import LinearLocator, NullLocator
 
-    from .semantic import _check_tick_callbacks
+    from .guide_ticks import _check_tick_callbacks
 
     if axis.get_converter() is not None:
         _refuse("units", f"{context}: unit converters are unsupported")
@@ -918,7 +918,7 @@ def _filled_contours(artist: Any, visual_id: str, context: str) -> list[MeshVisu
 def _contours(artist: Any, visual_id: str, dpi: float, context: str) -> list[PathVisual]:
     """Reuse contour splitting on the original DATA coordinates, including zdir and offset."""
     from .extraction import _contour_lines
-    from .semantic import _agg_miter_limit, _consecutive
+    from .visual_compiler import _agg_miter_limit, _consecutive
 
     if not artist.get_visible():
         return []
@@ -1041,7 +1041,7 @@ def _guide_text(text: Any, context: str) -> tuple[str, TextMarkup]:
     A plain reading is a detached copy with Matplotlib's ``\\$`` normalization.
     """
     from .mathtext import source_text
-    from .semantic import _check_guide_font
+    from .guide_ticks import _check_guide_font
 
     value = str(text.get_text()) if text.get_visible() else ""
     value, markup = source_text(text, context, value)
@@ -1097,7 +1097,7 @@ def _tick_spec(axis: Any, limits: tuple[float, float], context: str) -> TickSpec
 
 
 def _is_math_label(label: str) -> bool:
-    from .semantic import _is_math
+    from .guide_ticks import _is_math
 
     return _is_math(label)
 

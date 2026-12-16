@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from .extraction import _frozen
+from ._arrays import _frozen
 
 Array = npt.NDArray[np.float64]
 

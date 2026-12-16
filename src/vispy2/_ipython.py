@@ -1,5 +1,6 @@
 """Opt-in terminal IPython input hook for native Matplotlib windows.
 
+Prompt draws may replace a shown 2D session when an edit changes its structure.
 IPython is optional and never imported here unless a shell is already running.
 """
 

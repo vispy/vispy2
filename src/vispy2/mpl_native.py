@@ -104,6 +104,7 @@ class FigureCanvasNative(FigureCanvasBase):
         self._session: Any = None
         self._compiled: CompiledFigure | None = None
         self._shown = self._closed = self._drawing = self._pumping = False
+        self._prompt_drawing = False
         self._pending_draw = self._close_requested = self._looping = False
         # Set only by the prompt hook, which reports a failure once instead of retrying.
         self._draw_rejected = self._prompt_suspended = False
@@ -136,6 +137,9 @@ class FigureCanvasNative(FigureCanvasBase):
 
     def draw(self) -> None:
         """Compile an explicit authoring update; never called by native navigation."""
+        self._draw(prompt=False)
+
+    def _draw(self, *, prompt: bool) -> None:
         self._require_owner()
         if self._composition is not None or self._composition_quarantined:
             raise SemanticImportError("detached figure capture is offscreen only")
@@ -146,6 +150,7 @@ class FigureCanvasNative(FigureCanvasBase):
             return
         self._pending_draw = False
         self._drawing = True
+        self._prompt_drawing = prompt
         try:
             with _authoring(self.figure):
                 self._validate_axes_callbacks()
@@ -180,6 +185,7 @@ class FigureCanvasNative(FigureCanvasBase):
                 self._draw_rejected = self._prompt_suspended = False
         finally:
             self._drawing = False
+            self._prompt_drawing = False
             if self._close_requested:
                 self.close()
 
@@ -289,11 +295,15 @@ class FigureCanvasNative(FigureCanvasBase):
                 self._limit_connections[(index, signal)] = cid
 
     def _start(self, compiled: CompiledFigure) -> None:
+        self._install(compiled, replacing=False)
+
+    def _install(self, compiled: CompiledFigure, *, replacing: bool) -> None:
+        """Publish only after a fresh session has accepted the complete scene."""
         from gsp import RETAINED_2D_CAPABILITY, Retained2DSession
         from gsp.backends import BackendSession
 
         session = _open_session()
-        if any(c is not self and c._session is session for c in _live):
+        if any(c._session is session for c in _live):
             raise RuntimeError("session_factory must return a fresh session per figure")
         host = cast(BackendSession, session)
         try:
@@ -310,6 +320,15 @@ class FigureCanvasNative(FigureCanvasBase):
             compiled = _layout_for_host(host, compiled)
             with _text_markup_refusals():
                 host.render(compiled.scene)
+            if replacing:
+                from gsp.backends import HostedSession
+
+                if not isinstance(session, HostedSession):
+                    raise RuntimeError("replacement requires a hosted backend session")
+                _require_static_navigation(compiled)
+                session.show(scene_id=compiled.scene.id)
+                if not session.process_events() or self._close_requested:
+                    raise RuntimeError("replacement window closed during startup")
         except BaseException:
             session.close()
             raise
@@ -317,6 +336,8 @@ class FigureCanvasNative(FigureCanvasBase):
         _live.add(self)
 
     def _update(self, compiled: CompiledFigure) -> None:
+        from gsp.retained import RetainedStructureError
+
         assert self._compiled is not None
         if compiled.scene.views3d or self._compiled.scene.views3d:
             # Native 3D scenes are compiled once; the 2D value-update path cannot carry them.
@@ -366,12 +387,36 @@ class FigureCanvasNative(FigureCanvasBase):
         )
         _require_paint_order(self._session, scene)
         _require_text_markup(self._session, scene)
-        with _text_markup_refusals():
-            self._session.update_scene_2d(
-                scene, expected_revision=self._session.scene_revision(scene.id), scene_id=scene.id
-            )
-        # Keep authored ranges separate from native ranges for subsequent reconciliation.
-        self._compiled = compiled
+        try:
+            with _text_markup_refusals():
+                self._session.update_scene_2d(
+                    scene,
+                    expected_revision=self._session.scene_revision(scene.id),
+                    scene_id=scene.id,
+                )
+        except RetainedStructureError:
+            if not (self._prompt_drawing and self._shown) or any(
+                item.adaptations
+                or item.scene.polar_axis_guides
+                or item.scene.axis_domains
+                or item.scene.figure_layers
+                or any(v.constrains_plot_box for v in item.scene.views2d)
+                for item in (self._compiled, compiled)
+            ):
+                raise
+            previous = self._session
+            self._install(replace(compiled, scene=scene), replacing=True)
+            self._compiled = compiled  # Keep authored limits even if retiring the old host fails.
+            try:
+                previous.close()
+            except Exception as error:
+                warnings.warn(
+                    f"could not retire previous native session: {error}",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+        else:
+            self._compiled = compiled
 
     @property
     def native_views(self) -> tuple[Any, ...]:
@@ -853,7 +898,7 @@ def _service_prompt(report: Callable[[str], None]) -> bool:
         if not canvas._shown or not (canvas._pending_draw or canvas.figure.stale):
             continue
         try:
-            canvas.draw()
+            canvas._draw(prompt=True)
         except Exception as error:
             # Later artist edits mark the figure stale again and trigger one new attempt.
             canvas._draw_rejected = True

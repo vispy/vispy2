@@ -71,9 +71,19 @@ points.set_offsets([[2, 0.5], [5, -0.5], [8, 0.5]])
 
 The same window updates when the prompt returns, with one draw per figure however many
 artists the command changed. No `draw()` or `plt.ion()` call is needed, and the current
-native pan and zoom are kept. `plt.show(block=True)` still blocks. Create every artist
-before `plt.show()`: the [update limits](#authored-updates-and-native-limits) below still
-apply, so adding a line or changing a point count is refused.
+native pan and zoom are kept. `plt.show(block=True)` still blocks.
+
+For ordinary Cartesian 2D figures, you can also add a line, change the number of
+points or edit a title at the prompt. When the scene structure changes, VisPy2
+opens a replacement native window before closing the earlier one. The Python
+figure and artists stay live. The current view is kept on axes whose authored
+limits have not changed. Window size, position and focus can reset.
+
+This replacement happens only at the terminal prompt for a shown figure.
+Explicit `draw()` and `flush_events()` follow the
+[update limits](#authored-updates-and-native-limits). The same limits apply to
+3D, polar and fixed-aspect views, adapted scenes, figure layers and axis domains.
+Changing the axes layout or adding unsupported artists can still be refused.
 
 A refused update prints one message above the prompt and leaves the last accepted scene
 in place. It is tried again after the next edit to that figure, or when you call

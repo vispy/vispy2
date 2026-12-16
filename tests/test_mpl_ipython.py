@@ -196,18 +196,23 @@ def test_edits_coalesce_into_same_window_and_keep_native_pan(prompt):
     assert session.updates == 2
 
 
-def test_rejected_edit_reports_once_keeps_scene_and_recovers(prompt, capsys):
+def test_rejected_edit_reports_once_keeps_scene_and_recovers(prompt, capsys, monkeypatch):
     figure, _, points = author(prompt.plt)
     other = author(prompt.plt)[2]
     prompt.plt.show()
     first, second = prompt.sessions
     accepted = first.scene
+
+    def unavailable():
+        raise RuntimeError("no replacement session")
+
+    monkeypatch.setattr(prompt.backend, "_open_session", unavailable)
     points.set_offsets([[0, 0]])
     other.set_offsets([[0, 0], [1, 1], [2, 0]])
     prompt.idle(20)
     prompt.idle(20)
     error = capsys.readouterr().err
-    assert error.count("vispy2: figure 1 update failed") == 1 and "point count" in error
+    assert error.count("vispy2: figure 1 update failed") == 1 and "no replacement session" in error
     assert first.scene is accepted and not first.closed
     assert figure.canvas.compile_count == 2
     assert second.updates == 1 and first.events == second.events == 40
@@ -285,3 +290,73 @@ def test_caller_owned_session_services_once_per_turn_and_retires(shell):
     assert session.process_events.call_count == 2
     assert not _ipython._sessions
     session.close.assert_not_called()
+
+
+def test_prompt_replaces_scene_after_structural_edits_and_keeps_pan(prompt):
+    fig, ax, points = author(prompt.plt)
+    prompt.plt.show()
+    (original,) = prompt.sessions
+    original.scene = replace(
+        original.scene, views2d=(replace(original.scene.views2d[0], x_range=(7, 9)),)
+    )
+    points.set_offsets([[1, 1], [2, 2]])
+    prompt.idle()
+    assert original.closed and len(prompt.sessions) == 2
+    assert fig.canvas.native_views[0].x_range == (7, 9)
+    (line,) = ax.plot([0, 1], [1, 2])
+    ax.set_title("New title")
+    prompt.idle()
+    assert len(prompt.sessions) == 3 and prompt.sessions[1].closed
+    line.set_data([0, 1, 2], [1, 2, 1])
+    prompt.idle()
+    assert len(prompt.sessions) == 4 and prompt.sessions[2].closed
+    ax.set_title("Changed again")
+    prompt.idle()
+    assert len(prompt.sessions) == 5 and prompt.sessions[3].closed
+    line.set_ydata([3, 2, 1])
+    prompt.idle()
+    assert prompt.sessions[-1].updates == 1
+    assert fig.canvas.native_views[0].x_range == (7, 9)
+    assert prompt.plt.gcf() is fig
+
+
+@pytest.mark.parametrize("stage", ["render", "show", "process_events"])
+def test_failed_replacement_retires_only_the_candidate(prompt, monkeypatch, stage, capsys):
+    fig, ax, points = author(prompt.plt)
+    prompt.plt.show()
+    (first,) = prompt.sessions
+    factory = prompt.backend._open_session
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("staging failed")
+
+    def create():
+        candidate = factory()
+        setattr(candidate, stage, fail)
+        return candidate
+
+    monkeypatch.setattr(prompt.backend, "_open_session", create)
+    (line,) = ax.plot([0, 1], [0, 1])
+    prompt.idle(5)
+    assert "staging failed" in capsys.readouterr().err
+    assert prompt.sessions[1].closed and not first.closed
+    assert fig.canvas._session is first and first.events == 5
+    line.remove()
+    points.set_offsets([[0, 1], [1, 2], [2, 1]])
+    prompt.idle()
+    assert first.updates == 1
+
+
+def test_prompt_never_replaces_after_generic_adapter_error(prompt, monkeypatch, capsys):
+    fig, _, points = author(prompt.plt)
+    prompt.plt.show()
+    (session,) = prompt.sessions
+
+    def refuse(*a, **kw):
+        raise ValueError("stale revision")
+
+    monkeypatch.setattr(session, "update_scene_2d", refuse)
+    points.set_offsets([[0, 1]])
+    prompt.idle()
+    assert "stale revision" in capsys.readouterr().err
+    assert prompt.sessions == [session] and not session.closed

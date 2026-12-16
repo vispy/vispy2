@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>VisPy2 Lab</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./editor.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>VisPy2 <span>Lab</span></h1>
+      <span class="tag">Experimental</span>
+      <p id="status" class="status" role="status">Starting…</p>
+    </header>
+
+    <main class="lab">
+      <section class="panel source" aria-labelledby="source-title">
+        <div class="toolbar">
+          <h2 id="source-title">Python</h2>
+          <select id="example" aria-label="Example" autocomplete="off"></select>
+          <button id="reset-example" type="button">Reset example</button>
+          <button id="stop" type="button" disabled>Stop</button>
+          <button id="run" class="primary" type="button" aria-keyshortcuts="Shift+Enter" disabled>
+            Run <kbd>Shift ↵</kbd>
+          </button>
+        </div>
+        <div class="editor">
+          <div class="gutter" aria-hidden="true"><pre id="line-numbers">1</pre></div>
+          <textarea
+            id="source"
+            aria-label="Python source"
+            wrap="off"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+          ></textarea>
+        </div>
+      </section>
+
+      <section class="panel figure" aria-labelledby="figure-title">
+        <div class="toolbar">
+          <h2 id="figure-title">Figure</h2>
+          <span class="hint">Drag to pan · Scroll to zoom</span>
+          <button id="reset-view" type="button" disabled>Reset view</button>
+        </div>
+        <div class="stage">
+          <canvas id="canvas" width="640" height="480" aria-label="Rendered figure"></canvas>
+          <p id="placeholder" class="placeholder">Run trusted Python here to draw one figure.</p>
+        </div>
+      </section>
+
+      <section class="panel console" aria-labelledby="output-title">
+        <div class="toolbar">
+          <h2 id="output-title">Output</h2>
+        </div>
+        <div id="output" class="output" role="log" aria-labelledby="output-title" tabindex="0"></div>
+      </section>
+    </main>
+  </body>
+</html>

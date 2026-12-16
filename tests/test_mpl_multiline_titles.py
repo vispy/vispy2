@@ -44,3 +44,13 @@ def test_unsupported_multi_line_titles_are_refused(kwargs, reason):
     ax.set_title(**kwargs)
     with pytest.raises(SemanticImportError, match=reason):
         _compile(figure)
+
+
+def test_matplotlib_310_text_layout_and_spacing():
+    from types import SimpleNamespace
+
+    from vispy2.mpl_bridge.text_extraction import _line_metrics, default_line_spacing
+
+    assert _line_metrics(("a", (32, 12), 2, -4)) == _line_metrics(("a", (32, 12, 3), (2, -4)))
+    assert default_line_spacing(SimpleNamespace(_linespacing=1.2))
+    assert not default_line_spacing(SimpleNamespace(_linespacing=1.8))

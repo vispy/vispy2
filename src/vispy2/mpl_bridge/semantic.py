@@ -6,6 +6,8 @@ layout and styling after import; source artist geometry is never a live link.
 
 from __future__ import annotations
 
+from .text_extraction import default_line_spacing
+
 from dataclasses import dataclass, replace
 import math
 from typing import Any, TYPE_CHECKING
@@ -1897,7 +1899,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                     multialign = getattr(title_artist, "_multialignment", None)
                     # Matplotlib 3.11 'normal' spacing is the font's line height (about
                     # 1.22 x size for DejaVu Sans): within 0.4 px per line of 1.2 x size.
-                    if title_artist.get_linespacing() not in ("normal", 1.2):
+                    if not default_line_spacing(title_artist):
                         _reject(f"{axis.id}:title: multi-line titles need default linespacing")
                     if multialign not in (None, title_artist.get_horizontalalignment()):
                         _reject(

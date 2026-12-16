@@ -1,0 +1,357 @@
+:root {
+  color-scheme: dark;
+  --bg: #0e1116;
+  --panel: #151a21;
+  --inset: #10141a;
+  --line: #29313c;
+  --text: #dde3ea;
+  --muted: #93a0af;
+  --accent: #f2b84b;
+  --error: #ff8d85;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  --code-size: 13px;
+  --code-line: 20px;
+  --code-pad: 12px;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+h1,
+h2,
+p,
+pre {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Header */
+
+.topbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+}
+
+h1 {
+  font-size: 16px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+h1 span {
+  color: var(--accent);
+}
+
+.tag {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.status {
+  min-width: 0;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.busy .status {
+  color: var(--accent);
+}
+
+/* Layout */
+
+.lab {
+  display: grid;
+  flex: 1;
+  grid-template: "source figure" minmax(0, 1fr) "source console" minmax(120px, 28%) / minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 10px;
+  min-height: 0;
+  padding: 0 10px 10px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.source {
+  grid-area: source;
+}
+
+.figure {
+  grid-area: figure;
+}
+
+.console {
+  grid-area: console;
+}
+
+.toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+h2 {
+  margin-right: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Controls */
+
+button,
+select {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+button:hover:enabled,
+select:hover {
+  border-color: var(--muted);
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #1b1405;
+  font-weight: 600;
+}
+
+.primary:hover:enabled {
+  border-color: #ffd07a;
+  background: #ffd07a;
+}
+
+kbd {
+  margin-left: 4px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* Editor */
+
+.editor {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  background: var(--inset);
+}
+
+.gutter {
+  flex: none;
+  min-width: 44px;
+  overflow: hidden;
+  color: #748192;
+  text-align: right;
+  user-select: none;
+}
+
+#line-numbers,
+#source {
+  font: var(--code-size) / var(--code-line) var(--mono);
+}
+
+#line-numbers {
+  padding: var(--code-pad) 10px;
+}
+
+#source {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: var(--code-pad) var(--code-pad) var(--code-pad) 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  caret-color: var(--accent);
+  resize: none;
+  tab-size: 4;
+  white-space: pre;
+}
+
+#source:focus-visible {
+  outline: none;
+}
+
+.editor:focus-within {
+  box-shadow: inset 2px 0 var(--accent);
+}
+
+/* Figure */
+
+.stage {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  margin: 10px;
+  container-type: size;
+}
+
+/* The CSS box never depends on the intrinsic size, which the runtime may change. */
+#canvas {
+  --aspect: calc(640 / 480);
+  display: block;
+  grid-area: 1 / 1;
+  width: min(100cqw, 100cqh * var(--aspect));
+  aspect-ratio: var(--aspect);
+  background: var(--inset);
+  touch-action: none;
+}
+
+.placeholder {
+  grid-area: 1 / 1;
+  padding: 12px;
+  color: var(--muted);
+  pointer-events: none;
+  text-align: center;
+}
+
+/* Output */
+
+.output {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  background: var(--inset);
+  font: 12.5px/1.5 var(--mono);
+}
+
+.output:focus-visible {
+  outline-offset: -2px;
+}
+
+.output:empty::before {
+  color: var(--muted);
+  content: "Printed text and errors appear here.";
+}
+
+.entry {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.entry.error {
+  margin: 4px 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--error);
+  color: var(--error);
+}
+
+.entry.error::before {
+  display: block;
+  font-weight: 700;
+  content: "Error";
+}
+
+.entry.error + .entry.error {
+  margin-top: -4px;
+}
+
+.entry.error + .entry.error::before {
+  content: none;
+}
+
+@media (max-width: 820px) {
+  body {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .lab {
+    grid-template: "source" 340px "figure" auto "console" 200px / minmax(0, 1fr);
+  }
+
+  .stage {
+    flex: none;
+    aspect-ratio: 640 / 480;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Keep 16px text so mobile browsers do not zoom when the editor is focused. */
+  :root {
+    --code-size: 16px;
+    --code-line: 24px;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .status {
+    flex-basis: 100%;
+    text-align: left;
+  }
+
+  .source h2 {
+    margin-right: 0;
+  }
+
+  #reset-example {
+    margin-right: auto;
+  }
+
+  #example {
+    flex: 1 1 65%;
+    min-width: 0;
+  }
+
+  kbd {
+    display: none;
+  }
+}
+
+.hint { color: var(--muted); font-size: 12px; }
+#canvas { cursor: grab; }
+#canvas:active { cursor: grabbing; }

@@ -110,6 +110,22 @@ def _annotation_space(coords: Any, ax: Axes) -> str | None:
     return None
 
 
+def default_line_spacing(artist: Any) -> bool:
+    """Matplotlib 3.10 has the setter but no public getter."""
+    getter = getattr(artist, "get_linespacing", None)
+    spacing = getter() if getter is not None else getattr(artist, "_linespacing", None)
+    return spacing in ("normal", 1.2)
+
+
+def _line_metrics(row: Any) -> tuple[str, float, float, float]:
+    """Normalize Text._get_layout line records from Matplotlib 3.10 and 3.11."""
+    if len(row) == 4:
+        line, (width, _), dx, dy = row
+    else:
+        line, (width, _, _), (dx, dy) = row
+    return line, width, dx, dy
+
+
 def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     """One plain axes Text or Annotation anchored in DATA or AXES.
 
@@ -259,7 +275,8 @@ def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if share is None:
         return [f"multialignment {align!r}"], {}
     strings, offsets = [], []
-    for line, (width, _, _), (line_dx, line_dy) in info:
+    for row in info:
+        line, width, line_dx, line_dy = _line_metrics(row)
         if not line.strip():
             continue  # Matplotlib paints nothing for a blank line; its spacing is kept.
         along = share * float(width)

@@ -25,6 +25,8 @@ above is reported explicitly.
 
 from __future__ import annotations
 
+from .text_extraction import default_line_spacing
+
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -1403,7 +1405,7 @@ def _title(
     if title.get_rotation() != 0:
         _refuse("title", f"{context}: rotated titles are unsupported")
     lines = text.split("\n")
-    if (len(lines) > 1 and title.get_linespacing() not in ("normal", 1.2)) or any(
+    if (len(lines) > 1 and not default_line_spacing(title)) or any(
         not line.strip() for line in lines
     ):
         _refuse("title", f"{context}: blank title lines or custom line spacing are unsupported")

@@ -2431,6 +2431,7 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         ring = ring[keep]
         if len(ring) > 1 and np.array_equal(ring[0], ring[-1]):
             ring = ring[:-1]
+        span = None
         if mapping is not None:
             from .bands import rectangular_span
 
@@ -2453,7 +2454,7 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             strokes.append(runs[0])
         else:
             strokes.append(None)
-        if mapping is not None:
+        if span is not None:
             found = span
         elif len(ring) < 3:
             # An isolated True in where= can leave just the two endpoints

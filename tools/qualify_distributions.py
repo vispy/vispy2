@@ -112,8 +112,15 @@ PROBE = r"""
 import importlib, importlib.metadata as md, importlib.util, json, pathlib, sys
 mode, output = sys.argv[1:]
 modules = ['gsp', 'vispy2']
-if mode != 'producer': modules += ['gsp_matplotlib', 'matplotlib']
-if mode == 'combined': modules += ['gsp_datoviz', 'datoviz']
+packages = ['gsp-core', 'vispy2']
+backends = [] if mode == 'producer' else ['matplotlib', 'datoviz'] if mode == 'combined' else [mode]
+for backend in ('matplotlib', 'datoviz'):
+    if backend in backends:
+        modules += ['gsp_' + backend, backend]
+        packages += ['gsp-' + backend, backend]
+    else:
+        for name in ('gsp_' + backend, backend):
+            assert importlib.util.find_spec(name) is None, name
 result = {'prefix': sys.prefix, 'imports': {}, 'versions': {}, 'pngs': []}
 for name in modules:
     module = importlib.import_module(name)
@@ -123,23 +130,33 @@ for name in modules:
     path = pathlib.Path(module.__file__).resolve()
     assert path.is_relative_to(pathlib.Path(sys.prefix).resolve()), (name, str(path))
     result['imports'][name] = str(path)
-for name in ['gsp-core', 'vispy2'] + (['gsp-matplotlib', 'matplotlib'] if mode != 'producer' else []) + (['gsp-datoviz', 'datoviz'] if mode == 'combined' else []):
-    result['versions'][name] = md.version(name)
-if mode == 'producer':
-    for name in ['gsp_matplotlib', 'gsp_datoviz', 'matplotlib', 'datoviz']:
-        assert importlib.util.find_spec(name) is None, name
+result['versions'] = {name: md.version(name) for name in packages}
 import vispy2 as vp
 from gsp.protocol import CanvasSize
 fig, ax = vp.subplots(canvas_size=CanvasSize.pixel_exact(320, 240))
 ax.scatter([0.0, 0.5, 1.0], [0.0, 1.0, 0.0], color=[230, 60, 30, 255])
 assert fig.to_scene().visuals
-if mode != 'producer':
-    from PIL import Image
-    for backend in (['matplotlib', 'datoviz'] if mode == 'combined' else ['matplotlib']):
+if mode == 'datoviz':
+    # Exercise default session selection and display without entering an unbounded GUI loop.
+    from unittest.mock import patch
+    with vp.open_session('datoviz') as native:
+        with patch.object(type(native), 'run', autospec=True) as loop:
+            fig.show()
+            loop.assert_called_once()
+    result['default_display'] = True
+if backends:
+    for backend in backends:
         target = pathlib.Path(output) / (mode + '-' + backend + '.png')
         with vp.open_session(backend, require={'output.file'}) as session:
             session.render(fig.to_scene(), target=target)
         assert target.read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
+        if mode == 'datoviz':
+            # The standalone native installation does not depend on Pillow.
+            import struct
+            assert struct.unpack_from('>II', target.read_bytes(), 16) == (320, 240)
+            result['pngs'].append(str(target))
+            continue
+        from PIL import Image
         with Image.open(target) as image:
             image.load()
             assert image.size == (320, 240), image.size
@@ -242,7 +259,7 @@ def qualify(directory: Path, runtime: Path, output: Path, python: str) -> dict:
                     "metadata": metadata,
                     "source_sha256": artifact(files[".tar.gz"])["sha256"],
                 }
-            for mode in ("producer", "matplotlib", "combined"):
+            for mode in ("producer", "matplotlib", "datoviz", "combined"):
                 environment = work / f"venv-{mode}"
                 run(
                     [uv, "venv", "--python", python, str(environment)],
@@ -252,9 +269,9 @@ def qualify(directory: Path, runtime: Path, output: Path, python: str) -> dict:
                 )
                 interpreter = str(environment / "bin/python")
                 packages = [built["gsp_core"], built["vispy2"]]
-                if mode != "producer":
+                if mode in ("matplotlib", "combined"):
                     packages.append(built["gsp_matplotlib"])
-                if mode == "combined":
+                if mode in ("datoviz", "combined"):
                     packages += [built["gsp_datoviz"], runtime.resolve()]
                 run(
                     [uv, "pip", "install", "--python", interpreter, *map(str, packages)],

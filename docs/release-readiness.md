@@ -6,7 +6,19 @@ The first alpha will launch with GSP and final Datoviz v0.4. The [approved featu
 
 The shared checklist and exact RC3 wheel identity are in GSP's `docs/release-readiness.md`. Requested engine changes are recorded in GSP's `docs/datoviz-rc4-requests.md` for RC4 review. No Datoviz source changes are part of this preparation.
 
-## Integrated review baseline
+## Current candidate checks
+
+Use the GSP commit in `.github/gsp-revision` with the matching Datoviz candidate wheel.
+Run `tools/qualify_distributions.py` on the source archives and wheels to check four
+installations independently. The producer alone must build a scene. The Matplotlib-only,
+Datoviz-only and combined environments must export figures. The Datoviz-only check
+also exercises the default `figure.show()` route with the blocking loop suppressed.
+
+For live checks, open a window from terminal IPython, edit the figure at the prompt,
+and confirm that closing the window leaves the prompt usable. Include Matplotlib
+with interactive mode off and the native Datoviz backend.
+
+## December 7 review baseline
 
 The December 7 code baseline is GSP `d7958cc` paired with VisPy2 `d9ecf1d`, integrated directly
 into `main` after passing review-branch CI. The corresponding main-branch

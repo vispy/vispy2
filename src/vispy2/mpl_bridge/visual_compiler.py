@@ -506,6 +506,7 @@ def _compile_visuals(snapshot: Any, axis: Any, artist: Any) -> tuple[_Visual, ..
     """Compile one artist in its own painter order: a line before its markers."""
     from .markers import compile_strokes
     from .marker_mesh import compile_mesh
+    from .marker_symbols import compile_symbol
 
     if artist.kind == "text":
         return (_compile_text(snapshot, axis, artist),)
@@ -527,6 +528,16 @@ def _compile_visuals(snapshot: Any, axis: Any, artist: Any) -> tuple[_Visual, ..
         assert artist.positions is not None
         assert artist.colors is not None
         assert artist.sizes is not None
+        if artist.marker_symbol is not None:
+            _check_precision(snapshot, axis, artist.id, artist.positions)
+            return compile_symbol(
+                artist.marker_symbol,
+                visual_id,
+                artist.positions,
+                artist.colors,
+                artist.sizes,
+                snapshot.dpi,
+            )
         if artist.marker_mesh is not None:
             _check_precision(snapshot, axis, artist.id, artist.positions)
             return (compile_mesh(artist.marker_mesh, visual_id, artist.positions, artist.colors),)
@@ -686,7 +697,17 @@ def _compile_visuals(snapshot: Any, axis: Any, artist: Any) -> tuple[_Visual, ..
         markers: tuple[
             PointVisual | MarkerVisual | StockMarkerBatchV1 | SegmentVisual | PrimitiveVisual, ...
         ] = ()
-        if artist.marker_mesh is not None:
+        if artist.marker_symbol is not None:
+            _check_precision(snapshot, axis, artist.id, artist.marker_positions)
+            markers = compile_symbol(
+                artist.marker_symbol,
+                f"{visual_id}:markers",
+                artist.marker_positions,
+                artist.marker_colors,
+                artist.marker_sizes,
+                snapshot.dpi,
+            )
+        elif artist.marker_mesh is not None:
             _check_precision(snapshot, axis, artist.id, artist.marker_positions)
             markers = (
                 compile_mesh(

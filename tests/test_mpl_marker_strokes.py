@@ -163,21 +163,22 @@ def test_colorbar_linked_crosses_stay_refused():
 
 
 @pytest.mark.parametrize("caret", range(4, 12))
-@pytest.mark.parametrize("face,vertices", [("red", 3), ("none", 0)])
-def test_caret_faces_follow_line_paint_independently_of_the_open_outline(caret, face, vertices):
+@pytest.mark.parametrize("face", ["red", "none"])
+def test_caret_faces_follow_line_paint_independently_of_the_open_outline(caret, face):
+    from matplotlib.markers import MarkerStyle
+
     (line,) = _artists(
         lambda ax: ax.plot(
-            [0.5], [0.5], marker=caret, markerfacecolor=face, markeredgecolor="black", markersize=12
+            [0.5], [0.5], marker=caret, markerfacecolor=face, markeredgecolor="red", markersize=12
         )
     )
-    mesh = line.marker_mesh
-    assert mesh.face_count == vertices
-    if vertices:
-        from matplotlib.markers import MarkerStyle
 
-        style = MarkerStyle(caret)
-        assert not style.is_filled()
-        path = style.get_path().transformed(style.get_transform())
-        expected = path.vertices * 12 * PX
-        for vertex in expected:
-            assert np.any(np.all(np.isclose(mesh.offsets_px[:3], vertex), axis=1))
+    style = MarkerStyle(caret)
+    assert not style.is_filled()
+    path = style.get_path().transformed(style.get_transform())
+    paint = line.marker_symbol
+    assert paint.symbol.kind == ("open_polygon" if face == "red" else "polyline")
+    assert paint.symbol.cap == "butt"
+    np.testing.assert_allclose(paint.symbol.vertices, path.vertices)
+    np.testing.assert_array_equal(paint.edge, [1, 0, 0, 1])
+    assert paint.symbol.edge_matches_face == (face == "red")

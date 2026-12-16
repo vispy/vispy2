@@ -481,15 +481,12 @@ def test_two_tone_faces_and_edges_paint_together_at_each_anchor():
             markeredgecolor="black",
         )
     ).scene.visuals
-    colors = visual.colors.reshape(2, -1, 4)
-    np.testing.assert_array_equal(colors[0], colors[1])
-    changes = np.r_[True, np.any(np.diff(colors[0], axis=0), axis=1)]
-    np.testing.assert_array_equal(
-        colors[0, changes, :3], [[255, 0, 0], [0, 0, 0], [0, 0, 255], [0, 0, 0]]
-    )
-    offsets = visual.offsets_px.reshape(2, -1, 2)[0]
-    assert np.all(offsets[colors[0, :, 0] == 255, 1] <= 1e-10)
-    assert np.all(offsets[colors[0, :, 2] == 255, 1] >= -1e-10)
+    np.testing.assert_array_equal(visual.positions, [[0, 2], [1, 3]])
+    np.testing.assert_array_equal(visual.fill_colors, [[255, 0, 0, 255]] * 2)
+    np.testing.assert_array_equal(visual.stroke_color, [0, 0, 0, 255])
+    assert visual.symbol.alternate_rgba == (0, 0, 255, 255)
+    # The left half turned a quarter counter-clockwise: red is at the bottom.
+    assert visual.symbol.split == "left" and visual.angle == pytest.approx(np.pi / 2)
 
 
 @pytest.mark.parametrize("kind", ["line", "scatter"])
@@ -512,23 +509,35 @@ def test_round_caps_have_fixed_radius_and_keep_data_positions(kind):
 
     (visual,) = _compile(draw, dpi=144).scene.visuals
     assert np.all(visual.positions == [1, 2])
-    np.testing.assert_allclose(np.max(np.abs(visual.offsets_px), axis=0), [12, 2])
-    assert np.all(visual.colors[:, 3] == 128)
+    assert visual.symbol.kind == "spokes" and visual.symbol.cap == "round"
+    ends = np.abs(visual.symbol.vertices) * visual.sizes + visual.stroke_width / 2
+    np.testing.assert_allclose(ends, [[12, 2]] * 2)
+    assert visual.stroke_color[3] == 128
 
 
-@pytest.mark.parametrize("marker", [(5, 1), (6, 2), [[-1, -1], [1, -1], [1, 1], [-1, -1]]])
-def test_polygon_and_retraced_spoke_templates_keep_masked_color_cycle(marker):
+def test_unclosed_outline_template_keeps_masked_color_cycle():
+    marker = [[-1, -1], [1, -1], [1, 1], [-1, -1]]
     (visual,) = _compile(
         lambda ax: ax.scatter(
             [0, np.nan, 2], [0, 1, 2], marker=marker, c=["red", "green", "blue"], s=81
         )
     ).scene.visuals
-    np.testing.assert_array_equal(visual.positions.reshape(2, -1, 2)[:, 0], [[0, 0], [2, 2]])
-    np.testing.assert_array_equal(
-        visual.colors.reshape(2, -1, 4)[:, 0, :3], [[255, 0, 0], [0, 0, 255]]
-    )
-    first, second = visual.offsets_px.reshape(2, -1, 2)
-    np.testing.assert_array_equal(first, second)
+    assert visual.symbol.kind == "open_polygon"
+    np.testing.assert_array_equal(visual.positions, [[0, 0], [2, 2]])
+    np.testing.assert_array_equal(visual.fill_colors[:, :3], [[255, 0, 0], [0, 0, 255]])
+    np.testing.assert_allclose(visual.symbol.vertices, np.asarray(marker) * 0.5)
+
+
+@pytest.mark.parametrize("marker", [(5, 1), (6, 2)])
+def test_polygon_and_retraced_spoke_symbols_keep_masked_color_cycle(marker):
+    (visual,) = _compile(
+        lambda ax: ax.scatter(
+            [0, np.nan, 2], [0, 1, 2], marker=marker, c=["red", "green", "blue"], s=81
+        )
+    ).scene.visuals
+    np.testing.assert_array_equal(visual.positions, [[0, 0], [2, 2]])
+    np.testing.assert_array_equal(visual.fill_colors[:, :3], [[255, 0, 0], [0, 0, 255]])
+    assert visual.symbol.edge_matches_face
 
 
 def test_translucent_point_marker_uses_half_size_disc_with_centered_edge():

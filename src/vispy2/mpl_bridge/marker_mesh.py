@@ -76,9 +76,9 @@ def _outline(points: Array, closed: bool, width: float, join: str) -> Array:
             joins.extend([p, outer, inner])
             if join == "miter":
                 divisor = 1 + float(prev @ cur)
-                if divisor < 0.02:  # Agg's miter limit is ten half widths.
-                    return np.empty((0, 2))
-                joins.extend([outer, p + radius * (prev + cur) / divisor, inner])
+                # Agg bevels a miter longer than the stroke width in pixels, in half widths.
+                if divisor * width**2 >= 2:
+                    joins.extend([outer, p + radius * (prev + cur) / divisor, inner])
     return np.concatenate([body, np.asarray(joins).reshape(-1, 2)])
 
 

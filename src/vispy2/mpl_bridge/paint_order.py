@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 from gsp import Scene
-from gsp.protocol import ImageVisual, TextVisual, StockMarkerBatchV1
+from gsp.protocol import ImageVisual, MarkerVisual, TextVisual, StockMarkerBatchV1
 
 PAINT_ORDER_UNSUPPORTED = "GSP_VIEW2D_PAINT_ORDER_UNSUPPORTED"
 
@@ -36,6 +36,10 @@ def visual_is_translucent(visual: Any) -> bool:
             color is not None and np.any(color[:, 3] < 255)
             for color in (visual.face_rgba8, visual.edge_rgba8)
         )
+    if isinstance(visual, MarkerVisual) and visual.symbol is not None:
+        alternate = visual.symbol.alternate_rgba
+        if alternate is not None and alternate[3] < 255:
+            return True
     if isinstance(visual, ImageVisual) and np.asarray(visual.image).ndim == 2:
         # Colour-mapped scalars: masked (NaN) samples take the transparent bad colour.
         return bool(np.any(~np.isfinite(np.asarray(visual.image, dtype=np.float64))))

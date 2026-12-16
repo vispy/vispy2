@@ -119,6 +119,7 @@ VISUAL_CONSTRUCTORS = {
     "dvz_text",
     "dvz_surface_quads",
     "stock_marker_v1",
+    "dvz_stock_symbol_v1",
 }
 GUIDE_CONSTRUCTORS = {"dvz_panel_axis", "dvz_colorbar", "dvz_axis", "dvz_text"}
 
@@ -681,6 +682,21 @@ def visual_record(visual: Any) -> dict[str, Any]:
         "params": params,
     }
 
+    if name == "MarkerVisual" and getattr(visual, "symbol", None) is not None:
+        # The renderer chooses the pipeline. Record the geometry separately from
+        # observed native calls so an adapter fallback is visible in the report.
+        symbol = visual.symbol
+        params["symbol"] = {
+            "kind": symbol.kind,
+            "vertices": len(symbol.vertices),
+            "contours": symbol.codes.count(1),
+            "join": symbol.join,
+            "cap": symbol.cap,
+            "split": symbol.split,
+            "alternate_rgba": _value(symbol.alternate_rgba),
+            "edge_matches_face": symbol.edge_matches_face,
+        }
+        params.pop("shape", None)
     if name == "StockMarkerBatchV1":
         record["coordinate_space"] = _value(visual.coordinate_space)
         record["source_indices"] = visual.source_indices.tolist()
@@ -1118,6 +1134,24 @@ class DatovizRecorder:
                 self.other[name] = self.other.get(name, 0) + 1
             return
         entry = self.visuals[current]
+        if name == "dvz_stock_symbol_v1":
+            # The C constructor returns status and writes its handle through an out parameter.
+            desc = args[1]._obj
+            entry.setdefault("constructor_attempts", []).append(
+                {
+                    "name": name,
+                    "success": result == 0,
+                    "source_count": int(desc.item_count),
+                    "topology": int(desc.style.topology),
+                    "outline_vertices": int(desc.style.vertex_count),
+                }
+            )
+            if result == 0:
+                entry.setdefault("constructors", []).append(name)
+                handle = args[2]._obj
+                self.handles[id(handle)] = current
+                self.keep.append(handle)
+            return
         if name == "stock_marker_v1":
             options = kwargs or {}
             trace = {

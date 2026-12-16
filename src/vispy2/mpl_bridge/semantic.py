@@ -1438,7 +1438,8 @@ def compile_figure(source: Any) -> CompiledFigure:
                         or group[0].marker_positions is not None
                         or group[0].marker_stroke_color is not None
                     ):
-                        after = " after their own line" if len(produced) > 1 else ""
+                        lined = group[0].kind != "scatter" and group[0].positions is not None
+                        after = " after their own line" if lined else ""
                         report.append(
                             SemanticDiagnostic(
                                 "native-markers",

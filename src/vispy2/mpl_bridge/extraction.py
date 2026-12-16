@@ -56,6 +56,7 @@ from ._arrays import (
 )
 from . import dashes as _dashes
 from .marker_mesh import MarkerMesh
+from .marker_symbols import SymbolPaint
 from .markers import (
     scatter_template,
     _NO_STYLE,
@@ -282,6 +283,8 @@ class ArtistSnapshot:
     marker_strokes: npt.NDArray[np.float64] | None = None
     marker_stroke_cap: str = "butt"
     marker_mesh: MarkerMesh | None = None
+    # Vector symbol: ``sizes`` or ``marker_sizes`` are then nominal, without the stroke.
+    marker_symbol: SymbolPaint | None = None
     quiver_offsets_px: npt.NDArray[np.float64] | None = None
     # Rectangle edge stroke: a closed DATA loop (5 vertices), opaque RGBA, points.
     outline: npt.NDArray[np.float64] | None = None

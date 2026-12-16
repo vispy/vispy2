@@ -4,6 +4,8 @@ Filled markers map to the existing GSP marker shapes. Open markers made of strai
 (error-bar caps ``_`` and ``|``, ``x``, ``+``, ticks, tri markers) become data-anchored
 screen-space strokes: :func:`compile_strokes` lowers them to one ``SegmentVisual`` whose ends
 are pixel offsets around each data position, so width and length do not scale with the view.
+Other paths become one vector symbol (marker_symbols.py), or a bounded triangle template
+(marker_mesh.py) for the paint that a symbol cannot represent.
 """
 
 from __future__ import annotations
@@ -249,8 +251,12 @@ def _stroke_style(
     colors: npt.NDArray[np.float64],
     width: float,
     capstyle: str,
+    upright: tuple[npt.NDArray[np.float64], float] | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
-    """Check the shared open-marker profile and return its snapshot fields."""
+    """Check the shared open-marker profile and return its snapshot fields.
+
+    ``upright`` optionally gives the strokes before a rotation, with its angle.
+    """
     if artist.axes is None or artist.axes.name != "rectilinear":
         return ["open stroked markers require rectilinear axes"], {}
     reasons = []
@@ -273,9 +279,16 @@ def _stroke_style(
         return reasons, {}
     if capstyle == "round":
         from .marker_mesh import round_strokes
+        from .marker_symbols import analytic_axes, spokes
 
+        dpi = float(artist.figure.dpi)
+        if analytic_axes(artist.axes):
+            lines, angle = upright or (strokes, 0.0)
+            paint = spokes(lines, sizes, colors, width, capstyle, dpi, angle)
+            if paint is not None:
+                return [], {"marker": "spokes", "marker_symbol": paint}
         if np.all(sizes == sizes[0]):
-            mesh = round_strokes(strokes, float(sizes[0]), width, colors, float(artist.figure.dpi))
+            mesh = round_strokes(strokes, float(sizes[0]), width, colors, dpi)
             if mesh is not None:
                 return [], {"marker": "mesh", "marker_mesh": mesh}
         return ["round-capped open markers require one bounded template"], {}
@@ -293,12 +306,16 @@ def _stroked_line_markers(
     """Extract the open markers of a Line2D as strokes around each painted position."""
     from matplotlib.colors import to_rgba
 
+    from .marker_symbols import upright
+
     size = float(artist.get_markersize())
     if not np.isfinite(size) or size <= 0:
         return ["marker size must be finite and positive"], {}
     edge = _edge_rgba(artist, to_rgba(artist.get_markerfacecolor(), artist.get_alpha())[3])
     reason, points = _marker_points(artist, xy)
     colors = _frozen(np.tile(edge, (len(points) if points is not None else 1, 1)), np.float64)
+    source, angle = upright(style, style.get_path().transformed(style.get_transform()))
+    unrotated = _open_strokes(source)
     reasons, data = _stroke_style(
         artist,
         strokes,
@@ -306,6 +323,7 @@ def _stroked_line_markers(
         colors,
         float(artist.get_markeredgewidth()),
         str(style.get_capstyle()),
+        None if unrotated is None else (unrotated, angle),
     )
     if artist.get_drawstyle() != "default":
         reasons.append("markers on step drawstyles are unsupported")
@@ -503,13 +521,13 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
 def _line_template(artist: Any, xy: Any, style: Any, path: Any) -> dict[str, Any] | None:
     from matplotlib.colors import to_rgba
     from .marker_mesh import template, two_tone
+    from .marker_symbols import analytic_axes, split_disc, symbol_paint, upright
 
     if (
         artist.axes.name != "rectilinear"
         or artist.get_snap()
         or not artist.get_antialiased()
         or artist.get_drawstyle() != "default"
-        or str(style.get_capstyle()) != "butt"
     ):
         return None
     reason, points = _marker_points(artist, xy)
@@ -519,59 +537,70 @@ def _line_template(artist: Any, xy: Any, style: Any, path: Any) -> dict[str, Any
     edge = _edge_rgba(artist, face[3])
     width = float(artist.get_markeredgewidth()) if edge[3] else 0
     size = float(artist.get_markersize())
-    mesh = template(
-        path,
-        size,
-        width,
-        str(style.get_joinstyle()),
-        np.tile(edge, (len(points), 1)),
-        # Line2D passes the resolved face paint even for open paths such as
-        # carets. Fill closes the path implicitly, while its outline stays open.
-        bool(face[3] > 0),
-        float(artist.figure.dpi),
-    )
+    count = len(points)
+    dpi = float(artist.figure.dpi)
+    join, cap = str(style.get_joinstyle()), str(style.get_capstyle())
+    faces, edges = np.tile(face, (count, 1)), np.tile(edge, (count, 1))
+    data: dict[str, Any] = {
+        "marker_positions": _frozen(points, np.float64),
+        "marker_colors": _frozen(faces, np.float64),
+        "marker_sizes": _frozen(np.full(count, size**2), np.float64),
+    }
+    alt = style.get_alt_path()
+    analytic = analytic_axes(artist.axes)
+    if alt is None:
+        source, angle = upright(style, path)
+        sizes = np.full(count, size)
+        found = symbol_paint(
+            source, sizes, faces, edges, width, join, cap, dpi, angle, analytic=analytic
+        )
+        if found is not None:
+            paint, colors = found
+            data["marker_colors"] = _frozen(colors, np.float64)
+            return data | {"marker": paint.symbol.kind, "marker_symbol": paint}
+    else:
+        color = np.asarray(to_rgba(artist.get_markerfacecoloralt(), artist.get_alpha()))
+        split = split_disc(style, np.array([size]), face, color, edge, width, join, dpi)
+        if split is not None and analytic:
+            return data | {"marker": "split disc", "marker_symbol": split}
+    if cap != "butt":
+        return None
+    # Line2D passes the resolved face paint even for open paths such as
+    # carets. Fill closes the path implicitly, while its outline stays open.
+    mesh = template(path, size, width, join, edges, bool(face[3] > 0), dpi)
     if mesh is None:
         return None
-    alt = style.get_alt_path()
     if alt is not None:
-        color = np.asarray(to_rgba(artist.get_markerfacecoloralt(), artist.get_alpha()))
         if not face[3] or not color[3] or not np.isfinite(color).all():
             return None
-        second = template(
-            alt.transformed(style.get_alt_transform()),
-            size,
-            width,
-            str(style.get_joinstyle()),
-            mesh.edges,
-            True,
-            float(artist.figure.dpi),
-        )
+        other = alt.transformed(style.get_alt_transform())
+        second = template(other, size, width, join, mesh.edges, True, dpi)
         if second is None or (mesh := two_tone(mesh, second, color)) is None:
             return None
-    return {
-        "marker": "mesh",
-        "marker_mesh": mesh,
-        "marker_positions": _frozen(points, np.float64),
-        "marker_colors": _frozen(np.tile(face, (len(points), 1)), np.float64),
-        "marker_sizes": _frozen(np.full(len(points), size**2), np.float64),
-    }
+    return data | {"marker": "mesh", "marker_mesh": mesh}
 
 
 def scatter_template(
     artist: Any, path: Any, positions: Any, valid: Any, sizes: Any, faces: Any
 ) -> dict[str, Any] | None:
-    """One reusable mesh, with colours cycled by original index including masked rows."""
+    """One reusable symbol or mesh; properties cycle by original index including masked rows."""
     from .marker_mesh import template
+    from .marker_symbols import analytic_axes, symbol_paint
 
     if artist.axes.name != "rectilinear" or any(
         dash is not None for _, dash in artist.get_linestyles()
     ):
         return None
-    widths = np.asarray(artist.get_linewidths())
-    if not widths.size or not np.all(widths == widths[0]) or not np.all(sizes == sizes[0]):
+    count = len(valid)
+    # Matplotlib can give a list of masked scalars for the omitted offsets.
+    raw_widths = [np.nan if w is np.ma.masked else w for w in artist.get_linewidths()]
+    if not raw_widths:
+        return None
+    widths = np.resize(np.asarray(raw_widths, dtype=np.float64), count)[valid]
+    sizes = np.resize(np.asarray(sizes, dtype=np.float64).ravel(), count)[valid]
+    if not np.all(widths == widths[0]):
         return None
     width = float(widths[0])
-    count = len(valid)
     filled = faces.size > 0
     faces = np.resize(faces, (count, 4))[valid] if filled else np.zeros((len(positions), 4))
     edges = np.asarray(artist.get_edgecolors())
@@ -582,21 +611,24 @@ def scatter_template(
         edges = np.resize(edges, (count, 4))[valid]
     if not np.all(np.isfinite(faces)) or not np.all(np.isfinite(edges)):
         return None
-    mesh = template(
-        path,
-        math.sqrt(float(sizes[0])),
-        width,
-        str(artist.get_joinstyle() or "round"),
-        edges,
-        filled,
-        float(artist.figure.dpi),
-    )
-    if mesh is None:
-        return None
-    return {
-        "marker": "mesh",
-        "marker_mesh": mesh,
+    join, cap = str(artist.get_joinstyle() or "round"), str(artist.get_capstyle() or "butt")
+    dpi = float(artist.figure.dpi)
+    data: dict[str, Any] = {
         "positions": _frozen(positions, np.float64),
         "colors": _frozen(faces, np.float64),
-        "sizes": _frozen(np.full(len(positions), sizes[0]), np.float64),
+        "sizes": _frozen(sizes, np.float64),
     }
+    analytic = analytic_axes(artist.axes)
+    found = symbol_paint(
+        path, np.sqrt(sizes), faces, edges, width, join, cap, dpi, analytic=analytic
+    )
+    if found is not None:
+        paint, colors = found
+        data["colors"] = _frozen(colors, np.float64)
+        return data | {"marker": paint.symbol.kind, "marker_symbol": paint}
+    if cap != "butt" or not np.all(sizes == sizes[0]):
+        return None
+    mesh = template(path, math.sqrt(float(sizes[0])), width, join, edges, filled, dpi)
+    if mesh is None:
+        return None
+    return data | {"marker": "mesh", "marker_mesh": mesh}

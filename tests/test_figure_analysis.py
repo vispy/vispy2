@@ -705,3 +705,21 @@ def test_unproved_composition_cannot_downgrade_to_ordinary(bad):
     assert checks == dict(
         agg_screenshot=True, native_screenshot=True, data_digest=True, figure_composition=False
     )
+
+
+def test_marker_symbol_accounting_separates_instances_from_contours():
+    from gsp.protocol import CoordinateSpace, MarkerSymbol, MarkerVisual
+
+    visual = MarkerVisual(
+        "glyphs",
+        np.zeros((100, 2)),
+        fill_colors=np.full((100, 4), 255, np.uint8),
+        coordinate_space=CoordinateSpace.DATA,
+        shape=MarkerSymbol("path", ((0.0, 0.0), (0.5, 0.0), (0.0, 0.5), (0.0, 0.0)), (1, 2, 2, 79)),
+    )
+    record = an.visual_record(visual)
+    assert record["items"] == 100
+    params = record["params"]
+    assert "shape" not in params
+    assert params["symbol"]["vertices"] == 4
+    assert params["symbol"]["contours"] == 1

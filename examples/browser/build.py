@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 VERSION = "314.0.8"
 
 
-def copy_python(runtime: Path, target: Path) -> None:
+def copy_python(runtime: Path, target: Path, wheel: Path | None = None) -> None:
     target.mkdir()
     if json.loads((runtime / "package.json").read_text())["version"] != VERSION:
         raise ValueError(f"Install pyodide@{VERSION}")
@@ -26,7 +26,18 @@ def copy_python(runtime: Path, target: Path) -> None:
         "pyodide-lock.json",
     ):
         shutil.copyfile(runtime / name, target / name)
-    records = json.loads((runtime / "pyodide-lock.json").read_text())["packages"]
+    lock = json.loads((runtime / "pyodide-lock.json").read_text())
+    records = lock["packages"]
+    if wheel:
+        expected = "matplotlib-3.11.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl"
+        if wheel.name != expected:
+            raise ValueError(f"Expected {expected}")
+        records["matplotlib"].update(
+            file_name=wheel.name,
+            version="3.11.2",
+            sha256=hashlib.sha256(wheel.read_bytes()).hexdigest(),
+        )
+        (target / "pyodide-lock.json").write_text(json.dumps(lock))
     todo = ["matplotlib", "numpy", "platformdirs", "requests"]
     seen = set()
     while todo:
@@ -37,7 +48,7 @@ def copy_python(runtime: Path, target: Path) -> None:
         info = records[key]
         todo.extend(info["depends"])
         name = info["file_name"]
-        cache = runtime / name
+        cache = wheel if wheel and key == "matplotlib" else runtime / name
         if not cache.exists():
             url = f"https://cdn.jsdelivr.net/pyodide/v{VERSION}/full/{name}"
             with urllib.request.urlopen(url, timeout=90) as response:
@@ -69,16 +80,24 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("pyodide", "datoviz", "gsp", "library", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--matplotlib-wheel", type=Path)
     args = parser.parse_args()
     dest = args.out
     dest.mkdir(parents=True)
-    copy_python(args.pyodide, dest / "pyodide")
+    copy_python(args.pyodide, dest / "pyodide", args.matplotlib_wheel)
     bundle(dest, args.datoviz, args.gsp)
     shutil.copyfile(args.library, dest / "libdatoviz.so")
     (dest / "drp2").mkdir()
     for path in (args.datoviz / "web/drp2").glob("*.js"):
         shutil.copy(path, dest / "drp2")
-    for name in ("index.html", "style.css", "runtime.js", "worker.js", "editor.js"):
+    for name in (
+        "index.html",
+        "style.css",
+        "runtime.js",
+        "worker.js",
+        "editor.js",
+        "templates.json",
+    ):
         shutil.copyfile(HERE / name, dest / name)
 
 

@@ -59,7 +59,9 @@ cp vispy2/examples/browser/check.mjs "$lab/"
 
 ## Execution model and limits
 
-A dedicated worker runs Pyodide, NumPy and Matplotlib 3.10.8. The VisPy2
+A dedicated worker runs Pyodide, NumPy and Matplotlib 3.10.8 by default.
+Use `--matplotlib-wheel` with a trusted 3.11.2 Pyodide wheel to match the
+[gallery preview](../../website/README.md). The VisPy2
 pyplot canvas compiles the authored figure into a GSP scene. The Datoviz
 provider opens a scene-only session. The Python facade calls the C side module
 through ctypes in the same WASM memory as Python. Datoviz emits WGSL DRP2
@@ -74,8 +76,10 @@ the existing scene, with input coalesced before frame emission. The worker
 round trip, packet copies and GPU submission still cost time per frame.
 Device scale is capped at 2.
 
-This experiment supports a subset of Matplotlib. Multiple open figures,
-desktop windows, picking, animation loops, 3D interaction and legends on
-aligned grids are outside the current host. Some gallery sources require
+This experiment supports a subset of Matplotlib. The small lab displays the first
+figure. The website uses the same runtime with figure selection, experimental
+3D navigation and separate VisPy2, GSP and raw Datoviz templates. Desktop
+windows, picking, animation loops and legends on aligned grids remain outside
+the current host. Some gallery sources require
 newer Matplotlib features, sample files or other packages. Rendering a frame
 does not establish visual parity or interaction support for a whole example.

@@ -3,12 +3,13 @@ import { Drp2WebGpuRuntime } from './drp2/webgpu.js';
 
 // One outstanding request. Coalesce input *before* emission, since DRP2 updates
 // depend on the preceding packet set having been executed in order.
-export function start({ canvas, onStatus, onOutput, onBusy }) {
+export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }) {
   let worker, gpu, runtime, drag;
   const pending = [];
   let active = false;
   let busy = false;
   let scale = 1;
+  let started;
 
   function stop(message = 'Stopped') {
     worker?.terminate();
@@ -57,11 +58,15 @@ export function start({ canvas, onStatus, onOutput, onBusy }) {
           canvas, capabilities, browserPresentFormat: 'rgba16float', transparentOutput: false,
         });
       }
+      const submitted = performance.now();
       await runtime.executePacketSet(packets, { reset });
       if (owner !== worker) return;
       active = true;
       busy = false;
       onStatus(`WebGPU · ${width} × ${height} · frame ${packets.frame_index}`);
+      const now = performance.now();
+      onFrame({ width, height, index: data.index, count: data.count, kind: data.kind,
+        total: now - started, gpu: now - submitted, ...data.metrics });
       if (pending.length) send({ kind: 'input', events: pending.splice(0) });
       else onBusy(false);
     } catch (error) {
@@ -83,12 +88,13 @@ export function start({ canvas, onStatus, onOutput, onBusy }) {
   }
 
   function send(action) {
+    started = performance.now();
     busy = true;
     onBusy(true);
     worker.postMessage({ ...action, scale, capabilities: JSON.stringify(gpu.capabilities) });
   }
 
-  async function run(source) {
+  async function run(source, { mode = 'matplotlib', index = 0 } = {}) {
     if (busy) return;
     busy = true;
     onBusy(true);
@@ -98,7 +104,7 @@ export function start({ canvas, onStatus, onOutput, onBusy }) {
     runtime = null;
     onStatus('Starting WebGPU…');
     try {
-      worker ??= new Worker('./worker.js', { type: 'module' });
+      worker ??= new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
     } catch (error) {
       return fail(error);
     }
@@ -118,7 +124,7 @@ export function start({ canvas, onStatus, onOutput, onBusy }) {
         });
       }
       scale = Math.min(2, window.devicePixelRatio || 1);
-      send({ kind: 'run', source });
+      send({ kind: 'run', source, mode, index });
     } catch (error) {
       if (owner === worker) fail(error);
     }
@@ -153,5 +159,22 @@ export function start({ canvas, onStatus, onOutput, onBusy }) {
     input({ kind: 'zoom', ...point(event), steps: -delta / 100 });
   }, { passive: false });
   onStatus('Ready · run to load Python');
-  return { run, stop, resetView() { input({ kind: 'reset' }); } };
+  function select(index) {
+    if (busy || !worker) return;
+    active = false;
+    drag = null;
+    runtime?.destroy();
+    runtime = null;
+    send({ kind: 'select', index });
+  }
+
+  return { run, stop, select,
+    async capture() {
+      if (!active || busy) throw Error('Wait for a complete frame');
+      const { width, height, data } = await runtime.captureRgba();
+      const image = new OffscreenCanvas(width, height);
+      image.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0);
+      return image.convertToBlob({ type: 'image/png' });
+    },
+    resetView() { input({ kind: 'reset' }); } };
 }

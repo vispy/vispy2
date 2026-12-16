@@ -590,7 +590,8 @@ def _compile_visuals(snapshot: Any, axis: Any, artist: Any) -> tuple[_Visual, ..
         if artist.kind == "contour-fill":
             _check_precision(snapshot, axis, artist.id, artist.positions)
             bands_id = f"mpl:bands:{axis.source_index}"
-            lengths = np.asarray(artist.contour_interval_lengths, dtype=np.int64)
+            # NumPy repeat counts are pointer-sized, including on wasm32.
+            lengths = np.asarray(artist.contour_interval_lengths, dtype=np.intp)
             low = axis.colorbar["ends"].side in (ColorbarExtend.MIN, ColorbarExtend.BOTH)
             ordinals = np.repeat(np.arange(len(lengths), dtype=np.int64) - int(low), lengths // 3)
         assert artist.positions is not None and artist.scalar_values is not None

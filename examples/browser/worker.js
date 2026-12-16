@@ -17,28 +17,32 @@ function output(text, isError = false) {
 
 async function boot() {
   postMessage({ status: 'Loading Python and Matplotlib…' });
-  const py = await loadPyodide({
-    stdout: text => output(text),
-    stderr: text => output(text, true),
-  });
-  const [packages, library] = await Promise.all([
+  const [packages, library, py] = await Promise.all([
     binary('packages.zip'), binary('libdatoviz.so'),
-    py.loadPackage(['numpy', 'matplotlib', 'platformdirs', 'requests'], { messageCallback() {} }),
+    loadPyodide({
+      stdout: text => output(text),
+      stderr: text => output(text, true),
+    }),
   ]);
+  await py.loadPackage(['numpy', 'matplotlib', 'platformdirs', 'requests'], { messageCallback() {} });
   py.FS.writeFile('/libdatoviz.so', library);
   py.unpackArchive(packages, 'zip');
+  py.runPython("import os; os.environ['GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV'] = '1'");
   return py.pyimport('lab_backend');
 }
 
-let backend;
+let backend, count, index;
 self.onmessage = async ({ data }) => {
   try {
     if (data.kind === 'run') remaining = 64000;
     backend ??= await boot();
-    if (data.kind === 'run') {
+    const begin = performance.now();
+    if (data.kind !== 'input') {
       postMessage({ status: 'Running Python…' });
       try {
-        backend.execute(data.source);
+        index = data.index;
+        if (data.kind === 'run') count = backend.execute(data.source, data.mode, index);
+        else backend.select(index);
       } catch (error) {
         postMessage({ error: String(error), recoverable: error.name === 'PythonError' });
         return;
@@ -46,6 +50,7 @@ self.onmessage = async ({ data }) => {
     } else {
       for (const event of data.events) backend.navigate(JSON.stringify(event));
     }
+    const ready = performance.now();
     const result = backend.frame(data.capabilities, data.scale);
     try {
       const frame = result.toJs({ dict_converter: Object.fromEntries, create_pyproxies: false });
@@ -53,11 +58,19 @@ self.onmessage = async ({ data }) => {
       for (const key of ['setup', 'update', 'frame']) {
         for (const field of ['packet', 'arena']) {
           const span = frame.packets[key];
-          span[field] = new Uint8Array(span[field]);
+          // Pyodide normally returns standalone, owned typed arrays for bytes.
+          // Copy only borrowed views, shared buffers or aliased spans.
+          const src = span[field];
+          if (!(src instanceof Uint8Array) || src.byteOffset || src.byteLength !== src.buffer.byteLength ||
+              !(src.buffer instanceof ArrayBuffer) || transfers.includes(src.buffer)) {
+            span[field] = new Uint8Array(src);
+          }
           transfers.push(span[field].buffer);
         }
       }
-      postMessage({ frame }, transfers);
+      const metrics = { python: ready - begin, encode: performance.now() - ready,
+        bytes: transfers.reduce((sum, buffer) => sum + buffer.byteLength, 0) };
+      postMessage({ frame, count, index, kind: data.kind, metrics }, transfers);
     } finally {
       result.destroy();
     }

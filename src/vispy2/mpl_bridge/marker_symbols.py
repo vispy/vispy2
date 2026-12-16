@@ -407,7 +407,7 @@ def _contours_cross(rings: list[Array]) -> bool:
 def _resample(ring: Array) -> Array:
     """Points at most two check pixels apart along a closed ring, with its vertices."""
     sides = np.roll(ring, -1, axis=0) - ring
-    counts = np.maximum(1, np.ceil(np.linalg.norm(sides, axis=1) / 2)).astype(np.int64)
+    counts = np.maximum(1, np.ceil(np.linalg.norm(sides, axis=1) / 2)).astype(np.intp)
     index = np.repeat(np.arange(len(ring)), counts)
     step = np.arange(len(index)) - np.repeat(np.cumsum(counts) - counts, counts)
     result: Array = ring[index] + sides[index] * (step / counts[index])[:, None]

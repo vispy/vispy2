@@ -149,9 +149,10 @@ The guaranteed fallback is the ordinary interpreter:
 "$VISPY2_REVIEW_PYTHON" -i
 ```
 
-Every Matplotlib `figure.show()` call blocks until you close its window. Every Datoviz block calls
-`session.run()` and likewise returns only after you close the native window. Keep the window open
-for as long as you need; close it to continue linearly.
+Sections 2 to 6 use Matplotlib. Each `figure.show(backend="matplotlib")` call blocks until you close
+its window. Without `backend=`, `figure.show()` opens Datoviz. Every Datoviz block calls
+`session.run()`, which also returns only after you close the window. Keep each window open for as
+long as you need, then close it to continue.
 
 **Checkpoint**
 
@@ -239,7 +240,7 @@ for axes in grid.flat:
 figure.link_axes(grid[0, 0], grid[0, 1], x=True, y=False)
 grid[0, 1].set_xlim(-1, 6)
 print("linked x ranges:", grid[0, 0].get_xlim(), grid[0, 1].get_xlim())
-figure.show()
+figure.show(backend="matplotlib")
 ```
 
 - [ ] Does `squeeze=False` make subplot indexing predictable?
@@ -345,7 +346,7 @@ print("visual ids:", [visual.id for visual in scene.visuals])
 print("view:", scene.view2d)
 
 print("Close the Matplotlib window to continue.")
-figure.show()
+figure.show(backend="matplotlib")
 ```
 
 Inspect the live window. Expected:
@@ -410,7 +411,7 @@ scene = figure.to_scene()
 print("color scales:", scene.color_scales)
 print("colorbars:", scene.colorbar_guides)
 print("Close the Matplotlib window to continue.")
-figure.show()
+figure.show(backend="matplotlib")
 ```
 
 Expected:
@@ -529,7 +530,7 @@ print("projection:", scene.view3d.projection)
 print("lighting:", scene.view3d.ambient_light_intensity, scene.view3d.directional_light)
 
 print("Close the Matplotlib window to continue.")
-figure.show()
+figure.show(backend="matplotlib")
 ```
 
 Expected Matplotlib behavior:
@@ -596,23 +597,23 @@ axes.fit_camera(margin=1.2)
 states = {}
 states["fit"] = axes.view
 print("fit:", states["fit"].camera)
-figure.show()
+figure.show(backend="matplotlib")
 
 states["orbit"] = axes.orbit(yaw_radians=0.35, pitch_radians=-0.15)
 print("orbit:", states["orbit"].camera)
-figure.show()
+figure.show(backend="matplotlib")
 
 states["pan"] = axes.pan(right=0.18, up=-0.08)
 print("pan:", states["pan"].camera)
-figure.show()
+figure.show(backend="matplotlib")
 
 states["zoom"] = axes.zoom(1.25)
 print("zoom:", states["zoom"].camera)
-figure.show()
+figure.show(backend="matplotlib")
 
 states["reset"] = axes.reset_camera()
 print("reset:", states["reset"].camera)
-figure.show()
+figure.show(backend="matplotlib")
 
 for name, view in states.items():
     print(name, "revision=", view.revision, "camera=", view.camera)

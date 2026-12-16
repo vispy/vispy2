@@ -292,6 +292,43 @@ def test_caller_owned_session_services_once_per_turn_and_retires(shell):
     session.close.assert_not_called()
 
 
+def test_hidden_matplotlib_window_is_exposed_before_polling(shell, monkeypatch):
+    import matplotlib.pyplot as plt
+    from matplotlib.backend_bases import FigureCanvasBase, FigureManagerBase
+
+    plt.switch_backend("Agg")
+    calls = []
+    monkeypatch.setattr(FigureManagerBase, "show", lambda self: calls.append("show"))
+    monkeypatch.setattr(FigureCanvasBase, "flush_events", lambda self: calls.append("poll"))
+    vispy2.enable_ipython()
+    fig, ax = vispy2.subplots()
+    ax.scatter([0, 1], [0, 1])
+    with plt.ioff(), vispy2.open_session("matplotlib") as session:
+        fig.show(session=session, block=False)
+        assert calls == ["show"]
+        _ipython._inputhook(Context(2))
+    assert calls == ["show", "poll", "poll"]
+
+
+def test_session_is_exposed_only_for_the_active_hook(shell):
+    from unittest.mock import Mock, call
+
+    session = Mock()
+    session.show = Mock()  # Runtime protocol checks only see assigned attributes.
+    session.process_events = Mock()
+    fig, _ = vispy2.subplots()
+    displayed = call.display(fig.to_scene(), block=False)
+    fig.show(session=session, block=False)
+    assert session.mock_calls == [displayed]
+    session.reset_mock()
+    vispy2.enable_ipython()
+    fig.show(session=session, block=False)
+    assert session.mock_calls == [displayed, call.show()]
+    unhosted = Mock(spec=["display"])
+    fig.show(session=unhosted, block=False)
+    assert unhosted.mock_calls == [displayed]
+
+
 def test_prompt_replaces_scene_after_structural_edits_and_keeps_pan(prompt):
     fig, ax, points = author(prompt.plt)
     prompt.plt.show()

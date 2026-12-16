@@ -16,6 +16,8 @@ MAX_TRIANGLES = 250_000
 CONTACT_TOLERANCE = 1e-9
 # Disjoint copies of one polygon put few centres in a cell of its bounding-box size.
 MAX_CELL_CENTRES = 64
+# Values held at once when projecting a polygon onto its own side normals.
+MAX_PROJECTED = 2**20
 
 
 def is_repeated(artist: Any) -> bool:
@@ -179,6 +181,8 @@ def _disjoint(ring: Array, offsets: Array) -> bool:
     sides separates them. Only copies whose bounding boxes meet are compared, found
     by sorting the offsets into a grid of that size.
     """
+    if len(offsets) == 1:
+        return True
     low, size = ring.min(axis=0), np.ptp(ring, axis=0)
     unit = (ring - low) / size
     centres = (offsets - offsets.min(axis=0)) / size
@@ -187,7 +191,13 @@ def _disjoint(ring: Array, offsets: Array) -> bool:
     sides = np.roll(unit, -1, axis=0) - unit
     normals = np.stack([sides[:, 1], -sides[:, 0]], axis=1)
     normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-    extents = np.ptp(unit @ normals.T, axis=0)
+    chunk = max(1, MAX_PROJECTED // len(unit))
+    extents = np.concatenate(
+        [
+            np.ptp(unit @ normals[start : start + chunk].T, axis=0)
+            for start in range(0, len(normals), chunk)
+        ]
+    )
 
     grid = np.floor(centres).astype(np.int64)
     stride = int(grid[:, 1].max()) + 3  # Spare rows keep neighbouring columns apart.

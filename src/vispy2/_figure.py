@@ -11,7 +11,7 @@ import numpy as np
 import numpy.typing as npt
 from gsp import Scene, PointUpdateSession, BackendCapabilityError
 from gsp.updates import prepare_point_update
-from gsp.backends import BackendSession
+from gsp.backends import BackendSession, HostedSession
 from gsp.protocol import (
     AxisGuide,
     CanvasSize,
@@ -334,8 +334,12 @@ class Figure:
                 raise ValueError("specify either backend or session, not both")
             result = self.display(session, block=block, **kwargs)
             if not block:
-                from ._ipython import follow_session
+                from ._ipython import follow_session, is_active
 
+                if is_active() and isinstance(session, HostedSession):
+                    # display() may leave the window hidden, as Matplotlib does when
+                    # interactive mode is off. The prompt hook only processes events.
+                    session.show()
                 follow_session(session)
             return result
         if not block:

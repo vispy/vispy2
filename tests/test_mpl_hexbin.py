@@ -249,3 +249,48 @@ def test_disjointness_matches_pairwise_separation():
         outcomes.add(expected)
         assert _disjoint(ring, offsets) is expected
     assert outcomes == {True, False}
+
+
+def _lattice_polygon(sides):
+    """A strictly convex integer polygon, so its vertices are exact in float32."""
+    x, y = np.mgrid[1:200, 0:200].reshape(2, -1)
+    primitive = np.gcd(x, y) == 1
+    steps = np.stack([x[primitive], y[primitive]], axis=1)
+    steps = steps[np.argsort(np.sum(steps**2, axis=1), kind="stable")][: sides // 4]
+    steps = steps[np.argsort(np.arctan2(steps[:, 1], steps[:, 0]))]
+    turns = [steps @ np.array([[c, s], [-s, c]]) for c, s in ((1, 0), (0, 1), (-1, 0), (0, -1))]
+    ring = np.cumsum(np.concatenate(turns), axis=0)
+    return (ring - ring.min(axis=0)).astype(float)
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_many_sided_stroked_polygon_uses_bounded_memory(count):
+    import tracemalloc
+
+    ring = _lattice_polygon(16_384)
+    width, height = ring.max(axis=0)
+
+    def build(ax):
+        artist = _collection(ax, ring, [(i * width, 0) for i in range(count)])
+        ax.set(xlim=(0, count * width), ylim=(0, height))
+        return artist
+
+    tracemalloc.start()
+    try:
+        compiled, _ = _compile(build)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert compiled.scene.visuals[1].path_lengths == (16_385,) * count
+    assert peak < 2**27  # Projecting every vertex on every side at once takes 2 GiB.
+
+
+def test_chunked_projection_keeps_disjointness(monkeypatch):
+    from vispy2.mpl_bridge import _repeated_polygons
+
+    ring = _lattice_polygon(64)
+    width = ring[:, 0].max()
+    for budget in (1, 200, 2**20):
+        monkeypatch.setattr(_repeated_polygons, "MAX_PROJECTED", budget)
+        assert _repeated_polygons._disjoint(ring, np.array([(0, 0), (width, 0)]))
+        assert not _repeated_polygons._disjoint(ring, np.array([(0, 0), (0.99 * width, 0)]))

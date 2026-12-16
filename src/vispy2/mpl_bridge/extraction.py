@@ -41,12 +41,14 @@ import math
 from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 
 import numpy as np
 import numpy.typing as npt
 
 from .image_extraction import _image
+from .artist_checks import _clip_reasons, _effect_reasons
+from .text_extraction import _text_item
 from ._arrays import (
     _frozen,
     MAX_PROJECTION_ERROR_PX as MAX_PROJECTION_ERROR_PX,
@@ -68,7 +70,6 @@ from .stock_markers import StockPaint, collection_paint
 
 if TYPE_CHECKING:
     from gsp.protocol import ColorScale, CoordinateMapping2D
-    from matplotlib.artist import Artist
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
 
@@ -281,6 +282,7 @@ class ArtistSnapshot:
     marker_strokes: npt.NDArray[np.float64] | None = None
     marker_stroke_cap: str = "butt"
     marker_mesh: MarkerMesh | None = None
+    quiver_offsets_px: npt.NDArray[np.float64] | None = None
     # Rectangle edge stroke: a closed DATA loop (5 vertices), opaque RGBA, points.
     outline: npt.NDArray[np.float64] | None = None
     outline_color: npt.NDArray[np.float64] | None = None
@@ -347,8 +349,8 @@ class AxesSnapshot:
     # (top-level GridSpec) first and the axes' own GridSpec last; None when a level is
     # not a stock GridSpec/GridSpecFromSubplotSpec.
     grid_levels: tuple[tuple[Any, ...], ...] | None = None
-    # Stock axes legend as a ``guide.legend.v1`` record (see legends.py).
-    legend: dict[str, Any] | None = None
+    # All axes legends, in stable painter order (including Axes.add_artist).
+    legends: tuple[dict[str, Any], ...] = ()
     # Represented per-axis scales; unsupported scales make the axes ineligible.
     x_scale: AxisScaleSnapshot = LINEAR_SCALE
     y_scale: AxisScaleSnapshot = LINEAR_SCALE
@@ -361,6 +363,11 @@ class AxesSnapshot:
     polar: Any = None
     calendar_origins: tuple[float | None, float | None] = (None, None)
 
+    @property
+    def legend(self) -> dict[str, Any] | None:
+        """Topmost legend, for single-legend snapshot consumers."""
+        return self.legends[-1] if self.legends else None
+
 
 @dataclass(frozen=True, slots=True, eq=False)
 class FigureSnapshot:
@@ -368,30 +375,6 @@ class FigureSnapshot:
     height_px: int
     dpi: float
     axes: tuple[AxesSnapshot, ...]
-
-
-def _effect_reasons(artist: Artist) -> list[str]:
-    reasons = []
-    if artist.get_animated():
-        reasons.append("animated")
-    if artist.get_path_effects():
-        reasons.append("path effects")
-    if artist.get_agg_filter() is not None:
-        reasons.append("agg filter")
-    if artist.get_sketch_params() is not None:
-        reasons.append("sketch effect")
-    return reasons
-
-
-def _clip_reasons(artist: Artist, ax: Axes) -> list[str]:
-    box = artist.get_clip_box()
-    if not artist.get_clip_on():
-        return ["clipping disabled"]
-    if artist.get_clip_path() is not None:
-        return ["custom clip path"]
-    if box is None or not np.allclose(box.extents, ax.bbox.extents, rtol=0, atol=0.01):
-        return ["clip is not the axes rectangle"]
-    return []
 
 
 def _axes_reasons(fig: Figure, ax: Axes) -> list[str]:
@@ -511,7 +494,18 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return [], {"positions": _frozen(positions, np.float64)} | stroked
     if len(paths) == 1 and (
         (not reasons and faces.size == 0)
-        or (isinstance(geometry, str) and reasons == [geometry] and len(paths[0].vertices) > 5)
+        or (
+            isinstance(geometry, str)
+            and reasons == [geometry]
+            and (
+                len(paths[0].vertices) > 5
+                or (
+                    paths[0].codes is None
+                    and len(paths[0].vertices) >= 4
+                    and np.array_equal(paths[0].vertices[0], paths[0].vertices[-1])
+                )
+            )
+        )
     ):
         result = scatter_template(artist, paths[0], positions, valid, sizes.data, faces)
         if result is not None:
@@ -2747,226 +2741,6 @@ def _trimesh(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     }
 
 
-_TEXT_ANCHOR_Y = {"baseline": "baseline", "top": "top", "center": "center", "bottom": "bottom"}
-_OFFSET_UNITS = {"offset points": "points", "offset pixels": "pixels"}
-# Matplotlib's bundled generic families; anything else names a specific font.
-_GENERIC_FONT_ROLES = {
-    "DejaVuSans.ttf": "default",
-    "DejaVuSerif.ttf": "serif",
-    "DejaVuSansMono.ttf": "monospace",
-}
-
-
-def _stock_bar_label_centre(artist: Any, ax: Axes) -> tuple[float, float] | None:
-    """DATA centre of a stock ``bar_label(label_type="center")`` bar, if unclipped.
-
-    Matplotlib anchors such labels at the centre of the bar's visible window box
-    through a callable ``xycoords``; for a bar inside the axes that is the
-    rectangle's DATA centre. Any other callable coordinates stay refused.
-    """
-    from matplotlib.patches import Rectangle
-
-    coords = artist.xycoords
-    defaults: tuple[object, ...] = getattr(coords, "__defaults__", None) or ()
-    if (
-        not callable(coords)
-        or getattr(coords, "__qualname__", "") != "Axes.bar_label.<locals>.<lambda>"
-        or tuple(artist.xy) != (0.5, 0.5)
-        or len(defaults) != 1
-        or type(defaults[0]) is not Rectangle
-        or defaults[0].axes is not ax
-        or defaults[0].get_data_transform() is not ax.transData
-    ):
-        return None
-    bar = defaults[0]
-    box, axes_box = bar.get_window_extent(), ax.bbox
-    if box.x0 < axes_box.x0 or box.x1 > axes_box.x1 or box.y0 < axes_box.y0 or box.y1 > axes_box.y1:
-        return None
-    return (bar.get_x() + bar.get_width() / 2, bar.get_y() + bar.get_height() / 2)
-
-
-def _text_item(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
-    """One plain axes Text or Annotation anchored in DATA or AXES.
-
-    Multi-line text becomes one anchored string per line: Matplotlib's own layout
-    gives each line's baseline offset and its multialignment point (left, centre or
-    right of the line), which is kept as the native horizontal anchor.
-
-    Text and annotations keep data or axes-fraction coordinates. Point and pixel
-    offsets become display-plane pixel offsets. Crossing data labels keep rectangular
-    plot clipping; unclipped text retains its display box for panel containment.
-    """
-    from pathlib import Path
-
-    from matplotlib.colors import to_rgba
-    from matplotlib.font_manager import findfont
-    from matplotlib.patches import Rectangle
-    from matplotlib.text import Annotation, Text
-
-    renderer = getattr(ax.figure.canvas, "get_renderer")()
-    string = str(artist.get_text())
-    if not string:
-        return [], {"invisible": True}
-    reasons = []
-    from gsp.protocol import TextMarkup
-
-    from .mathtext import MathTextImportError, plain_display, source_text
-
-    try:
-        markup = source_text(artist, "text", string)[1]
-    except MathTextImportError as error:
-        reasons.append(str(error))
-    else:
-        # Matplotlib draws each plain line with \$ shown as $ (unless parse_math=False);
-        # the emitted lines are detached copies, the artist keeps its string.
-        drawn_plain = markup is TextMarkup.PLAIN and artist.get_parse_math()
-    if "\r" in string:
-        reasons.append("carriage return in text")
-    from ._text_box import text_decoration
-
-    found, decoration = text_decoration(artist, ax, renderer)
-    reasons += found
-    if artist.get_wrap():
-        reasons.append("wrapped text")
-    if artist.get_transform_rotates_text():
-        reasons.append("transform-rotated text")
-    rotation = float(artist.get_rotation()) % 360.0
-    if artist.get_rotation_mode() not in ("default", "anchor", "xtick", "ytick"):
-        reasons.append(f"rotation mode {artist.get_rotation_mode()!r}")
-    if artist.get_verticalalignment() not in _TEXT_ANCHOR_Y:
-        reasons.append(f"vertical alignment {artist.get_verticalalignment()!r}")
-    if artist.get_horizontalalignment() not in ("left", "center", "right"):
-        reasons.append(f"horizontal alignment {artist.get_horizontalalignment()!r}")
-    props = artist.get_fontproperties()
-    role = _GENERIC_FONT_ROLES.get(Path(findfont(props)).name)
-    if role is None:
-        reasons.append("font family other than Matplotlib's generic DejaVu families")
-    if props.get_style() != "normal" or props.get_variant() != "normal":
-        reasons.append("italic/oblique or small-caps text")
-    if props.get_weight() not in ("normal", "regular", 400):
-        reasons.append("non-normal font weight")
-    rgba = to_rgba(artist.get_color(), artist.get_alpha())
-    if rgba[3] != 1.0 and not (
-        type(artist) is Text
-        and artist.get_transform() is ax.transAxes
-        and not reasons
-        and markup is TextMarkup.PLAIN
-        and 0 < rgba[3] < 1
-    ):
-        reasons.append("translucent text")
-    offset = (0.0, 0.0)
-    space = "data"
-    if type(artist) is Annotation:
-        bar = _stock_bar_label_centre(artist, ax)
-        if artist.xycoords == "axes fraction":
-            space = "axes"
-        elif artist.xycoords != "data" and bar is None:
-            reasons.append(f"annotation point coordinates {artist.xycoords!r}")
-        units = _OFFSET_UNITS.get(artist.anncoords) if isinstance(artist.anncoords, str) else None
-        if units is None and artist.anncoords != ("axes fraction" if space == "axes" else "data"):
-            reasons.append(f"annotation text coordinates {artist.anncoords!r}")
-        if reasons:
-            return reasons, {}
-        if not getattr(artist, "_check_xy")(renderer):
-            return [], {"invisible": True}  # annotation_clip: Matplotlib paints nothing.
-        if space == "axes":
-            # Axes fraction: no unit conversion; the point is relative to the plot.
-            point = (float(artist.xy[0]), float(artist.xy[1]))
-            if units is None:
-                point = (float(artist.xyann[0]), float(artist.xyann[1]))
-        else:
-            convert_x: Callable[[object], float] = ax.convert_xunits
-            convert_y: Callable[[object], float] = ax.convert_yunits
-            point = (convert_x(artist.xy[0]), convert_y(artist.xy[1]))
-            if bar is not None:
-                point = bar
-            if units is None:
-                point = (convert_x(artist.xyann[0]), convert_y(artist.xyann[1]))
-        if units is not None:
-            scale = ax.figure.dpi / 72.0 if units == "points" else 1.0
-            offset = (float(artist.xyann[0]) * scale, float(artist.xyann[1]) * scale)
-    elif type(artist) is Text:
-        if artist.get_transform() is ax.transAxes:
-            space = "axes"
-        elif artist.get_transform() is not ax.transData:
-            reasons.append("text coordinates other than data or axes (figure or blended)")
-        if reasons:
-            return reasons, {}
-        point = artist.get_unitless_position()
-    else:
-        return [f"unsupported text artist type: {type(artist).__name__}"], {}
-    position = np.asarray([point], dtype=np.float64)
-    if not np.all(np.isfinite(position)) or not np.all(np.isfinite(offset)):
-        return ["nonfinite text position"], {}
-    box, axes_box = artist.get_window_extent(renderer), ax.bbox
-    inside = axes_box.contains(box.x0, box.y0) and axes_box.contains(box.x1, box.y1)
-    rectangular = ax.name == "rectilinear" and type(ax.patch) is Rectangle
-    no_clip = artist.get_clip_box() is None and artist.get_clip_path() is None
-    clipped = artist.get_clip_on() and not (no_clip and rectangular and space == "axes")
-    if clipped and rectangular:
-        # Stock Annotation has clip_on=True but no configured raster clip.
-        # Plot clipping is harmless only while its full extent stays inside.
-        if not (inside and no_clip):
-            clip = _clip_reasons(artist, ax)
-            if clip:
-                return [f"clipped text: {reason}" for reason in clip], {}
-    unclipped_box = None
-    if not inside:
-        if clipped:
-            # DATA placement uses the plot scissor. AXES placement anchors to the
-            # plot but uses the panel scissor, so it cannot clip crossing glyphs.
-            if not rectangular or space != "data":
-                return ["clipped text extends outside the axes rectangle"], {}
-        else:
-            # Check the full display extent against the panel after grid allocation.
-            unclipped_box = (float(box.x0), float(box.y0), float(box.x1), float(box.y1))
-    # Normalise the vertical alignment to the baseline: Matplotlib's own layout gives
-    # each line's (left, baseline) display offset from the anchor, rotated with the
-    # text. The native anchor is the line's multialignment point on that baseline, so
-    # backends only need exact baseline anchors, not Matplotlib's box metrics.
-    _, info, _ = artist._get_layout(renderer)
-    theta = np.deg2rad(rotation)
-    align = artist._get_multialignment()
-    share = {"left": 0.0, "center": 0.5, "right": 1.0}.get(align)
-    if share is None:
-        return [f"multialignment {align!r}"], {}
-    strings, offsets = [], []
-    for line, (width, _, _), (line_dx, line_dy) in info:
-        if not line.strip():
-            continue  # Matplotlib paints nothing for a blank line; its spacing is kept.
-        along = share * float(width)
-        dx = float(line_dx) + np.cos(theta) * along
-        dy = float(line_dy) + np.sin(theta) * along
-        if len(info) == 1 and (not rotation or artist.get_rotation_mode() == "anchor"):
-            # Single line aligned in its own frame: only the component across the
-            # baseline is nonzero (up to rounding); dropping the rest keeps exact zeros.
-            rise = -np.sin(theta) * dx + np.cos(theta) * dy
-            dx, dy = -np.sin(theta) * rise, np.cos(theta) * rise
-        strings.append(plain_display(line) if drawn_plain else line)
-        offsets.append((offset[0] + dx, offset[1] + dy))
-    if not strings:
-        return [], {"invisible": True}
-    if not np.all(np.isfinite(offsets)):
-        return ["nonfinite text layout"], {}
-    return [], {
-        "positions": _frozen(np.repeat(position, len(strings), axis=0), np.float64),
-        "text": {
-            "strings": tuple(strings),
-            "offsets_px": tuple((float(x), float(y)) for x, y in offsets),
-            "rgba": tuple(float(v) for v in rgba),
-            "size_px": float(artist.get_fontsize()) * ax.figure.dpi / 72.0,
-            "anchor_x": align,
-            "anchor_y": "baseline",
-            "rotation_deg": rotation,
-            "font_role": role,
-            "markup": markup.value,
-            "coordinate_space": space,
-            "unclipped_box_px": unclipped_box,
-            **decoration,
-        },
-    }
-
-
 # Artists whose DATA vertices map one by one to screen positions under a per-axis
 # scale, exactly as Matplotlib draws them: polylines, markers, scatter offsets,
 # segments, axis-aligned bars (rectangles stay rectangles) and anchored text.
@@ -3017,6 +2791,9 @@ def _snapshot_axes(
     )
     from matplotlib.text import Text
 
+    from matplotlib.quiver import Quiver
+    from .quiver import extract_quiver
+
     reasons = _axes_reasons(fig, ax)
     from .static_xform import StaticTransformError, _guide_artists, _patch_clipped
     from .static_xform import project_snapshot, static_frame
@@ -3034,7 +2811,9 @@ def _snapshot_axes(
     # get_children() builds a new list; identity comparisons keep source objects.
     infrastructure = {id(a) for a in (ax.patch, ax.xaxis, ax.yaxis, *ax.spines.values())}
     # The axes legend becomes a guide record (extract_figure), not a data artist.
-    infrastructure.add(id(ax.get_legend()))
+    from matplotlib.legend import Legend
+
+    infrastructure.update(id(a) for a in children if isinstance(a, Legend))
     infrastructure.add(id(getattr(ax, "zaxis", None)))  # 3D axes only
     from .axes2 import secondary_axis_ids
 
@@ -3054,7 +2833,9 @@ def _snapshot_axes(
             continue
         kind = type(artist).__name__
         data: dict[str, Any] = {}
-        if type(artist) is PathCollection:
+        if type(artist) is Quiver:
+            extractor, success_kind = extract_quiver, "quiver"
+        elif type(artist) is PathCollection:
             extractor, success_kind = _scatter, "scatter"
         elif type(artist) is AxesImage:
             extractor, success_kind = _image, "image"
@@ -3202,7 +2983,14 @@ def _snapshot_axes(
         grid_levels=_grid_levels(ax),
         guide_draw_index={
             name: draw_rank[id(artist)]
-            for name, artist in (("x", ax.xaxis), ("y", ax.yaxis), ("legend", ax.get_legend()))
+            for name, artist in (
+                ("x", ax.xaxis),
+                ("y", ax.yaxis),
+                (
+                    "legend",
+                    next((a for a in ordered if isinstance(a, Legend) and a.get_visible()), None),
+                ),
+            )
             if artist is not None and id(artist) in draw_rank
         },
     )
@@ -3416,28 +3204,40 @@ def _colour_scaled(
 def _with_legend(fig: Figure, ax: Axes, snapshot: AxesSnapshot) -> AxesSnapshot:
     from .legends import legend_record
 
-    legend = ax.get_legend()
-    if legend is None or not snapshot.eligible:
+    from matplotlib.legend import Legend
+
+    if not snapshot.eligible:
         return snapshot
     children = ax.get_children()
+    legends = [a for a in children if isinstance(a, Legend) and a.get_visible()]
+    if not legends:
+        return snapshot
     ids = {id(child): f"artist:{snapshot.source_index}:{i}" for i, child in enumerate(children)}
-    try:
-        reasons, record = legend_record(legend, ax, fig, ids)
-        # guide.legend.v1 paints in the overlay phase. Equal zorders keep the
-        # axes child order, with the legend after the plotted artists.
-        if record is not None and any(a.zorder > legend.get_zorder() for a in snapshot.artists):
-            reasons.append("legend below a plotted artist is unsupported by the overlay guide")
-    except Exception as error:  # Fail closed: the compiler rejects this axes.
-        reasons, record = [f"legend extraction failed: {type(error).__name__}: {error}"], None
-    if reasons:
+    records = []
+    first = (snapshot.guide_draw_index or {})["legend"]
+    if any(a.draw_index > first for a in snapshot.artists):
         return replace(
             snapshot,
             eligible=False,
-            reasons=(*snapshot.reasons, *(f"legend: {reason}" for reason in reasons)),
+            reasons=(
+                *snapshot.reasons,
+                "legend: legend below a plotted artist is unsupported by the overlay guide",
+            ),
         )
-    # The analysis maps the legend artist itself to its guide.
-    assert record is not None
-    return replace(snapshot, legend={**record, "artist_id": ids[id(legend)]})
+    for legend in sorted(legends, key=lambda a: a.get_zorder()):
+        try:
+            reasons, record = legend_record(legend, ax, fig, ids)
+        except Exception as error:
+            reasons, record = [f"legend extraction failed: {type(error).__name__}: {error}"], None
+        if reasons:
+            return replace(
+                snapshot,
+                eligible=False,
+                reasons=(*snapshot.reasons, *(f"legend: {reason}" for reason in reasons)),
+            )
+        assert record is not None
+        records.append({**record, "artist_id": ids[id(legend)]})
+    return replace(snapshot, legends=tuple(records))
 
 
 def extract_figure(fig: Figure) -> FigureSnapshot:

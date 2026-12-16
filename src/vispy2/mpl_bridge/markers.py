@@ -27,7 +27,7 @@ OPEN_STROKES = "open-strokes"
 """``ArtistSnapshot.marker`` of an open marker; its geometry is ``marker_strokes``."""
 
 _NO_STYLE = (None, "None", "none", "", " ")
-_STROKE_CAPS = {"butt": "butt", "projecting": "square"}
+_STROKE_CAPS = {"butt": "butt", "projecting": "square", "round": "round"}
 _THIN_DIAMOND_RATIO = 0.6
 _SQUARE = np.array([(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)])
 _TRIANGLE_UP = np.array([(0.0, 0.5), (-0.5, -0.5), (0.5, -0.5)])
@@ -255,7 +255,7 @@ def _stroke_style(
         return ["open stroked markers require rectilinear axes"], {}
     reasons = []
     if capstyle not in _STROKE_CAPS:
-        reasons.append("round-capped open markers are unsupported")
+        reasons.append("unsupported open marker cap style")
     if not np.all(np.isfinite(colors)):
         reasons.append("nonfinite marker edge colour")
     elif width == 0 or not np.any(colors[:, 3]):
@@ -271,6 +271,14 @@ def _stroke_style(
         reasons.append(areas)
     if reasons:
         return reasons, {}
+    if capstyle == "round":
+        from .marker_mesh import round_strokes
+
+        if np.all(sizes == sizes[0]):
+            mesh = round_strokes(strokes, float(sizes[0]), width, colors, float(artist.figure.dpi))
+            if mesh is not None:
+                return [], {"marker": "mesh", "marker_mesh": mesh}
+        return ["round-capped open markers require one bounded template"], {}
     return [], {
         "marker": OPEN_STROKES,
         "marker_stroke_width": width,
@@ -289,24 +297,25 @@ def _stroked_line_markers(
     if not np.isfinite(size) or size <= 0:
         return ["marker size must be finite and positive"], {}
     edge = _edge_rgba(artist, to_rgba(artist.get_markerfacecolor(), artist.get_alpha())[3])
+    reason, points = _marker_points(artist, xy)
+    colors = _frozen(np.tile(edge, (len(points) if points is not None else 1, 1)), np.float64)
     reasons, data = _stroke_style(
         artist,
         strokes,
         np.array([size]),
-        edge[None],
+        colors,
         float(artist.get_markeredgewidth()),
         str(style.get_capstyle()),
     )
     if artist.get_drawstyle() != "default":
         reasons.append("markers on step drawstyles are unsupported")
-    reason, points = _marker_points(artist, xy)
     if reason is not None:
         reasons.append(reason)
     if reasons or points is None:
         return reasons, {}
     return [], data | {
         "marker_positions": _frozen(points, np.float64),
-        "marker_colors": _frozen(np.tile(edge, (len(points), 1)), np.float64),
+        "marker_colors": colors,
         "marker_sizes": _frozen(np.full(len(points), size**2), np.float64),
     }
 
@@ -394,12 +403,13 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
     ):
         return ["3D error-bar caps are pixel-sized markers and are unsupported; use capsize=0"], {}
     reasons = []
-    if artist.get_fillstyle() != "full":
+    fillstyle = artist.get_fillstyle()
+    if not planar and fillstyle != "full":
         return ["unfilled or partially filled markers are unsupported"], {}
     key = artist.get_marker()
     if (
         type(key) is str
-        and key in ("+", "^", "<", "v", ">", "o")
+        and key in ("+", "^", "<", "v", ">", "o", ".")
         and not stock_geometry(style, key)
     ):
         return ["unsupported marker path or affine override"], {}
@@ -408,14 +418,22 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
         if data is not None:
             return [], data
     path = style.get_path().transformed(style.get_transform())
+    if fillstyle not in ("full", "none") and style.get_alt_path() is not None:
+        if planar and (alternative := _line_template(artist, xy, style, path)) is not None:
+            return [], alternative
+        return ["partially filled markers require two visible vector fills"], {}
     strokes = _open_strokes(path) if planar else None
     if strokes is not None:
         return _stroked_line_markers(artist, xy, style, strokes)
-    if not style.is_filled():
+    if not style.is_filled() and fillstyle != "none":
         reasons.append("unfilled or partially filled markers are unsupported")
     if artist.get_drawstyle() != "default":
         reasons.append("markers on step drawstyles are unsupported")
-    geometry = _marker_geometry(path)
+    pixel = isinstance(artist.get_marker(), str) and artist.get_marker() == ","
+    if pixel and style.get_user_transform() is not None:
+        return ["transformed pixel markers are unsupported"], {}
+    # MarkerStyle offsets the unit square slightly to control pixel snapping.
+    geometry = ("square", 0.0, 1.0) if pixel else _marker_geometry(path)
     if isinstance(geometry, str):
         if planar and (alternative := _line_template(artist, xy, style, path)) is not None:
             return [], alternative
@@ -429,6 +447,10 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
         reasons.append("nonfinite marker face colour")
     extent = size * factor
     width = float(artist.get_markeredgewidth())
+    # Line2D draws the pixel marker without edge paint or point scaling.
+    if pixel:
+        extent = 72.0 / float(artist.figure.dpi)
+        width = 0.0
     edge = _edge_rgba(artist, face[3])
     stroke = None
     if not np.isfinite(width) or width < 0:
@@ -480,7 +502,7 @@ def _line_markers(artist: Any, xy: Any) -> tuple[list[str], dict[str, Any]]:
 
 def _line_template(artist: Any, xy: Any, style: Any, path: Any) -> dict[str, Any] | None:
     from matplotlib.colors import to_rgba
-    from .marker_mesh import template
+    from .marker_mesh import template, two_tone
 
     if (
         artist.axes.name != "rectilinear"
@@ -510,6 +532,22 @@ def _line_template(artist: Any, xy: Any, style: Any, path: Any) -> dict[str, Any
     )
     if mesh is None:
         return None
+    alt = style.get_alt_path()
+    if alt is not None:
+        color = np.asarray(to_rgba(artist.get_markerfacecoloralt(), artist.get_alpha()))
+        if not face[3] or not color[3] or not np.isfinite(color).all():
+            return None
+        second = template(
+            alt.transformed(style.get_alt_transform()),
+            size,
+            width,
+            str(style.get_joinstyle()),
+            mesh.edges,
+            True,
+            float(artist.figure.dpi),
+        )
+        if second is None or (mesh := two_tone(mesh, second, color)) is None:
+            return None
     return {
         "marker": "mesh",
         "marker_mesh": mesh,

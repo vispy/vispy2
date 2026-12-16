@@ -38,6 +38,7 @@ _ARTIST_TYPES = frozenset(
         "collections.PatchCollection",
         "collections.PathCollection",
         "collections.PolyCollection",
+        "quiver.Quiver",
         "collections.PolyQuadMesh",
         "collections.QuadMesh",
         "collections.TriMesh",

@@ -116,19 +116,19 @@ from .diagnostics import (
     SemanticDiagnostic as SemanticDiagnostic,
     _reject,
 )
+from .divider import _static_locator, _resolve_divider_colorbar, _resolved_divider_bounds
 from .panel_layout import (
     plan_layout,
     align_layout,
     _view_box,
     _aspect_anchor,
     _fixed_aspect,
-    _located_box,
     _labels_off_canvas,
     _view_links,
     SHARED_BOX_DIAGNOSTIC as SHARED_BOX_DIAGNOSTIC,
     ZERO_GAP_DIAGNOSTIC as ZERO_GAP_DIAGNOSTIC,
 )
-from .legends import legend_guide
+from .legends import legend_guides_for_panel
 from .source import source_transaction
 from .startup import _full_agg_reason, initial_draw
 
@@ -154,131 +154,6 @@ class CompiledFigure:
     report: tuple[SemanticDiagnostic, ...]
     # ARCH-XFORM-1 X5: transform.producer_static.v1 outcome records (never live native).
     adaptations: tuple[Any, ...] = ()
-
-
-def _static_locator(ax: Any) -> bool:
-    """An axes_grid1 divider locator: its drawn box is imported as a static allocation."""
-    import functools
-
-    from importlib import import_module
-
-    divider = import_module("mpl_toolkits.axes_grid1.axes_divider")
-    sizes_module = import_module("mpl_toolkits.axes_grid1.axes_size")
-
-    locator = ax.get_axes_locator()
-    from types import MethodType
-
-    if type(locator) is not functools.partial or type(locator.func) is not MethodType:
-        return False
-    owner: Any = locator.func.__self__
-    locate = locator.func.__func__
-    if not any(
-        type(owner) is cls
-        for cls in (
-            divider.Divider,
-            divider.AxesDivider,
-            divider.SubplotDivider,
-            divider.HBoxDivider,
-            divider.VBoxDivider,
-        )
-    ):
-        return False
-
-    # Stock automatic margins measure neighbouring decorations plus fixed
-    # padding. Like other dividers, the source allocation is resolved once.
-    # Native axis guides reserve their own tick and label space on navigation.
-    def supported(size: Any) -> bool:
-        if type(size) in (
-            sizes_module.AxesX,
-            sizes_module.AxesY,
-            sizes_module.Fixed,
-            sizes_module.Scaled,
-        ):
-            return True
-        if type(size) is sizes_module.Fraction:
-            return (
-                type(owner) is divider.AxesDivider
-                and locate is divider.Divider._locate
-                and type(size._fraction_ref) in (sizes_module.AxesX, sizes_module.AxesY)
-                and vars(size).keys() == {"_fraction_ref", "_fraction"}
-                and type(size._fraction) in (float, int)
-                and 0 < size._fraction < float("inf")
-                and (size._fraction_ref is owner._xref or size._fraction_ref is owner._yref)
-            )
-        if (
-            type(owner) is not divider.AxesDivider
-            or locate is not divider.Divider._locate
-            or type(size) is not sizes_module.Add
-            or vars(size).keys() != {"_a", "_b"}
-            or type(size._a) is not sizes_module._AxesDecorationsSize
-            or type(size._b) is not sizes_module.Fixed
-            or vars(size._b).keys() != {"fixed_size"}
-            or type(size._b.fixed_size) not in (int, float)
-            or not 0 <= size._b.fixed_size < float("inf")
-        ):
-            return False
-        from matplotlib.axes import Axes
-
-        decorations = size._a
-        return (
-            vars(decorations).keys() == {"_direction", "_ax_list"}
-            and type(decorations._direction) is str
-            and decorations._direction in ("left", "bottom", "top", "right")
-            and type(decorations._ax_list) in (list, tuple)
-            and bool(decorations._ax_list)
-            and all(
-                type(peer) is Axes and peer in ax.figure.axes and peer.get_visible()
-                for peer in decorations._ax_list
-            )
-        )
-
-    sizes = [*getattr(owner, "get_horizontal")(), *getattr(owner, "get_vertical")()]
-    # Equal-height/width image strips use the drawn divider slots as
-    # track weights and retain each view's live fixed data aspect.
-    box_strip = (
-        type(owner) in (divider.HBoxDivider, divider.VBoxDivider)
-        and locate is getattr(type(owner), "_locate")
-        and ax.get_adjustable() == "box"
-        and ax.get_box_aspect() is None
-        and ax.get_xscale() == ax.get_yscale() == "linear"
-        and all(
-            size._axes in ax.figure.axes
-            for size in sizes
-            if type(size) in (sizes_module.AxesX, sizes_module.AxesY)
-        )
-    )
-    return (ax.get_aspect() == "auto" or box_strip) and all(supported(size) for size in sizes)
-
-
-def _resolved_divider_bounds(source: Any, axis: Any) -> Any:
-    """Measuring a peer's tight bbox can reset an earlier Axes to its original box."""
-    from importlib import import_module
-
-    ax = source.axes[axis.source_index]
-    locator = ax.get_axes_locator()
-    if locator is None or not _static_locator(ax):
-        return axis
-    owner = locator.func.__self__
-    sizes = import_module("mpl_toolkits.axes_grid1.axes_size")
-    if ax.get_aspect() == "auto" and not any(
-        type(s) is sizes.Add for s in (*owner.get_horizontal(), *owner.get_vertical())
-    ):
-        return axis
-    box = _located_box(ax)
-    if ax.get_aspect() != "auto" and not np.allclose(
-        box.transformed(source.transFigure).extents, ax.bbox.extents, rtol=0, atol=0.01
-    ):
-        _reject(f"{axis.id}: fixed aspect does not fill the divider slot")
-    if not np.all(np.isfinite(box.extents)) or min(box.width, box.height) <= 0:
-        _reject(f"{axis.id}: invalid automatic divider margins")
-    if ax.get_aspect() != "auto":
-        # The divider replaces the original subplot grid. A VBoxDivider
-        # numbers rows from the bottom. Partition by the actual rectangles
-        # and run the ordinary gap, span and overlap checks on those.
-        axis = replace(axis, grid=None, grid_levels=None)
-    return replace(
-        axis, bounds=(float(box.x0), 1.0 - float(box.y1), float(box.width), float(box.height))
-    )
 
 
 # Producer limits for ordinary grids targeting RC4 (scene/core/_scene.h).
@@ -325,6 +200,8 @@ def _preflight(source: Any) -> Any:
         Wedge,
     )
     import matplotlib
+    from matplotlib.legend import Legend
+    from matplotlib.quiver import Quiver
     from matplotlib.text import Annotation, Text
 
     if type(source) is not Figure:
@@ -361,6 +238,7 @@ def _preflight(source: Any) -> Any:
         context = f"axes:{index}"
         if id(ax) in colorbars:
             # A colorbar axes becomes a native guide of its mappable's panel.
+            _resolve_divider_colorbar(colorbars[id(ax)])
             reasons = colorbar_reasons(colorbars[id(ax)])
             if reasons:
                 _reject(f"{context}: colorbar: {'; '.join(reasons)}")
@@ -442,6 +320,8 @@ def _preflight(source: Any) -> Any:
                     _reject(f"{context}: {alpha_reason}")
             if id(child) not in infrastructure and type(child) not in (
                 PathCollection,
+                Legend,  # Stock legends are validated as guides during extraction.
+                Quiver,
                 AxesImage,
                 Line2D,
                 AxLine,  # Linear Cartesian only; checked at extraction.
@@ -1229,7 +1109,7 @@ def compile_figure(source: Any) -> CompiledFigure:
             report.append(
                 SemanticDiagnostic(
                     "native-figure-title",
-                    f"Figure suptitle became a GSP figure title guide centred in a top band of {figure_title.band_fraction:.4f} of the figure height (Matplotlib top margin above and below a 1.2 em line); panel allocations are scaled below the band and keep native guide reserves.",
+                    f"Figure suptitle became a GSP figure title guide aligned {figure_title.guide.alignment.value} in a top band of {figure_title.band_fraction:.4f} of the figure height (Matplotlib top margin above and below a 1.2 em line); panel allocations are scaled below the band and keep native guide reserves.",
                 )
             )
         panels, placements, views, visuals, attachments, guides, titles = [], [], [], [], [], [], []
@@ -1979,8 +1859,11 @@ def compile_figure(source: Any) -> CompiledFigure:
                     )
                 )
             if any(a.kind == "scatter" and a.marker_stroke_color is not None for a in ordered) or (
-                axis.legend is not None
-                and any(entry["handle"].get("outlined_scatter") for entry in axis.legend["entries"])
+                any(
+                    entry["handle"].get("outlined_scatter")
+                    for record in axis.legends
+                    for entry in record["entries"]
+                )
             ):
                 report.append(
                     SemanticDiagnostic(
@@ -1990,13 +1873,12 @@ def compile_figure(source: Any) -> CompiledFigure:
                         axis.id,
                     )
                 )
-            if axis.legend is not None:
-                legend = legend_guide(axis, panel_id, [v.id for v in compiled])
+            for legend in legend_guides_for_panel(axis, panel_id, [v.id for v in compiled]):
                 legend_guides.append(legend)
                 report.append(
                     SemanticDiagnostic(
                         "native-legend",
-                        f"Axes legend became a guide.legend.v1 guide at {legend.location.value} (plot anchor {legend.anchor}) with {len(legend.entries)} entries in source order, each linked to its plotted visuals; Matplotlib's resolved font size, paddings, handle geometry and frame colours are kept in canvas pixels. Datoviz composes it from panel-pixel primitives and its own font.",
+                        f"Axes legend became a guide.legend.v1 guide at {legend.location.value} (plot anchor {legend.anchor}) with {len(legend.entries)} entries in source order, with links where source handles are traceable; Matplotlib's resolved font size, paddings, handle geometry and frame colours are kept in canvas pixels. Datoviz composes it from panel-pixel primitives and its own font.",
                         axis.id,
                     )
                 )
@@ -2096,6 +1978,7 @@ def compile_figure(source: Any) -> CompiledFigure:
                 + sum(
                     3
                     + 3 * len(legend.entries)
+                    + 3 * sum(entry.label.count("\n") for entry in legend.entries)
                     + 2 * bool(legend.frame.shadow_offset_px)
                     + sum(len(e.handle.strokes) for e in legend.entries)
                     for legend in legend_guides

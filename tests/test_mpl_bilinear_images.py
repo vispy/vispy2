@@ -65,3 +65,27 @@ def test_translucent_or_downsampled_bilinear_images_are_refused(build, reason):
     figure, _ = build()
     with pytest.raises(SemanticImportError, match=reason):
         compile_figure(figure)
+
+
+def test_scalar_rgba_stage_preserves_uniform_artist_opacity():
+    from gsp.protocol import ImageInterpolation
+
+    data = np.linspace(0, 1, 160**2).reshape(160, 160)
+    figure, source = _figure(data, alpha=0.9)
+    (image,) = _images(figure)
+    assert image.interpolation is ImageInterpolation.LINEAR
+    expected = source.to_rgba(data, bytes=True)
+    expected[..., 3] = 229
+    np.testing.assert_array_equal(image.image, expected)
+
+
+@pytest.mark.parametrize("masked", [True, False])
+def test_uniform_opacity_does_not_override_bilinear_refusals(masked):
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    data = np.arange(16.0).reshape(4, 4)
+    if masked:
+        data[0, 0] = np.nan
+    figure, _ = _figure(data, alpha=0.9, interpolation_stage="rgba" if masked else "data")
+    with pytest.raises(SemanticImportError, match="translucent" if masked else "before colour"):
+        compile_figure(figure)

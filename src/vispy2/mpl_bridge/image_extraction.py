@@ -166,6 +166,7 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if reasons:
         return reasons, {}
 
+    uniform_opacity = False
     if data.ndim == 2:
         if not isinstance(artist.get_cmap(), Colormap):
             return ["unsupported colormap type"], {}
@@ -177,6 +178,10 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             values = _data_stage_texels(artist, data) if array_alpha else data
             rgba = np.array(artist.to_rgba(values, bytes=True, norm=True), dtype=np.uint8)
             if alpha is not None:
+                # A single artist opacity commutes with bilinear filtering of
+                # opaque RGBA texels, including Agg's premultiplied sampler.
+                # Check before byte scaling can hide differences in the alpha map.
+                uniform_opacity = bilinear and not array_alpha and bool(np.all(rgba[..., 3] == 255))
                 # The data stage scales the colormap's *byte* alpha via a float32 mask.
                 opacity = alpha.astype(np.float32) if array_alpha else alpha
                 rgba[..., 3] = (rgba[..., 3].astype(np.float32) * opacity).astype(np.uint8)
@@ -204,7 +209,7 @@ def _image(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     else:
         return ["unsupported image shape"], {}
     if bilinear:
-        refusal = _bilinear_refusal(artist, data, rgba)
+        refusal = _bilinear_refusal(artist, data, rgba, uniform_opacity=uniform_opacity)
         if refusal:
             return [refusal], {}
     if hanning:
@@ -244,17 +249,17 @@ def _hanning_refusal(artist: Any, data: Any, rgba: Any) -> str | None:
     return None
 
 
-def _bilinear_refusal(artist: Any, data: Any, rgba: Any) -> str | None:
+def _bilinear_refusal(artist: Any, data: Any, rgba: Any, *, uniform_opacity: bool) -> str | None:
     """Qualify Matplotlib bilinear as GSP LINEAR (rgba-stage, texel-centre, clamped edges).
 
     When upsampling, Agg's rgba-stage bilinear matches clamped texel-centre bilinear
     sampling of the colour-mapped RGBA texture (within rounding), which is what both
     GSP adapters do for ``ImageInterpolation.LINEAR``. Downsampling (Agg area-filters),
-    straight-alpha blending of translucent texels and the ``'data'`` stage for scalar
+    blending with spatially varying opacity and the ``'data'`` stage for scalar
     images (interpolate values, then colour-map) differ, so they stay refused. The stage
     is resolved like ``matplotlib.image._ImageBase._make_image`` (3.11).
     """
-    if np.any(rgba[..., 3] != 255):
+    if not uniform_opacity and np.any(rgba[..., 3] != 255):
         return "bilinear sampling of translucent images is unsupported"
     if _texel_scale(artist, data) < 1:
         return "bilinear images must be upsampled (each texel at least 1 display pixel)"

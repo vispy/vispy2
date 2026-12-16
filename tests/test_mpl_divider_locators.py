@@ -109,3 +109,79 @@ def test_box_dividers_replace_the_original_grid_and_keep_image_aspects(vertical)
     (grid,) = scene.panel_layout.aligned_grids
     first, second = grid.cells
     assert first.row > second.row if vertical else first.col < second.col
+
+
+def test_fixed_aspect_divider_colorbars_resolve_before_first_draw():
+    from gsp.protocol import ColorbarPlacement
+    from matplotlib.figure import Figure
+    from mpl_toolkits.axes_grid1 import make_axes_locatable
+    from vispy2.mpl_bridge import compile_figure
+
+    fig = Figure()
+    a, b = fig.subplots(1, 2)
+    for ax, side in ((a, "right"), (b, "top")):
+        image = ax.imshow([[0, 1], [2, 3]])
+        cax = make_axes_locatable(ax).append_axes(side, size="8%", pad="3%")
+        fig.colorbar(image, cax=cax, orientation="horizontal" if side == "top" else "vertical")
+        if side == "top":
+            cax.xaxis.set_ticks_position("top")
+    original = [ax.get_position().bounds for ax in fig.axes]
+    scene = compile_figure(fig).scene
+    assert [ax.get_position().bounds for ax in fig.axes] == original
+    assert [g.placement for g in scene.colorbar_guides] == [
+        ColorbarPlacement.RIGHT,
+        ColorbarPlacement.TOP,
+    ]
+    assert len(scene.views2d) == 2 and all(view.fixed_aspect for view in scene.views2d)
+    fig.draw_without_rendering()
+    drawn = compile_figure(fig).scene
+    assert drawn.panel_layout == scene.panel_layout
+
+
+def test_subplot_divider_and_automatic_guide_share_outer_tracks():
+    from matplotlib.figure import Figure
+    from mpl_toolkits.axes_grid1 import Size, SubplotDivider, make_axes_locatable
+    from vispy2.mpl_bridge import compile_figure
+
+    fig = Figure(figsize=(6, 6))
+    image = [[1, 2], [3, 4]]
+    fig.colorbar(fig.add_subplot(221).imshow(image))
+    divider = SubplotDivider(fig, 222, aspect=True)
+    ax = fig.add_subplot(axes_locator=divider.new_locator(nx=0, ny=0))
+    cax = fig.add_subplot(axes_locator=divider.new_locator(nx=2, ny=0))
+    divider.set_horizontal([Size.AxesX(ax), Size.Fixed(0.1), Size.Fixed(0.2)])
+    divider.set_vertical([Size.AxesY(ax)])
+    fig.colorbar(ax.imshow(image), cax=cax)
+    fig.add_subplot(223).imshow(image)
+    host = fig.add_subplot(224)
+    sibling = make_axes_locatable(host).append_axes("right", size="100%", pad=0.1)
+    host.imshow(image)
+    sibling.imshow(image)
+    scene = compile_figure(fig).scene
+    (grid,) = scene.panel_layout.aligned_grids
+    assert (grid.rows, grid.cols) == (2, 3)
+    assert len(scene.views2d) == 5 and len(scene.colorbar_guides) == 2
+
+
+@pytest.mark.parametrize("case", ["offset", "custom", "opposite", "overlap"])
+def test_fixed_divider_rejects_unrepresentable_slots(case):
+    from matplotlib.figure import Figure
+    from mpl_toolkits.axes_grid1 import make_axes_locatable
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    fig = Figure()
+    host = fig.subplots()
+    image = host.imshow([[1, 2]])
+    divider = make_axes_locatable(host)
+    cax = divider.append_axes("right", size="5%", pad=0.1)
+    fig.colorbar(image, cax=cax)
+    if case == "offset":
+        divider.set_anchor("W")
+    elif case == "custom":
+        divider.get_horizontal()[0].get_size = lambda renderer: pytest.fail("dispatched")
+    elif case == "opposite":
+        cax.yaxis.tick_left()
+    else:
+        fig.add_axes((0.3, 0.3, 0.2, 0.2))
+    with pytest.raises(SemanticImportError, match="locator|tick side|grid-line|overlap"):
+        compile_figure(fig)

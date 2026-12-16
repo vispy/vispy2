@@ -169,9 +169,25 @@ monotone run. A mixed-coordinate reference line must be axis-aligned. For condit
 shading, rectangular bands can span a fraction of the plot in one dimension.
 
 Open crosses, plus signs, stars, polygons and limit carets can use additional
-pixel-sized strokes or triangles. Their shape stays fixed on zoom. Complex paths,
-partial fills and translucent overlapping outlines may be refused. Markers built
+pixel-sized strokes or triangles. Their shape stays fixed on zoom. Line markers also support
+unfilled outlines and two-tone fills with a second visible face. Complex paths
+and translucent overlapping outlines may be refused. Markers built
 from triangles can have different edge antialiasing from Agg.
+
+String categories use the axis mapping, including categories shared between
+plots. Offset annotations can use font-relative distances. Figure titles can
+align left, centre or right inside a reserved band. Unclipped labels can use
+subplot margins. Frameless plots in a row can share the whitespace between
+them when the measured labels fit. Supported `axes_grid1` dividers can
+position a colour bar next to an image.
+
+For vector fields, `ax.quiver` can draw filled UV arrows at data positions.
+Pan and zoom move their anchors. Arrow dimensions are resolved at import,
+so recreate the figure to recompute them after a resize. Quiver keys are
+unsupported.
+
+Use `ax.add_artist(first_legend)` before creating a second legend.
+Keep their boxes separate. Plain legend labels can span multiple lines.
 
 Standard error bars can combine a line, marker, intervals and caps in one legend
 entry. A two-value legend anchor can use an explicit outer margin on a single
@@ -221,6 +237,7 @@ heights, so compare projected points against each backend's actual plot rectangl
 
 Supported:
 
+- `Axes3D.bar` for planar rectangles at fixed depths. Solid `bar3d` boxes remain unsupported.
 - `plot` lines with NaN gaps and disc/square/diamond markers;
 - one stock axes legend linked to plotted 3D lines per panel. Matplotlib resolves
   `loc="best"` at import. The named location stays fixed during orbit and the

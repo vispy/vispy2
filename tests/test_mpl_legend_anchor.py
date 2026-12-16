@@ -103,7 +103,7 @@ def test_external_legend_needs_room_the_native_layout_keeps():
     _refused(_figure(right=0.89, **OUTSIDE), "past the figure edge")
     # The right margin is explicit, but the legend extends into the default top margin.
     above = _figure(right=0.7, loc="lower left", bbox_to_anchor=(1, 0.95))
-    _refused(above, "explicit top margin")
+    assert _compile(above).panel_layout.aligned_grids[0].min_plot_margins.top == pytest.approx(0.12)
 
 
 def test_external_legend_is_refused_with_a_layout_engine():
@@ -129,9 +129,18 @@ def test_external_legend_is_refused_beside_other_panels_or_a_fixed_aspect():
 
 
 def test_other_anchor_forms_stay_refused():
-    _refused(_figure(loc="upper left", bbox_to_anchor=(0.1, 0.1, 0.5, 0.5)), "width or height")
+    _refused(_figure(loc="upper left", bbox_to_anchor=(0.1, 0.1, -0.5, 0.5)), "width or height")
     figure = _figure()
     ax = figure.axes[0]
     for transform in (figure.transFigure, ax.transData):
         ax.legend(loc="center", bbox_to_anchor=(0.5, 0.5), bbox_transform=transform)
         _refused(figure, "outside axes fractions")
+
+
+@pytest.mark.parametrize(
+    ("loc", "anchor"),
+    [("upper left", (0.1, 0.4)), ("center", (0.35, 0.65)), ("lower right", (0.6, 0.9))],
+)
+def test_named_location_selects_point_of_anchor_rectangle(loc, anchor):
+    scene = _compile(_figure(loc=loc, bbox_to_anchor=(0.1, 0.1, 0.5, 0.5)))
+    assert scene.legend_guides[0].anchor == pytest.approx(anchor)

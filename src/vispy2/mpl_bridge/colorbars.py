@@ -145,6 +145,28 @@ def _extension_reasons(bar: Any) -> list[str]:
     return []
 
 
+def _tick_side(bar: Any) -> str | None:
+    """Resolve the drawn side even after tick relocation or label suppression.
+
+    Colorbar.ticklocation retains the construction default when the user changes
+    the long axis directly. Axis.get_ticks_position can also return "unknown"
+    for visible marks without labels. A native guide needs a single shared side.
+    """
+    axis = bar.long_axis
+    sides = ("left", "right") if bar.orientation == "vertical" else ("bottom", "top")
+    visible = set()
+    for tick in (*axis.get_major_ticks(), *axis.get_minor_ticks()):
+        if not tick.get_visible():
+            continue
+        if tick.tick1line.get_visible() or tick.label1.get_visible():
+            visible.add(sides[0])
+        if tick.tick2line.get_visible() or tick.label2.get_visible():
+            visible.add(sides[1])
+    if len(visible) > 1:
+        return None
+    return next(iter(visible), str(bar.ticklocation))
+
+
 def _guide_geometry(bar: Any) -> dict[str, Any]:
     from gsp.protocol import (
         ColorbarEndShape,
@@ -186,8 +208,8 @@ def _guide_geometry(bar: Any) -> dict[str, Any]:
             policy,
         )
     minor = {}
+    first = _tick_side(bar) in ("left", "bottom")
     for tick in bar.long_axis.get_minor_ticks():
-        first = bar.ticklocation in ("left", "bottom")
         line = tick.tick1line if first else tick.tick2line
         label = tick.label1 if first else tick.label2
         if not tick.get_visible() or not line.get_visible():
@@ -245,10 +267,10 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
     reasons = []
     cax = colorbar.ax
     axis = colorbar.long_axis
-    side = colorbar.ticklocation
+    side = _tick_side(colorbar)
     vertical = colorbar.orientation == "vertical"
     short_axis = cax.xaxis if vertical else cax.yaxis
-    if getattr(axis, "get_ticks_position")() != side or axis.get_label_position() != side:
+    if side is None or (axis.label.get_text() and axis.get_label_position() != side):
         reasons.append("colorbar ticks and label must face the placement side")
     from matplotlib.colors import BoundaryNorm, LogNorm
     from matplotlib.contour import ContourSet
@@ -346,7 +368,9 @@ def colorbar_reasons(colorbar: Any) -> list[str]:
         "bottom": box.y1 <= host.y0,
         "top": box.y0 >= host.y1,
     }
-    if not outside.get(side, False):
+    if side is not None and not outside[side]:
+        if side != colorbar.ticklocation:
+            reasons.append("colorbar ticks and label must face the placement side")
         reasons.append("colorbar is not outside its axes on the tick side")
     # A fixed-aspect image may occupy only part of its allocated subplot.
     if info is not None:
@@ -681,7 +705,7 @@ def colorbar_record(colorbar: Any) -> dict[str, Any]:
         "spacing": "proportional" if log else colorbar.spacing,
         "axis_transform": transform,
         "inverted": bool(axis.get_inverted()),
-        "placement": colorbar.ticklocation,
+        "placement": _tick_side(colorbar),
         "label_position": guide_label_position(axis, colorbar=True),
         "title_direction": colorbar_title_direction(axis),
     }
@@ -700,7 +724,7 @@ def _readings(colorbar: Any) -> tuple[list[str], dict[str, Any]]:
     except MathTextImportError as exc:
         reasons.append(str(exc))
         readings.update(label=axis.label.get_text(), label_markup=TextMarkup.PLAIN)
-    first = colorbar.ticklocation in ("left", "bottom")
+    first = _tick_side(colorbar) in ("left", "bottom")
     low, high = colorbar.vmin, colorbar.vmax
     snap = _has_transformed_body(colorbar)
     if snap:

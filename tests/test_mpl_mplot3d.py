@@ -1544,3 +1544,62 @@ def test_contour_fills_use_geometry_heights_not_log_color_representatives():
     for height, color in zip(heights, expected, strict=True):
         mask = np.isclose(mesh.positions[mesh.faces[:, 0], 2], height)
         assert np.all(mesh.color[mask] == color)
+
+
+@pytest.mark.parametrize("direction", ["x", "y", "z"])
+def test_planar_bars_keep_data_and_alpha_across_camera_changes(direction):
+    fig, ax = _axes()
+    bars = ax.bar([1, 2], [2, -3], zs=4, zdir=direction, color=["red", "blue"], alpha=0.8)
+    rings = [np.asarray(p._segment3d) for p in bars]
+    original = [vars(p).copy() for p in bars]
+    for angle in (30, 75):
+        ax.view_init(azim=angle)
+        scene = compile_figure(fig).scene
+        assert len(scene.visuals) == 2
+        for mesh, ring, color, patch, state in zip(
+            scene.visuals, rings, [(255, 0, 0, 204), (0, 0, 255, 204)], bars, original, strict=True
+        ):
+            assert isinstance(mesh, MeshVisual)
+            assert np.array_equal(mesh.positions, ring[:4])
+            assert np.array_equal(mesh.color, [color, color])
+            assert mesh.depth_write is DepthMode.DISABLED
+            assert vars(patch).keys() == state.keys()
+            assert np.array_equal(patch._segment3d, ring)
+
+
+def test_planar_bar_preserves_solid_outline_and_skips_empty_fill():
+    fig, ax = _axes(dpi=144)
+    (bar,) = ax.bar([1], [3], color="red", edgecolor="black", linewidth=1.5)
+    ax.bar([2], [0], edgecolor="none")
+    (quad,) = compile_figure(fig).scene.visuals
+    assert isinstance(quad, SurfaceQuadVisual)
+    assert np.array_equal(quad.positions[0], bar._segment3d[:4])
+    assert np.array_equal(quad.edge_rgba8[0], [0, 0, 0, 255])
+    assert quad.widths_px[0] == pytest.approx(3)
+
+
+@pytest.mark.parametrize("style", [dict(linestyle="--"), dict(alpha=0.5), dict(hatch="/")])
+def test_planar_bar_refuses_unsupported_styles_without_projecting_source(style):
+    fig, ax = _axes()
+    (bar,) = ax.bar([1], [3], edgecolor="black", **style)
+    with pytest.raises(Mplot3DImportError, match="dashed|opaque|hatch"):
+        compile_figure(fig)
+    assert not hasattr(bar, "_path2d")
+
+
+@pytest.mark.parametrize("kind", ["clip box", "clipping disabled", "animated", "sketch"])
+def test_planar_bar_refuses_unrepresentable_paint(kind):
+    from matplotlib.transforms import Bbox
+
+    fig, ax = _axes()
+    (bar,) = ax.bar([1], [3])
+    if kind == "clip box":
+        bar.set_clip_box(Bbox.from_extents(0, 0, 1, 1))
+    elif kind == "clipping disabled":
+        bar.set_clip_on(False)
+    elif kind == "animated":
+        bar.set_animated(True)
+    else:
+        bar.set_sketch_params(1, 1, 1)
+    with pytest.raises(Mplot3DImportError, match="clip|animated|sketch"):
+        compile_figure(fig)

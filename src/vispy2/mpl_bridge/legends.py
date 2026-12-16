@@ -2,14 +2,14 @@
 
 Only the stock axes legend is accepted: one of the ten named locations
 (``"best"`` is resolved from the drawn position), one or more columns
-(GSP-SCENE-027), plain single-line labels and title, and entries whose
+(GSP-SCENE-027), plain multiline labels and single-line title, and entries whose
 handles are solid lines (with an optional exactly matched marker), filled
 patches or scatter markers. Every entry must trace back to plotted artists of
 the same axes, so the guide can name the visuals it describes. Sizes are read
 from the legend Matplotlib drew and converted to canvas pixels at the figure
 DPI. Everything else is refused with a reason; nothing is rasterized.
 
-``bbox_to_anchor`` is accepted as a point in axes fractions. A legend that leaves the
+``bbox_to_anchor`` accepts points and rectangles in axes fractions. A legend that leaves the
 axes box also needs a margin the native layout keeps (see ``_margin_reasons``).
 """
 
@@ -69,7 +69,8 @@ def legend_record(
         return [f"legend subclass {type(legend).__name__} is unsupported"], None
     reasons: list[str] = []
     px = float(fig.dpi) / 72.0
-    anchor = _anchor(legend, ax, fig, reasons)
+    location = _location(legend, ax, px, reasons)
+    anchor = _anchor(legend, ax, fig, location, reasons)
     if getattr(legend, "_mode") is not None:
         reasons.append("legend mode='expand' is unsupported")
     if legend.shadow and (
@@ -86,7 +87,6 @@ def legend_record(
         reasons.append("legend title alignment other than center is unsupported")
     if legend.get_draggable():
         reasons.append("draggable legends are unsupported")
-    location = _location(legend, ax, px, reasons)
 
     texts = legend.get_texts()
     labels = [_plain(text, "legend label", reasons) for text in texts]
@@ -220,7 +220,9 @@ def _handle_box_artists(legend: Any) -> dict[int, list[Any]]:
     return boxes
 
 
-def _anchor(legend: Any, ax: Any, fig: Any, reasons: list[str]) -> tuple[float, float] | None:
+def _anchor(
+    legend: Any, ax: Any, fig: Any, location: str | None, reasons: list[str]
+) -> tuple[float, float] | None:
     """Return the ``bbox_to_anchor`` point as plot fractions, y from the top."""
     from matplotlib.transforms import BboxTransformTo, TransformedBbox
 
@@ -239,9 +241,17 @@ def _anchor(legend: Any, ax: Any, fig: Any, reasons: list[str]) -> tuple[float, 
         reasons.append("legend bbox_to_anchor outside axes fractions is unsupported")
         return None
     x, y, width, height = (float(v) for v in getattr(bbox, "_bbox").bounds)
-    if width or height:
-        reasons.append("legend bbox_to_anchor with a width or height is unsupported")
+    if width < 0 or height < 0:
+        reasons.append("legend bbox_to_anchor has negative width or height")
         return None
+    if width or height:
+        # Without mode='expand', a named location uses exactly one point of
+        # its anchor rectangle. The same border padding applies about that point.
+        if location is None:
+            return None
+        fx, fy = next(_FRACTIONS[k] for k, v in _LOCATIONS.items() if v == location)
+        x += fx * width
+        y += (1.0 - fy) * height
     if not np.isfinite((x, y)).all():
         reasons.append("legend bbox_to_anchor must be finite")
         return None
@@ -252,7 +262,7 @@ def _anchor(legend: Any, ax: Any, fig: Any, reasons: list[str]) -> tuple[float, 
 def _margin_reasons(legend: Any, ax: Any, fig: Any) -> list[str]:
     """Check that the native layout keeps every margin the drawn legend extends into.
 
-    Only margins the script set on a single 2D axes become lower bounds of the native
+    Margins used by decorations on a single 2D axes become lower bounds of the native
     plot margins (GSP-VIEW-012). Others shrink to the measured guide text, so a legend
     placed there could be cut or cover another panel.
     """
@@ -312,8 +322,13 @@ def _location(legend: Any, ax: Any, px: float, reasons: list[str]) -> str | None
 
 def _plain(text: Any, what: str, reasons: list[str]) -> str:
     value: str = text.get_text()
-    if "\n" in value:
+    if "\r" in value or ("\n" in value and what != "legend label"):
         reasons.append(f"multi-line {what} is unsupported")
+    elif "\n" in value:
+        if any(not line.strip() for line in value.split("\n")):
+            reasons.append(f"blank lines in {what} are unsupported")
+        if text._get_multialignment() != "left" or text._linespacing not in ("normal", 1.2):
+            reasons.append(f"custom multi-line {what} alignment or spacing is unsupported")
     if text.get_rotation() != 0:
         reasons.append(f"rotated {what} is unsupported")
     return value
@@ -684,8 +699,8 @@ def _frame(legend: Any, font_px: float, px: float, reasons: list[str]) -> dict[s
     }
 
 
-def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
-    """Build the GSP legend guide for one compiled panel.
+def legend_guides_for_panel(axis: Any, panel_id: str, visual_ids: list[str]) -> list[LegendGuide]:
+    """Build GSP legend guides for one compiled panel.
 
     ``visual_ids`` are the panel's compiled visuals. A visual describes an
     artist when it is named after it (``mpl:<artist>`` or ``mpl:<artist>:...``)
@@ -698,7 +713,10 @@ def legend_guide(axis: Any, panel_id: str, visual_ids: list[str]) -> Any:
         names = {f"mpl:{artist_id}", f"mpl:bars:{start}", f"mpl:bars:{start}:outline"}
         return [v for v in visual_ids if v in names or v.startswith(f"mpl:{artist_id}:")]
 
-    return legend_guide_from_record(axis.legend, axis.source_index, panel_id, visuals_for)
+    return [
+        legend_guide_from_record(record, axis.source_index, panel_id, visuals_for, ordinal=i)
+        for i, record in enumerate(axis.legends)
+    ]
 
 
 def legend_guide_from_record(
@@ -706,6 +724,8 @@ def legend_guide_from_record(
     source_index: int,
     panel_id: str,
     visuals_for: Callable[[str], list[str]],
+    *,
+    ordinal: int = 0,
 ) -> LegendGuide:
     """Bind detached legend entries to the visuals emitted for each source artist."""
     from gsp.protocol import (
@@ -773,7 +793,7 @@ def legend_guide_from_record(
         )
     frame = record["frame"]
     return LegendGuide(
-        f"mpl:legend:{source_index}",
+        f"mpl:legend:{source_index}" + (f":{ordinal}" if ordinal else ""),
         panel_id,
         tuple(entries),
         location=LegendLocation(record["location"]),

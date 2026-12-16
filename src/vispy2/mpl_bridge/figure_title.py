@@ -3,7 +3,7 @@
 The title gets a band at the top of the render target: its height is the
 Matplotlib top margin ``1 - y`` above and below one 1.2 em line box, so the
 line keeps Matplotlib's distance from the top edge. Panel allocations are
-scaled into the space below the band. Anything beyond a plain, centred,
+scaled into the space below the band. Anything beyond a plain, aligned,
 single-line, top-anchored title in figure coordinates is refused.
 """
 
@@ -53,7 +53,7 @@ def import_figure_title(source: Any, height_px: int, dpi: float) -> ImportedFigu
 
     if type(title) is not Text:
         reject("custom text artists are unsupported")
-    from gsp.protocol import TextMarkup
+    from gsp.protocol import TextMarkup, TitleAlignment
 
     from .mathtext import source_text
 
@@ -66,8 +66,22 @@ def import_figure_title(source: Any, height_px: int, dpi: float) -> ImportedFigu
     if title.get_transform() is not source.transFigure:
         reject("only figure-fraction coordinates are supported")
     x, y = (float(v) for v in title.get_position())
-    if title.get_horizontalalignment() != "center" or abs(x - 0.5) > 1e-9:
-        reject("only horizontally centred titles at x=0.5 are supported")
+    if not np.isfinite(x) or not 0 <= x <= 1:
+        reject("horizontal anchor lies outside the figure")
+    alignment = TitleAlignment(title.get_horizontalalignment())
+    # Choose the largest band whose requested alignment gives the exact
+    # source anchor. The full figure width remains free of data panels.
+    if alignment is TitleAlignment.LEFT:
+        left, right = x, 1.0
+    elif alignment is TitleAlignment.RIGHT:
+        left, right = 0.0, x
+    else:
+        radius = min(x, 1.0 - x)
+        left, right = x - radius, x + radius
+    if (left, right) != (0.0, 1.0):
+        width = title.get_window_extent(source._get_renderer()).width
+        if right <= left or width > (right - left) * source.bbox.width:
+            reject("aligned title exceeds the figure width")
     if title.get_verticalalignment() != "top" or not 0.5 < y <= 1.0:
         reject("only top-anchored titles in the upper half (va='top') are supported")
     if title.get_bbox_patch() is not None:
@@ -78,7 +92,7 @@ def import_figure_title(source: Any, height_px: int, dpi: float) -> ImportedFigu
         reject("text alpha is unsupported")
     if title.get_fontstyle() != "normal":
         reject("italic/oblique text is unsupported")
-    if title.get_fontfamily() != list(rcParams["font.family"]):
+    if title.get_fontfamily() not in (list(rcParams["font.family"]), ["DejaVu Sans"]):
         reject("non-default font families are unsupported")
     weight = title.get_fontweight()
     if isinstance(weight, str):
@@ -106,7 +120,8 @@ def import_figure_title(source: Any, height_px: int, dpi: float) -> ImportedFigu
     guide = FigureTitleGuide(
         "mpl:figure-title",
         text,
-        NormalizedRenderTargetRect(0.0, 0.0, 1.0, band),
+        NormalizedRenderTargetRect(left, 0.0, touching_extent(left, right), band),
+        alignment=alignment,
         markup=markup,
         style=FigureTitleGuideStyle(
             # rc defaults map to the backend theme, as for panel titles.

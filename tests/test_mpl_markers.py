@@ -454,3 +454,98 @@ def test_disc_scatter_refuses_masked_colorbar_rows():
 
     with pytest.raises(SemanticImportError, match="masked colour-mapped values"):
         _compile(build)
+
+
+def test_unfilled_line_markers_keep_selected_anchors_and_clear_centres():
+    (visual,) = _compile(
+        lambda ax: ax.plot(
+            [0, 1, 2, 3], [0, np.nan, 2, 3], "o", fillstyle="none", markevery=[3, 1, 0]
+        )
+    ).scene.visuals
+    np.testing.assert_array_equal(visual.positions, [[3, 3], [0, 0]])
+    assert np.all(visual.fill_colors[:, 3] == 0)
+    assert visual.stroke_width == 1
+
+
+def test_two_tone_faces_and_edges_paint_together_at_each_anchor():
+    from matplotlib.markers import MarkerStyle
+
+    (visual,) = _compile(
+        lambda ax: ax.plot(
+            [0, 1],
+            [2, 3],
+            marker=MarkerStyle("o", "left").rotated(deg=90),
+            linestyle="none",
+            markerfacecolor="red",
+            markerfacecoloralt="blue",
+            markeredgecolor="black",
+        )
+    ).scene.visuals
+    colors = visual.colors.reshape(2, -1, 4)
+    np.testing.assert_array_equal(colors[0], colors[1])
+    changes = np.r_[True, np.any(np.diff(colors[0], axis=0), axis=1)]
+    np.testing.assert_array_equal(
+        colors[0, changes, :3], [[255, 0, 0], [0, 0, 0], [0, 0, 255], [0, 0, 0]]
+    )
+    offsets = visual.offsets_px.reshape(2, -1, 2)[0]
+    assert np.all(offsets[colors[0, :, 0] == 255, 1] <= 1e-10)
+    assert np.all(offsets[colors[0, :, 2] == 255, 1] >= -1e-10)
+
+
+@pytest.mark.parametrize("kind", ["line", "scatter"])
+def test_round_caps_have_fixed_radius_and_keep_data_positions(kind):
+    from matplotlib.markers import MarkerStyle
+
+    def draw(ax):
+        if kind == "line":
+            ax.plot(
+                [1],
+                [2],
+                marker=MarkerStyle("_", capstyle="round"),
+                linestyle="none",
+                markersize=10,
+                markeredgewidth=2,
+                alpha=0.5,
+            )
+        else:
+            ax.scatter([1], [2], marker="_", s=100, linewidths=2, capstyle="round", alpha=0.5)
+
+    (visual,) = _compile(draw, dpi=144).scene.visuals
+    assert np.all(visual.positions == [1, 2])
+    np.testing.assert_allclose(np.max(np.abs(visual.offsets_px), axis=0), [12, 2])
+    assert np.all(visual.colors[:, 3] == 128)
+
+
+@pytest.mark.parametrize("marker", [(5, 1), (6, 2), [[-1, -1], [1, -1], [1, 1], [-1, -1]]])
+def test_polygon_and_retraced_spoke_templates_keep_masked_color_cycle(marker):
+    (visual,) = _compile(
+        lambda ax: ax.scatter(
+            [0, np.nan, 2], [0, 1, 2], marker=marker, c=["red", "green", "blue"], s=81
+        )
+    ).scene.visuals
+    np.testing.assert_array_equal(visual.positions.reshape(2, -1, 2)[:, 0], [[0, 0], [2, 2]])
+    np.testing.assert_array_equal(
+        visual.colors.reshape(2, -1, 4)[:, 0, :3], [[255, 0, 0], [0, 0, 255]]
+    )
+    first, second = visual.offsets_px.reshape(2, -1, 2)
+    np.testing.assert_array_equal(first, second)
+
+
+def test_translucent_point_marker_uses_half_size_disc_with_centered_edge():
+    (visual,) = _compile(
+        lambda ax: ax.plot([1], [2], ".", markersize=10, markeredgewidth=1, alpha=0.5),
+        dpi=144,
+    ).scene.visuals
+    np.testing.assert_array_equal(visual.nominal_sizes_px, [10])
+    assert visual.style.stroke_width_px == 2
+    assert visual.edge_rgba8[0, 3] == visual.face_rgba8[0, 3] == 128
+
+
+@pytest.mark.parametrize("dpi", [72, 144])
+def test_pixel_marker_ignores_point_size_and_stroke(dpi):
+    compiled = _compile(
+        lambda ax: ax.plot([0, 1], [0, 1], ",", markersize=12, markeredgewidth=2), dpi=dpi
+    )
+    (visual,) = compiled.scene.visuals
+    assert visual.shape.value == "square" and visual.stroke_width == 0
+    np.testing.assert_allclose(visual.sizes, [1, 1])

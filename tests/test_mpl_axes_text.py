@@ -301,3 +301,35 @@ def test_plain_axes_watermark_preserves_alpha():
     (text,) = _texts(compile_figure(figure).scene)
     assert text.coordinate_space is CoordinateSpace.AXES
     assert text.rgba.tolist() == [128, 128, 128, 128]
+
+
+def test_side_labels_split_frameless_strip_in_whitespace():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    fig = Figure()
+    left, right = fig.subplots(ncols=2)
+    for ax in (left, right):
+        ax.text(-0.5, 0, "'x'", ha="right", va="center", fontsize=12, fontfamily="monospace")
+        ax.plot([0, 1, 2])
+        ax.margins(0.2)
+        ax.set_axis_off()
+    layout = compile_figure(fig).scene.panel_layout
+    assert len(layout.aligned_grids) == 2
+    cut = layout.placements[1].allocation_rect.left * fig.bbox.width
+    assert left.bbox.x1 < cut < right.texts[0].get_window_extent().x0
+
+
+def test_tight_layout_keeps_space_for_unclipped_label():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    fig = Figure()
+    ax = fig.subplots()
+    ax.text(-0.5, 0, "A long side label", ha="right", fontsize=12, fontfamily="monospace")
+    ax.plot([0, 6], [0, 2])
+    ax.margins(0.2)
+    ax.set_axis_off()
+    fig.tight_layout()
+    (grid,) = compile_figure(fig).scene.panel_layout.aligned_grids
+    assert grid.min_plot_margins.left == pytest.approx(ax.get_position().x0)

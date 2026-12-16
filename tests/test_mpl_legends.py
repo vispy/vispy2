@@ -161,7 +161,7 @@ def test_multi_column_legend_matches_matplotlib_column_geometry():
             ),
             "fontset",
         ),
-        (lambda ax: (ax.plot([0, 1], label="a\nb"), ax.legend()), "multi-line"),
+        (lambda ax: (ax.plot([0, 1], label="a\n$b$"), ax.legend()), "math on several lines"),
         (
             lambda ax: (ax.plot([0, 1], "d", label="a"), ax.legend()),
             "thin diamond legend markers",
@@ -352,3 +352,49 @@ def test_errorbar_multi_point_samples_are_not_silently_truncated():
 
     with pytest.raises(SemanticImportError, match="error"):
         _compile(_figure(build))
+
+
+@pytest.mark.parametrize("kind", ["plot", "stairs"])
+def test_plain_multiline_legend_keeps_one_linked_entry(kind):
+    def build(ax):
+        if kind == "stairs":
+            ax.stairs([1, 2, 1], fill=True, label="Filled histogram\nw/ automatic edges")
+        else:
+            ax.plot([0, 1], label="multi\nline")
+        ax.legend()
+
+    figure = _figure(build)
+    (legend,) = _compile(figure).scene.legend_guides
+    (entry,) = legend.entries
+    assert entry.label == figure.axes[0].get_legend().get_texts()[0].get_text()
+    assert entry.linked_visual_ids
+
+
+@pytest.mark.parametrize("change", ["spacing", "alignment"])
+def test_multiline_legend_refuses_custom_layout(change):
+    from vispy2.mpl_bridge import SemanticImportError
+
+    def build(ax):
+        ax.plot([0, 1], label="multi\nline")
+        label = ax.legend().get_texts()[0]
+        if change == "spacing":
+            label.set_linespacing(2)
+        else:
+            label.set_multialignment("center")
+
+    with pytest.raises(SemanticImportError, match="alignment or spacing"):
+        _compile(_figure(build))
+
+
+def test_multiple_legends_keep_distinct_ids_and_source_order():
+    def build(ax):
+        a, b = ax.plot([0, 1], [[0, 1], [1, 0]])
+        ax.add_artist(ax.legend([a], ["up"], loc="upper left"))
+        ax.legend([b], ["down"], loc="lower right")
+
+    fig = _figure(build)
+    guides = _compile(fig).scene.legend_guides
+    assert [g.id for g in guides] == ["mpl:legend:0", "mpl:legend:0:1"]
+    assert [g.entries[0].label for g in guides] == ["up", "down"]
+    assert [g.location.value for g in guides] == ["upper-left", "lower-right"]
+    assert len(_compile(fig).scene.legend_guides) == 2

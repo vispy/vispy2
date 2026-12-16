@@ -32,7 +32,7 @@ def _timezone(value: Any, source_id: str) -> None:
         raise SemanticImportError(f"{source_id}: unsupported date timezone")
 
 
-def _fixed_labels(fmt: Any) -> bool:
+def fixed_unit_labels(fmt: Any) -> bool:
     """Qualify labels supplied by set_ticks without running user callbacks."""
     from matplotlib import ticker
     from matplotlib.axis import Axis
@@ -62,6 +62,18 @@ def _fixed_labels(fmt: Any) -> bool:
             )
         )
     return False
+
+
+def check_fixed_unit_ticks(locator: Any, source_id: str, kind: str) -> None:
+    locs = locator.locs
+    if (
+        type(locs) is not np.ndarray
+        or locs.ndim != 1
+        or locs.dtype.kind not in "iuf"
+        or not np.isfinite(locs).all()
+        or (locator.nbins is not None and (type(locator.nbins) is not int or locator.nbins < 2))
+    ):
+        raise SemanticImportError(f"{source_id}: expected finite fixed {kind} ticks")
 
 
 def calendar_owner(axis: Any, owner: Any) -> bool:
@@ -109,7 +121,7 @@ def check_date_axis(axis: Any, source_id: str) -> None:
         or type(axis.get_minor_formatter()) is not ticker.NullFormatter
     ):
         raise SemanticImportError(f"{source_id}: unsupported date minor ticks")
-    fixed_labels = _fixed_labels(fmt)
+    fixed_labels = fixed_unit_labels(fmt)
     if not fixed_labels and not any(
         type(fmt) is cls
         for cls in (
@@ -159,15 +171,8 @@ def check_date_axis(axis: Any, source_id: str) -> None:
 
         calendar_descriptor(axis, source_id)
         return
+    check_fixed_unit_ticks(locator, source_id, "date")
     locs = locator.locs
-    if (
-        type(locs) is not np.ndarray
-        or locs.ndim != 1
-        or locs.dtype.kind not in "iuf"
-        or not np.isfinite(locs).all()
-        or (locator.nbins is not None and (type(locator.nbins) is not int or locator.nbins < 2))
-    ):
-        raise SemanticImportError(f"{source_id}: expected finite fixed date ticks")
     if not locs.size and type(fmt) is dates.ConciseDateFormatter:
         raise SemanticImportError(f"{source_id}: concise date formatting requires ticks")
     if getattr(fmt, "_usetex", False) is not False:

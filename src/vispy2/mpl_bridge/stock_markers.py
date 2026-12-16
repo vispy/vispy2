@@ -44,7 +44,7 @@ def stock_geometry(style: Any, key: str) -> bool:
     transform = style._transform
     if not _stock(path, Path) or not _stock(transform, Affine2D):
         return False
-    canonical = MarkerStyle(key)
+    canonical = MarkerStyle(key, style.get_fillstyle())
     expected = canonical.get_path()
     return (
         type(path.vertices) is np.ndarray
@@ -148,12 +148,17 @@ def line_paint(artist: Any, xy: np.ndarray) -> dict[str, Any] | None:
     ):
         return None
     key = artist.get_marker()
-    if type(key) is not str or key not in ("+", "^", "<", "v", ">", "o"):
+    if type(key) is not str or key not in ("+", "^", "<", "v", ">", "o", "."):
         return None
+    if key == ".":
+        if artist.get_linestyle() not in ("None", "none", "", " "):
+            return None
     style = artist._marker
     ref = MarkerStyle(key)
     width = float(artist.get_markeredgewidth())
     size = float(artist.get_markersize())
+    if key == ".":
+        size *= 0.5
     valid = np.isfinite(xy).all(axis=1)
     n = int(np.count_nonzero(valid))
     if (
@@ -189,10 +194,10 @@ def line_paint(artist: Any, xy: np.ndarray) -> dict[str, Any] | None:
         edge = (*edge[:3], face[3])
     if not edge[3] or not _channels_ok(np.asarray([face, edge])):
         return None
-    profile = {"+": "open-plus", "o": "disc"}.get(key, "triangle-miter")
+    profile = {"+": "open-plus", "o": "disc", ".": "disc"}.get(key, "triangle-miter")
     paint = StockPaint(
         profile,
-        0 if key in ("+", "o") else "^<v>".index(key),
+        0 if key in ("+", "o", ".") else "^<v>".index(key),
         len(xy),
         _frozen(np.flatnonzero(valid), np.uint32),
         _frozen(np.full(n, size), np.float64),

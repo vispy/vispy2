@@ -25,6 +25,20 @@ class MarkerMesh:
     offsets_px: Array
     face_count: int
     edges: Array
+    alternate: tuple[int, int, Array] | None = None
+
+
+def two_tone(first: MarkerMesh, second: MarkerMesh, color: Array) -> MarkerMesh | None:
+    """Keep both face/edge passes adjacent within each marker in painter order."""
+    start = len(first.offsets_px)
+    if (start + len(second.offsets_px)) * len(first.edges) > _MAX_VERTICES:
+        return None
+    return MarkerMesh(
+        _frozen(np.concatenate([first.offsets_px, second.offsets_px]), np.float64),
+        first.face_count,
+        first.edges,
+        (start, start + second.face_count, _frozen(color, np.float64)),
+    )
 
 
 def _outline(points: Array, closed: bool, width: float, join: str) -> Array:
@@ -45,7 +59,10 @@ def _outline(points: Array, closed: bool, width: float, join: str) -> Array:
         prev, cur = normals[i - 1], normals[i]
         turn = prev[0] * cur[1] - prev[1] * cur[0]
         if abs(turn) <= 1e-10:
-            continue
+            # At the tip of a retraced spoke a round join sweeps a semicircle.
+            if join != "round" or prev @ cur >= 0:
+                continue
+            turn = 0.0
         radius = -math.copysign(width / 2, turn)
         outer, inner = p + radius * prev, p + radius * cur
         if join == "round":
@@ -63,6 +80,38 @@ def _outline(points: Array, closed: bool, width: float, join: str) -> Array:
                     return np.empty((0, 2))
                 joins.extend([outer, p + radius * (prev + cur) / divisor, inner])
     return np.concatenate([body, np.asarray(joins).reshape(-1, 2)])
+
+
+def round_strokes(
+    strokes: Array, size: float, width: float, colors: Array, dpi: float
+) -> MarkerMesh | None:
+    """Tessellate independent capsules. Segment offsets only allow flat caps."""
+    if not (0 < size <= 4096 and 0 < width <= 256 and 0 < dpi <= 2400):
+        return None
+    scale = dpi / 72
+    radius = width * scale / 2
+    steps = 2 * max(2, math.ceil(math.pi * math.sqrt(radius / 0.4) / 2))
+    if (steps + 1) * 6 * len(strokes) * len(colors) > _MAX_VERTICES:
+        return None
+    triangles = []
+    for a, b in strokes * (size * scale):
+        vector = b - a
+        length = np.linalg.norm(vector)
+        if not np.isfinite(length) or length <= 1e-10:
+            return None
+        tangent = vector / length
+        normal = np.array([-tangent[1], tangent[0]])
+        theta = np.linspace(0, math.pi, steps + 1)[:, None]
+        arc = radius * (np.cos(theta) * normal - np.sin(theta) * tangent)
+        arc[-1] = -arc[0]
+        u = arc[0]
+        triangles.extend([a - u, a + u, b - u, b - u, a + u, b + u])
+        for first, last in zip(arc[:-1], arc[1:], strict=True):
+            triangles.extend([a, a + first, a + last, b, b - first, b - last])
+    offsets = np.asarray(triangles)
+    if not np.isfinite(offsets).all() or np.max(np.abs(offsets)) > 8192:
+        return None
+    return MarkerMesh(_frozen(offsets, np.float64), 0, _frozen(colors, np.float64))
 
 
 def template(
@@ -86,7 +135,16 @@ def template(
         return None
     faces = np.empty((0, 2))
     if filled:
-        errors, faces = patches.fill_triangles([points for points, _ in paths])
+        rings = []
+        for points, _ in paths:
+            # Explicit LINETO back to the start closes the fill but does not
+            # join the two stroke ends. A retraced asterisk encloses no area.
+            if np.array_equal(points[0], points[-1]):
+                points = points[:-1]
+            if len(points) % 2 == 0 and np.all(points[1::2] == points[1]):
+                continue
+            rings.append(points)
+        errors, faces = patches.fill_triangles(rings)
         if errors:
             return None
     parts = [faces]
@@ -114,6 +172,9 @@ def compile_mesh(mesh: MarkerMesh, visual_id: str, positions: Array, colors: Arr
     rgba = np.empty((len(positions), count, 4))
     rgba[:, : mesh.face_count] = colors[:, None, :]
     rgba[:, mesh.face_count :] = mesh.edges[:, None, :]
+    if mesh.alternate is not None:
+        start, end, color = mesh.alternate
+        rgba[:, start:end] = color
     return PrimitiveVisual(
         visual_id,
         PrimitiveTopology.TRIANGLE_LIST,

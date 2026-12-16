@@ -107,13 +107,47 @@ def _plain_tick_labels(axis: Any, labels: tuple[str, ...], source_id: str) -> tu
 
 
 def _is_category_axis(axis: Any) -> bool:
-    """Stock string categories: converter, locator and formatter all unmodified."""
-    from matplotlib.category import StrCategoryConverter, StrCategoryFormatter, StrCategoryLocator
+    """Shared siblings can inherit UnitData and tickers without a converter."""
+    from collections import OrderedDict
 
-    return (
-        type(axis.get_converter()) is StrCategoryConverter
-        and type(axis.get_major_locator()) is StrCategoryLocator
-        and type(axis.get_major_formatter()) is StrCategoryFormatter
+    from matplotlib.category import (
+        StrCategoryConverter,
+        StrCategoryFormatter,
+        StrCategoryLocator,
+        UnitData,
+    )
+    from matplotlib.ticker import FixedLocator, NullFormatter, NullLocator
+
+    from .date_ticks import fixed_unit_labels
+
+    converter, units = axis.get_converter(), axis.get_units()
+    if type(units) is not UnitData or (
+        converter is not None and type(converter) is not StrCategoryConverter
+    ):
+        return False
+    mapping = getattr(units, "_mapping", None)
+    if type(mapping) is not OrderedDict or any(
+        type(key) not in (str, bytes, np.str_, np.bytes_)
+        or type(value) is not int
+        or value != index
+        for index, (key, value) in enumerate(mapping.items())
+    ):
+        return False
+    locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
+    for component in (converter, units, locator, formatter):
+        if component is not None and any(
+            callable(getattr(type(component), key, None)) for key in vars(component)
+        ):
+            return False
+    if type(locator) is StrCategoryLocator:
+        if getattr(locator, "_units", None) is not mapping:
+            return False
+    elif type(locator) not in (FixedLocator, NullLocator):
+        return False
+    if type(formatter) is StrCategoryFormatter:
+        return getattr(formatter, "_units", None) is mapping
+    return type(formatter) is NullFormatter or (
+        type(locator) is FixedLocator and fixed_unit_labels(formatter)
     )
 
 
@@ -172,6 +206,10 @@ def _check_tick_callbacks(axis: Any, source_id: str) -> None:
         return
     locator, formatter = axis.get_major_locator(), axis.get_major_formatter()
     category = _is_category_axis(axis)
+    if category and type(locator) is ticker.FixedLocator:
+        from .date_ticks import check_fixed_unit_ticks
+
+        check_fixed_unit_ticks(locator, source_id, "category")
     if axis.get_converter() is not None and not category:
         _reject(f"{source_id}: unit converters are unsupported")
     for component in (locator, formatter, axis.get_minor_locator(), axis.get_minor_formatter()):
@@ -339,31 +377,9 @@ def _ticks(
             )
         )
         return TickSpec(kind=TickSpecKind.NONE, target_count=None)
-    if axis.get_converter() is not None and not date:
-        if not _is_category_axis(axis):
-            _reject(f"{source_id}: unit converters are unsupported")
-        # Categories sit at 0..n-1 in data space; every category is a fixed tick.
-        values = tuple(float(v) for v in locator())
-        labels = tuple(str(v) for v in formatter.format_ticks(values))
-        if not values or not np.all(np.isfinite(values)):
-            _reject(f"{source_id}: empty or nonfinite category ticks")
-        if any(_is_math(label) for label in labels):
-            _reject(f"{source_id}: math tick labels are unsupported")
-        labels = _plain_tick_labels(axis, labels, source_id)
-        report.append(
-            SemanticDiagnostic(
-                "native-category-ticks",
-                f"String categories became {len(values)} explicit ticks at their data positions with Matplotlib's category labels; adding categories requires recreating the figure.",
-                source_id,
-            )
-        )
-        return TickSpec(
-            kind=TickSpecKind.EXPLICIT,
-            explicit_values=values,
-            explicit_labels=labels,
-            target_count=None,
-            minor=minor,
-        )
+    category = _is_category_axis(axis)
+    if axis.get_converter() is not None and not (date or category):
+        _reject(f"{source_id}: unit converters are unsupported")
     from .matrix_ticks import (
         MAXN_DIAGNOSTIC,
         MatrixTicksRefused,
@@ -387,8 +403,8 @@ def _ticks(
             )
         )
         return spec
-    if type(locator) is FixedLocator:
-        if not date and type(formatter) not in fixed_label_formatters:
+    if category or type(locator) is FixedLocator:
+        if not (date or category) and type(formatter) not in fixed_label_formatters:
             _reject(f"{source_id}: unsupported formatter for fixed ticks")
     elif type(locator) is not AutoLocator or type(formatter) not in (
         ScalarFormatter,
@@ -433,6 +449,15 @@ def _ticks(
                 f"{len(values)} fixed ticks retain Matplotlib epoch days and "
                 f"{type(formatter).__name__} labels. Navigation keeps these positions "
                 "and strings fixed. The scene has no calendar or timezone metadata.",
+                source_id,
+            )
+        )
+    elif category:
+        report.append(
+            SemanticDiagnostic(
+                "native-category-ticks",
+                f"{len(values)} category ticks keep their data positions and labels during "
+                "navigation. Adding categories requires recreating the figure.",
                 source_id,
             )
         )

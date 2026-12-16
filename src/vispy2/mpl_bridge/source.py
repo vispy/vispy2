@@ -90,12 +90,17 @@ class SourceState:
                     setattr(norm, "vmin", vmin)
                 if norm.vmax != vmax:
                     setattr(norm, "vmax", vmax)
+            from matplotlib.quiver import Quiver
+            from .quiver import restore_quiver
+
             for collection, saved in self.collections:
                 if (
                     collection.get_facecolor() is not saved.get_facecolor()
                     or collection.get_edgecolor() is not saved.get_edgecolor()
                 ):
                     collection.update_from(saved)
+                if type(collection) is Quiver:
+                    restore_quiver(collection, saved)
             figure.set_dpi(self.dpi)
             figure.set_size_inches(self.size, forward=False)
             figure.subplotpars.update(**self.subplot_parameters)

@@ -334,9 +334,10 @@ def _compile_stock(
     assert paint is not None
     if (
         axis.colorbar is not None
-        or (
-            axis.legend is not None
-            and any(artist.id in entry["artist_ids"] for entry in axis.legend["entries"])
+        or any(
+            artist.id in entry["artist_ids"]
+            for legend in axis.legends
+            for entry in legend["entries"]
         )
         or axis.calendar_origins != (None, None)
         or artist.coordinate_mapping is not None
@@ -510,6 +511,18 @@ def _compile_visuals(snapshot: Any, axis: Any, artist: Any) -> tuple[_Visual, ..
         return (_compile_text(snapshot, axis, artist),)
     visual_id = f"mpl:{artist.id}"
     visual: PointVisual | MarkerVisual | ImageVisual | PathVisual
+    if artist.kind == "quiver":
+        _check_precision(snapshot, axis, artist.id, artist.positions)
+        return (
+            PrimitiveVisual(
+                visual_id,
+                PrimitiveTopology.TRIANGLE_LIST,
+                artist.positions,
+                colors=_frozen(np.rint(artist.colors * 255), np.uint8),
+                coordinate_space=CoordinateSpace.DATA,
+                offsets_px=artist.quiver_offsets_px,
+            ),
+        )
     if artist.kind == "scatter":
         assert artist.positions is not None
         assert artist.colors is not None

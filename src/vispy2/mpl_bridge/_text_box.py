@@ -60,11 +60,15 @@ def _box(artist: Any, px: float) -> tuple[list[str], dict[str, Any] | None]:
     }
 
 
-def _arrow(artist: Any, px: float) -> tuple[list[str], dict[str, Any] | None]:
+def _arrow(artist: Any, ax: Axes, px: float) -> tuple[list[str], dict[str, Any] | None]:
     from matplotlib.patches import ArrowStyle, ConnectionStyle
+
+    from .text_extraction import _OFFSET_UNITS, _annotation_space
 
     patch, props = artist.arrow_patch, artist.arrowprops
     if "arrowstyle" not in props:
+        # Legacy arrows have a filled shaft and a box-dependent attachment
+        # point. TextArrow has a uniform stroke and always starts at the centre.
         return [f"{_ARROW}: tapered arrow without an arrowstyle"], None
     reasons = _patch_reasons(patch, _ARROW)
     style: Any = patch.get_arrowstyle()
@@ -72,15 +76,20 @@ def _arrow(artist: Any, px: float) -> tuple[list[str], dict[str, Any] | None]:
     styles: Any = ArrowStyle
     if type(style) not in (styles.Curve, styles.CurveB):
         reasons.append(f"{_ARROW}: arrow style {type(style).__name__}")
-    if type(connection) is not ConnectionStyle.Arc3 or connection.rad != 0:
+    # Arc without arms is a single LINETO, even with a corner radius.
+    if not (
+        (type(connection) is ConnectionStyle.Arc3 and connection.rad == 0)
+        or (type(connection) is ConnectionStyle.Arc and not connection.armA and not connection.armB)
+    ):
         reasons.append(f"{_ARROW}: curved connection")
     if tuple(getattr(artist, "_arrow_relpos")) != (0.5, 0.5):
         reasons.append(f"{_ARROW}: relpos")
     if "patchA" in props or patch.patchB is not None:
         reasons.append(f"{_ARROW}: clip patch")
-    if artist.xycoords not in ("data", "axes fraction") or artist.anncoords not in (
-        "offset points",
-        "offset pixels",
+    if (
+        _annotation_space(artist.xycoords, ax) is None
+        or type(artist.anncoords) is not str
+        or artist.anncoords not in _OFFSET_UNITS
     ):
         # Both ends must hang from one anchor to stay attached under navigation.
         reasons.append(f"{_ARROW}: text not offset from its data or axes-fraction point")
@@ -131,7 +140,7 @@ def text_decoration(artist: Any, ax: Axes, renderer: Any) -> tuple[list[str], di
         if not (plot.contains(*extent.p0) and plot.contains(*extent.p1)):
             reasons.append(f"{_BOX}: box extends outside the axes rectangle")
     if arrow is not None:
-        found, result["arrow"] = _arrow(artist, px)
+        found, result["arrow"] = _arrow(artist, ax, px)
         reasons += found
         extent, plot = artist.get_window_extent(renderer), ax.bbox
         if not (plot.contains(*extent.p0) and plot.contains(*extent.p1)):

@@ -103,8 +103,8 @@ def test_figures_without_title_are_unchanged():
         ({"math_fontfamily": "stix"}, "$x^2$ title", "fontset"),
         ({}, "two\nlines", "multi-line"),
         ({"rotation": 10}, "rotated", "rotated"),
-        ({"x": 0.2}, "left", "centred"),
-        ({"ha": "left"}, "left", "centred"),
+        ({"x": -0.2}, "left", "outside"),
+        ({"ha": "left", "x": 0.999}, "left", "width"),
         ({"va": "center"}, "middle", "top-anchored"),
         ({"style": "italic"}, "italic", "italic"),
         ({"fontweight": "light"}, "light", "weight"),
@@ -138,3 +138,17 @@ def test_other_figure_level_artists_remain_refused(kind):
         getattr(figure, kind)("label")
     with pytest.raises(SemanticImportError, match="figure-level artists"):
         compile_figure(figure)
+
+
+@pytest.mark.parametrize(
+    ("ha", "x", "left", "width"),
+    [("left", 0.05, 0.05, 0.95), ("center", 0.3, 0, 0.6), ("right", 0.95, 0, 0.95)],
+)
+def test_fractional_figure_title_uses_band_alignment(ha, x, left, width):
+    from vispy2.mpl_bridge import compile_figure
+
+    figure, _ = _figure(1, 1)
+    figure.suptitle("Rate", x=x, ha=ha)
+    (title,) = compile_figure(figure).scene.figure_title_guides
+    assert title.alignment.value == ha
+    assert (title.rect.left, title.rect.width) == pytest.approx((left, width))

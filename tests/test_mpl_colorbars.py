@@ -385,3 +385,34 @@ def test_mesh_rounded_log_endpoint_is_refused_even_when_colors_match():
     f.colorbar(mesh)
     with pytest.raises(SemanticImportError, match="exterior sample"):
         compile_figure(f)
+
+
+@pytest.mark.parametrize("show_labels", [False, True])
+def test_manual_top_colorbar_uses_drawn_ticks(show_labels):
+    from gsp.protocol import ColorbarPlacement
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    fig = Figure()
+    ax = fig.add_axes((0.2, 0.15, 0.6, 0.55))
+    cax = fig.add_axes((0.2, 0.75, 0.6, 0.04))
+    image = ax.imshow([[0, 1]], aspect="auto")
+    bar = fig.colorbar(image, cax=cax, orientation="horizontal", ticks=[0, 1])
+    cax.xaxis.set_ticks_position("top")
+    cax.tick_params(labeltop=show_labels)
+    (guide,) = compile_figure(fig).scene.colorbar_guides
+    assert guide.placement is ColorbarPlacement.TOP
+    assert guide.ticks == (0, 1)
+    assert guide.tick_labels == (("0", "1") if show_labels else ("", ""))
+    assert bar.ticklocation == "bottom"
+
+
+def test_colorbar_rejects_split_tick_sides():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import SemanticImportError, compile_figure
+
+    fig = Figure()
+    bar = fig.colorbar(fig.subplots().imshow([[0, 1]]))
+    bar.ax.tick_params(axis="y", left=True)
+    with pytest.raises(SemanticImportError, match="placement side"):
+        compile_figure(fig)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from typing import Any, TYPE_CHECKING
 
@@ -263,7 +263,8 @@ def _script_set_margins(
     """
     import matplotlib as mpl
 
-    if source.get_layout_engine() is not None and not exact:
+    managed = source.get_layout_engine() is not None and not exact
+    if managed and len(source.axes) != 1:
         return None
     default = mpl.rcParamsDefault
     left, right = grid.col_tracks[0][0], 1.0 - grid.col_tracks[-1][1]
@@ -277,12 +278,35 @@ def _script_set_margins(
     chosen = {
         name: float(value)
         for name, (value, built_in) in margins.items()
-        if (exact or abs(value - built_in) > 1e-6) and value > 0.0
+        if not managed and (exact or abs(value - built_in) > 1e-6) and value > 0.0
     }
     # Moving ticks to the opposite side removes the native guide band on the
     # original edge. Preserve its subplot inset even if the value is the default.
     if len(source.axes) == 1:
         ax = source.axes[0]
+        if ax.name == "rectilinear" and ax.get_aspect() == "auto":
+            from matplotlib.legend import Legend
+
+            # Reserve default insets only where unclipped content needs them.
+            labels = [text for text in ax.texts if not text.get_clip_on()]
+            if not managed:
+                labels.extend(c for c in ax.get_children() if isinstance(c, Legend))
+            for child in labels:
+                if not child.get_visible():
+                    continue
+                box = child.get_window_extent()
+                for side, extent in (
+                    ("left", ax.bbox.x0 - box.x0),
+                    ("right", box.x1 - ax.bbox.x1),
+                    ("top", box.y1 - ax.bbox.y1),
+                    ("bottom", ax.bbox.y0 - box.y0),
+                ):
+                    if extent > 0.5 and margins[side][0] > 0:
+                        chosen[side] = float(margins[side][0])
+        if managed:
+            # The layout engine may have made room for an external text label.
+            # Only keep the edges it actually occupies, avoiding a second title band.
+            return GridPlotMargins(**chosen) if chosen else None
         if ax.axison and ax.name == "rectilinear" and ax.get_subplotspec() is not None:
             if ax.xaxis.get_visible() and ax.xaxis.get_ticks_position() == "top" and bottom > 0:
                 chosen["bottom"] = bottom
@@ -841,6 +865,70 @@ class LayoutPlan:
     touching: bool
     shape: capture_shape._Shape | None
     figure_title: Any
+    separated_labels: bool = False
+
+
+def _labelled_strip(
+    source: Any, snapshot: Any, allocations: dict[str, tuple[float, float, float, float]]
+) -> dict[str, tuple[float, float, float, float]] | None:
+    """Divide a frameless row at whitespace between plots and their side labels.
+
+    A midpoint between bare plots can cut through a long label. Preserve each
+    source plot inset and move only the panel scissors. Never split through
+    another plot, a visible axis, or any of the measured labels.
+    """
+    axes = sorted(snapshot.axes, key=lambda a: a.bounds[0])
+    if not 2 <= len(axes) <= _MAX_ALIGNED_GRIDS or len(axes) != len(source.axes):
+        return None
+    extents = []
+    needs_room = False
+    for axis in axes:
+        ax = source.axes[axis.source_index]
+        if (
+            ax.axison
+            or ax.name != "rectilinear"
+            or ax.get_aspect() != "auto"
+            or ax.get_box_aspect() is not None
+            or axis.legends
+            or axis.static is not None
+            or ax.get_title()
+            or ax.get_title(loc="left")
+            or ax.get_title(loc="right")
+            or any(
+                len(group.get_siblings(ax)) > 1
+                for group in (ax.get_shared_x_axes(), ax.get_shared_y_axes())
+            )
+        ):
+            return None
+        x, y, w, h = allocations[axis.id]
+        if y != 0 or h != 1:
+            return None
+        left, _, width, _ = axis.bounds
+        right = left + width
+        for artist in axis.artists:
+            if artist.invisible or not artist.text:
+                continue
+            box = artist.text.get("unclipped_box_px")
+            if box is None:
+                continue
+            left = min(left, box[0] / snapshot.width_px)
+            right = max(right, box[2] / snapshot.width_px)
+        if left < 0 or right > 1:
+            return None
+        needs_room |= left < x or right > x + w
+        extents.append((left, right))
+    if not needs_room:
+        return None
+    cuts = [0.0]
+    for (_, right), (left, _) in zip(extents, extents[1:]):
+        if right >= left:
+            return None
+        cuts.append((right + left) * 0.5)
+    cuts.append(1.0)
+    return {
+        axis.id: (cuts[i], 0.0, touching_extent(cuts[i], cuts[i + 1]), 1.0)
+        for i, axis in enumerate(axes)
+    }
 
 
 def plan_layout(
@@ -854,6 +942,32 @@ def plan_layout(
     from . import plot_tracks as capture_shape
 
     grid_snapshot = axes2.snapshot_without_twins(snapshot)
+    if any(source.axes[a.source_index].get_axes_locator() for a in grid_snapshot.axes):
+        # A stock gridspec colorbar subdivides its original cell. With adjacent
+        # divider panels we partition by geometry, so compare the entire host
+        # allocations, including the space that the native guide will reserve.
+        hosts = {
+            bar.mappable.axes
+            for bar in colorbars.values()
+            if getattr(bar.ax, "_colorbar_info", None) is not None
+        }
+        panels = []
+        for axis in grid_snapshot.axes:
+            ax = source.axes[axis.source_index]
+            if (
+                ax in hosts
+                and axis.grid_levels
+                and len(axis.grid_levels) > 1
+                and np.allclose(axis.bounds, _leaf_box(axis), rtol=0, atol=1e-5)
+                and any(
+                    bar.mappable.axes is ax and bar.ax.get_gridspec() is ax.get_gridspec()
+                    for bar in colorbars.values()
+                )
+            ):
+                axis = replace(axis, grid_levels=axis.grid_levels[:-1])
+                axis = replace(axis, bounds=_leaf_box(axis))
+            panels.append(axis)
+        grid_snapshot = replace(grid_snapshot, axes=tuple(panels))
     shape = None
     try:
         allocations, source_grids, outer_grid = _allocations(
@@ -883,12 +997,21 @@ def plan_layout(
         single = _SourceGrid(((x, x + w),), ((y, y + h),), {grid_snapshot.axes[0].id: (0, 0, 0, 0)})
         if _script_set_margins(source, single) is not None:
             source_grids = (single,)
+    strip = (
+        _labelled_strip(source, grid_snapshot, allocations)
+        if not colorbars and shape is None
+        else None
+    )
+    if strip is not None:
+        allocations = strip
     touching = _touching_axes(source, colorbars)
     figure_title = import_figure_title(source, snapshot.height_px, snapshot.dpi)
     if figure_title is not None and shape is None:
         band = figure_title.band_fraction
         allocations = {key: below_band(value, band) for key, value in allocations.items()}
-    return LayoutPlan(allocations, source_grids, outer_grid, touching, shape, figure_title)
+    return LayoutPlan(
+        allocations, source_grids, outer_grid, touching, shape, figure_title, strip is not None
+    )
 
 
 def align_layout(
@@ -906,6 +1029,28 @@ def align_layout(
     figure_title, touching = plan.figure_title, plan.touching
     grid_snapshot = axes2.snapshot_without_twins(snapshot)
     aligned_grids: tuple[AlignedPanelGridV1, ...] = ()
+    if plan.separated_labels:
+        # A separate 1x1 aligned grid keeps each independent plot in its
+        # original horizontal range while allowing labels in its margins.
+        report.append(
+            SemanticDiagnostic(
+                "native-layout-side-labels",
+                "Frameless panels split between the measured labels and neighbouring plots.",
+                "figure",
+            )
+        )
+        return tuple(
+            AlignedPanelGridV1(
+                rows=1,
+                cols=1,
+                cells=(PanelGridCell(f"mpl:{a.id}", 0, 0),),
+                region=NormalizedRenderTargetRect(*plan.allocations[a.id]),
+                min_plot_margins=GridPlotMargins(
+                    left=a.bounds[0], right=max(0.0, 1.0 - a.bounds[0] - a.bounds[2])
+                ),
+            )
+            for a in grid_snapshot.axes
+        )
     if source_grids:
         datalim = [
             view.id

@@ -119,7 +119,7 @@ _FAMILIES = {
     "matplotlib.text.Text": "text",
     "matplotlib.legend.Legend": "legend",
 }
-_SUPPORTED_FAMILIES = ("line", "scatter", "poly3d", "line3d_collection", "contour")
+_SUPPORTED_FAMILIES = ("line", "scatter", "poly3d", "patch3d", "line3d_collection", "contour")
 
 
 def _type_name(value: object) -> str:
@@ -172,7 +172,7 @@ def _preflight_contour(artist: Any, ax: Any, context: str) -> None:
     """Check stock 3D contour data before Matplotlib replaces paths with its projection."""
     from matplotlib.transforms import IdentityTransform
 
-    from .extraction import _clip_reasons, _effect_reasons
+    from .artist_checks import _clip_reasons, _effect_reasons
 
     if _FAMILIES.get(_type_name(artist)) != "contour":
         _refuse("contour", f"{context}: expected stock 3D contours")
@@ -210,7 +210,7 @@ def _preflight_contour(artist: Any, ax: Any, context: str) -> None:
 
 
 @contextmanager
-def _preserve_contours(axes: list[Any]) -> Iterator[None]:
+def _preserve_projected_artists(axes: list[Any]) -> Iterator[None]:
     # The source transaction covers matplotlib.* collections. Collection3D lives
     # in mpl_toolkits and its layout draw also overwrites the original paths.
     fields = (
@@ -230,9 +230,19 @@ def _preserve_contours(axes: list[Any]) -> Iterator[None]:
         for c in ax.collections
         if _family(c) == "contour"
     ]
+    # Projection creates _path2d and may shadow the class-level zorder.
+    patches = [
+        (patch, vars(patch).copy())
+        for ax in axes
+        for patch in ax.patches
+        if _family(patch) == "patch3d"
+    ]
     try:
         yield
     finally:
+        for patch, state in patches:
+            vars(patch).clear()
+            vars(patch).update(state)
         for artist, state in saved:
             vars(artist).update(state)
 
@@ -702,26 +712,13 @@ def _surface_quads(
     context: str,
     report: list[SemanticDiagnostic],
     faces: Any,
-    counts: Any,
     colors: Any,
     edges: Any,
     widths: Any,
 ) -> list[Any]:
     """Preserve each visible ring before any fill triangulation or projection sorting."""
     from matplotlib.backend_bases import GraphicsContextBase
-    from matplotlib.transforms import IdentityTransform
 
-    if not artist._closed or faces.shape[1] != 4 or np.any(counts != 4):
-        _refuse("poly3d", f"{context}: stroked polygon edges require closed four-corner faces")
-    if len(colors) == 0:
-        _refuse("poly3d", f"{context}: edge-only polygon collections are unsupported")
-    if (
-        artist.get_transform() is not artist.axes.transData
-        or type(artist.get_offset_transform()) is not IdentityTransform
-    ):
-        _refuse("poly3d", f"{context}: transformed polygon rings are unsupported")
-    if any(dash is not None for _, dash in artist.get_linestyles()):
-        _refuse("poly3d", f"{context}: dashed polygon rings are unsupported")
     if any(not np.isfinite(array).all() for array in (colors, edges, widths)) or np.any(widths < 0):
         _refuse("poly3d", f"{context}: expected finite polygon colors and nonnegative widths")
     if any(np.any((array < 0) | (array > 1)) for array in (colors, edges)):
@@ -797,14 +794,75 @@ def _polygons(
     if type(artist._original_edgecolor) is str and artist._original_edgecolor.lower() == "face":
         edges = colors
     if edges.size and np.any(edges[:, 3] > 0) and np.any(widths > 0):
-        return _surface_quads(
-            artist, visual_id, context, report, faces, counts, colors, edges, widths
-        )
+        from matplotlib.transforms import IdentityTransform
+
+        if not artist._closed or faces.shape[1] != 4 or np.any(counts != 4):
+            _refuse("poly3d", f"{context}: stroked polygon edges require closed four-corner faces")
+        if len(colors) == 0:
+            _refuse("poly3d", f"{context}: edge-only polygon collections are unsupported")
+        if (
+            artist.get_transform() is not artist.axes.transData
+            or type(artist.get_offset_transform()) is not IdentityTransform
+        ):
+            _refuse("poly3d", f"{context}: transformed polygon rings are unsupported")
+        if any(dash is not None for _, dash in artist.get_linestyles()):
+            _refuse("poly3d", f"{context}: dashed polygon rings are unsupported")
+        return _surface_quads(artist, visual_id, context, report, faces, colors, edges, widths)
     if colors.size == 0:
         return []
     colors = np.broadcast_to(colors.reshape(-1, 4), (len(faces), 4)) if len(colors) == 1 else colors
     if len(colors) != len(faces):
         _refuse("poly3d", f"{context}: face colours do not match the polygons")
+    return _filled_mesh(artist, visual_id, context, report, faces, counts, colors)
+
+
+def _patch3d(
+    artist: Any, visual_id: str, context: str, report: list[SemanticDiagnostic]
+) -> list[Any]:
+    """Axes3D.bar converts rectangles into closed, unprojected Patch3D rings."""
+    _check_artist(artist, context)
+    if not artist.get_visible():
+        return []
+    from .artist_checks import _clip_reasons, _effect_reasons
+
+    reasons = _clip_reasons(artist, artist.axes) + _effect_reasons(artist)
+    if reasons:
+        _refuse("patch3d", f"{context}: {', '.join(reasons)}")
+    if artist.get_transform() is not artist.axes.transData:
+        _refuse("patch3d", f"{context}: transformed patches are unsupported")
+    ring = np.asarray(artist._segment3d, dtype=np.float64)
+    # Matplotlib omits the redundant closing copy on zero-height bars.
+    if ring.shape == (4, 3) and np.array_equal(ring[0], ring[-1]):
+        ring = np.vstack((ring, ring[0]))
+    if ring.shape != (5, 3) or not np.isfinite(ring).all() or not np.array_equal(ring[0], ring[-1]):
+        _refuse("patch3d", f"{context}: expected a closed four-corner patch")
+    # Require axis-aligned bar geometry. Degenerate, unpainted fills are
+    # removed by the shared tessellator, without losing visible outlines.
+    sides = np.diff(ring, axis=0)
+    if np.any(np.count_nonzero(sides, axis=1) > 1) or not np.array_equal(sides[:2], -sides[2:]):
+        _refuse("patch3d", f"{context}: expected an axis-aligned rectangle")
+    faces = ring[None, :4]
+    colors = np.asarray([artist.get_facecolor()], dtype=np.float64)
+    edges = np.asarray([artist.get_edgecolor()], dtype=np.float64)
+    widths = np.asarray([artist.get_linewidth()], dtype=np.float64)
+    if edges[0, 3] and widths[0] and artist.get_linestyle() not in _NO_STYLE:
+        if artist.get_linestyle() not in ("-", "solid"):
+            _refuse("patch3d", f"{context}: dashed patch edges are unsupported")
+        return _surface_quads(artist, visual_id, context, report, faces, colors, edges, widths)
+    if not colors[0, 3]:
+        return []
+    return _filled_mesh(artist, visual_id, context, report, faces, np.array([4]), colors)
+
+
+def _filled_mesh(
+    artist: Any,
+    visual_id: str,
+    context: str,
+    report: list[SemanticDiagnostic],
+    faces: Any,
+    counts: Any,
+    colors: Any,
+) -> list[MeshVisual]:
     if np.any(artist.get_antialiased()):
         report.append(
             SemanticDiagnostic(
@@ -1457,6 +1515,8 @@ def _compile_axes(
                 visuals += emitted
         elif family == "scatter":
             visuals += _scatter(child, visual_id, dpi, where)
+        elif family == "patch3d":
+            visuals += _patch3d(child, visual_id, where, report)
         elif family == "poly3d":
             visuals += _polygons(child, visual_id, where, report)
         elif family == "contour":
@@ -1523,7 +1583,7 @@ def compile_mplot3d_figure(source: Any) -> CompiledFigure:
     from .style_fidelity import figure_background_rgba
 
     axes = _preflight(source)
-    with source_transaction(source), _preserve_contours(axes):
+    with source_transaction(source), _preserve_projected_artists(axes):
         children = [(c, c.zorder) for ax in axes for c in ax.get_children()]
         try:
             source.draw_without_rendering()

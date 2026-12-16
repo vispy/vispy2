@@ -589,8 +589,9 @@ def extraction_record(snapshot: Any) -> dict[str, Any]:
             if artist.marker is not None or artist.marker_positions is not None:
                 row["marker"] = artist.marker or "disc"
             artists.append(row)
-        legend = getattr(axis, "legend", None)
-        if legend is not None and legend.get("artist_id"):
+        for legend in getattr(axis, "legends", ()):
+            if not legend.get("artist_id"):
+                continue
             artists.append(
                 {
                     "source_id": legend["artist_id"],
@@ -782,11 +783,11 @@ def map_visuals(scene: Any, snapshot: Any | None) -> list[dict[str, Any]]:
     legends = {}
     if snapshot is not None:
         for axis in snapshot.axes:
-            record = getattr(axis, "legend", None)
-            if record is not None and record.get("artist_id"):
-                legends[f"mpl:{axis.id}"] = record["artist_id"]
+            for i, record in enumerate(getattr(axis, "legends", ())):
+                name = f"mpl:legend:{axis.source_index}" + (f":{i}" if i else "")
+                legends[name] = record.get("artist_id")
     for guide in getattr(scene, "legend_guides", ()) or ():
-        source = legends.get(guide.panel_id)
+        source = legends.get(guide.id)
         mapping.append(
             {
                 "visual": guide.id,

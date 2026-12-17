@@ -17,7 +17,7 @@ await build({
   legalComments: 'eof',
   external: ['./engine/runtime.js', './engine/drp2/*'],
 });
-for (const name of ['index.html', 'style.css', 'editor.css', 'extra.css', 'mark.svg', 'favicon.svg'])
+for (const name of ['index.html', 'style.css', 'editor.css', 'lesson-playgrounds.css', 'extra.css', 'mark.svg', 'favicon.svg'])
   await copyFile(name, out + '/' + name);
 // Keep the agent handout readable without loading the JavaScript application.
 const workflows = await readFile('../docs/plotting-workflows.md', 'utf8');

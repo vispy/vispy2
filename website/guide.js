@@ -1,5 +1,6 @@
+import { recipes } from './recipes.mjs';
 import { workshop } from './workshop.js';
-import { poster } from './ui.js';
+import { poster, html } from './ui.js';
 import { api, setupApi } from './api.js';
 import { coverage, setupCoverage } from './coverage.js';
 import { lessons } from './lessons.js';
@@ -18,23 +19,39 @@ export function guide(main, rows, page, scenes) {
     credits: ['Credits & licenses', credits],
   };
   const groups = [
-    ['Start here', ['start', 'installation', 'migration', 'playground', 'agents']],
-    ['Plotting', ['matplotlib', 'vispy2', 'native3d', 'scale', 'interaction']],
-    ['2D cookbook', ['curves', 'uncertainty', 'distributions', 'encoding', 'rasters', 'panels', 'fields', 'events']],
-    ['3D cookbook', ['perspective', 'topology', 'lighting', 'frames', 'surfaces', 'particles', 'flow']],
-    ['Sharing', ['notebooks', 'outputs', 'export', 'accuracy']],
-    ['Reference', ['api', 'architecture', 'coverage', 'limitations', 'troubleshooting', 'credits']],
+    ['Getting started', ['start', 'installation', 'migration', 'playground', 'agents']],
+    ['Concepts', ['architecture', 'scale']],
+    ['User guide', ['matplotlib', 'vispy2', 'native3d', 'interaction']],
+    ['Cookbook', ['cookbook']],
+    ['2D recipes', ['curves', 'uncertainty', 'distributions', 'encoding', 'rasters', 'panels', 'fields', 'events']],
+    ['3D recipes', ['perspective', 'topology', 'lighting', 'frames', 'surfaces', 'particles', 'flow']],
+    ['Notebooks and export', ['notebooks', 'outputs', 'export', 'accuracy']],
+    ['API reference', ['api', 'coverage', 'limitations', 'troubleshooting']],
+    ['Development', ['credits']],
   ];
   for (const group of groups) group[1] = group[1].filter(key => sections[key]);
+  if (page === 'cookbook') {
+    sections.cookbook = [...sections.cookbook];
+    for (const [title, keys] of groups) {
+      if (!title.endsWith(' recipes') || !keys.length) continue;
+      sections.cookbook[1] += `<h2>${title}</h2><div class="guide-examples cookbook-grid">${keys.map(key => {
+        const [label, first] = recipes[key];
+        const example = scenes.find(row => row.id === first);
+        return `<a href="#guide/${key}"><img loading="lazy" ${poster('samples/' + example.reference, example.lightPoster)} alt=""><span>${html(label)} ↗</span></a>`;
+      }).join('')}</div>`;
+    }
+    sections.cookbook[1] += '<p><a href="cookbook.md">Read the cookbook as Markdown</a></p>';
+  }
   const ids = groups.flatMap(([, keys]) => keys);
   const id = ids.includes(page) ? page : 'start';
   const [name, body] = sections[id];
   const previous = ids[ids.indexOf(id) - 1];
   const next = ids[ids.indexOf(id) + 1];
+  const developmentLinks = '<a href="https://github.com/vispy/vispy2">Source repository ↗</a><a href="https://github.com/vispy/vispy2/blob/main/docs/installation.md">Build from source ↗</a>';
   const links = groups.map(([title, keys]) =>
     `<div class="guide-group"><strong>${title}</strong>${keys.map(key =>
       `<a href="#guide/${key}" ${key === id ? 'aria-current="page"' : ''}>${sections[key][0]}</a>`
-    ).join('')}</div>`
+    ).join('')}${title === 'Development' ? developmentLinks : ''}</div>`
   );
   const cards = [
     ['first.webp', 'Matplotlib', 'matplotlib'],
@@ -46,18 +63,21 @@ export function guide(main, rows, page, scenes) {
   ).join('')}</div>` : '';
   const markdown = sections[id] && id === "agents" ? '<p><a href="cookbook.md">Read the cookbook as Markdown</a></p>' : "";
   const more = `<nav class="lab-nav">${previous ? `<a href="#guide/${previous}">← ${sections[previous][0]}</a>` : ''}${next ? `<a href="#guide/${next}">${sections[next][0]} →</a>` : ''}</nav>`;
-  main.innerHTML = `<section class="wrap docs"><aside><input type="search" id="guideSearch" aria-label="Find a chapter" placeholder="Find a chapter">${links.join('')}</aside><details class="guide-menu"><summary>Browse documentation</summary>${links.join('')}</details><article class="prose"><h1>${name}</h1>${examples}${markdown}${body}${more}</article></section>`;
+  main.innerHTML = `<section class="wrap docs"><aside aria-label="Documentation"><input type="search" id="guideSearch" aria-label="Find a chapter" placeholder="Find a chapter">${links.join('')}</aside><details class="guide-menu"><summary>Browse documentation</summary><input type="search" id="guideSearchMobile" style="width:100%;margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--surface)" aria-label="Find a chapter" placeholder="Find a chapter">${links.join('')}</details><article class="prose"><h1>${name}</h1>${examples}${markdown}${body}${more}</article></section>`;
   const aside = main.querySelector('.docs aside');
   const current = aside.querySelector('[aria-current]');
   if (current) aside.scrollTop = Math.max(0, current.offsetTop - aside.clientHeight / 2);
-  aside.querySelector('input').oninput = (e) => {
-    const q = e.target.value.trim().toLowerCase();
-    for (const group of aside.querySelectorAll('.guide-group')) {
-      for (const a of group.querySelectorAll('a'))
-        a.hidden = !a.textContent.toLowerCase().includes(q);
-      group.hidden = !group.querySelector('a:not([hidden])');
-    }
-  };
+  for (const navigation of [aside, main.querySelector('.guide-menu')]) {
+    navigation.querySelector('input').oninput = (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      for (const group of navigation.querySelectorAll('.guide-group')) {
+        const headingMatches = group.querySelector('strong').textContent.toLowerCase().includes(q);
+        for (const a of group.querySelectorAll('a'))
+          a.hidden = !headingMatches && !a.textContent.toLowerCase().includes(q);
+        group.hidden = !group.querySelector('a:not([hidden])');
+      }
+    };
+  }
   if (id === 'api') setupApi(scenes);
   if (id === 'coverage') setupCoverage(mpl);
 }

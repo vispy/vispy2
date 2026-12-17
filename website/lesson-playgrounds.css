@@ -1,0 +1,7 @@
+.lesson-playground{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);margin:24px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.lesson-code{min-width:0;max-height:520px;overflow:auto}
+.lesson-code pre.vz-editor{margin:0;border:0;border-radius:0}
+.lesson-preview{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:16px;border-left:1px solid var(--line)}
+.lesson-preview img{display:block;width:100%;height:auto;object-fit:contain;border-radius:6px;margin:0}
+.lesson-preview a{font-size:13px}
+@media(max-width:1000px){.lesson-playground{grid-template-columns:minmax(0,1fr)}.lesson-preview{border-left:0;border-top:1px solid var(--line)}.lesson-code{max-height:360px}}

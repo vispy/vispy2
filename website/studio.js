@@ -1,3 +1,4 @@
+import { lessonExamples } from './lessons.js';
 import { plotProgress } from './progress.js';
 import { nativeCard } from './native.js';
 import {
@@ -191,6 +192,7 @@ function nativeSource(row) {
 
 async function sourceFor(row, key) {
   if (row?.collection) return nativeSource(row);
+  if (!row && Object.hasOwn(lessonExamples, key)) return lessonExamples[key].code;
   if (row) return resource(filename(row), 'text');
   const templates = {
     signal,
@@ -409,8 +411,9 @@ window.addEventListener('vispy-theme', () => {
 });
 
 export async function studio(main, { row, rows, group, params, previousGallery }) {
-  const key = Object.hasOwn(examples, params.get('example')) ? params.get('example') : 'signal';
-  const mode = row ? row.mode || 'matplotlib' : Object.hasOwn(modes, key) ? key : 'matplotlib';
+  const choices = { ...examples, ...Object.fromEntries(Object.keys(lessonExamples).map(key => [key, lessonExamples[key].label])) };
+  const key = Object.hasOwn(choices, params.get('example')) ? params.get('example') : 'signal';
+  const mode = row ? row.mode || 'matplotlib' : lessonExamples[key]?.mode || (Object.hasOwn(modes, key) ? key : 'matplotlib');
   const draft = 'code:' + (row?.script || key);
   const s = (current = {
     row,
@@ -478,7 +481,7 @@ export async function studio(main, { row, rows, group, params, previousGallery }
  <div class="titlebar"><h1>${html(title)}</h1>${heart(row)}${badge(row)}</div>
  ${siblings.length > 1 ? `<div class="sibling">${siblings.map((r) => `<a class="${r === row ? 'current' : ''}" href="${route(r)}">Fig. ${r.index + 1}</a>`).join('')}</div>` : ''}`
      : `<div class="titlebar"><h1>Playground</h1><label class="select"><select id="sample" aria-label="Example template">${Object.entries(
-         examples,
+         choices,
        )
          .map(([v, l]) => `<option value="${v}" ${key === v ? 'selected' : ''}>${l}</option>`)
          .join(
@@ -604,7 +607,7 @@ export async function studio(main, { row, rows, group, params, previousGallery }
       b.onclick = () => switchTab(b.dataset.tab);
     });
     // A live link can only start a bundled example. Never run a saved draft on navigation.
-    const liveLink = params.get('view') === 'live' && !previewOnly && (row ? row.live : true);
+    const liveLink = !Object.hasOwn(lessonExamples, key) && params.get('view') === 'live' && !previewOnly && (row ? row.live : true);
     if (liveLink && value === s.source && !row?.blocked) switchTab('live');
     else if (liveLink || (params.get('view') === 'edit' && row?.collection && !row.blocked)) switchTab('edit');
     else switchTab(row ? (row.native ? 'native' : 'reference') : 'edit');

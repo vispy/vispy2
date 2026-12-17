@@ -127,7 +127,7 @@ function home() {
  <a class="eyebrow release" href="#guide/credits"><i class="dot"></i> ${previewOnly ? 'Gallery preview · Python disabled' : 'Open source · Scientific Python'} ${icon('ChevronRight', 14)}</a>
  <h1>Python plots.<br><em>GPU speed.</em></h1>
  <p>VisPy2 is an open-source Python library for scientific visualization. Accelerate Matplotlib plots or build interactive 2D and 3D scenes.<br><strong>Vulkan on desktop. WebGPU in your browser.</strong></p>
- <div class="actions"><a class="btn primary" href="#native">Explore gallery ${icon('ArrowRight', 18)}</a><a class="btn" href="#playground">${icon('CodeXml', 19)} ${previewOnly ? 'View Python' : 'Open playground'}</a></div>
+ <div class="actions"><a class="btn primary" href="#guide/start">Get started ${icon('ArrowRight', 18)}</a><a class="btn" href="#playground">${icon('CodeXml', 19)} ${previewOnly ? 'View Python' : 'Open playground'}</a></div>
  </div>
  <div class="art"><div class="orbit-grid"></div><canvas aria-label="Rotating trefoil knot drawn with a hundred thousand particles. Drag to rotate, scroll to zoom, double-click to reset."></canvas>
  <a class="plotkey" href="#scene/show_trefoil" title="Explore the native Python version of this WebGL illustration"><i></i>Custom WebGL art <span>VisPy2 demo ↗</span></a>
@@ -163,16 +163,25 @@ plot.show()`)}</pre>
  <small>${previewOnly ? 'Desktop example' : 'Edit the code and press Shift+Enter to run it. The browser handles the two setup lines for you.'}</small></div>
  <div class="plot-demo"><div class="plot-frame"><img ${poster('first.webp')} loading="lazy" alt="30,000 points forming a spiral, colored from purple to gold"></div>
  ${previewOnly ? '' : '<div class="live-row"><span role="status">First run loads Python in about 10 seconds.</span><progress class="boot" max="100" value="0" hidden aria-label="Estimated plot progress"></progress><button class="btn small" id="exitPlot" hidden>Exit live</button><button class="btn small" id="livePlot">Go live</button></div>'}</div>
- <pre id="home-output" hidden></pre></section>
+ <pre id="home-output" hidden></pre>
+ <details class="browser-path backend-note"><summary>How do the two lines work? ${icon('ChevronDown')}</summary>
+ <p><code>import vispy2</code> loads the library. <code>vispy2.enable_matplotlib()</code> tells Matplotlib to use VisPy2 to draw your figures.</p>
+ <p>Matplotlib still builds the plot. When you call <code>plt.show()</code>, VisPy2 translates supported elements like points, lines and axes into a scene that Datoviz draws on your GPU. As you pan and zoom, the points can stay in GPU memory. Datoviz updates the view without uploading all the points again.</p>
+ <a class="text-btn" href="#guide/matplotlib">Using Matplotlib with VisPy2 ${icon('ArrowRight', 16)}</a></details></section>
  <section id="speed" class="wrap"></section>
- <section class="wrap mechanism"><div><h2>How it works</h2><p>VisPy2 turns your Python plot into a scene described by <a class="spec-link" href="${GSP_DOCS ? 'gsp/' : '#guide/architecture'}">GSP, the Graphics Server Protocol</a>.</p><p>On your desktop, Datoviz draws the scene with Vulkan. For publication, Matplotlib can export supported scenes as SVG, PDF or PNG.</p>
- <p>In the browser, <strong>Pyodide</strong> runs your Python code locally. Datoviz runs as <strong>WebAssembly</strong> and draws on your GPU through <strong>WebGPU</strong>.</p>
+ <section class="wrap mechanism"><div><h2>How it works</h2>
+ <div class="scene-story">
+ <div>${icon('Layers', 21)}<p>VisPy2 turns your Python plot into a scene described by <a class="spec-link" href="${GSP_DOCS ? 'gsp/' : '#guide/architecture'}">GSP, the Graphics Server Protocol</a>.</p></div>
+ <div>${icon('Box', 21)}<p><a class="spec-link" href="https://datoviz.org/">Datoviz</a> draws the scene with Vulkan on your desktop or WebGPU in the browser. You can also use it directly from C or Python.</p></div>
+ <div>${icon('Download', 21)}<p>For publication, <a class="spec-link" href="#guide/export">Matplotlib</a> can export supported scenes as SVG, PDF or PNG.</p></div>
+ </div>
  <details class="browser-path"><summary>From Python to pixels ${icon('ChevronDown')}</summary>
- <p>When you run a live example, Pyodide runs NumPy, VisPy2 and GSP in a background worker. It also runs Matplotlib if your script uses it.</p>
- <p>The Python bindings call <code>libdatoviz</code>, compiled to WebAssembly (WASM). It turns the scene into drawing commands called DRP2 packets. The Datoviz JavaScript runtime reads those packets and sends the work to WebGPU.</p>
- <p>When you drag or zoom, the runtime can reuse data already on the GPU. Your script doesn’t have to run again.</p></details>
- <a class="text-btn" href="#guide/vispy2">Explore the native API ${icon('ArrowRight')}</a></div>
- <div class="pipeline"><div><a href="#gallery">Matplotlib</a><a href="#native">Native Python</a></div><span>↓</span><a href="#guide/api"><b>VisPy2</b> Python plotting</a><span>↓</span><a href="${GSP_DOCS ? 'gsp/specification/' : 'https://github.com/vispy/gsp/blob/main/SPEC_INDEX.md'}"><b>GSP</b> Read the specification</a><span>↙　　↘</span><div><a href="https://datoviz.org/"><b>Datoviz</b>Vulkan · WebGPU</a><a href="#guide/installation"><b>Matplotlib</b>SVG · PDF · PNG</a></div></div></section>
+ <p>In the browser, <strong>Pyodide</strong> runs your Python code, NumPy, VisPy2 and GSP in a background worker. It also loads Matplotlib for scripts that use it.</p>
+ <p>GSP carries the description of your plot to Datoviz, which is compiled to <strong>WebAssembly</strong> (WASM). Python bindings call its library, <code>libdatoviz</code>, which emits packets in <strong>DRP2</strong>, the Datoviz Rendering Protocol v2. GSP says what the plot contains, and DRP2 says how to draw it.</p>
+ <p>DRP2 is a distinct protocol whose drawing commands stay close to WebGPU where practical. The JavaScript runtime in the browser turns DRP2 packets into WebGPU operations, and the GPU produces the pixels.</p>
+ <p>During pan and zoom, the runtime can reuse data already on the GPU without rerunning your Python script.</p></details>
+ </div>
+ <div class="pipeline"><div><a href="#gallery">Matplotlib</a><a href="#native">Native Python</a></div><span>↓</span><a href="#guide/api"><b>VisPy2</b> Python plotting</a><span>↓</span><a href="${GSP_DOCS ? 'gsp/specification/' : 'https://github.com/vispy/gsp/blob/main/SPEC_INDEX.md'}"><b>GSP</b> Read the specification</a><span>↙　　↘</span><div><a href="https://datoviz.org/"><b>Datoviz</b>Desktop Vulkan · Browser WebGPU</a><a href="#guide/installation"><b>Matplotlib</b>SVG · PDF · PNG</a></div></div></section>
  <section class="wrap highlights"><div class="sectionhead"><div><div class="eyebrow">Matplotlib gallery</div><h2>Familiar plots on the GPU</h2></div><a class="text-btn" href="#gallery?show=live">All live examples ${icon('ArrowRight')}</a></div>
  <div class="gallery-progress"><p>We tested ${scripts} Matplotlib 3.11.2 examples with two extra lines. We’re working to support more of their ${total} figures.</p>
  <a href="#guide/coverage">${[
@@ -235,7 +244,8 @@ function show() {
   else if (view === 'performance') performancePage(main);
   else if (view === 'native') nativeGallery(main, scenes, params);
   else if (view === 'scene') {
-    const target = scenes.find((r) => r.id === rest[0]);
+    const sceneId = rest[0] === 'candidate_galaxy' ? 'show_spiral_galaxy' : rest[0];
+    const target = scenes.find((r) => r.id === sceneId);
     if (!target) {
       main.innerHTML = notice('Scene unavailable', 'Choose a native example.');
       return;

@@ -121,3 +121,27 @@ def test_gsp_chapters_require_explicit_files(preview, tmp_path):
     assert request("/gsp/specification/")[2] == b"specification"
     assert request("/gsp/specification/../index.html")[0] == 404
     assert request("/gsp/manifest.json")[0] == 404
+
+
+def test_lesson_assets_are_bounded(tmp_path):
+    import json
+
+    (tmp_path / "catalog.json").write_text(json.dumps({"scripts": {}, "figures": []}))
+    engine = tmp_path / "engine/pyodide"
+    engine.mkdir(parents=True)
+    (engine / "pyodide-lock.json").write_text(
+        json.dumps(
+            {
+                "packages": {
+                    name: {"file_name": name + ".whl", "depends": []}
+                    for name in ("numpy", "matplotlib", "requests", "platformdirs")
+                }
+            }
+        )
+    )
+    names = serve["assets"](tmp_path)
+    assert "lesson-playgrounds.css" in names
+    assert {name for name in names if name.startswith("lessons/")} == {
+        f"lessons/lesson-{key}.png" for key in ("first", "lines", "panels", "image", "errors")
+    }
+    assert "lessons/arbitrary.py" not in names

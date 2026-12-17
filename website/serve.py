@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlsplit
 def assets(site):
     names = set(
         (
-            "index.html app.js style.css mark.svg favicon.svg editor.css manrope.woff2 "
+            "index.html app.js style.css lesson-playgrounds.css mark.svg favicon.svg editor.css manrope.woff2 "
             "inter.woff2 jetbrains-mono.woff2 LICENSE-matplotlib.txt notices.txt catalog.json live.json native.json api.json performance.json benchmarks.zip extra.css "
             "engine/index.html engine/style.css engine/editor.js engine/worker.js engine/runtime.js engine/motion.js "
             "engine/libdatoviz.so engine/packages.zip engine/templates.json "
@@ -26,6 +26,7 @@ def assets(site):
         "engine/drp2/" + f + ".js"
         for f in ("command_metadata", "context", "device", "packet", "webgpu")
     )
+    names.update("lessons/lesson-" + name + ".png" for name in ("first", "lines", "panels", "image", "errors"))
     names.update("samples/" + mode + ".webp" for mode in ("gsp", "vispy2", "datoviz"))
     for asset in (
         "plotting-workflows.md",

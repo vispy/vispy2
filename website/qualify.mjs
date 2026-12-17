@@ -125,10 +125,10 @@ try {
       ([source, index, mode]) => window.checkPlot(source, index, mode),
       [script.toString(), row.index, row.mode],
     );
-    if (result.thumbnail) {
+    if (result.thumbnail && result.visible) {
       writeFileSync(resolve(results, (row.id === 'first' ? '' : 'samples/') + row.id + (light ? '-light.webp' : '.webp')), Buffer.from(result.thumbnail));
-      delete result.thumbnail;
     }
+    delete result.thumbnail;
     appendFileSync(log, JSON.stringify({ id: row.id, ...result }) + '\n');
   }
   const records = readFileSync(log, 'utf8')

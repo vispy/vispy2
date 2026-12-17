@@ -72,12 +72,14 @@ the local preview on port 18320. Stop any previous preview before starting.
 
 ```sh
 export CHROME="$(command -v google-chrome)"
-cp bake.mjs first.mjs qualify.mjs check.mjs bench.cjs "$out/"
+cp bake.mjs first.mjs qualify.mjs capture-lessons.mjs check.mjs bench.cjs "$out/"
 node "$out/bake.mjs" "$site"
 kill "$preview"
 wait "$preview" || true
 python serve.py "$site" &
 preview=$!
+node "$out/capture-lessons.mjs" "$out/guide" http://127.0.0.1:18320/
+cp -r "$out/guide/lessons" "$site/"
 node "$out/qualify.mjs" "$site" "$out/results"
 python qualify_results.py "$out/results" "$site"
 # Qualify the native gallery below before running the interaction checks.

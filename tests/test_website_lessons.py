@@ -10,7 +10,7 @@ import sys
 import pytest
 
 LESSONS = (Path(__file__).parents[1] / "website" / "lessons.js").read_text(encoding="utf-8")
-SNIPPETS = re.findall(r"\$\{py\(`\n?(.*?)`\)\}", LESSONS, re.DOTALL)
+SNIPPETS = re.findall(r"\$\{py\(`\n?(.*?)`(?:, \{[^}]*\})?\)\}", LESSONS, re.DOTALL)
 NATIVE = ("mpl_native", "enable_matplotlib", '"datoviz"')
 PORTABLE = [s for s in SNIPPETS if "import vispy2 as vp" in s and not any(n in s for n in NATIVE)]
 
@@ -40,7 +40,10 @@ def test_snippets_compile() -> None:
 @pytest.mark.parametrize("source", PORTABLE)
 def test_vispy2_snippets_render_without_gpu(source: str, tmp_path: Path) -> None:
     pytest.importorskip("gsp_matplotlib")
-    _run(source.replace("fig.show()", 'fig.savefig("shown.png")'), tmp_path)
+    desktop = source.replace("fig.show()", 'fig.savefig("shown.png")')
+    if re.search(r"^plot,", source, re.M):
+        desktop += '\nplot.savefig("shown.png")\n'
+    _run(desktop, tmp_path)
 
 
 @pytest.mark.parametrize("source", [s for s in SNIPPETS if "enable_matplotlib()\n" in s])
@@ -65,7 +68,10 @@ def test_readme_examples_and_links(repository: str, tmp_path: Path) -> None:
     blocks = re.findall(r"```python\n(.*?)```", text, re.DOTALL)
     source = "".join(block for block in blocks if "enable_matplotlib" not in block)
     source = re.sub(r'^.*"datoviz".*\n', "", source, flags=re.M)
-    _run(source.replace("fig.show()", 'fig.savefig("shown.png")'), tmp_path)
+    desktop = source.replace("fig.show()", 'fig.savefig("shown.png")')
+    if re.search(r"^plot,", source, re.M):
+        desktop += '\nplot.savefig("shown.png")\n'
+    _run(desktop, tmp_path)
 
 
 def test_guide_links_resolve() -> None:

@@ -21,7 +21,13 @@ def _frozen(array: Any, dtype: type[np.generic]) -> np.ndarray:
     data = np.asarray(array, dtype=dtype)
     if _is_frozen(data):
         return data.view()
-    return np.frombuffer(data.tobytes(), dtype=dtype).reshape(data.shape)
+    # For a broadcast singleton, repeat one packed row directly into immutable
+    # storage. Walking the zero-stride view element by element is expensive.
+    if data.ndim and data.strides[0] == 0 and data.size:
+        raw = data[:1].tobytes() * len(data)
+    else:
+        raw = data.tobytes()
+    return np.frombuffer(raw, dtype=dtype).reshape(data.shape)
 
 
 def _selected(array: np.ndarray, rows: np.ndarray) -> np.ndarray:

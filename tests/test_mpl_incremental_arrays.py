@@ -262,3 +262,29 @@ def test_compiled_scatter_is_detached_from_source_arrays():
     np.testing.assert_array_equal(visual.positions, offsets)
     with pytest.raises(ValueError):
         visual.positions[0, 0] = 1.0
+
+
+@pytest.mark.parametrize("shape", [(17,), (17, 4), (0, 4)])
+def test_immutable_broadcast_rows_preserve_values_and_shape(shape):
+    source = np.arange(np.prod(shape[1:], dtype=int), dtype=np.float32).reshape((1, *shape[1:]))
+    rows = np.broadcast_to(source, shape)
+    result = _frozen(rows, np.float32)
+    np.testing.assert_array_equal(result, rows)
+    assert not result.flags.writeable and result.flags.c_contiguous
+    assert not np.shares_memory(result, source)
+
+
+def test_uniform_scatter_snapshot_and_compiled_marker_styles():
+    fig = Figure(figsize=(4, 3), dpi=100)
+    ax = fig.add_subplot()
+    points = ax.scatter(XY[0], MASKED_Y, s=9, color="#2878c8", linewidths=0)
+    snap = extraction.extract_figure(fig)
+    artist = next(a for a in snap.axes[0].artists if a.sizes is not None)
+    assert artist.colors.strides[0] == artist.sizes.strides[0] == 0
+    assert not artist.colors.flags.writeable and not artist.sizes.flags.writeable
+    (compiled,) = _points(fig)
+    assert len(compiled.positions) == len(XY[0]) - np.ma.getmaskarray(MASKED_Y).sum()
+    assert np.all(compiled.colors == [40, 120, 200, 255])
+    np.testing.assert_allclose(compiled.sizes, 3 * 100 / 72)
+    points.set_facecolor("red")
+    assert np.all(compiled.colors == [40, 120, 200, 255])

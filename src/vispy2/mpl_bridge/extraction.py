@@ -487,7 +487,7 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     count = len(offsets)
     anchors: dict[str, Any] = {
         "positions": _frozen(positions, np.float64),
-        "marker_indices": source_rows(np.flatnonzero(valid)),
+        "marker_indices": None if valid.all() else source_rows(np.flatnonzero(valid)),
     }
 
     sizes = np.ma.asarray(artist.get_sizes(), dtype=np.float64)
@@ -528,12 +528,18 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not np.all(np.isfinite(faces)):
         return [*reasons, "nonfinite colors"], {}
     # Matplotlib cycles shorter (and truncates longer) property sequences.
-    extents = np.sqrt(cycled(np.asarray(sizes.data, dtype=np.float64).ravel(), count, valid))
+    # A single size applies to every marker. Keep it compact through validation.
+    raw_sizes = np.asarray(sizes.data, dtype=np.float64).ravel()
+    extents = np.sqrt(raw_sizes if sizes.size == 1 else cycled(raw_sizes, count, valid))
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         areas = _marker_areas(extents * factor, float(ax.figure.dpi))
     if isinstance(areas, str):
         return [*reasons, areas], {}
-    faces = cycled(faces, (count, 4), valid)
+    # Broadcast immutable singletons only at the snapshot boundary. Avoid expanding
+    # a uniform style into several full-length float64 temporaries.
+    uniform_face = faces.shape == (1, 4)
+    if not uniform_face:
+        faces = cycled(faces, (count, 4), valid)
     # GSP-SCENE-031: translucent faces composite in source order, marker by marker.
     translucent = bool(np.any(faces[:, 3] != 1.0))
 
@@ -545,7 +551,12 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         # Matplotlib can give a list of masked scalars for the omitted offsets.
         raw_widths = [np.nan if w is np.ma.masked else w for w in raw_widths]
     widths = np.atleast_1d(np.asarray(raw_widths, dtype=np.float64))
-    if edges.size and widths.size:
+    if edges.size and widths.size and np.any(widths != 0):
+        if uniform_face:
+            faces = np.broadcast_to(faces, (len(positions), 4))
+        if sizes.size == 1:
+            extents = np.broadcast_to(extents, (len(positions),))
+            areas = np.broadcast_to(areas, (len(positions),))
         edges = cycled(edges, (count, 4), valid)
         widths = cycled(widths, count, valid)
         stroked = (widths != 0) & (edges[:, 3] != 0)
@@ -599,8 +610,12 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if reasons:
         return reasons, {}
     return [], anchors | {
-        "colors": _frozen(faces, np.float64),
-        "sizes": _frozen(areas, np.float64),
+        "colors": np.broadcast_to(_frozen(faces[:1], np.float64), (len(positions), 4))
+        if uniform_face
+        else _frozen(faces, np.float64),
+        "sizes": np.broadcast_to(_frozen(areas, np.float64), (len(positions),))
+        if len(areas) == 1
+        else _frozen(areas, np.float64),
         "marker": shape,
         "marker_stroke_color": stroke,
         "marker_stroke_width": stroke_width,

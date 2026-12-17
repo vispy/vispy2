@@ -382,8 +382,18 @@ def _compile_markers(
 
     GSP-VIS-008 insets the stroke. ``sizes`` stores the squared outer painted extent.
     """
-    rgba = None if encoding is not None else _frozen(np.rint(np.clip(colors, 0, 1) * 255), np.uint8)
-    pixels = _frozen(np.sqrt(sizes) * snapshot.dpi / 72.0, np.float32)
+    # Convert broadcast styles once, then materialize the compact GPU dtype.
+    rgba = None
+    if encoding is None:
+        uniform = colors.ndim == 2 and colors.strides[0] == 0
+        source = colors[:1] if uniform else colors
+        packed = np.rint(np.clip(source, 0, 1) * 255).astype(np.uint8)
+        rgba = _frozen(np.broadcast_to(packed, colors.shape) if uniform else packed, np.uint8)
+    uniform_size = sizes.ndim == 1 and sizes.strides[0] == 0
+    extent = np.sqrt(sizes[:1] if uniform_size else sizes) * snapshot.dpi / 72.0
+    if uniform_size:
+        extent = np.broadcast_to(extent.astype(np.float32), sizes.shape)
+    pixels = _frozen(extent, np.float32)
     if stroke_color is not None:
         return MarkerVisual(
             visual_id,

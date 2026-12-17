@@ -8,7 +8,7 @@ See [installation](../../docs/installation.md) for the matching packages.
 Run from the VisPy2 checkout with a GPU and a working Vulkan driver.
 
 ```sh
-python examples/native/plane/show_spiral_galaxy.py
+python examples/native/space/show_spiral_galaxy.py
 python examples/native/space/show_folded_terrain.py
 ```
 
@@ -24,7 +24,7 @@ omitting the final window call.
 | --- | --- | --- |
 | [2D examples](plane) | [Colored scatter](plane/learn_scatter_colors.py) | Map size and color to different variables. |
 | Dense recordings | [Neural traces](plane/show_neural_traces.py) | Change the phase lag between channels. |
-| A million samples | [Spiral galaxy](plane/show_spiral_galaxy.py) | Compare a narrow arm with a diffuse one. |
+| A million samples | [Spiral galaxy](space/show_spiral_galaxy.py) | Explore the core and dust lanes. |
 | Multiple panels | [Interference](plane/show_wave_dashboard.py) | Move one of the wave sources. |
 | [3D examples](space) | [Perspective](space/learn_perspective.py) | Adjust the field of view. |
 | Geometry | [Trefoil](space/show_trefoil.py) | Change the number of strands and their twist. |

@@ -572,7 +572,7 @@
 .plot-frame {
   position: relative;
   aspect-ratio: 4/3;
-  background: #000;
+  background: #121a2c;
 }
 .plot-frame img,
 .plot-frame canvas {
@@ -865,7 +865,7 @@ progress::-moz-progress-bar {
 .plot-frame canvas,
 .plot-frame img {
   object-fit: contain;
-  background: #000;
+  background: inherit;
 }
 .live-row span {
   flex: 1;

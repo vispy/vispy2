@@ -5,3 +5,9 @@
 .lesson-preview img{display:block;width:100%;height:auto;object-fit:contain;border-radius:6px;margin:0}
 .lesson-preview a{font-size:13px}
 @media(max-width:1000px){.lesson-playground{grid-template-columns:minmax(0,1fr)}.lesson-preview{border-left:0;border-top:1px solid var(--line)}.lesson-code{max-height:360px}}
+.docs .lesson-code pre.vz-editor {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  font-size: clamp(12px, .92vw, 14px);
+}

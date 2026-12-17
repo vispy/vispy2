@@ -108,3 +108,47 @@ checks inputs, counts draws or accepted frames and saves pixel checksums.
 This includes readback overhead and measures virtual window throughput.
 It does not measure monitor refresh or input latency. Keep the separate
 redraw timings in milliseconds for diagnostics.
+
+## Rendering without a monitor
+
+Use a fresh Python process per run. Set MATPLOTLIBRC to the benchmarks/matplotlibrc
+file, use the same release wheels throughout, and keep the GPU idle. For example,
+
+```sh
+export MATPLOTLIBRC="$PWD/benchmarks/matplotlibrc"
+python -m benchmarks.offscreen native native.json --size 1000000
+python -m benchmarks.offscreen mpl mpl.json --batch 12
+```
+
+The default measures 96 camera changes at 900 × 600. Each frame waits for the
+device through the finite Datoviz app loop. With a batch of 12, eleven frames use
+render-once and the last drains outstanding work. This measures sustained
+throughput with fewer waits. It does not imply twelve GPU frames in flight.
+Both tests clear DISPLAY and WAYLAND_DISPLAY. The Datoviz build can still probe
+GLFW at startup. No window is created. The adapter probe uses private renderer
+access because capture APIs would include readback.
+
+- **direct** creates a point visual on a full Datoviz panel.
+- **native** builds a VisPy2 figure with axes.
+- **mpl** translates a Matplotlib figure once, then changes the GSP view.
+- **bare** hides the Matplotlib axes to estimate the cost of decorations.
+
+The four scenes share the scatter distribution and requested dimensions.
+Their viewports, styles and guides differ. Compare a path against its own
+baseline. These rates are neither scanout FPS nor timings for a Python edit.
+The mpl path also accepts --workload line, image or scatter-colors.
+At 10 million samples the zoom follows the outer distribution to avoid a
+saturated, uniform center. Use the same center for any paired comparison.
+
+The output includes each update and render duration in ms, aggregate FPS, peak
+process RSS before verification (null on Windows), and setup through first
+frame including path-specific imports. Run at least three times and report the
+median and range. Record GPU, driver, build flags and commits alongside the JSON.
+A serial check counts accepted frames. A separate untimed replay requires
+distinct full-frame hashes for every zoom step. Compare hashes within the same
+backend, build environment and hardware. Rasterization can vary across drivers.
+
+Use the **agg** mode as a CPU control. It applies the limits through pyplot and
+redraws with Agg. It runs synchronously, so only batch size one applies. The
+VisPy2 mpl path updates the retained view after conversion. The two paths
+answer different questions about the cost of navigation and redraw.

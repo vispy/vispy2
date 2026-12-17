@@ -64,7 +64,7 @@ def make_figure(plt: Any, workload: str, size: int, seed: int) -> tuple[Any, Any
     return figure, axes, digest.hexdigest()
 
 
-def zoom_path(steps: int) -> tuple[View, ...]:
+def zoom_path(steps: int, *, center: tuple[float, float] = ZOOM_CENTER) -> tuple[View, ...]:
     """One closed log-zoom cycle; every step differs from its (cyclic) predecessor."""
     if steps < 4:
         raise ValueError("a zoom path needs at least 4 steps")
@@ -73,6 +73,6 @@ def zoom_path(steps: int) -> tuple[View, ...]:
     zoom = MAX_ZOOM ** (1 - np.abs(2 * phase - 1))
     views = []
     for factor in zoom:
-        ranges = [(float(c - c / factor), float(c + (1 - c) / factor)) for c in ZOOM_CENTER]
+        ranges = [(float(c - c / factor), float(c + (1 - c) / factor)) for c in center]
         views.append(View(ranges[0], ranges[1]))
     return tuple(views)

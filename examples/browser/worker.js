@@ -16,7 +16,7 @@ function output(text, isError = false) {
 }
 
 async function boot() {
-  postMessage({ status: 'Loading Python and Matplotlib…' });
+  postMessage({ status: 'Loading Python…' });
   const [packages, library, py] = await Promise.all([
     binary('packages.zip'), binary('libdatoviz.so'),
     loadPyodide({
@@ -24,7 +24,9 @@ async function boot() {
       stderr: text => output(text, true),
     }),
   ]);
+  postMessage({ status: 'Loading NumPy and Matplotlib…' });
   await py.loadPackage(['numpy', 'matplotlib', 'platformdirs', 'requests'], { messageCallback() {} });
+  postMessage({ status: 'Preparing Datoviz…' });
   py.FS.writeFile('/libdatoviz.so', library);
   py.unpackArchive(packages, 'zip');
   py.runPython("import os; os.environ['GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV'] = '1'");
@@ -50,6 +52,7 @@ self.onmessage = async ({ data }) => {
     } else {
       for (const event of data.events) backend.navigate(JSON.stringify(event));
     }
+    if (data.kind !== 'input') postMessage({ status: 'Rendering the plot…' });
     const ready = performance.now();
     const result = backend.frame(data.capabilities, data.scale);
     try {

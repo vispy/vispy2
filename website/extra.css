@@ -687,10 +687,10 @@ progress::-webkit-progress-value {
 progress::-moz-progress-bar {
   background: var(--accent);
 }
-.framecards progress:last-of-type::-webkit-progress-value {
+.framecards progress:first-of-type::-webkit-progress-value {
   background: #8999bd;
 }
-.framecards progress:last-of-type::-moz-progress-bar {
+.framecards progress:first-of-type::-moz-progress-bar {
   background: #8999bd;
 }
 .runmeta {
@@ -743,4 +743,72 @@ progress::-moz-progress-bar {
   .framecards {
     gap: 12px;
   }
+}
+.installation {
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.factor {
+  color: var(--accent);
+  font-weight: 600;
+  margin: 8px 0 16px;
+  font-size: 14px;
+}
+#starter.vz-editor {
+  height: auto;
+  overflow: auto;
+  background: transparent;
+}
+.source-view {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--bg);
+}
+.source-view pre.vz-editor {
+  overflow: auto;
+  padding: 20px;
+  margin: 0;
+  font: 14px/1.7 var(--vz-ed-font);
+}
+.source-view .toolbar {
+  justify-content: space-between;
+}
+.boot {
+  width: min(280px, 70vw);
+  height: 9px;
+  accent-color: var(--accent);
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.studio-actions {
+  flex-wrap: wrap;
+}
+.studio-actions .tabs {
+  flex-wrap: wrap;
+}
+.live-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px;
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.live-row button {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.plot-frame canvas:last-child:not(:first-of-type) {
+  touch-action: none;
+  cursor: grab;
+}
+.zoom-row[hidden] {
+  display: none;
 }

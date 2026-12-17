@@ -20,7 +20,7 @@ import {
   toast,
 } from './ui.js';
 import { card, category, heart } from './gallery.js';
-import { createEditor } from './editor.js';
+import { createEditor, pythonCode } from './editor.js';
 
 import { first } from './first.mjs';
 const signal = `import numpy as np
@@ -132,7 +132,15 @@ function wiped(row) {
 function compareMode(row, mode) {
   const stage = $('#screen');
   stage.replaceChildren();
-  if (mode === 'pair') {
+  if (mode === 'code') {
+    stage.innerHTML =
+      '<div class="source-view"><div class="toolbar">Original Python · Read only' +
+      button('copyOriginal', 'Copy source', 'Copy') +
+      '</div><pre class="vz-editor" tabindex="0">' +
+      pythonCode(current.source) +
+      '</pre></div>';
+    $('#copyOriginal').onclick = () => copy(current.source);
+  } else if (mode === 'pair') {
     stage.innerHTML =
       '<div class="pair">' +
       ['reference', 'native']
@@ -233,8 +241,21 @@ const handlers = {
       $('.viewer').classList.add('show-log');
       updateButtons();
     } else if (s.busy && !s.input && !s.rendered) {
+      const phases = [
+        'Starting WebGPU',
+        'Loading Python',
+        'Loading NumPy',
+        'Preparing Datoviz',
+        'Running Python',
+        'Rendering',
+      ];
+      const phase = phases.findIndex((prefix) => message.startsWith(prefix));
+      if (phase < 0) return;
+      if (phase === 1) s.cold = true;
+      const steps = s.cold || phase === 0 ? phases.length : 3;
+      const step = s.cold ? phase + 1 : phase === 0 ? 1 : phase - 2;
       $('#screen').innerHTML =
-        `<div class="missing">${wait()}<strong>${html(message)}</strong><span>First run loads Python, Matplotlib and Datoviz locally.</span></div>`;
+        `<div class="missing"><strong>${html(message)}</strong><progress class="boot" aria-label="Plot setup" value="${step}" max="${steps}"></progress><span>Step ${step} of ${steps}</span></div>`;
     }
   },
   onFrame(info) {
@@ -274,6 +295,7 @@ async function execute(original = false, index) {
   $('.figure-tabs').replaceChildren();
   s.editor.clearError();
   updateButtons();
+  s.cold = false;
   s.runningSource = original ? s.source : s.editor.getValue();
   const ticket = ++s.ticket;
   try {
@@ -357,15 +379,20 @@ export async function studio(main, { row, rows, group, params, previousGallery }
       : '';
   const tabs = row
     ? [
-        ...(row.live && !previewOnly ? [['live', 'Live', 'Zap']] : []),
-        ...(row.native ? [['native', 'VisPy2', 'Box']] : []),
-        ['reference', row.collection ? 'Preview' : 'Matplotlib', 'ChartNoAxesCombined'],
+        ...(row.live && !previewOnly ? [['live', 'Live · WebGPU', 'Zap']] : []),
+        ...(row.native ? [['native', 'VisPy2 screenshot', 'Box']] : []),
+        [
+          'reference',
+          row.collection ? 'Screenshot' : 'Matplotlib screenshot',
+          'ChartNoAxesCombined',
+        ],
         ...(row.native
           ? [
               ['pair', 'Side by side', 'Columns2'],
               ['compare', 'Wipe', 'ChevronsLeftRight'],
             ]
           : []),
+        ['code', 'See code', 'CodeXml'],
         ...(!row.blocked ? [['edit', 'Edit code', 'CodeXml']] : []),
       ]
     : [];
@@ -404,7 +431,7 @@ export async function studio(main, { row, rows, group, params, previousGallery }
  <div class="splitter y" tabindex="0" role="separator" aria-label="Adjust console height" aria-valuenow="73"></div>
  <div class="output"><div class="toolbar">${icon('Terminal', 15)} Console <span id="status" role="status">Ready</span>${button('clearLog', 'Clear console', 'X')}</div><div id="log" tabindex="0" role="log"></div></div>
  </div></div>
- <div class="below"><span>${row?.collection ? 'VisPy2 · ' + row.dimension + ' · WebGPU preview' : row ? 'Matplotlib 3.11.2 · Figure ' + (row.index + 1) + ' of ' + row.count : 'Python 3.14 · Pyodide · WebGPU'}</span>
+ <div class="below"><span>${row?.collection ? 'VisPy2 · ' + row.dimension : row ? 'Matplotlib 3.11.2 · Figure ' + (row.index + 1) + ' of ' + row.count : 'Python 3.14 · Pyodide · WebGPU'}</span>
  ${row?.collection ? `<a download="${row.id}.py" href="data:text/plain;charset=utf-8,${encodeURIComponent(row.code + '\nplot.show()\n')}">Desktop Python ${icon('Download', 14)}</a>` : row ? `<a href="${html(row.source)}" target="_blank" rel="noopener">Source ${icon('ArrowUpRight', 14)}</a><a href="${html(row.url)}" target="_blank" rel="noopener">Original example ${icon('ArrowUpRight', 14)}</a>` : '<span>Only run code you trust.</span>'}</div>
  ${row && !row.live ? `<p class="limitation">${icon('BookOpen', 16)}<span>${html(row.reason || (row.blocked ? 'This source was excluded from browser execution.' : 'This figure has no verified live render yet.'))} <a href="#guide/coverage">See coverage</a></span></p>` : ''}
  ${row?.collection ? `<div class="scene-note"><p>${html(row.description)}</p><span>${row.calls.map((m) => `<a href="#guide/api?method=${row.dimension === '3D' ? 'Axes3D' : 'Axes'}-${m}">${html(m)}()</a>`).join(' ')}</span><p>The browser displays <code>plot</code> automatically. Use the desktop download for a script with <code>plot.show()</code>.</p></div>` : ''}

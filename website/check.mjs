@@ -74,6 +74,10 @@ try {
   await click('.card .heart');
   await page.waitForSelector('.card', { state: 'detached' });
   await go('figure/mplot3d/surface3d_radial/0');
+  await click('[data-tab=code]');
+  await page.waitForSelector('.source-view pre');
+  assert.equal(await page.locator('.source-view [contenteditable=true]').count(), 0);
+  assert.match(await text('.source-view pre'), /import/);
   await click('[data-tab=pair]');
   const pair = page.locator('.pair img');
   assert.equal(await pair.count(), 2);
@@ -81,6 +85,8 @@ try {
   await click('[data-tab=compare]');
   await page.locator('.wipe input').press('ArrowRight');
   await click('[data-tab=live]');
+  await page.waitForSelector('progress.boot');
+  assert((await page.locator('progress.boot').evaluate((p) => p.max)) > 1);
   await rendered();
   const canvas = page.locator('#screen canvas');
   const start = await canvas.screenshot();

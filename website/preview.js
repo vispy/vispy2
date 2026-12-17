@@ -55,11 +55,17 @@ export function preview(root) {
         if (!response.ok) throw Error(path);
         return response;
       };
-      const [meta, bin, { acquireWebGPU }, { Drp2WebGpuRuntime }] = await Promise.all([
-        get('first.json').then((r) => r.json()),
-        get('first.bin.gz').then((r) =>
-          new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
-        ),
+      const meta = await get('first.json').then((r) => r.json());
+      const packets = async () => {
+        if (meta.brotli) {
+          const r = await fetch('first.bin.br', { signal: stop.signal });
+          if (r.ok && r.headers.get('Content-Encoding') === 'br') return r.arrayBuffer();
+        }
+        const r = await get('first.bin.gz');
+        return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      };
+      const [bin, { acquireWebGPU }, { Drp2WebGpuRuntime }] = await Promise.all([
+        packets(),
         import('./engine/drp2/context.js'),
         import('./engine/drp2/webgpu.js'),
       ]);
@@ -112,8 +118,63 @@ export function preview(root) {
     { rootMargin: '80px' },
   );
   observer.observe(root);
+  const launch = root.querySelector('#livePlot');
+  const message = root.querySelector('.live-row span');
+  let session, interactive;
+  function endLive(text) {
+    const active = session;
+    session = null;
+    interactive?.remove();
+    interactive = null;
+    root.querySelector('.zoom-row').hidden = false;
+    active?.stop();
+    if (launch) {
+      launch.textContent = 'Go live';
+      message.textContent = text;
+    }
+  }
+  if (launch)
+    launch.onclick = async () => {
+      if (interactive) return endLive('Pan and zoom with Python');
+      const target = document.createElement('canvas');
+      target.hidden = true;
+      target.setAttribute(
+        'aria-label',
+        'Live spiral. Drag to pan, scroll to zoom, double click to reset.',
+      );
+      interactive = target;
+      root.querySelector('.plot-frame').append(target);
+      root.querySelector('.zoom-row').hidden = true;
+      launch.textContent = 'Cancel';
+      message.textContent = 'Starting Python…';
+      try {
+        const { start } = await import('./engine/runtime.js');
+        if (closed || target !== interactive) return;
+        session = start({
+          canvas: target,
+          onBusy() {},
+          onOutput() {},
+          onStatus(text) {
+            if (closed || target !== interactive) return;
+            if (text.startsWith('Failed')) endLive('Live view unavailable');
+            else if (target.hidden) message.textContent = text;
+          },
+          onFrame() {
+            if (closed || target !== interactive) return;
+            target.hidden = false;
+            launch.textContent = 'Exit live';
+            message.textContent = 'Drag to pan · Scroll to zoom · Double-click to reset';
+          },
+        });
+        target.ondblclick = () => session?.resetView();
+        await session.run(first);
+      } catch {
+        if (target === interactive) endLive('Live view unavailable');
+      }
+    };
   return () => {
     closed = true;
+    if (interactive) endLive('');
     observer.disconnect();
     stop.abort();
     if (!busy) release();

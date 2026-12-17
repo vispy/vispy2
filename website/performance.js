@@ -25,10 +25,10 @@ function frameCards(fps, compact) {
   return `<div class="framecards">${spec
     .map(([key, title, label]) => {
       const r = fps.results[key];
-      return `<article><div class="eyebrow">${title}</div><h3>${label}</h3>
+      return `<article><div class="eyebrow">${title}</div><h3>${label}</h3><div class="factor">VisPy2 · ${rate(r.native.median / r.qtagg.median)}× the frame rate</div>
  ${[
-   ['native', 'VisPy2'],
    ['qtagg', 'Matplotlib'],
+   ['native', 'VisPy2'],
  ]
    .map(
      ([id, name]) =>

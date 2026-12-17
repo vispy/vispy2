@@ -153,3 +153,12 @@ A document with outstanding checks fails by default. For local visual review
 only, `--draft` allows the image-review flag and labels the result. It cannot
 override failed runs, missing frame counts or insufficient repetitions.
 Generate the FPS file with the desktop throughput runner. Without it, the homepage omits the FPS charts.
+
+## Landing page playback
+
+Serve `first.bin.br` with `Content-Encoding: br`. The client falls back to
+`first.bin.gz` (served as a binary file without a content encoding) for
+hosts without Brotli support. The slider replays prepared views from the
+same source as the editor. **Go live** starts a separate Python worker on
+demand and supports drag, wheel zoom and double-click reset. Leaving the
+page or exiting live mode releases that worker and its WebGPU device.

@@ -43,7 +43,7 @@ import {
   indentUnit,
   syntaxHighlighting,
 } from '@codemirror/language';
-import { tagHighlighter, tags as t } from '@lezer/highlight';
+import { highlightTree, tagHighlighter, tags as t } from '@lezer/highlight';
 
 /**
  * @typedef {object} EditorOptions
@@ -402,4 +402,19 @@ function clearErrorIn(view) {
   if (!view.state.field(errorField, false)) return false;
   view.dispatch({ effects: setErrorEffect.of(null) });
   return true;
+}
+
+export function pythonCode(source) {
+  const pre = document.createElement('span');
+  let offset = 0;
+  highlightTree(python().language.parser.parse(source), highlighter, (from, to, classes) => {
+    pre.append(source.slice(offset, from));
+    const token = document.createElement('span');
+    token.className = classes;
+    token.textContent = source.slice(from, to);
+    pre.append(token);
+    offset = to;
+  });
+  pre.append(source.slice(offset));
+  return pre.innerHTML;
 }

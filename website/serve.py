@@ -24,7 +24,7 @@ def assets(site):
         for f in ("command_metadata", "context", "device", "packet", "webgpu")
     )
     names.update("samples/" + mode + ".webp" for mode in ("gsp", "vispy2", "datoviz"))
-    for asset in ("first.webp", "first.bin.gz", "first.json"):
+    for asset in ("first.webp", "first.bin.gz", "first.bin.br", "first.json"):
         if (site / asset).is_file():
             names.add(asset)
     if (site / "native.json").exists():
@@ -65,6 +65,7 @@ class Preview(SimpleHTTPRequestHandler):
         if name not in self.server.assets or path.resolve() != path:
             self.send_error(404)
             return None
+        self.encoding_br = name == "first.bin.br"
         return super().send_head()
 
     def list_directory(self, path):
@@ -72,6 +73,8 @@ class Preview(SimpleHTTPRequestHandler):
         return None
 
     def end_headers(self):
+        if urlsplit(self.path).path == "/first.bin.br" and getattr(self, "encoding_br", False):
+            self.send_header("Content-Encoding", "br")
         self.send_header(
             "Content-Security-Policy",
             "default-src 'self'; connect-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; "

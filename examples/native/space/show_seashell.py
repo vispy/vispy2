@@ -17,11 +17,11 @@ HALF = LIGHT + np.array([0.14, -0.93, 0.34])
 HALF /= np.linalg.norm(HALF)
 
 # The ring angle starts on the inner side, which hides the seam of the swept surface.
-turn = np.linspace(0.0, 12 * np.pi, 841)[:, None]
-ring = np.linspace(np.pi, 3 * np.pi, 129)[None, :]
+turn = np.linspace(0.0, 12 * np.pi, 1681)[:, None]
+ring = np.linspace(np.pi, 3 * np.pi, 193)[None, :]
 growth = np.exp(0.115 * (turn - turn[-1]))
 
-plot, ax = vp.subplots(projection="3d")
+plot, ax = vp.subplots(projection="3d", canvas_size=vp.protocol.CanvasSize.pixel_exact(1600, 1200))
 ax.mesh(
     [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],
     [[0, 1, 2], [0, 2, 3]],

@@ -2,7 +2,7 @@
 import { chromium } from 'playwright-core';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, brotliCompressSync } from 'node:zlib';
 import { first } from './first.mjs';
 const out = resolve(process.argv[2]);
 const browser = await chromium.launch({
@@ -84,9 +84,14 @@ try {
     device.destroy();
     return { frames, payload, poster };
   }, first);
-  const data = gzipSync(Buffer.from(result.payload, 'base64'));
+  const raw = Buffer.from(result.payload, 'base64');
+  const data = gzipSync(raw);
+  writeFileSync(out + '/first.bin.br', brotliCompressSync(raw));
   writeFileSync(out + '/first.bin.gz', data);
-  writeFileSync(out + '/first.json', JSON.stringify({ source: first, frames: result.frames }));
+  writeFileSync(
+    out + '/first.json',
+    JSON.stringify({ source: first, brotli: true, frames: result.frames }),
+  );
   writeFileSync(out + '/first.webp', Buffer.from(result.poster, 'base64'));
   console.log('Prepared', result.frames.length, 'frames in', data.length, 'bytes');
 } finally {

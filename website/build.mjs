@@ -1,10 +1,13 @@
+import { embedGsp } from './gsp-docs.mjs';
 import { build } from 'esbuild';
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 const out = resolve(process.argv[2] || 'dist');
 await mkdir(out, { recursive: true });
+if (process.argv[3]) await embedGsp(resolve(process.argv[3]), out + '/gsp');
 await build({
+  define: { GSP_DOCS: JSON.stringify(Boolean(process.argv[3])) },
   entryPoints: ['app.js'],
   bundle: true,
   format: 'esm',

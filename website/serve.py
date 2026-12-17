@@ -64,6 +64,13 @@ def assets(site):
         if asset not in names:
             names.add(asset)
             todo.extend(package["depends"])
+    manifest = site / "gsp/manifest.json"
+    if manifest.is_file() and manifest.resolve() == manifest:
+        for entry in json.loads(manifest.read_text()):
+            path = Path(entry)
+            if path.is_absolute() or ".." in path.parts or path.as_posix() != entry:
+                raise ValueError(f"Invalid GSP document path {entry}")
+            names.add("gsp/" + entry)
     return names
 
 
@@ -133,7 +140,7 @@ class Preview(SimpleHTTPRequestHandler):
             self.send_error(403)
             return None
         name = unquote(urlsplit(self.path).path)[1:]
-        if name in ("", "engine/"):
+        if name in ("", "engine/") or (name.startswith("gsp/") and name.endswith("/")):
             name += "index.html"
         self.cache_control = "no-cache"
         self.encoding_br = False

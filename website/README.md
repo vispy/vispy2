@@ -45,9 +45,10 @@ python datoviz/tools/build_pyodide.py "$out/build"
 python vispy2/examples/browser/build.py --datoviz datoviz --gsp gsp \
   --library "$out/build/libdatoviz.so" --pyodide "$out/node_modules/pyodide" \
   --matplotlib-wheel "$MPL_WHEEL" --out "$site/engine"
+(cd gsp && just docs-build-check)
 cd vispy2/website
 npm ci --ignore-scripts
-node build.mjs "$site"
+node build.mjs "$site" ../../gsp/site
 python examples.py "$site"
 python catalog.py "$CANDIDATE" "$site"
 python helpers.py "$CANDIDATE" "$site"

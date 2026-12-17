@@ -109,3 +109,15 @@ def test_python_cache_is_independent_of_application_code(preview, tmp_path):
     (tmp_path / path).write_bytes(b"new")
     assert urls()[1] != cached
     assert request(runtime)[0] == 404
+
+
+def test_gsp_chapters_require_explicit_files(preview, tmp_path):
+    server, request = preview
+    chapter = tmp_path / "gsp/specification/index.html"
+    chapter.parent.mkdir(parents=True)
+    chapter.write_bytes(b"specification")
+    assert request("/gsp/specification/")[0] == 404
+    server.assets.add("gsp/specification/index.html")
+    assert request("/gsp/specification/")[2] == b"specification"
+    assert request("/gsp/specification/../index.html")[0] == 404
+    assert request("/gsp/manifest.json")[0] == 404

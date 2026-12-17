@@ -295,8 +295,7 @@ ax.fit_camera()
 ax.orbit(yaw_radians=0.4, pitch_radians=0.1)
 fig.savefig("view.png", backend="datoviz")
 `)}
-  <h2>Orbit with the mouse</h2><p>The browser supports orbiting. Desktop mouse navigation in 3D is still experimental and off by default. Set this variable before starting Python to try it.</p>
-  ${sh(`GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV=1 python my_scene.py`)}
+  <h2>Orbit with the mouse</h2><p>Drag to orbit, right-drag to pan, scroll to zoom and double-click to reset. Try the same gestures in a desktop window and in the live browser example.</p>
   <p>Matplotlib exports of a VisPy2 3D scene approximate depth. Use <code>backend="datoviz"</code> when surfaces must hide each other correctly. See the <a href="#native">native examples</a> for complete scenes.</p>`,
   ],
   interaction: [
@@ -512,7 +511,7 @@ with gsp.open_session("matplotlib", require={"output.file"}) as session:
 `)}
   <p>Change the name to <code>"datoviz"</code> to draw the same scene on the GPU. The <code>require</code> set stops early if a feature is missing.</p>
   <h2>In the browser</h2><p>Python, NumPy and Matplotlib run in a worker using Pyodide. VisPy2 converts each supported plot into a GSP scene. Datoviz runs in WebAssembly and emits drawing commands that the browser executes with WebGPU.</p>
-  <p>Read <a href="${docs}producer-and-backends.md">producers and backends</a> for session ownership, or visit the <a href="https://github.com/vispy/gsp">GSP repository</a> for the protocol.</p>`,
+  <p>Read <a href="${docs}producer-and-backends.md">producers and backends</a> for session ownership, or read the <a href="${typeof GSP_DOCS !== "undefined" && GSP_DOCS ? 'gsp/specification/' : 'https://github.com/vispy/gsp'}">GSP specification</a>.</p>`,
   ],
   troubleshooting: [
     'Troubleshooting',
@@ -524,7 +523,7 @@ with gsp.open_session("matplotlib", require={"output.file"}) as session:
   <h2>An update is refused</h2><p>In a script, keep the same number of points, artists and axes. Close and create the figure again to change its structure. The <a href="#guide/interaction">IPython hook</a> accepts more edits for 2D figures.</p>
   <h2>The window stops responding</h2><p>A non-blocking window needs regular calls to <code>plt.pause()</code> or <code>fig.canvas.flush_events()</code>. The IPython hook runs only while the prompt is idle.</p>
   <h2>IPython reports another GUI hook</h2><p>Run <code>%gui</code> with no argument, then call <code>vispy2.enable_ipython()</code> again. The hook needs terminal IPython. It does not support Jupyter or the plain Python prompt.</p>
-  <h2>The 3D window does not rotate</h2><p>Desktop 3D mouse navigation is opt-in. See <a href="#guide/native3d">Native 3D</a>.</p>
+  <h2>The 3D window does not rotate</h2><p>Open a live view and drag inside the plot. For desktop windows, check that you have matching VisPy2, GSP and Datoviz versions. See <a href="#guide/native3d">Native 3D</a>.</p>
   <h2>I see a dense line warning</h2><p>Very dense lines can use a lighter drawing mode. Try <code>enable_matplotlib(line_rendering="auto")</code>. See <a href="#performance">performance</a> and the <a href="${docs}matplotlib-native.md#dense-lines-and-opt-in-representations">dense line reference</a> for the tradeoffs.</p>
   <h2>The playground does not draw</h2><p>Update your browser, enable GPU acceleration and use localhost or HTTPS. Read the console below the plot. If a script never ends, press Stop and run again.</p>
   <p>If you are still stuck, <a href="https://github.com/vispy/vispy2/issues">open an issue</a> with a short script, the full error and the probe output.</p>`,
@@ -534,7 +533,7 @@ with gsp.open_session("matplotlib", require={"output.file"}) as session:
     `<p>These limits are the ones you are most likely to meet.</p>
   <h2>Matplotlib compatibility</h2><p>The backend supports a tested subset of Matplotlib. Unsupported figures raise an error. Colors and data positions are preserved where supported, but fonts, tick density, spacing and antialiasing can differ.</p>
   <p>Mouse, key, draw and resize callbacks, toolbar history, canvas timers and <code>FuncAnimation</code> are unavailable.</p>
-  <h2>Interaction</h2><p>Linked VisPy2 axes follow limits set from Python, not mouse navigation. Polar panels do not pan or zoom. Desktop 3D mouse navigation is experimental.</p>
+  <h2>Interaction</h2><p>Linked VisPy2 axes follow limits set from Python, not mouse navigation. Polar panels do not pan or zoom.</p>
   <h2>3D</h2><p>The Matplotlib route does not support <code>bar3d</code>, <code>voxels</code>, 3D text, 3D quiver, nonlinear scales or reversed limits. Translucent lines and markers are refused. After a 3D Matplotlib figure is shown, changes to it require a new figure.</p>
   <h2>VisPy2 API</h2><p>There are no automatic legends. Retained updates cover point values with a fixed count. Panel titles need a recent Datoviz runtime. General picking and data streaming are outside the first preview.</p>
   <h2>Notebooks and browser</h2><p>Jupyter output is static. The browser needs WebGPU and uses the packages bundled with the site. Live gallery status comes from our Linux checks and does not guarantee the same result on every device.</p>

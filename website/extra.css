@@ -63,6 +63,36 @@
 .scene-note a {
   color: var(--accent);
 }
+.browser-path {
+  max-width: 49ch;
+  margin-bottom: 14px;
+}
+.browser-path summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--other);
+}
+.browser-path summary::-webkit-details-marker {
+  display: none;
+}
+.browser-path[open] svg {
+  transform: rotate(180deg);
+}
+.browser-path p {
+  margin: 12px 0;
+  padding-left: 16px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+}
+.browser-path code {
+  font-family: var(--mono);
+  color: var(--ink);
+}
 .pipeline {
   display: grid;
   text-align: center;

@@ -542,7 +542,11 @@ export async function studio(main, { row, rows, group, params, previousGallery }
       b.disabled = false;
       b.onclick = () => switchTab(b.dataset.tab);
     });
-    switchTab(row ? (row.native ? 'native' : 'reference') : 'edit');
+    // A live link can only start a bundled example. Never run a saved draft on navigation.
+    const liveLink = params.get('view') === 'live' && !previewOnly && (row ? row.live : true);
+    if (liveLink && value === s.source && !row?.blocked) switchTab('live');
+    else if (liveLink) switchTab('edit');
+    else switchTab(row ? (row.native ? 'native' : 'reference') : 'edit');
   } catch (e) {
     if (current === s) $('#screen').innerHTML = notice('Unable to load source', e.message);
   }

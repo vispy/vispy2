@@ -333,3 +333,17 @@ def test_unknown_mode_keeps_the_active_plot(lab: Any) -> None:
     with pytest.raises(ValueError, match="Unknown mode"):
         lab.execute("", "gallery")
     assert lab.frame(CAPABILITIES, 1.0)["SETUP"] > 0
+
+
+def test_particle_motion_buffers(lab: Any) -> None:
+    from types import SimpleNamespace
+
+    points = SimpleNamespace(positions=[[1, 0, 0], [0, 1, 0]])
+    origin = [0, 0, 0]
+    axis = [0, 0, 1]
+    shared = lab._particle_motion(points, origin, axis)
+    assert shared["count"] == 2
+    assert len(shared["axes"]) == len(shared["ends"]) == 24
+    assert len(lab._particle_motion(points, [origin, origin], axis)["axes"]) == 48
+    with pytest.raises(ValueError, match="finite"):
+        lab._particle_motion(points, origin, [0, 0, float("nan")])

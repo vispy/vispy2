@@ -16,7 +16,7 @@ def assets(site):
         (
             "index.html app.js style.css mark.svg editor.css manrope.woff2 "
             "inter.woff2 jetbrains-mono.woff2 LICENSE-matplotlib.txt notices.txt catalog.json live.json native.json api.json performance.json benchmarks.zip extra.css "
-            "engine/index.html engine/style.css engine/editor.js engine/worker.js engine/runtime.js "
+            "engine/index.html engine/style.css engine/editor.js engine/worker.js engine/runtime.js engine/motion.js "
             "engine/libdatoviz.so engine/packages.zip engine/templates.json "
             "engine/pyodide/pyodide-lock.json engine/pyodide/python_stdlib.zip "
             "engine/pyodide/pyodide.mjs engine/pyodide/pyodide.asm.mjs engine/pyodide/pyodide.asm.wasm"

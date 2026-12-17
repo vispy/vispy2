@@ -34,6 +34,14 @@ async function boot() {
   postMessage({ status: 'Preparing Datoviz…' });
   py.FS.writeFile('/libdatoviz.so', library);
   py.unpackArchive(packages, 'zip');
+  if (py.FS.analyzePath('startup-bytecode.zip').exists) {
+    py.runPython(`
+import zipfile
+with zipfile.ZipFile('startup-bytecode.zip') as cache:
+    cache.extractall('/')
+`);
+    py.FS.unlink('startup-bytecode.zip');
+  }
   py.runPython("import os; os.environ['GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV'] = '1'");
   return py.pyimport('lab_backend');
 }
@@ -75,6 +83,11 @@ self.onmessage = async ({ data }) => {
           }
           transfers.push(span[field].buffer);
         }
+      }
+      if (frame.motion) {
+        // Detach only our own buffers, never the interpreter's heap.
+        frame.motion.axes = new Uint8Array(frame.motion.axes);
+        transfers.push(frame.motion.axes.buffer);
       }
       const metrics = { python: ready - begin, encode: performance.now() - ready,
         bytes: transfers.reduce((sum, buffer) => sum + buffer.byteLength, 0) };

@@ -173,6 +173,16 @@ class Axes:
             ]
         )
 
+    def set_facecolor(self, color: npt.ArrayLike | None) -> None:
+        """Set a fixed plot background from one RGBA color, or None for the default."""
+        if color is None:
+            self.view = replace(self.view, plot_background_rgba=None)
+            return
+        rgba = _fill_colors(color, 1, 1.0)[0]
+        scale = 255.0 if rgba.dtype == np.uint8 else 1.0
+        r, g, b, a = (float(channel) / scale for channel in rgba)
+        self.view = replace(self.view, plot_background_rgba=(r, g, b, a))
+
     def set_xlim(self, left: float, right: float) -> tuple[float, float]:
         """Set this axes' x limits and propagate programmatically linked x limits."""
         self.set_view2d(xlim=(left, right))

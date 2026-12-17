@@ -67,6 +67,7 @@ class ScenePlot:
     """A VisPy2 figure or GSP scene, with its own session while it is selected."""
 
     def __init__(self, source: Figure | Scene | None) -> None:
+        self.motion: dict[str, Any] | None = None
         self._source = source
         self._session: Any = None
 
@@ -244,7 +245,25 @@ def _run_scene(code: Any, namespace: dict[str, Any], kind: type[Figure] | type[S
     sources = result if isinstance(result, (list, tuple)) else [result]
     if not sources or not all(isinstance(source, kind) for source in sources):
         raise ValueError(f"Assign a {kind.__name__}, or a list of them, to 'plot'.")
-    _plots.extend(ScenePlot(source) for source in sources)
+    plots = [ScenePlot(source) for source in sources]
+    if "particle_orbits" in namespace and kind is Figure:
+        if len(plots) != 1:
+            raise ValueError("Particle motion requires one figure.")
+        plots[0].motion = _particle_motion(*namespace["particle_orbits"])
+    _plots.extend(plots)
+
+
+def _particle_motion(points: Any, centers: Any, angular_velocity: Any) -> dict[str, Any]:
+    """Pack shared or per-particle rotation axes in scene coordinates for the browser host."""
+    import numpy as np
+
+    xyz = np.asarray(points.positions, dtype="<f4")
+    if xyz.ndim != 2 or xyz.shape[1] != 3 or not 1 <= len(xyz) <= 4_000_000:
+        raise ValueError("Particle motion requires 1 to 4,000,000 3D points.")
+    axes = np.stack(np.broadcast_arrays(centers, angular_velocity), axis=-2).astype("<f4")
+    if axes.shape not in ((2, 3), (1, 2, 3), (len(xyz), 2, 3)) or not np.isfinite(axes).all():
+        raise ValueError("Expected finite xyz centers and angular velocities, shared or per point.")
+    return dict(count=len(xyz), ends=xyz[[0, -1]].tobytes(), axes=axes.tobytes())
 
 
 def execute(source: str, mode: str = "matplotlib", index: int = 0) -> int:
@@ -292,9 +311,12 @@ def _current() -> Plot:
 def frame(capabilities: str, scale: float) -> Any:
     """Emit the next frame of the active plot."""
     global _streaming
-    figure = _current().figure()
+    plot = _current()
+    result = emit_frame(plot.figure(), json.loads(capabilities), pixel_ratio=scale)
+    if not _streaming and isinstance(plot, ScenePlot) and plot.motion is not None:
+        result["motion"] = plot.motion
     _streaming = True
-    return emit_frame(figure, json.loads(capabilities), pixel_ratio=scale)
+    return result
 
 
 def _size(figure: Any) -> tuple[int, int]:

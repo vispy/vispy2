@@ -81,11 +81,16 @@ def main() -> None:
     for name in ("pyodide", "datoviz", "gsp", "library", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--matplotlib-wheel", type=Path)
+    parser.add_argument("--bytecode-profile", type=Path, help="JSON list of startup module paths")
     args = parser.parse_args()
     dest = args.out
     dest.mkdir(parents=True)
     copy_python(args.pyodide, dest / "pyodide", args.matplotlib_wheel)
     bundle(dest, args.datoviz, args.gsp)
+    if args.bytecode_profile:
+        from precompile import precompile
+
+        precompile(dest, args.bytecode_profile)
     shutil.copyfile(args.library, dest / "libdatoviz.so")
     (dest / "drp2").mkdir()
     for path in (args.datoviz / "web/drp2").glob("*.js"):
@@ -94,6 +99,7 @@ def main() -> None:
         "index.html",
         "style.css",
         "runtime.js",
+        "motion.js",
         "worker.js",
         "editor.js",
         "templates.json",

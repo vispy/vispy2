@@ -30,6 +30,7 @@ from gsp.protocol import (
     PanelTextRole,
     PerspectiveProjection3D,
     PixelVisual,
+    PointVisual,
     PrimitiveTopology,
     PrimitiveVisual,
     Projection3D,
@@ -58,6 +59,7 @@ from ._inputs import (
     _colors,
     _coordinate_space,
     _faces,
+    _fill_colors,
     _float3,
     _font_role,
     _mesh_color,
@@ -98,7 +100,13 @@ class Axes3D:
 
     figure: Figure
     visuals: list[
-        MeshVisual | PixelVisual | SphereVisual | VectorVisual | PrimitiveVisual | TextVisual
+        MeshVisual
+        | PixelVisual
+        | PointVisual
+        | SphereVisual
+        | VectorVisual
+        | PrimitiveVisual
+        | TextVisual
     ] = field(default_factory=list)
     panel: Panel = field(init=False)
     view: View3D = field(init=False)
@@ -383,6 +391,30 @@ class Axes3D:
         )
         if texture_resource is not None:
             self.figure.texture2d_resources.append(texture_resource)
+        self.visuals.append(visual)
+        self._attach(visual.id)
+        return visual
+
+    def scatter(
+        self,
+        x: npt.ArrayLike,
+        y: npt.ArrayLike | None = None,
+        z: npt.ArrayLike | None = None,
+        *,
+        color: npt.ArrayLike | None = None,
+        alpha: float = 1.0,
+        size: npt.ArrayLike | float = 6.0,
+        id: str | None = None,
+    ) -> PointVisual:
+        """Create filled discs at 3D DATA positions with screen-pixel diameters."""
+        positions = _positions3d(x, y, z)
+        visual = PointVisual(
+            id=id or _visual_id("points"),
+            positions=positions,
+            colors=_fill_colors(color, positions.shape[0], alpha),
+            sizes=_sizes(size, positions.shape[0]),
+            coordinate_space=CoordinateSpace.DATA,
+        )
         self.visuals.append(visual)
         self._attach(visual.id)
         return visual

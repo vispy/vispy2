@@ -14,16 +14,31 @@ export function guide(main, rows, page) {
     coverage: ['Gallery coverage', page === 'coverage' ? coverage(mpl) : ''],
     credits: ['Credits & licenses', credits],
   };
-  const ids = Object.keys(sections);
+  const groups = [
+    ['Start here', ['start', 'installation', 'playground', 'agents']],
+    ['Plotting', ['matplotlib', 'vispy2', 'native3d', 'interaction']],
+    ['Sharing', ['outputs', 'export']],
+    ['Reference', ['api', 'architecture', 'coverage', 'limitations', 'troubleshooting', 'credits']],
+  ];
+  const ids = groups.flatMap(([, keys]) => keys);
   const id = ids.includes(page) ? page : 'start';
   const [name, body] = sections[id];
   const next = ids[ids.indexOf(id) + 1];
-  const links = ids.map(
-    (key) =>
-      `<a href="#guide/${key}" ${key === id ? 'aria-current="page"' : ''}>${sections[key][0]}</a>`,
+  const links = groups.map(([title, keys]) =>
+    `<div class="guide-group"><strong>${title}</strong>${keys.map(key =>
+      `<a href="#guide/${key}" ${key === id ? 'aria-current="page"' : ''}>${sections[key][0]}</a>`
+    ).join('')}</div>`
   );
+  const cards = [
+    ['first.webp', 'Matplotlib', 'matplotlib'],
+    ['samples/learn_scatter_colors.webp', 'Native plots', 'vispy2'],
+    ['samples/show_harmonic_sculpture.webp', '3D scenes', 'native3d'],
+  ];
+  const examples = id === 'start' ? `<div class="guide-examples">${cards.map(([src, title, key]) =>
+    `<a href="#guide/${key}"><img src="${src}" alt="">${title} ↗</a>`
+  ).join('')}</div>` : '';
   const more = next ? `<p>Continue to <a href="#guide/${next}">${sections[next][0]}</a></p>` : '';
-  main.innerHTML = `<section class="wrap docs"><aside><div class="eyebrow">Documentation</div>${links.join('')}</aside><article class="prose"><h1>${name}</h1>${body}${more}</article></section>`;
+  main.innerHTML = `<section class="wrap docs"><aside>${links.join('')}</aside><details class="guide-menu"><summary>Browse documentation</summary>${links.join('')}</details><article class="prose"><h1>${name}</h1>${examples}${body}${more}</article></section>`;
   if (id === 'api') setupApi();
   if (id === 'coverage') setupCoverage(mpl);
 }

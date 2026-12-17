@@ -210,10 +210,10 @@ def _positions3d(
     if y is None and z is None:
         positions = _positions(x, None)
         if positions.shape[1] != 3:
-            raise ValueError("Axes3D.pixels() requires x/y/z arrays or an array with shape (N, 3)")
+            raise ValueError("3D positions require x/y/z arrays or an array with shape (N, 3)")
         return positions
     if y is None or z is None:
-        raise ValueError("Axes3D.pixels() requires both y and z")
+        raise ValueError("3D positions require both y and z")
     arrays = tuple(np.asarray(value, dtype=np.float32) for value in (x, y, z))
     if any(array.ndim != 1 for array in arrays):
         raise ValueError("x, y, and z must be one-dimensional")

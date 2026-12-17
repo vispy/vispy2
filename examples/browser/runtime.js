@@ -1,3 +1,4 @@
+import { orbitParticles } from './motion.js';
 import { acquireWebGPU } from './drp2/context.js';
 import { Drp2WebGpuRuntime } from './drp2/webgpu.js';
 
@@ -10,6 +11,39 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
   let busy = false;
   let scale = 1;
   let started;
+  let motion, animation, drawing;
+  let playing = false, elapsed = 0, last;
+  function clearMotion() {
+    cancelAnimationFrame(animation);
+    motion?.destroy();
+    motion = drawing = last = null;
+    playing = false;
+    elapsed = 0;
+  }
+  function play(value) {
+    playing = Boolean(value && motion);
+    cancelAnimationFrame(animation);
+    last = null;
+    if (playing) animation = requestAnimationFrame(tick);
+  }
+  function tick(now) {
+    if (!playing || !canvas.isConnected) return;
+    animation = requestAnimationFrame(tick);
+    if (busy || drawing || !active) return;
+    elapsed += Math.min(0.05, last === null ? 0 : (now - last) / 1000);
+    last = now;
+    const owner = runtime;
+    try {
+      motion.step(elapsed);
+      drawing = owner.renderFrame().catch(error => {
+        if (runtime === owner) fail(error);
+      }).finally(() => {
+        if (runtime === owner) drawing = null;
+      });
+    } catch (error) {
+      fail(error);
+    }
+  }
 
   function stop(message = 'Stopped') {
     worker?.terminate();
@@ -17,6 +51,7 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
     active = busy = false;
     pending.length = 0;
     drag = null;
+    clearMotion();
     runtime?.destroy();
     runtime = null;
     gpu?.context.unconfigure();
@@ -59,13 +94,20 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
         });
       }
       const submitted = performance.now();
+      // Camera changes and animation reuse one retained frame. Never submit them concurrently.
+      if (drawing) await drawing;
+      if (owner !== worker) return;
       await runtime.executePacketSet(packets, { reset });
       if (owner !== worker) return;
+      if (reset && data.frame.motion) {
+        motion = orbitParticles(gpu.device, runtime, data.frame.motion);
+        play(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+      }
       active = true;
       busy = false;
       onStatus(`WebGPU · ${width} × ${height} · frame ${packets.frame_index}`);
       const now = performance.now();
-      onFrame({ width, height, index: data.index, count: data.count, kind: data.kind,
+      onFrame({ width, height, animated: !!motion, playing, index: data.index, count: data.count, kind: data.kind,
         total: now - started, gpu: now - submitted, ...data.metrics });
       if (pending.length) send({ kind: 'input', events: pending.splice(0) });
       else onBusy(false);
@@ -100,6 +142,7 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
     onBusy(true);
     active = false;
     drag = null;
+    clearMotion();
     runtime?.destroy();
     runtime = null;
     onStatus('Starting WebGPU…');
@@ -184,15 +227,27 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
     if (busy || !worker) return;
     active = false;
     drag = null;
+    clearMotion();
     runtime?.destroy();
     runtime = null;
     send({ kind: 'select', index });
   }
 
-  return { run, stop, select,
+  return { run, stop, select, play,
     async capture() {
       if (!active || busy) throw Error('Wait for a complete frame');
-      const { width, height, data } = await runtime.captureRgba();
+      const owner = runtime;
+      const resume = playing;
+      play(false);
+      let imageData;
+      try {
+        if (drawing) await drawing;
+        if (owner !== runtime) throw Error('Scene closed');
+        imageData = await owner.captureRgba();
+      } finally {
+        if (owner === runtime) play(resume);
+      }
+      const { width, height, data } = imageData;
       const image = new OffscreenCanvas(width, height);
       image.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0);
       return image.convertToBlob({ type: 'image/png' });

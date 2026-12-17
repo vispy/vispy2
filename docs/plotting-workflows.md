@@ -1,6 +1,6 @@
 # Choose a plotting workflow
 
-Start with the data, the view you want and where the result will run. Use [the installation guide](installation.md) for the current alpha dependencies. In the website playground the runtime is already installed.
+Choose a workflow by what you want to do with the plot. Try it in the browser playground or follow the [installation guide](installation.md) to set up a desktop environment.
 
 | Goal | Use | What the viewer needs |
 | --- | --- | --- |
@@ -17,18 +17,18 @@ Start with the data, the view you want and where the result will run. Use [the i
 | --- | --- | --- | --- | --- |
 | Inline PNG | Kernel host GPU | Static | Only to regenerate | Available for pyplot |
 | Remote live | Kernel host sends PNG frames | Rotate and zoom | Yes | Widget prototype |
-| Compact HTML | Canvas 2D or WebGL2 | Selected camera controls | No | Two demo scenes |
+| Compact HTML | Browser replay without Python | Selected camera controls | No | Two demo scenes |
 | Full Python bundle | Browser Python and GPU | Edit and run | No | Export prototype. The website already runs Python. |
 | PNG, SVG or PDF | Desktop or server | Static | No | Available |
 | MP4 | Recording host | Playback | No | Scripted prototype |
 
 Only available options have public VisPy2 APIs. Do not generate calls to prototype features. For a saved notebook, check that outputs remain visible with the kernel stopped. For a live session, verify Vulkan on the kernel host.
 
-Datoviz has built-in MP4 capture and an optional NVIDIA NVENC hardware encoder on supported systems. Check the build and hardware before planning a recording. Live recording and scripted MP4 export through a high-level VisPy2 API are planned. Use only the export methods listed in the [public API](api-reference.md).
+Datoviz has built-in MP4 capture and an optional NVIDIA NVENC hardware encoder on supported systems. Check whether your Datoviz build and GPU support NVENC before choosing it. Live recording and scripted MP4 export through a high-level VisPy2 API are planned. Use only the export methods listed in the [public API](api-reference.md).
 
 ## Plot with a coding agent
 
-VisPy2's examples and API reference are designed for people and coding agents. Give the agent the array shapes, column names, units and the result you want. A small synthetic sample often suffices. Keep sensitive data local.
+VisPy2's examples and API reference are designed for people and coding agents. Give the agent the array shapes, column names, units and the result you want. Use a small synthetic sample to test the script. Keep sensitive data local.
 
 > I have two equal-length NumPy arrays, time_s and voltage_mv. Make a VisPy2 line plot with labeled axes, save a PNG and open a desktop window. Use the installed public API. Test the file export with synthetic data before loading my recording.
 

@@ -83,3 +83,44 @@ windows, picking, animation loops and legends on aligned grids remain outside
 the current host. Some gallery sources require
 newer Matplotlib features, sample files or other packages. Rendering a frame
 does not establish visual parity or interaction support for a whole example.
+
+## Optional startup bytecode
+
+Build normally for the smallest download. To trade extra transfer for faster
+imports, run the builder under CPython 3.14.2 with
+`--bytecode-profile used.json`. Alternatively, after a normal build, run once
+against the fresh directory containing this worker and its packages.
+
+```sh
+uv run --no-project --python 3.14.2 vispy2/examples/browser/precompile.py "$lab/site" used.json
+```
+
+The profile is a JSON array of absolute Pyodide module paths. To capture one,
+run a representative script in the lab and print the following in a second
+script in the same worker. Save the resulting array to `used.json`.
+
+```python
+import json, sys
+
+print(
+    json.dumps(
+        sorted(
+            {
+                p
+                for m in list(sys.modules.values())
+                if (p := getattr(m, "__file__", None))
+                and p.startswith(("/home/pyodide/", "/lib/python3.14/site-packages/"))
+                and p.endswith(".py")
+            }
+        )
+    )
+)
+```
+
+Only matching Python sources in the staged bundle and lock-verified wheels
+are compiled. The builder embeds a compressed cache inside `packages.zip`.
+The worker unpacks it into ephemeral memory before importing the backend.
+Python checks source hashes on import and can compile changed or missing
+cache entries from source. These checks detect stale files, not malicious
+code. Use only trusted build inputs. Rebuild from a fresh directory whenever
+inputs change and serve the whole engine under one content-based revision.

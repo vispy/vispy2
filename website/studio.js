@@ -78,6 +78,7 @@ export function closeStudio() {
   if (!current) return;
   if (current.busy || current.input) engine?.stop();
   current.progress?.stop();
+  engine?.play(false);
   current.editor?.destroy();
   current = null;
   canvas.remove();
@@ -267,6 +268,12 @@ const handlers = {
     s.progress = null;
     s.rendered = true;
     s.index = info.index;
+    const motion = $('#motion');
+    motion.hidden = !info.animated;
+    if (info.animated) {
+      s.playing = info.playing;
+      motion.textContent = s.playing ? 'Pause' : 'Play';
+    }
     if (canvas.parentElement !== $('#screen')) $('#screen').replaceChildren(canvas);
     $('#stats').textContent = `${info.width} × ${info.height}  ·  ${Math.round(info.total)} ms`;
     $('#stats').title =
@@ -331,6 +338,7 @@ function switchTab(tab) {
     engine?.stop();
     s.busy = s.input = false;
   }
+  if (tab !== 'edit' && tab !== 'live') engine?.play(false);
   s.tab = tab;
   $('.work').classList.toggle('editing', tab === 'edit');
   $('.viewer').classList.toggle('show-log', tab === 'edit');
@@ -444,7 +452,7 @@ export async function studio(main, { row, rows, group, params, previousGallery }
  <div id="editor"></div></div>
  <div class="splitter" tabindex="0" role="separator" aria-label="Adjust editor width" aria-orientation="vertical" aria-valuenow="44"></div>
  <div class="viewer">
- <div class="plotpane"><div class="toolbar"><div id="live-tools"><i class="dot"></i><span id="stats">WebGPU</span>${button('resetView', 'Reset view', 'RotateCcw')}</div>
+ <div class="plotpane"><div class="toolbar"><div id="live-tools"><i class="dot"></i><span id="stats">WebGPU</span>${button('resetView', 'Reset view', 'RotateCcw')}<button id="motion" hidden>Play</button></div>
  ${button('png', 'Download PNG', 'Download')}${button('full', 'Fullscreen', 'Expand')}</div>
  <div id="screen">${wait()}</div><div class="figure-tabs"></div></div>
  <div class="splitter y" tabindex="0" role="separator" aria-label="Adjust console height" aria-valuenow="73"></div>
@@ -473,6 +481,11 @@ export async function studio(main, { row, rows, group, params, previousGallery }
       handlers.onStatus('Stopped');
       handlers.onBusy(false);
     }
+  };
+  $('#motion').onclick = () => {
+    s.playing = !s.playing;
+    engine.play(s.playing);
+    $('#motion').textContent = s.playing ? 'Pause' : 'Play';
   };
   $('#run').onclick = () => execute(s.tab === 'live');
   $('#copyLog').onclick = () => copy($('#log').innerText);

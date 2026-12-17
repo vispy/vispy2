@@ -14,6 +14,7 @@ from gsp.protocol import (
     OrthographicProjection3D,
     PerspectiveProjection3D,
     PixelVisual,
+    PointVisual,
     PrimitiveVisual,
     SphereVisual,
     TextVisual,
@@ -24,7 +25,13 @@ from gsp.protocol import (
 
 def _axes3d_data_bounds(
     visuals: list[
-        MeshVisual | PixelVisual | SphereVisual | VectorVisual | PrimitiveVisual | TextVisual
+        MeshVisual
+        | PixelVisual
+        | PointVisual
+        | SphereVisual
+        | VectorVisual
+        | PrimitiveVisual
+        | TextVisual
     ],
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
     minima: list[npt.NDArray[np.float64]] = []

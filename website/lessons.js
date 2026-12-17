@@ -10,15 +10,19 @@ const sh = code;
 export const lessons = {
   start: [
     'Getting started',
-    `<p>VisPy2 draws Python plots on the GPU. Keep your Matplotlib code and change the backend, or build figures directly with the VisPy2 API. Both work on the desktop, and this site runs them in your browser.</p>
+    `<p>VisPy2 is an open-source Python library for GPU plots. Try a Matplotlib script or build a 3D scene with the native API. You can run both here with WebGPU or on your desktop with Vulkan.</p>
   <p><a href="#guide/agents">Plot with a coding agent</a> · <a href="#guide/outputs">Compare notebook and export options</a></p>
   <h2>Try it in the browser</h2><p>There is nothing to install. Open the playground, press <kbd>Shift</kbd> + <kbd>Enter</kbd>, then drag inside the axes to pan. Scroll to zoom. Reset view returns to the original limits.</p>
   ${py(`
 import matplotlib.pyplot as plt
 import numpy as np
 
-x = np.linspace(0, 4 * np.pi, 10_000)
-plt.plot(x, np.sin(x))
+plt.style.use("dark_background")
+plt.rc(("figure", "axes"), facecolor="#121a2c")
+t = np.linspace(0, 9 * np.pi, 30_000)
+r = t + np.random.default_rng(42).normal(size=t.size)
+x, y = r * np.cos(t), r * np.sin(t)
+plt.scatter(x, y, c=t, s=4, cmap="plasma", linewidths=0)
 plt.show()
 `)}
   <a class="btn primary" href="#playground?example=first">Run this example ${icon('ArrowRight')}</a>
@@ -30,8 +34,12 @@ vispy2.use_matplotlib_backend()
 import matplotlib.pyplot as plt
 import numpy as np
 
-x = np.linspace(0, 4 * np.pi, 10_000)
-plt.plot(x, np.sin(x))
+plt.style.use("dark_background")
+plt.rc(("figure", "axes"), facecolor="#121a2c")
+t = np.linspace(0, 9 * np.pi, 30_000)
+r = t + np.random.default_rng(42).normal(size=t.size)
+x, y = r * np.cos(t), r * np.sin(t)
+plt.scatter(x, y, c=t, s=4, cmap="plasma", linewidths=0)
 plt.show()
 `)}
   <p>You need a <a href="#guide/installation">local installation</a> for this step. The packages are not on PyPI yet.</p>
@@ -55,7 +63,7 @@ plt.show()
     <tr><th>PNG, SVG or PDF</th><td>Desktop or server</td><td>Read or print a snapshot</td><td><a href="#guide/export">Available</a></td></tr>
     <tr><th>MP4</th><td>Recording host</td><td>Play a fixed sequence</td><td>Scripted prototype</td></tr>
     </tbody></table></div>
-    <p>Only the available options have public VisPy2 APIs. The prototypes are experiments. The compact examples use Canvas 2D and WebGL2. The editable bundle includes Python and requires WebGPU.</p>
+    <p>Choose an option marked available for your own projects. The compact prototypes replay a scene without Python. Editing the script in the browser requires Python and WebGPU.</p>
     <h2>Which notebook should I send?</h2>
     <p>For a colleague reading your results, run the cells and save the notebook with its PNG outputs. Reopen it without a kernel to check the images. For someone changing the data, include your inputs and package versions. They’ll need a Vulkan driver on the machine running the kernel.</p>
     <h2>Record a video</h2><p>Datoviz has built-in MP4 capture. On supported NVIDIA systems, a build with NVENC can encode video on the GPU. A VisPy2 API for recording live interaction and rendering scripted animations is planned.</p>
@@ -63,7 +71,7 @@ plt.show()
   ],
   agents: [
     'Plot with an AI agent',
-    `<p>VisPy2’s examples and API reference are designed for you and your coding agent. Tell it what your data looks like, what you want to see and where the result will run. You can describe the columns and units without sharing private data.</p>
+    `<p>Give your coding agent the column names, units and array shapes. Describe what you want to compare and where the plot should run. A few rows of synthetic data let the agent test the code while you keep the original data private.</p>
     <h2>Try this request</h2><blockquote>I have two equal-length NumPy arrays, time_s and voltage_mv. Make a VisPy2 line plot with labeled axes, save a PNG and open a desktop window. Test the export using synthetic data first.</blockquote>
     <h2>Give your agent the right context</h2><p>Share the <a href="plotting-workflows.md">plain Markdown guide</a>, <a href="api.json">API signatures in JSON</a> and a <a href="#native">similar example</a>. Ask the agent to check your installed version and use public methods. If you have an existing script, point it to the <a href="#guide/matplotlib">Matplotlib backend</a>.</p>
     <h2>Check the result</h2><p>Verify the axis units, orientation and a few known values. Open the saved file. Ask which interactions the agent actually tested.</p>`,
@@ -95,7 +103,7 @@ for backend in gsp.discover_backends(probe=True):
   ],
   playground: [
     'Playground',
-    `<p>The playground runs Python on your own computer, inside the browser. The first Run loads approximately 43 MiB of Python packages and graphics code. Later runs reuse the interpreter until you press Stop or reload.</p>
+    `<p>The playground runs Python in your browser. The first run downloads the runtime and imports the plotting libraries. Keep this tab open to reuse Python between runs. A new tab can reuse cached files, but it still has to start Python.</p>
   <h2>Writing Python</h2><p>Use a current WebGPU browser on localhost or HTTPS. Run only code you trust. Python can access browser APIs on this origin. There is no remote Python execution server.</p>
   <p>Press <kbd>Shift</kbd> + <kbd>Enter</kbd> or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run an edit. The console displays prints and exceptions. Stop terminates the worker. Use Tab to indent, or Escape then Tab to leave the editor. Edits and favorites stay in this browser.</p>
   <p>Each run uses fresh script globals. Imported modules and their state can persist. Use <code>plt.show()</code> for each plot or leave figures open at the end. Use the figure tabs to switch between results. Switching recompiles the selected figure and resets its camera.</p>
@@ -117,7 +125,7 @@ axes.fit_data()
   ],
   matplotlib: [
     'Matplotlib scripts',
-    `<p>The native backend reads your finished Matplotlib figure and turns it into a GPU scene. You keep pyplot, your axes and your styling.</p>
+    `<p>Keep using pyplot to set up your figure, axes and styles. When you call <code>show()</code>, the VisPy2 backend converts the figure into a GPU scene.</p>
   <h2>Select the backend first</h2><p>Call <code>use_matplotlib_backend()</code> before importing pyplot or creating a figure. A late call raises an error instead of closing figures you already have.</p>
   ${py(`
 import vispy2
@@ -373,11 +381,7 @@ Path("figure-gpu.png").write_bytes(fig.canvas.capture_png_bytes())
   architecture: [
     'How it fits together',
     `<p>Three projects share the work. Most people only use VisPy2.</p>
-  <pre>Matplotlib script  or  VisPy2 API
-               ↓
-       GSP scene and session
-               ↓
-Datoviz (GPU)  or  Matplotlib (files)</pre>
+  <div class="guide-flow"><span>Matplotlib script or native VisPy2 plot</span>↓<strong>GSP scene</strong>↓<div><span>Datoviz<br>Vulkan · WebGPU</span><span>Matplotlib<br>PNG · SVG · PDF</span></div></div>
   <p><b>VisPy2</b> is the plotting library. It turns your figures into a description of points, lines, images, axes and cameras.</p>
   <p><b>GSP</b>, the Graphics Server Protocol, defines that description. It also opens rendering sessions and checks what each renderer supports.</p>
   <p><b><a href="https://datoviz.org/">Datoviz</a></b> is the GPU engine. It uses Vulkan for desktop windows and WebGPU in the browser. A separate Matplotlib adapter produces reference images and vector files.</p>

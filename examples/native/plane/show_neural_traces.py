@@ -51,7 +51,7 @@ color[:, 1] = np.interp(depth[:, 0], stops, [122, 206, 200, 108])
 color[:, 2] = np.interp(depth[:, 0], stops, [250, 164, 92, 92])
 
 plot, axes = vp.subplots()
-axes.fill_between([-100, 100], -1000, 1000, color=[8, 12, 32, 255])
+axes.set_facecolor([8, 12, 32, 255])
 axes.path(vertices, [samples] * channels, color=color, width=1.1, join="bevel")
 axes.set_xlim(0, 100)
 axes.set_ylim(-3, channels + 2)

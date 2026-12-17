@@ -33,7 +33,7 @@ image[:, 1] = np.interp(density, stops, [11, 62, 98, 198, 250])
 image[:, 2] = np.interp(density, stops, [30, 168, 104, 98, 232])
 
 plot, axes = vp.subplots()
-axes.fill_between([-100, 100], -100, 100, color=[8, 11, 30, 255])
+axes.set_facecolor([8, 11, 30, 255])
 axes.imshow(image.reshape(height, width, 4), extent=extent, origin="lower", interpolation="linear")
 axes.set_xlim(extent[0], extent[1])
 axes.set_ylim(extent[2], extent[3])

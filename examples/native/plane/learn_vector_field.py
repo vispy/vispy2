@@ -29,7 +29,7 @@ length = 0.1 + 0.22 * speed / speed.max()
 u, v = length * u / speed, length * v / speed
 
 plot, axes = vp.subplots()
-axes.fill_between([-100, 100], -100, 100, color=[10, 14, 36, 255])
+axes.set_facecolor([10, 14, 36, 255])
 axes.quiver(x, y, u, v, color=color, width=2, anchor="center")
 axes.scatter([-1.6, 1.6], [0, 0], color=[255, 116, 92, 255], size=12)
 axes.set_xlim(-4, 4)

@@ -29,6 +29,7 @@ def assets(site):
     names.update("samples/" + mode + ".webp" for mode in ("gsp", "vispy2", "datoviz"))
     for asset in (
         "plotting-workflows.md",
+        "cookbook.md",
         "first.webp",
         "first-light.webp",
         "first.bin.gz",

@@ -45,3 +45,25 @@ for (const key of Object.keys(lock.packages).filter((k) => k && !k.includes('esb
   }
 }
 await writeFile(out + '/notices.txt', notices.join('\n\n'));
+
+// Publish plain, complete examples alongside the interactive chapters.
+import { recipes } from './recipes.mjs';
+const cookbook = ['# VisPy2 cookbook', 'Run each script separately in a Python environment with the coordinated VisPy2 and Datoviz wheels. The browser versions display the figure automatically.'];
+for (const [title, first, second, lead, notes, exercise, more] of Object.values(recipes)) {
+  cookbook.push('## ' + title, lead, notes, '### Try a change', exercise, more);
+  for (const id of [first, second]) {
+    const source = await readFile('../examples/native/' + (await findDimension(id)) + '/' + id + '.py', 'utf8');
+    cookbook.push('### ' + id, '```python\n' + source.trim() + '\n```');
+  }
+}
+await writeFile(out + '/cookbook.md', cookbook.join('\n\n') + '\n');
+async function findDimension(id) {
+  const { access } = await import('node:fs/promises');
+  try {
+    await access('../examples/native/plane/' + id + '.py');
+    return 'plane';
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    return 'space';
+  }
+}

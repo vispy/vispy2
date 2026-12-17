@@ -1048,3 +1048,17 @@ progress::-moz-progress-bar {
   align-content: center;
 }
 .wipe.stacked .rail svg { transform: rotate(90deg); }
+
+.docs aside {max-height:calc(100dvh - 112px);overflow:auto;scrollbar-width:thin;top:88px}
+.docs aside input {width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--surface);position:sticky;top:0;z-index:1}
+.docs .guide-group a[hidden] {display:none}
+.docs .guide-group strong {color:var(--accent)}
+.docs .guide-menu,.docs .guide-examples a {background:var(--surface)}
+.docs article {min-width:0}
+.docs figure {margin:24px 0 14px}
+.docs figure img {display:block;width:100%;max-height:520px;object-fit:contain;border-radius:12px;background:var(--surface)}
+.docs figcaption {color:var(--muted);margin:10px 0;font-size:14px}
+.lab-actions,.lab-nav {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.lab-nav {margin:38px 0;justify-content:space-between;border-top:1px solid var(--line);padding-top:20px}
+.lab-nav a,.lab-source summary {color:var(--accent);font-weight:650;cursor:pointer}
+.lab-source pre {max-height:60vh}

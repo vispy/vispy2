@@ -20,7 +20,7 @@ fit = powers @ coefficients
 error = np.sqrt(np.sum((powers @ covariance) * powers, axis=1))
 
 plot, axes = vp.subplots()
-axes.fill_between([-100, 100], -100, 100, color=[252, 248, 238, 255])
+axes.set_facecolor([252, 248, 238, 255])
 axes.fill_between(x, fit + 2 * error, fit - 2 * error, color=[82, 88, 214, 60])
 axes.plot(x, fit, color=[82, 88, 214, 255], width=3)
 axes.markers(

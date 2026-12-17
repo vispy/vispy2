@@ -43,7 +43,7 @@ try {
   for (const [i, row] of checks.entries()) {
     if (i % 40 === 0 || page.isClosed()) {
       await page?.close();
-      page = await browser.newPage({ viewport: { width: 1100, height: 850 }, deviceScaleFactor: light ? 2 : 1 });
+      page = await browser.newPage({ viewport: { width: 1100, height: 850 }, deviceScaleFactor: native ? 2 : 1 });
       page.on('pageerror', (err) => errors.push(err.message.slice(-300)));
       await page.goto(url + '#guide');
       await page.evaluate(async () => {

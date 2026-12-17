@@ -12,7 +12,7 @@ time = np.linspace(0, 10, 800)
 indigo, jade, coral = [82, 88, 214, 255], [22, 160, 120, 255], [238, 92, 72, 255]
 
 plot, axes = vp.subplots()
-axes.fill_between([-100, 100], -100, 100, color=[252, 248, 238, 255])
+axes.set_facecolor([252, 248, 238, 255])
 axes.plot([0, 10], [0, 0], color=[60, 66, 96, 70], width=1)
 
 # The same oscillation fades at three different speeds.

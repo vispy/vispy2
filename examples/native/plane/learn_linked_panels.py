@@ -22,7 +22,7 @@ plot = vp.Figure()
 left = plot.add_axes()
 right = plot.add_axes()
 for axes in (left, right):
-    axes.fill_between([-100, 100], -100, 100, color=[10, 14, 36, 255])
+    axes.set_facecolor([10, 14, 36, 255])
     axes.set_xlabel("Feature 1")
 
 left.scatter(points, color=palette[group], size=5)

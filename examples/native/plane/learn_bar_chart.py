@@ -19,7 +19,7 @@ colors = [
 ]
 
 plot, axes = vp.subplots()
-axes.fill_between([-100, 100], -1000, 1000, color=[252, 248, 238, 255])
+axes.set_facecolor([252, 248, 238, 255])
 axes.bar(range(5), species, width=0.68, color=colors)
 axes.errorbar(range(5), species, uncertainty, capsize=6, width=2, color=[34, 38, 66, 255])
 axes.set_xlim(-0.6, 4.6)

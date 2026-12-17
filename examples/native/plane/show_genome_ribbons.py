@@ -48,7 +48,7 @@ ribbon_faces = corner + [0, 1, 2, 1, 3, 2]
 ribbon_color = np.column_stack((palette[owner[order]], np.full(blocks, 150)))
 
 plot, axes = vp.subplots()
-axes.fill_between([-100, 100], -100, 100, color=[8, 11, 30, 255])
+axes.set_facecolor([8, 11, 30, 255])
 axes.primitives(
     ribbons,
     topology="triangle_list",

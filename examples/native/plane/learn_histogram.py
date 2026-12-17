@@ -15,7 +15,7 @@ bins = np.linspace(150, 450, 61)
 jade, coral = [48, 211, 163, 255], [255, 116, 92, 255]
 
 plot, axes = vp.subplots()
-axes.fill_between([-1000, 1000], -1, 1, color=[10, 14, 36, 255])
+axes.set_facecolor([10, 14, 36, 255])
 axes.hist(control, bins=bins, density=True, color=[255, 116, 92, 165])
 axes.hist(trained, bins=bins, density=True, color=[48, 211, 163, 165])
 

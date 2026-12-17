@@ -16,7 +16,7 @@ humidity = np.clip(6 * growth + rng.normal(12, 10, n), 0, 100)
 age = rng.uniform(5, 20, n)
 
 plot, axes = vp.subplots()
-axes.fill_between([-1000, 1000], -1000, 1000, color=[252, 248, 238, 255])
+axes.set_facecolor([252, 248, 238, 255])
 scale = axes.color_scale(cmap="plasma", clim=(0, 100))
 axes.scatter(temperature, growth, c=humidity, color_scale=scale, size=age, alpha=0.85)
 axes.colorbar(scale, label="Humidity (%)", ticks=[0, 25, 50, 75, 100])

@@ -92,7 +92,7 @@ python -m build --wheel --outdir ../wheels .
 `)}
   <p>Add the matching Datoviz 0.4 development wheel to the same fresh directory, then install everything together.</p>
   ${sh(`python -m pip install ../wheels/*.whl matplotlib==3.11.2`)}
-  <p>Datoviz 0.4.0rc3 on PyPI is the compatibility baseline. Some newer features need a later development wheel. VisPy2 checks the installed runtime and reports what is missing.</p>
+  <p>Use the coordinated RC4 build for these examples. An RC3 installation can pass dependency checks and still fail when a plot hides its axis labels.</p>
   <h2>Check the result</h2>
   ${py(`
 import gsp

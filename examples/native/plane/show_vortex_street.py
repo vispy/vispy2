@@ -69,7 +69,7 @@ color = np.column_stack((rgb, np.full(len(rgb), 255))).astype(np.uint8)
 width = np.repeat(np.linspace(0.6, 1.5, pieces), len(point))
 
 plot, axes = vp.subplots()
-axes.fill_between([-100, 100], -100, 100, color=[*navy, 255])
+axes.set_facecolor([*navy, 255])
 axes.path(vertices, [length + 1] * len(color), color=color, width=width, join="bevel")
 
 # Draw the cylinder as a fan of triangles with a bright rim.

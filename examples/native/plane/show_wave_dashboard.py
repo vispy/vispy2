@@ -32,7 +32,7 @@ height.set_ylim(-4, 4)
 height.set_title("Wave height")
 
 # Rows 120 and 180 lie close to y = 0 and y = 2.
-profile.fill_between([-100, 100], -100, 100, color=navy)
+profile.set_facecolor(navy)
 profile.plot(x, field[120] + 1.6, color=jade, width=1.8)
 profile.plot(x, field[180] - 1.6, color=gold, width=1.8)
 profile.set_xlim(-6, 6)
@@ -44,7 +44,7 @@ profile.set_title("Profiles")
 edges = np.linspace(-2, 2, 41)
 mix = np.linspace(0, 1, 40)[:, None]
 colors = np.rint((1 - mix) * indigo + mix * coral).astype(np.uint8)
-distribution.fill_between([-100, 100], -100, 100, color=navy)
+distribution.set_facecolor(navy)
 values, _, _ = distribution.hist(field.ravel(), bins=edges, density=True, color=colors)
 distribution.set_xlim(-2, 2)
 distribution.set_ylim(0, 1.1 * values.max())
@@ -57,7 +57,7 @@ pick = (slice(7, None, 15), slice(7, None, 15))
 steepness = np.hypot(dx[pick], dy[pick]).ravel()
 blend = np.clip(steepness / 4, 0, 1)[:, None]
 arrows = np.rint((1 - blend) * indigo + blend * gold).astype(np.uint8)
-slope.fill_between([-100, 100], -100, 100, color=navy)
+slope.set_facecolor(navy)
 slope.quiver(
     xx[pick].ravel(),
     yy[pick].ravel(),

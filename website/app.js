@@ -242,7 +242,7 @@ function show() {
       previousGallery: previousNative,
     });
   } else if (view === 'guide') {
-    guide(main, rows, rest[0]);
+    guide(main, rows, rest[0], scenes);
   } else if (view === 'playground' || view === 'figure') {
     const target = rows.find((r) => !r.mode && r.script + '/' + r.index === rest.join('/'));
     if (!target && view === 'figure') {

@@ -45,7 +45,7 @@ curve = 254 + 50 * population / population.max()
 time, curve = time[::10], curve[::10]  # The smooth curve needs fewer vertices.
 
 plot, axes = vp.subplots()
-axes.fill_between([-100, 100], -1000, 1000, color=[8, 12, 32, 255])
+axes.set_facecolor([8, 12, 32, 255])
 axes.segments(start, end, color=palette[row], width=1.0)
 axes.fill_between(time, curve, 254, color=[96, 78, 54, 255])
 axes.plot(time, curve, color=[250, 200, 92, 255], width=2)

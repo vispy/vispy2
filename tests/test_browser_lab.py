@@ -261,7 +261,7 @@ def test_scene_templates_navigate_and_reset(lab: Any, mode: str) -> None:
     assert high - low < home[1] - home[0]
     lab.navigate('{"kind": "zoom", "steps": -100}')
     limit = _x_range(lab)
-    assert limit[1] - limit[0] == pytest.approx(2 * (home[1] - home[0]))
+    assert limit[1] - limit[0] == pytest.approx(10 * (home[1] - home[0]))
     lab.navigate('{"kind": "zoom", "steps": -10}')
     assert _x_range(lab) == pytest.approx(limit)
     lab.navigate('{"kind": "zoom", "steps": 1}')

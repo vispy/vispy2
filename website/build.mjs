@@ -12,7 +12,7 @@ await build({
   outfile: out + '/app.js',
   minify: true,
   legalComments: 'eof',
-  external: ['./engine/runtime.js'],
+  external: ['./engine/runtime.js', './engine/drp2/*'],
 });
 for (const name of ['index.html', 'style.css', 'editor.css', 'extra.css', 'mark.svg'])
   await copyFile(name, out + '/' + name);

@@ -13,7 +13,31 @@ const metrics = {
   memory: ['Peak process memory · MiB', 'Lower is better', (r) => r.peak_rss_mib],
 };
 const fmt = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
-const series = ['Matplotlib · QtAgg', 'VisPy2 · Pyplot redraw', 'VisPy2 · Retained view'];
+const series = ['Matplotlib · QtAgg', 'VisPy2 · Python limits', 'VisPy2 · Navigation'];
+function frameCards(fps, compact) {
+  if (!fps) return '';
+  const spec = [
+    ['positions', 'Data update', '100,000 colored points'],
+    ['navigation', 'Navigation', '1,000,000 points'],
+  ];
+  if (!compact) spec.splice(1, 0, ['million', 'Data update', '1,000,000 points']);
+  const rate = (n) => n.toFixed(1);
+  return `<div class="framecards">${spec
+    .map(([key, title, label]) => {
+      const r = fps.results[key];
+      return `<article><div class="eyebrow">${title}</div><h3>${label}</h3>
+ ${[
+   ['native', 'VisPy2'],
+   ['qtagg', 'Matplotlib'],
+ ]
+   .map(
+     ([id, name]) =>
+       `<div class="rate"><span>${name}</span><b>${rate(r[id].median)} <small>FPS</small></b></div><progress aria-label="${name} frames per second" max="${Math.max(r.native.median, r.qtagg.median)}" value="${r[id].median}"></progress>${compact ? '' : `<small>Range ${rate(r[id].low)}–${rate(r[id].high)} FPS</small>`}`,
+   )
+   .join('')}</article>`;
+    })
+    .join('')}</div>`;
+}
 export async function performancePage(target, compact = false) {
   if (!compact)
     target.innerHTML =
@@ -32,11 +56,29 @@ export async function performancePage(target, compact = false) {
   const draft = issues.length > 0;
   const groups = [...new Set(cases.map((c) => c.workload))];
   let current = cases.find((c) => c.workload === 'scatter' && c.size === 1000000) ?? cases[0];
-  target.innerHTML = `<section class="${compact ? 'bench-summary' : 'wrap library perf'}">
- <div class="bench-intro"><div class="eyebrow">Desktop benchmark ${draft ? '· Local draft' : ''}</div>
- ${compact ? '<h2>Zoom into a million points.</h2>' : '<h1>Performance</h1>'}
- <p>Matplotlib redraws the plot when its limits change. VisPy2 can also move the view over data already on the GPU. The chart separates those operations from a full VisPy2 redraw.</p>
- ${compact ? `<a class="text-btn" href="#performance">Results and methodology ${icon('ArrowRight')}</a>` : ''}</div>
+  const host = html(settings.host_label.replace(/^,/, environment.cpu + ','));
+  const detail = `<div class="eyebrow">Desktop performance ${draft ? '· Local draft' : ''}</div>
+  ${compact ? '<h2>See your data move.</h2>' : '<h1>Performance</h1>'}
+  <p>Update point positions from Python, or zoom into a million points already on the GPU.</p>
+  ${frameCards(data.fps, compact)}
+  <div class="runmeta"><small>${host} · ${settings.pixels.join(' × ')} px · Median window FPS</small>
+  ${compact ? `<a class="text-btn" href="#performance">All results and methods ${icon('ArrowRight')}</a>` : ''}</div>`;
+  if (compact) {
+    target.innerHTML = data.fps ? `<section class="frame-summary">${detail}</section>` : '';
+    return;
+  }
+  target.innerHTML = `<section class="wrap library perf">
+ <div class="bench-intro">${detail}
+ ${
+   data.fps
+     ? `<h2>What does FPS measure?</h2>
+ <p><b>Data update.</b> Both backends move every point on each frame using Matplotlib’s <code>set_offsets()</code>. The first plot has a different color for each point. The million-point plot has one shared color.</p>
+ <p><b>Navigation.</b> The same zoom path runs through axis limits in QtAgg and through the existing GPU scene in VisPy2. This tests view changes with fixed data. It excludes mouse handling.</p>
+ <p>Each test runs in ${data.fps.repeats} fresh processes. After ${data.fps.warmup} warmup frames we count ${data.fps.frames} changed window frames over elapsed time. Each frame waits for a new pixel sample on an isolated Linux virtual display. This includes the cost of checking the window and does not measure monitor refresh.</p>`
+     : ''
+ }
+ <h2>Redraw, startup and memory</h2>
+ <p>These separate tests change the axis limits while keeping the data fixed. Compare startup time and peak memory as well as redraw speed. Matplotlib can be faster on smaller plots.</p></div>
  <div class="bench-chart">
  <div class="bench-tools"><select aria-label="Workload" id="workload">${groups.map((w) => `<option value="${w}">${workloads[w]}</option>`).join('')}</select>
  <select aria-label="Data size" id="size"></select>
@@ -46,10 +88,7 @@ export async function performancePage(target, compact = false) {
  <div id="benchBars" aria-live="polite"></div>
  <small>${html(settings.host_label.replace(/^,/, environment.cpu + ','))} · ${settings.pixels.join(' × ')} px</small>
  ${draft ? '<small class="reviewNote">Preliminary · Image pairs flagged for visual review. Layout and antialiasing differ.</small>' : ''}</div>
- ${
-   compact
-     ? ''
-     : `<article class="prose bench-notes">
+ <article class="prose bench-notes">
  <h2>What changed?</h2>
  <p>The first two series use identical Matplotlib plotting calls and update axis limits through pyplot. VisPy2 recompiles the figure on this path and can be slower. To select the native renderer, insert these two lines before importing pyplot.</p>
  <pre>import vispy2
@@ -58,7 +97,7 @@ vispy2.use_matplotlib_backend()</pre>
  <h2>How to read the chart</h2>
  <p>Each run uses one frame at a time. Throughput counts completed updates per second over the whole measured loop, including checks of the requested view. It is independent of monitor refresh. Frame timings exclude those checks.</p>
  <p>QtAgg waits for drawing and a Qt paint event. Datoviz pumps a Vulkan frame and waits for device completion. The suite checks accepted frame counts. Neither measures when pixels reach the physical screen.</p>
- <p>First frame includes data generation, plot construction and opening the window after imports. The image workload uses a square array rounded down to the nearest whole side length. Memory is process peak RSS including validation. GPU allocations are excluded.</p>
+ <p>First frame includes data generation, plot construction and opening the window after imports. The image workload uses a square array rounded down to the nearest whole side length. Peak RSS covers host memory through the last timed update, including mapped libraries and driver pages. It excludes the later export checks. Dedicated GPU memory is measured separately only when explicitly stated.</p>
  <h2>Experiment</h2><p>${settings.repeats} fresh processes per case in shuffled order. Each discards ${settings.warmup} warmup frames and measures ${settings.frames} updates following the same zoom path. The chart reports median process throughput, first frame and memory, plus pooled frame-time percentiles.</p>
  <p>Input data hashes are checked. The suite captures three additional views and compares image dimensions, ink and coarse structure. Desktop window layouts can occupy different fractions of the same canvas. Results apply to this machine and these workloads.</p>
  <p>${html(environment.system)} · Python ${html(environment.python)}<br>${Object.entries(
@@ -67,8 +106,7 @@ vispy2.use_matplotlib_backend()</pre>
    .filter(([, v]) => v)
    .map(([k, v]) => html(k + ' ' + v))
    .join(' · ')}</p>
- <p><a href="performance.json" download>Download summaries and limitations</a> · <a href="benchmarks.zip" download>Download Python suite</a></p></article>`
- }
+ <p><a href="performance.json" download>Download summaries and limitations</a> · <a href="benchmarks.zip" download>Download Python suite</a></p></article>
  </section>`;
   const find = (id) => target.querySelector('#' + id);
   const size = find('size'),

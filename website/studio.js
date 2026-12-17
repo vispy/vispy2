@@ -22,13 +22,7 @@ import {
 import { card, category, heart } from './gallery.js';
 import { createEditor } from './editor.js';
 
-const first = `import matplotlib.pyplot as plt
-import numpy as np
-
-x = np.linspace(0, 4 * np.pi, 10_000)
-plt.plot(x, np.sin(x))
-plt.show()
-`;
+import { first } from './first.mjs';
 const signal = `import numpy as np
 import matplotlib.pyplot as plt
 
@@ -319,7 +313,10 @@ function switchTab(tab) {
   $('.figure-tabs').hidden = !live;
   $('#run').hidden = !live;
   if (previewOnly && tab === 'edit') {
-    stageMessage('Source preview', 'Python execution is disabled on this host. Copy or download the script to run it locally.');
+    stageMessage(
+      'Source preview',
+      'Python execution is disabled on this host. Copy or download the script to run it locally.',
+    );
   } else if (!live) {
     s.rendered = false;
     compareMode(s.row, tab);

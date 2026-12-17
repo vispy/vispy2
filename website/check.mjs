@@ -29,6 +29,43 @@ async function edit(source) {
   await page.keyboard.press('Shift+Enter');
 }
 try {
+  await go('home');
+  await page.waitForSelector('.featured-scenes a');
+  await page.locator('.quickstart').scrollIntoViewIfNeeded();
+  const slider = page.locator('.zoom-row input:enabled');
+  await slider.waitFor();
+  const plot = page.locator('.plot-frame');
+  const original = await plot.screenshot();
+  await slider.press('End');
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.plot-frame canvas').dataset.zoom ===
+      document.querySelector('.zoom-row input').value,
+  );
+  assert(!original.equals(await plot.screenshot()), 'Zoom must change the rendered plot');
+  await slider.press('Home');
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.plot-frame canvas').dataset.zoom ===
+      document.querySelector('.zoom-row input').value,
+  );
+  assert(original.equals(await plot.screenshot()), 'Zoom reset must reproduce the first frame');
+  assert(
+    !(await page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .some((r) => /pyodide|worker\.js|packages\.zip/.test(r.name)),
+    )),
+  );
+  if (process.env.CHECK_FPS === '1') {
+    await page.waitForSelector('.framecards article');
+    assert.equal(await page.locator('.framecards article').count(), 2);
+    assert.match(await text('.framecards'), /Data update/i);
+    await go('performance');
+    await page.waitForSelector('.framecards article');
+    assert.equal(await page.locator('.framecards article').count(), 3);
+    assert.equal(await page.locator('.framecards .rate').count(), 6);
+  }
   await go('gallery');
   await page.fill('#query', 'hexbin');
   await click('.card .heart');

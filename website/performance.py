@@ -56,6 +56,7 @@ def summarize(inputs, draft):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fps", type=Path, help="Verified X11 data and navigation frames")
     parser.add_argument("site", type=Path)
     parser.add_argument("inputs", nargs="+", type=Path)
     parser.add_argument(
@@ -63,6 +64,17 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     docs = summarize(args.inputs, args.draft)
+    if args.fps:
+        from benchmarks.fps import summarize as summarize_fps
+
+        frames = json.loads(args.fps.read_text())
+        if frames["environment"] != docs["environment"]:
+            raise ValueError("FPS and diagnostics must come from matching builds")
+        if frames["repeats"] < 5 or frames["frames"] < 48:
+            raise ValueError("Need five processes and at least 48 frames")
+        if summarize_fps(frames["runs"], frames["repeats"], frames["frames"]) != frames["results"]:
+            raise ValueError("FPS observations and summary differ")
+        docs["fps"] = {key: value for key, value in frames.items() if key != "runs"}
     source = Path(__file__).resolve().parents[1] / "benchmarks"
     with ZipFile(args.site / "benchmarks.zip", "w", compression=ZIP_DEFLATED) as z:
         for path in [

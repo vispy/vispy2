@@ -71,7 +71,12 @@ the local preview on port 18320. Stop any previous preview before starting.
 
 ```sh
 export CHROME="$(command -v google-chrome)"
-cp qualify.mjs check.mjs bench.cjs "$out/"
+cp bake.mjs first.mjs qualify.mjs check.mjs bench.cjs "$out/"
+node "$out/bake.mjs" "$site"
+kill "$preview"
+wait "$preview" || true
+python serve.py "$site" &
+preview=$!
 node "$out/qualify.mjs" "$site" "$out/results"
 python qualify_results.py "$out/results" "$site"
 # Qualify the native gallery below before running the interaction checks.
@@ -82,6 +87,12 @@ node "$out/check.mjs"
 node "$out/bench.cjs" > "$out/benchmark.jsonl"
 kill "$preview"
 ```
+
+The homepage replays 13 prepared Datoviz views of the first playground script.
+Rebuild these assets after changing the example or runtime. The check verifies
+that zoom changes the pixels and restores the original image without loading
+Python. Set `CHECK_FPS=1` to check the two homepage charts and three detailed
+charts after generating the performance files.
 
 The inventory counts **figures**, including unavailable entries from the
 pinned plotting subset. The catalog checks source and screenshot hashes.
@@ -135,10 +146,10 @@ scatter case for the homepage. Each workload and size must occur once.
 The export creates a summary and a source archive for the download link.
 
 ```sh
-python performance.py "$site" "$out/scatter/results.json" "$out/other/results.json"
+(cd .. && python -m website.performance "$site" "$out/scatter/results.json" "$out/other/results.json" --fps "$out/fps/results.json")
 ```
 
 A document with outstanding checks fails by default. For local visual review
 only, `--draft` allows the image-review flag and labels the result. It cannot
 override failed runs, missing frame counts or insufficient repetitions.
-Without benchmark files, the home page omits this chart.
+Generate the FPS file with the desktop throughput runner. Without it, the homepage omits the FPS charts.

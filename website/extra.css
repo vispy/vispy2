@@ -550,3 +550,197 @@
     display: none;
   }
 }
+.copy p strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 550;
+  margin-top: 0.7em;
+}
+.quickstart {
+  grid-template-columns: 1.04fr 1fr;
+  gap: 26px 4%;
+  margin-top: 58px;
+}
+.quick-title {
+  grid-column: 1/-1;
+}
+.quick-title p {
+  max-width: 70ch;
+  margin: 0;
+}
+.quickstart pre {
+  font-size: clamp(11px, 1vw, 14px);
+  overflow: auto;
+  line-height: 1.75;
+}
+.plot-demo {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.plot-frame {
+  position: relative;
+  aspect-ratio: 4/3;
+  background: white;
+}
+.plot-frame img,
+.plot-frame canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.plot-frame canvas[hidden] {
+  display: none;
+}
+.zoom-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  font-size: 17px;
+}
+.zoom-row small {
+  color: var(--muted);
+  font-size: 13px;
+  margin-right: auto;
+}
+.zoom-row input {
+  min-width: 42px;
+  width: 33%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.frame-summary h2 {
+  margin: 14px 0;
+}
+.frame-summary p,
+.gallery-progress p {
+  font-size: 17px;
+  max-width: 65ch;
+  color: var(--muted);
+}
+.framecards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  gap: 20px;
+  margin-top: 27px;
+}
+.framecards article {
+  padding: clamp(20px, 2.1vw, 34px);
+  border: 1px solid var(--line);
+  background: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--accent) 4%, var(--surface)),
+    var(--surface) 80%
+  );
+  border-radius: 18px;
+}
+.framecards h3 {
+  margin: 10px 0 26px;
+  font-size: clamp(20px, 2vw, 28px);
+  font-family: var(--display);
+  letter-spacing: -0.04em;
+}
+.framecards small,
+.runmeta small {
+  color: var(--muted);
+}
+.rate,
+.runmeta,
+.gallery-progress a div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rate {
+  margin-top: 16px;
+  font-weight: 600;
+}
+.rate b {
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+.rate b small {
+  font-size: 12px;
+}
+.framecards progress,
+.gallery-progress progress {
+  width: 100%;
+  height: 9px;
+  appearance: none;
+  border: 0;
+  border-radius: 10px;
+  background: var(--line);
+  overflow: hidden;
+}
+progress::-webkit-progress-bar {
+  background: var(--line);
+}
+progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #4dc7b6, #73e9cc);
+}
+progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.framecards progress:last-of-type::-webkit-progress-value {
+  background: #8999bd;
+}
+.framecards progress:last-of-type::-moz-progress-bar {
+  background: #8999bd;
+}
+.runmeta {
+  margin: 18px 0 40px;
+}
+.runmeta a,
+.gallery-progress b {
+  color: var(--accent);
+}
+.gallery-progress {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1fr;
+  gap: 5%;
+  margin: 0 0 32px;
+}
+.gallery-progress > a {
+  display: block;
+}
+.gallery-progress a div {
+  margin-top: 10px;
+}
+.gallery-progress progress:last-child::-webkit-progress-value {
+  background: linear-gradient(90deg, #8170e7, #72b5ff);
+}
+.pipeline > div:last-child a {
+  flex-direction: column;
+}
+.perf .bench-intro h2 {
+  margin-top: 40px;
+}
+@media (max-width: 850px) {
+  .quickstart,
+  .gallery-progress {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .quickstart .snippet {
+    width: 100%;
+  }
+  .quickstart pre {
+    font-size: 12px;
+  }
+  .quickstart .toolbar {
+    flex-wrap: wrap;
+  }
+  .quickstart {
+    padding-block: 40px;
+  }
+  .framecards {
+    gap: 12px;
+  }
+}

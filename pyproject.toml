@@ -18,6 +18,8 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+notebook = ["gsp-datoviz==1.0.0a1", "anywidget>=0.9,<1", "ipython>=8"]
+video = ["gsp-datoviz==1.0.0a1", "anywidget>=0.9,<1", "ipython>=8", "av>=14"]
 matplotlib = ["gsp-matplotlib==1.0.0a1"]
 datoviz = ["gsp-datoviz==1.0.0a1"]
 

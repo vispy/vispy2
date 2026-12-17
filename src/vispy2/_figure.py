@@ -323,7 +323,10 @@ class Figure:
         block: bool = True,
         **kwargs: Any,
     ) -> Any:
-        """Show until closed with Datoviz by default, or use a caller-owned session.
+        """Display inline in Jupyter or open a Datoviz window on the desktop.
+
+        A default show() in a kernel displays a PNG or, with the notebook extra,
+        a navigable widget for supported views. An explicit backend bypasses this.
 
         Pass backend="matplotlib" to use Matplotlib. For non-blocking display,
         supply a session instead of a backend and drive its event loop yourself, or
@@ -344,6 +347,14 @@ class Figure:
             return result
         if not block:
             raise ValueError("non-blocking show requires an explicit caller-owned session")
+        if backend is None and not kwargs:
+            from .notebook import _in_kernel, view
+
+            if _in_kernel():
+                from IPython.display import display
+
+                display(view(self))
+                return None
         selected = "datoviz" if backend is None else backend
         with require_session(selected, extra=selected) as owned_session:
             # Datoviz's blocking display renders a bounded number of frames.

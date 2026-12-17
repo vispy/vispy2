@@ -95,7 +95,8 @@ can take longer than drawing it with Agg.
 
 In terminal IPython, call `vispy2.enable_ipython()` after selecting the backend. Windows stay
 responsive while you type, and edits to your artists appear in the open window. Jupyter can show
-static GPU images. See [terminal IPython](docs/matplotlib-native.md#interactive-terminal-ipython)
+static GPU images. Native VisPy2 figures can also use an experimental
+[interactive notebook widget](docs/notebook-widget.md) with optional H.264 during motion. See [terminal IPython](docs/matplotlib-native.md#interactive-terminal-ipython)
 and [notebooks](docs/matplotlib-native-notebook.md).
 
 ## Run it in the browser

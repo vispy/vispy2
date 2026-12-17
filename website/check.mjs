@@ -32,24 +32,9 @@ try {
   await go('home');
   await page.waitForSelector('.featured-scenes a');
   await page.locator('.quickstart').scrollIntoViewIfNeeded();
-  const slider = page.locator('.zoom-row input:enabled');
-  await slider.waitFor();
-  const plot = page.locator('.plot-frame');
-  const original = await plot.screenshot();
-  await slider.press('End');
-  await page.waitForFunction(
-    () =>
-      document.querySelector('.plot-frame canvas').dataset.zoom ===
-      document.querySelector('.zoom-row input').value,
-  );
-  assert(!original.equals(await plot.screenshot()), 'Zoom must change the rendered plot');
-  await slider.press('Home');
-  await page.waitForFunction(
-    () =>
-      document.querySelector('.plot-frame canvas').dataset.zoom ===
-      document.querySelector('.zoom-row input').value,
-  );
-  assert(original.equals(await plot.screenshot()), 'Zoom reset must reproduce the first frame');
+  assert.equal(await page.locator('.zoom-row').count(), 0);
+  await page.waitForSelector('#home-editor [contenteditable=true]');
+  await page.waitForSelector('.plot-frame img');
   assert(
     !(await page.evaluate(() =>
       performance
@@ -57,10 +42,24 @@ try {
         .some((r) => /pyodide|worker\.js|packages\.zip/.test(r.name)),
     )),
   );
+  const workers = [];
+  page.on('worker', (worker) => workers.push(worker));
+  await click('#livePlot');
+  await page.waitForSelector('#exitPlot', { timeout: 50000 });
+  const firstWorkers = workers.length;
+  assert(firstWorkers > 0);
+  await click('#exitPlot');
+  await edit('import matplotlib.pyplot as plt\nprint("home edit")\nplt.plot([2,4,1])\nplt.show()');
+  await page.waitForSelector('#exitPlot', { timeout: 15000 });
+  assert.match(await text('#home-output'), /home edit/);
+  assert.equal(workers.length, firstWorkers);
   if (process.env.CHECK_FPS === '1') {
     await page.waitForSelector('.framecards article');
     assert.equal(await page.locator('.framecards article').count(), 2);
-    assert.match(await text('.framecards'), /Data update/i);
+    assert.deepEqual(await page.locator('.framecards h3').allTextContents(), [
+      'Pan and zoom',
+      'Data update',
+    ]);
     await go('performance');
     await page.waitForSelector('.framecards article');
     assert.equal(await page.locator('.framecards article').count(), 3);
@@ -114,6 +113,16 @@ try {
     0,
     'navigation changed the Run button',
   );
+  for (let i = 0; i < 16; i++) await page.mouse.wheel(0, 200);
+  await page.waitForTimeout(800);
+  await rendered();
+  const limit = await canvas.screenshot();
+  await page.mouse.wheel(0, 200);
+  await page.waitForTimeout(400);
+  assert(limit.equals(await canvas.screenshot()), '3D zoom-out must stop');
+  await page.mouse.wheel(0, -100);
+  await page.waitForTimeout(400);
+  assert(!limit.equals(await canvas.screenshot()), 'Zoom-in must work at the limit');
   await click('#resetView');
   await rendered();
   const download = page.waitForEvent('download');

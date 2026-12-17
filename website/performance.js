@@ -17,15 +17,15 @@ const series = ['Matplotlib · QtAgg', 'VisPy2 · Python limits', 'VisPy2 · Nav
 function frameCards(fps, compact) {
   if (!fps) return '';
   const spec = [
+    ['navigation', 'Pan and zoom', '1,000,000 points'],
     ['positions', 'Data update', '100,000 colored points'],
-    ['navigation', 'Navigation', '1,000,000 points'],
   ];
-  if (!compact) spec.splice(1, 0, ['million', 'Data update', '1,000,000 points']);
+  if (!compact) spec.splice(2, 0, ['million', 'Data update', '1,000,000 points']);
   const rate = (n) => n.toFixed(1);
   return `<div class="framecards">${spec
     .map(([key, title, label]) => {
       const r = fps.results[key];
-      return `<article><div class="eyebrow">${title}</div><h3>${label}</h3><div class="factor">VisPy2 · ${rate(r.native.median / r.qtagg.median)}× the frame rate</div>
+      return `<article><h3>${title}</h3><small>${label}</small><div class="factor">VisPy2 · ${rate(r.native.median / r.qtagg.median)}× the frame rate</div>
  ${[
    ['qtagg', 'Matplotlib'],
    ['native', 'VisPy2'],
@@ -57,9 +57,9 @@ export async function performancePage(target, compact = false) {
   const groups = [...new Set(cases.map((c) => c.workload))];
   let current = cases.find((c) => c.workload === 'scatter' && c.size === 1000000) ?? cases[0];
   const host = html(settings.host_label.replace(/^,/, environment.cpu + ','));
-  const detail = `<div class="eyebrow">Desktop performance ${draft ? '· Local draft' : ''}</div>
-  ${compact ? '<h2>See your data move.</h2>' : '<h1>Performance</h1>'}
-  <p>Update point positions from Python, or zoom into a million points already on the GPU.</p>
+  const detail = `${compact ? '<h2>Desktop performance</h2>' : '<h1>Performance</h1>'}
+  ${draft ? '<small>Local draft</small>' : ''}
+  <p>Pan and zoom through a million points, or move each point from Python.</p>
   ${frameCards(data.fps, compact)}
   <div class="runmeta"><small>${host} · ${settings.pixels.join(' × ')} px · Median window FPS</small>
   ${compact ? `<a class="text-btn" href="#performance">All results and methods ${icon('ArrowRight')}</a>` : ''}</div>`;

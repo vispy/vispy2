@@ -196,7 +196,7 @@ function output(text, error = false) {
   const s = current;
   if (!s) return;
   const item = document.createElement('div');
-  item.textContent = text;
+  item.textContent = String(text).replace(/[\u001b\u241b]\[[0-9;]*m/g, '');
   if (error) item.className = 'error';
   const out = $('#log');
   out.append(item);
@@ -448,7 +448,7 @@ export async function studio(main, { row, rows, group, params, previousGallery }
  ${button('png', 'Download PNG', 'Download')}${button('full', 'Fullscreen', 'Expand')}</div>
  <div id="screen">${wait()}</div><div class="figure-tabs"></div></div>
  <div class="splitter y" tabindex="0" role="separator" aria-label="Adjust console height" aria-valuenow="73"></div>
- <div class="output"><div class="toolbar">${icon('Terminal', 15)} Console <span id="status" role="status">Ready</span>${button('clearLog', 'Clear console', 'X')}</div><div id="log" tabindex="0" role="log"></div></div>
+ <div class="output"><div class="toolbar">${icon('Terminal', 15)} Console <span id="status" role="status">Ready</span>${button('copyLog', 'Copy console output', 'Copy')}${button('clearLog', 'Clear console', 'X')}</div><div id="log" tabindex="0" role="log"></div></div>
  </div></div>
  <div class="below"><span>${row?.collection ? 'VisPy2 · ' + row.dimension : row ? 'Matplotlib 3.11.2 · Figure ' + (row.index + 1) + ' of ' + row.count : 'Python 3.14 · Pyodide · WebGPU'}</span>
  ${row?.collection ? `<a download="${row.id}.py" href="data:text/plain;charset=utf-8,${encodeURIComponent(row.code + '\nplot.show()\n')}">Desktop Python ${icon('Download', 14)}</a>` : row ? `<a href="${html(row.source)}" target="_blank" rel="noopener">Source ${icon('ArrowUpRight', 14)}</a><a href="${html(row.url)}" target="_blank" rel="noopener">Original example ${icon('ArrowUpRight', 14)}</a>` : '<span>Only run code you trust.</span>'}</div>
@@ -475,6 +475,7 @@ export async function studio(main, { row, rows, group, params, previousGallery }
     }
   };
   $('#run').onclick = () => execute(s.tab === 'live');
+  $('#copyLog').onclick = () => copy($('#log').innerText);
   $('#clearLog').onclick = () => $('#log').replaceChildren();
   $('.figure-tabs').onclick = (e) => {
     const b = e.target.closest('button');

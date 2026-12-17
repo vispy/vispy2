@@ -88,10 +88,9 @@ node "$out/bench.cjs" > "$out/benchmark.jsonl"
 kill "$preview"
 ```
 
-The homepage replays 13 prepared Datoviz views of the first playground script.
-Rebuild these assets after changing the example or runtime. The check verifies
-that zoom changes the pixels and restores the original image without loading
-Python. Set `CHECK_FPS=1` to check the two homepage charts and three detailed
+The homepage shows a static poster until the first run. Rebuild the poster
+after changing the example. The check edits and reruns the plot with the
+same Python worker. Set `CHECK_FPS=1` to check the two homepage charts and three detailed
 charts after generating the performance files.
 
 The inventory counts **figures**, including unavailable entries from the
@@ -156,9 +155,9 @@ Generate the FPS file with the desktop throughput runner. Without it, the homepa
 
 ## Landing page playback
 
-Serve `first.bin.br` with `Content-Encoding: br`. The client falls back to
-`first.bin.gz` (served as a binary file without a content encoding) for
-hosts without Brotli support. The slider replays prepared views from the
-same source as the editor. **Go live** starts a separate Python worker on
-demand and supports drag, wheel zoom and double-click reset. Leaving the
-page or exiting live mode releases that worker and its WebGPU device.
+The homepage uses only `first.webp` from the bake step. The compressed
+packet sets remain available for export experiments. **Go live** loads
+Python on demand. **Exit live** restores the poster and keeps the worker
+and WebGPU device ready. Cancelling a run or leaving the page releases both.
+The desktop setup lines are included when copying the script. Only the
+editable Matplotlib code runs in the browser.

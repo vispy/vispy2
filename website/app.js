@@ -1,9 +1,9 @@
 import { pythonCode } from './editor.js';
-import { first } from './first.mjs';
+
 import { preview } from './preview.js';
 import { collection, nativeCard, nativeGallery } from './native.js';
 import { performancePage } from './performance.js';
-import { copy } from './ui.js';
+
 import {
   $,
   $$,
@@ -138,16 +138,16 @@ function home() {
    .map(nativeCard)
    .join('')}</div></section>
  <section class="wrap quickstart">
- <div class="quick-title"><div class="eyebrow">Matplotlib on the GPU</div><h2>Add two lines.</h2><p><a class="installation" href="#guide/installation">Install VisPy2</a>, then add the highlighted lines before importing pyplot. Your existing plotting code opens a GPU window on your desktop using Vulkan.</p></div>
- <div class="snippet"><div class="toolbar">${icon('CodeXml')} first_plot.py ${button('copyPlot', 'Copy desktop script', 'Copy')}<a class="btn small primary" href="#playground?example=first">${icon('Play', 14)} Edit in browser</a></div>
- <pre id="starter" class="vz-editor"><mark>${pythonCode('import vispy2\nvispy2.use_matplotlib_backend()')}</mark>
-
-${pythonCode(first.trim())}</pre><small>In the playground, VisPy2 is already set up. Start with your usual Matplotlib imports.</small></div>
- <div class="plot-demo"><div class="plot-frame"><img src="first.webp" loading="lazy" alt="30,000 points forming a spiral, colored from purple to gold"><canvas hidden aria-label="WebGPU scatter plot of the Python example"></canvas></div>
- <div class="zoom-row"><small>30,000 points</small><span>−</span><input type="range" min="0" max="12" value="0" disabled aria-label="Zoom into the spiral"><span>+</span></div>
- ${previewOnly ? '' : '<div class="live-row"><span role="status">Pan and zoom with Python</span><button class="btn small" id="livePlot">Go live</button></div>'}</div></section>
+ <div class="quick-title"><h2>Matplotlib on the GPU in two lines</h2><p><a class="installation" href="#guide/installation">Install VisPy2</a>, then add these two lines before importing pyplot to run your plot on the desktop with Vulkan.</p></div>
+ <div class="snippet"><div class="toolbar">${icon('CodeXml')} first_plot.py ${button('resetPlot', 'Restore original code', 'RotateCcw')}${button('copyPlot', 'Copy desktop script', 'Copy')}</div>
+ <pre id="starter" class="vz-editor"><mark>${pythonCode('import vispy2\nvispy2.use_matplotlib_backend()')}</mark></pre>
+ <div id="home-editor" class="vz-editor"></div>
+ <small>${previewOnly ? 'Desktop example' : 'Edit the plot below the highlighted lines. Press Shift+Enter to run it with WebGPU.'}</small></div>
+ <div class="plot-demo"><div class="plot-frame"><img src="first.webp" loading="lazy" alt="30,000 points forming a spiral, colored from purple to gold"></div>
+ ${previewOnly ? '' : '<div class="live-row"><span role="status">First run loads Python in about 10 seconds.</span><progress class="boot" max="100" value="0" hidden aria-label="Estimated plot progress"></progress><button class="btn small" id="exitPlot" hidden>Exit live</button><button class="btn small" id="livePlot">Go live</button></div>'}</div>
+ <pre id="home-output" hidden></pre></section>
  <section id="speed" class="wrap"></section>
- <section class="wrap mechanism"><div><div class="eyebrow">Under the hood</div><h2>How it works</h2><p>VisPy2 turns your Python plot into a scene described by GSP, the Graphics Server Protocol.</p><p>Datoviz renders interactive plots on the desktop with Vulkan and in the browser with WebAssembly and WebGPU. For publication, the Matplotlib renderer can save supported scenes as SVG, PDF or PNG.</p><a class="text-btn" href="#guide/vispy2">Explore the native API ${icon('ArrowRight')}</a></div>
+ <section class="wrap mechanism"><div><h2>How it works</h2><p>VisPy2 turns your Python plot into a scene described by GSP, the Graphics Server Protocol.</p><p>Datoviz renders interactive plots on the desktop with Vulkan and in the browser with WebAssembly and WebGPU. For publication, the Matplotlib renderer can save supported scenes as SVG, PDF or PNG.</p><a class="text-btn" href="#guide/vispy2">Explore the native API ${icon('ArrowRight')}</a></div>
  <div class="pipeline"><div><a href="#gallery">Matplotlib</a><a href="#native">Native Python</a></div><span>↓</span><a href="#guide/api"><b>VisPy2</b> Python plotting</a><span>↓</span><a href="https://github.com/vispy/gsp/blob/main/SPEC_INDEX.md"><b>GSP</b> Read the specification</a><span>↙　　↘</span><div><a href="https://datoviz.org/"><b>Datoviz</b>Vulkan · WebGPU</a><a href="#guide/installation"><b>Matplotlib</b>SVG · PDF · PNG</a></div></div></section>
  <section class="wrap highlights"><div class="sectionhead"><div><div class="eyebrow">Matplotlib gallery</div><h2>Familiar plots on the GPU</h2></div><a class="text-btn" href="#gallery?show=live">All live examples ${icon('ArrowRight')}</a></div>
  <div class="gallery-progress"><p>We tested ${scripts} plotting examples from the Matplotlib 3.11.2 gallery. They produce ${total} figures. We count each figure separately and will keep working toward 100% coverage over the coming months.</p>
@@ -175,10 +175,10 @@ ${pythonCode(first.trim())}</pre><small>In the playground, VisPy2 is already set
      return `<a href="#gallery?category=${c}">${image(group[0])}<div><strong>${category(group[0])}</strong><small>${group.length} figures</small></div>${icon('ArrowUpRight')}</a>`;
    })
    .join('')}</div></section>`;
-  $('#copyPlot').onclick = () => copy($('#starter').textContent);
+
   performancePage($('#speed'), true);
   const stopOrbit = orbit($('.art canvas'), $('#motion'));
-  const stopPlot = preview($('.plot-demo'));
+  const stopPlot = preview($('.quickstart'));
   dispose = () => {
     stopPlot();
     stopOrbit();

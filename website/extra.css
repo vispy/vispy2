@@ -557,6 +557,7 @@
   margin-top: 0.7em;
 }
 .quickstart {
+  align-items: stretch;
   grid-template-columns: 1.04fr 1fr;
   gap: 26px 4%;
   margin-top: 58px;
@@ -595,24 +596,6 @@
 .plot-frame canvas[hidden] {
   display: none;
 }
-.zoom-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 18px;
-  font-size: 17px;
-}
-.zoom-row small {
-  color: var(--muted);
-  font-size: 13px;
-  margin-right: auto;
-}
-.zoom-row input {
-  min-width: 42px;
-  width: 33%;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
 .frame-summary h2 {
   margin: 14px 0;
 }
@@ -639,7 +622,7 @@
   border-radius: 18px;
 }
 .framecards h3 {
-  margin: 10px 0 26px;
+  margin: 0 0 4px;
   font-size: clamp(20px, 2vw, 28px);
   font-family: var(--display);
   letter-spacing: -0.04em;
@@ -805,11 +788,11 @@ progress::-moz-progress-bar {
   flex-shrink: 0;
   color: var(--accent);
 }
-.plot-frame canvas:last-child:not(:first-of-type) {
+.plot-frame canvas {
   touch-action: none;
   cursor: grab;
 }
-.zoom-row[hidden] {
+.live-row [hidden] {
   display: none;
 }
 .studio-actions .tabs {
@@ -856,4 +839,51 @@ progress::-moz-progress-bar {
   .tabs .segment button {
     padding-inline: 7px;
   }
+}
+.framecards h3 + small {
+  display: block;
+  margin-bottom: 20px;
+}
+.quickstart .snippet,
+.plot-demo {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.quickstart .toolbar #resetPlot {
+  margin-left: auto;
+}
+.quickstart #starter {
+  margin: 0;
+  padding: 14px 22px 4px;
+}
+#home-editor {
+  height: auto;
+  flex: 1;
+  min-width: 0;
+  --vz-ed-font-size: clamp(11px, 0.96vw, 14px);
+}
+#home-editor .cm-editor {
+  height: auto;
+  max-height: 360px;
+}
+#home-editor .cm-scroller {
+  overflow: auto;
+}
+#home-output {
+  grid-column: 1/-1;
+  max-height: 180px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.plot-frame {
+  flex: 1 0 auto;
+}
+.plot-frame canvas,
+.plot-frame img {
+  object-fit: contain;
+  background: white;
+}
+.live-row span {
+  flex: 1;
 }

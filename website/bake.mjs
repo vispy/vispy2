@@ -33,7 +33,7 @@ try {
             ok(data.frame);
           }
         };
-        worker.postMessage({ ...action, scale: 1, capabilities: JSON.stringify(capabilities) });
+        worker.postMessage({ ...action, scale: 2, capabilities: JSON.stringify(capabilities) });
       });
     }
     for (let step = 0; step <= 12; step++) {

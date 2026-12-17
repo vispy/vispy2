@@ -25,7 +25,7 @@ plot, ax = vp.subplots(projection="3d", canvas_size=vp.protocol.CanvasSize.pixel
 ax.mesh(
     [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],
     [[0, 1, 2], [0, 2, 3]],
-    color=[[232, 221, 204, 255], [232, 221, 204, 255], [252, 248, 240, 255], [252, 248, 240, 255]],
+    color=[[8, 12, 22, 255], [8, 12, 22, 255], [28, 39, 66, 255], [28, 39, 66, 255]],
     coordinate_space="ndc",
     color_mode="vertex",
     order=-1,

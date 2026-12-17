@@ -144,7 +144,12 @@ try {
   assert(modes.every((m) => live.includes(m)));
   if (light) {
     assert.equal(live.length, steps.length);
-    const cards = JSON.parse(read('native.json')).map((r) => ({ ...r, lightPoster: live.includes(r.id) }));
+    const sources = new Map(steps.map(({ id, code }) => [id, code]));
+    const cards = JSON.parse(read('native.json')).map((r) => ({
+      ...r,
+      lightPoster: live.includes(r.id),
+      lightCode: live.includes(r.id) ? sources.get(r.id) : undefined,
+    }));
     writeFileSync(resolve(results, 'native.json'), JSON.stringify(cards));
   } else if (native) {
     const cards = JSON.parse(read('native.json')).map((r) => ({ ...r, live: live.includes(r.id) }));

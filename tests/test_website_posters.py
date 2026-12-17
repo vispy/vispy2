@@ -26,3 +26,8 @@ ax.text(xs, ys, zs, labels, color=[245,245,245,255])
 def test_leave_additive_and_data_only_scenes_untouched():
     assert light_preview("ax.mesh(vertices, faces, color=colors)") is None
     assert light_preview("ax.set_facecolor(bg)\nax.scatter(x, y, blend='additive')") is None
+
+
+def test_light_source_preserves_code_and_comments():
+    source = "name = 'α'; ax.set_facecolor(\n    [1, 2, 3, 255]\n)  # Keep this note.\n"
+    assert light_preview(source) == source.replace("1, 2, 3", "255, 255, 255")

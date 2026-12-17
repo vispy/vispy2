@@ -52,7 +52,7 @@ def example(path):
 
 
 def light_preview(source: str) -> str | None:
-    """Restyle only the screen-space backdrop and its labels for static previews."""
+    """Restyle only the screen-space backdrop and its labels for previews and live examples."""
     tree = ast.parse(source)
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
     if any(
@@ -61,12 +61,25 @@ def light_preview(source: str) -> str | None:
         for key in call.keywords
     ):
         return None
+    # AST offsets count UTF-8 bytes. Patch literals in place to keep the author's
+    # comments, line breaks and names intact in the browser editor.
+    lines = source.encode().splitlines(keepends=True)
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line))
+    edits = []
+
+    def replace(node, value):
+        start = offsets[node.lineno - 1] + node.col_offset
+        stop = offsets[node.end_lineno - 1] + node.end_col_offset
+        edits.append((start, stop, repr(value).encode()))
+
     changed = False
     for call in calls:
         if not isinstance(call.func, ast.Attribute):
             continue
         if call.func.attr == "set_facecolor" and call.args:
-            call.args[0] = ast.parse("[255, 255, 255, 255]", mode="eval").body
+            replace(call.args[0], [255, 255, 255, 255])
             changed = True
             continue
         args = {kw.arg: kw for kw in call.keywords}
@@ -85,11 +98,16 @@ def light_preview(source: str) -> str | None:
             values = color.value.elts
             white = [255, 255, 255, 255]
             rgba = [white] * len(values) if values and isinstance(values[0], ast.List) else white
-            color.value = ast.parse(repr(rgba), mode="eval").body
+            replace(color.value, rgba)
             changed = True
         elif call.func.attr == "text":
-            color.value = ast.parse("[26, 34, 52, 255]", mode="eval").body
-    return ast.unparse(tree) if changed else None
+            replace(color.value, [26, 34, 52, 255])
+    if not changed:
+        return None
+    data = source.encode()
+    for start, stop, value in sorted(edits, reverse=True):
+        data = data[:start] + value + data[stop:]
+    return data.decode()
 
 
 def main():

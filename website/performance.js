@@ -6,7 +6,7 @@ const workloads = {
   'scatter-colors': 'Colored scatter',
 };
 const metrics = {
-  throughput: ['Completed updates / s', 'Higher is better', (r) => r.completed_per_second],
+  throughput: ['Redraw · FPS', 'Higher is better', (r) => r.completed_per_second],
   latency: ['Median frame · ms', 'Lower is better', (r) => r.latency_ms.p50],
   tail: ['95th percentile · ms', 'Lower is better', (r) => r.latency_ms.p95],
   startup: ['First frame · ms', 'Lower is better', (r) => r.first_frame_ms],
@@ -77,8 +77,8 @@ export async function performancePage(target, compact = false) {
  <p>Each test runs in ${data.fps.repeats} fresh processes. After ${data.fps.warmup} warmup frames we count ${data.fps.frames} changed window frames over elapsed time. Each frame waits for a new pixel sample on an isolated Linux virtual display. This includes the cost of checking the window and does not measure monitor refresh.</p>`
      : ''
  }
- <h2>Redraw, startup and memory</h2>
- <p>These separate tests change the axis limits while keeping the data fixed. Compare startup time and peak memory as well as redraw speed. Matplotlib can be faster on smaller plots.</p></div>
+ <h2>Redraw FPS, startup and memory</h2>
+ <p>Compare how many frames each renderer completes per second as the view changes. These tests check axis limits instead of sampling window pixels, so the FPS differs from the window measurements above.</p></div>
  <div class="bench-chart">
  <div class="bench-tools"><select aria-label="Workload" id="workload">${groups.map((w) => `<option value="${w}">${workloads[w]}</option>`).join('')}</select>
  <select aria-label="Data size" id="size"></select>
@@ -95,7 +95,7 @@ export async function performancePage(target, compact = false) {
 vispy2.enable_matplotlib()</pre>
  <p>The third series measures a different operation. A GSP session updates the camera ranges on the existing scene. This isolates retained navigation from Python edits. The harness drives the view directly, so it excludes mouse handling.</p>
  <h2>How to read the chart</h2>
- <p>Each run uses one frame at a time. Throughput counts completed updates per second over the whole measured loop, including checks of the requested view. It is independent of monitor refresh. Frame timings exclude those checks.</p>
+ <p>Each run uses one frame at a time. Redraw FPS counts completed frames per second over the whole measured loop, including checks of the requested view. It is independent of monitor refresh. Frame timings exclude those checks.</p>
  <p>QtAgg waits for drawing and a Qt paint event. Datoviz pumps a Vulkan frame and waits for device completion. The suite checks accepted frame counts. Neither measures when pixels reach the physical screen.</p>
  <p>First frame includes data generation, plot construction and opening the window after imports. The image workload uses a square array rounded down to the nearest whole side length. Peak RSS covers host memory through the last timed update, including mapped libraries and driver pages. It excludes the later export checks. Dedicated GPU memory is measured separately only when explicitly stated.</p>
  <h2>Experiment</h2><p>${settings.repeats} fresh processes per case in shuffled order. Each discards ${settings.warmup} warmup frames and measures ${settings.frames} updates following the same zoom path. The chart reports median process throughput, first frame and memory, plus pooled frame-time percentiles.</p>

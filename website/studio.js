@@ -5,6 +5,7 @@ import {
   $$,
   icon,
   poster,
+  theme,
   html,
   get,
   save,
@@ -184,8 +185,12 @@ function compareMode(row, mode) {
     if (!reference.complete) reference.addEventListener('load', arrangeComparison, { once: true });
   }
 }
+function nativeSource(row) {
+  return theme() === 'light' && row.lightCode ? row.lightCode : row.code;
+}
+
 async function sourceFor(row, key) {
-  if (row?.collection) return row.code;
+  if (row?.collection) return nativeSource(row);
   if (row) return resource(filename(row), 'text');
   const templates = {
     signal,
@@ -388,6 +393,21 @@ function switchTab(tab) {
   if (tab === 'edit') s.editor?.focus();
   updateButtons();
 }
+window.addEventListener('vispy-theme', () => {
+  const s = current;
+  if (!s?.editor || !s.row?.lightCode) return;
+  const pristine = s.editor.getValue() === s.source;
+  s.source = nativeSource(s.row);
+  $('#desktopSource').href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(s.source + '\nplot.show()\n');
+  if (pristine) s.editor.setValue(s.source);
+  if (s.tab === 'code') compareMode(s.row, s.tab);
+  // Never run an edited draft in response to a theme change.
+  if (s.tab === 'live' || (s.tab === 'edit' && pristine && s.rendered)) {
+    if (s.busy) s.pending = () => execute(true);
+    else execute(true);
+  }
+});
+
 export async function studio(main, { row, rows, group, params, previousGallery }) {
   const key = Object.hasOwn(examples, params.get('example')) ? params.get('example') : 'signal';
   const mode = row ? row.mode || 'matplotlib' : Object.hasOwn(modes, key) ? key : 'matplotlib';
@@ -480,7 +500,7 @@ export async function studio(main, { row, rows, group, params, previousGallery }
  <div class="output"><div class="toolbar">${icon('Terminal', 15)} Console <span id="status" role="status">Ready</span>${button('copyLog', 'Copy console output', 'Copy')}${button('clearLog', 'Clear console', 'X')}</div><div id="log" tabindex="0" role="log"></div></div>
  </div></div>
  <div class="below"><span>${row?.collection ? 'VisPy2 · ' + row.dimension : row ? 'Matplotlib 3.11.2 · Figure ' + (row.index + 1) + ' of ' + row.count : 'Python 3.14 · Pyodide · WebGPU'}</span>
- ${row?.collection ? `<a download="${row.id}.py" href="data:text/plain;charset=utf-8,${encodeURIComponent(row.code + '\nplot.show()\n')}">Desktop Python ${icon('Download', 14)}</a>` : row ? `<a href="${html(row.source)}" target="_blank" rel="noopener">Source ${icon('ArrowUpRight', 14)}</a><a href="${html(row.url)}" target="_blank" rel="noopener">Original example ${icon('ArrowUpRight', 14)}</a>` : '<span>Only run code you trust.</span>'}</div>
+ ${row?.collection ? `<a id="desktopSource" download="${row.id}.py" href="data:text/plain;charset=utf-8,${encodeURIComponent(nativeSource(row) + '\nplot.show()\n')}">Desktop Python ${icon('Download', 14)}</a>` : row ? `<a href="${html(row.source)}" target="_blank" rel="noopener">Source ${icon('ArrowUpRight', 14)}</a><a href="${html(row.url)}" target="_blank" rel="noopener">Original example ${icon('ArrowUpRight', 14)}</a>` : '<span>Only run code you trust.</span>'}</div>
  ${row && !row.live ? `<p class="limitation">${icon('BookOpen', 16)}<span>${html(row.reason || (row.blocked ? 'This source was excluded from browser execution.' : 'This figure has no verified live render yet.'))} <a href="#guide/coverage">See coverage</a></span></p>` : ''}
  ${row?.collection ? `<div class="scene-note"><p>${html(row.description)}</p><span>${row.calls.map((m) => `<a href="#guide/api?method=${row.dimension === '3D' ? 'Axes3D' : 'Axes'}-${m}">${html(m)}()</a>`).join(' ')}</span><p>The browser displays <code>plot</code> automatically. Use the desktop download for a script with <code>plot.show()</code>.</p></div>` : ''}
  ${related.length ? `<div class="sectionhead"><h2>More in ${html(category(row))}</h2></div><div class="grid">${related.map(row.collection ? nativeCard : card).join('')}</div>` : ''}
@@ -544,7 +564,8 @@ export async function studio(main, { row, rows, group, params, previousGallery }
     const sync = (value) => {
       $('#sync').textContent = value === s.source ? '' : 'Edited';
     };
-    const value = get(draft, s.source);
+    const saved = get(draft, s.source);
+    const value = row?.lightCode && (saved === row.code || saved === row.lightCode) ? s.source : saved;
     sync(value);
     if (!row?.blocked) {
       s.editor = createEditor($('#editor'), {

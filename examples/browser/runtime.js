@@ -216,6 +216,11 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
     if (!drag.zooming) input({ kind: 'release', ...drag.anchor });
     drag = null;
   });
+  canvas.addEventListener('dblclick', event => {
+    if (!active || event.button !== 0) return;
+    event.preventDefault();
+    input({ kind: 'reset' });
+  });
   canvas.addEventListener('wheel', event => {
     if (!active) return;
     event.preventDefault();

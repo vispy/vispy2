@@ -259,6 +259,16 @@ def test_scene_templates_navigate_and_reset(lab: Any, mode: str) -> None:
     lab.navigate('{"kind": "zoom", "x": 0.5, "y": 0.5, "steps": 2}')
     low, high = _x_range(lab)
     assert high - low < home[1] - home[0]
+    lab.navigate('{"kind": "zoom", "steps": -100}')
+    limit = _x_range(lab)
+    assert limit[1] - limit[0] == pytest.approx(2 * (home[1] - home[0]))
+    lab.navigate('{"kind": "zoom", "steps": -10}')
+    assert _x_range(lab) == pytest.approx(limit)
+    lab.navigate('{"kind": "zoom", "steps": 1}')
+    low, high = _x_range(lab)
+    assert high - low < limit[1] - limit[0]
+    lab.navigate('{"kind": "reset"}')
+    assert _x_range(lab) == pytest.approx(home)
     assert lab.execute(TEMPLATES[mode] + "\nplot = [plot, plot]\n", mode) == 2
     lab.select(1)
     with pytest.raises(ValueError, match="'plot'"):

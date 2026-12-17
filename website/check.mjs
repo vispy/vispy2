@@ -160,6 +160,10 @@ try {
   await page.mouse.wheel(0, -100);
   await page.waitForTimeout(400);
   assert(!limit.equals(await canvas.screenshot()), 'Zoom-in must work at the limit');
+  await canvas.dblclick();
+  await page.waitForTimeout(500);
+  await rendered();
+  assert(start.equals(await canvas.screenshot()), 'Double-click must restore the starting view');
   await click('#resetView');
   await rendered();
   const download = page.waitForEvent('download');

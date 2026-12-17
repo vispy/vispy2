@@ -75,7 +75,6 @@ export function preview(root) {
         'Live plot. Drag to pan, scroll to zoom, double click to reset.',
       );
       get('.plot-frame').append(canvas);
-      canvas.ondblclick = () => session?.resetView();
     }
     const target = canvas;
     try {

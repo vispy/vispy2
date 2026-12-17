@@ -1,4 +1,4 @@
-import { $, $$, icon, html, get, save, toast, categories, badge, route, image } from './ui.js';
+import { $, $$, icon, html, get, save, toast, categories, badge, route, image, previewOnly } from './ui.js';
 
 const labels = ['Introductory', 'Intermediate', 'Advanced'];
 const likes = new Set(JSON.parse(get('saved', '[]')));
@@ -75,7 +75,7 @@ const select = (key, label, items, q) =>
   `<label class="select"><select aria-label="${label}" data-key="${key}"><option value="">${label}</option>${options(items, key, q)}</select>${icon('ChevronDown', 14)}</label>`;
 const states = {
   all: 'All figures',
-  live: 'Live WebGPU',
+  get live() { return previewOnly ? 'WebGPU ready' : 'Live WebGPU'; },
   desktop: 'Desktop only',
   ref: 'Reference only',
   missing: 'Unavailable',
@@ -113,8 +113,8 @@ export function gallery(main, rows, q) {
   const advanced = ['feature', 'level', 'dim'].some((k) => q.get(k));
   main.innerHTML = `<section class="wrap library">
  <div class="librarytop"><div><div class="eyebrow">Matplotlib 3.11.2</div><h1>Matplotlib gallery</h1>
- <p>${all.length} figures · Compare renders or try a live plot. <a class="text-btn" href="#native">Visit the native gallery →</a></p></div>
- <a href="#guide/coverage" class="coverage"><strong>${all.filter((r) => r.live).length} <span>/ ${all.length}</span></strong><div><i class="dot"></i> Live in WebGPU ${icon('ArrowUpRight', 15)}</div></a></div>
+ <p>${all.length} figures · ${previewOnly ? 'Compare renders and inspect the source.' : 'Compare renders or try a live plot.'} <a class="text-btn" href="#native">Visit the native gallery →</a></p></div>
+ <a href="#guide/coverage" class="coverage"><strong>${all.filter((r) => r.live).length} <span>/ ${all.length}</span></strong><div><i class="dot"></i> ${states.live} ${icon('ArrowUpRight', 15)}</div></a></div>
  <div class="filters"><label class="search">${icon('Search', 19)}<input id="query" type="search" placeholder="Search examples, functions or tags…" value="${html(q.get('q'))}" aria-label="Search gallery"><kbd>/</kbd></label>
  ${select('category', 'All categories', choices(), q)}
  <button id="filters" class="btn" aria-expanded="${advanced}">${icon('SlidersHorizontal')} Filters</button></div>

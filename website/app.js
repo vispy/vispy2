@@ -14,6 +14,7 @@ import {
   modes,
   route,
   resource,
+  previewOnly,
   notice,
   badge,
   image,
@@ -113,10 +114,10 @@ function home() {
   const featured = rows.filter((r) => r.live && !r.mode).slice(0, 4);
   main.innerHTML = `<section class="intro"><div class="wrap mast">
  <div class="copy">
- <a class="eyebrow release" href="#guide/coverage"><i class="dot"></i> Scientific visualization in Python ${icon('ChevronRight', 14)}</a>
+ <a class="eyebrow release" href="#guide/coverage"><i class="dot"></i> ${previewOnly ? 'Gallery preview · Python disabled' : 'Scientific visualization in Python'} ${icon('ChevronRight', 14)}</a>
  <h1>Python plots.<br><em>GPU speed.</em></h1>
  <p>Run Matplotlib plots on the GPU or build interactive 2D and 3D scenes with VisPy2. Run on your desktop with Vulkan or in your browser with WebGPU.</p>
- <div class="actions"><a class="btn primary" href="#native">Explore gallery ${icon('ArrowRight', 18)}</a><a class="btn" href="#playground">${icon('CodeXml', 19)} Open playground</a></div>
+ <div class="actions"><a class="btn primary" href="#native">Explore gallery ${icon('ArrowRight', 18)}</a><a class="btn" href="#playground">${icon('CodeXml', 19)} ${previewOnly ? 'View Python' : 'Open playground'}</a></div>
  </div>
  <div class="art"><div class="orbit-grid"></div><canvas aria-label="Rotating trefoil knot drawn with a hundred thousand particles. Drag to rotate, scroll to zoom, double-click to reset."></canvas>
  <a class="plotkey" href="#scene/show_trefoil" title="Explore the native Python version of this WebGL illustration"><i></i>Trefoil ↗ <span>100k particles</span></a>

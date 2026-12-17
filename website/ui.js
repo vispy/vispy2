@@ -190,7 +190,7 @@ export const categories = {
 };
 export function status(row) {
   return row.live
-    ? 'Live WebGPU'
+    ? (previewOnly ? 'WebGPU ready' : 'Live WebGPU')
     : row.native
       ? 'Desktop only'
       : row.reference
@@ -226,8 +226,10 @@ export const wait = () => '<span class="spin">' + icon('LoaderCircle') + '</span
 export function notice(title, text) {
   return `<div class="missing">${icon('TriangleAlert', 24)}<strong>${html(title)}</strong><span>${html(text)}</span></div>`;
 }
+export let previewOnly = false;
 export async function resource(url, kind = 'json') {
   const r = await fetch(url);
   if (!r.ok) throw Error('Could not load ' + url + ' (' + r.status + ')');
+  if (r.headers.get('X-VisPy2-Mode') === 'preview') previewOnly = true;
   return r[kind]();
 }

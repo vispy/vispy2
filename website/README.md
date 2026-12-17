@@ -7,6 +7,12 @@ figure. **Edit code** opens a browser-local draft. Only run code you trust.
 Never host this on an origin with user credentials or other sensitive data.
 Python running in a worker still has access to browser APIs.
 
+For a gallery-only host, enforce `worker-src 'none'` with an additional
+Content Security Policy and block the engine entry points at the server.
+Set `X-VisPy2-Mode: preview` on all JSON responses to hide interactive controls
+and leave the source editor available. The header only changes the UI.
+Keep the normal CSP, asset allowlist and access checks on every route.
+
 ## Assemble a local preview
 
 Start in the directory containing the VisPy2, GSP and Datoviz checkouts.

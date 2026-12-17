@@ -12,6 +12,7 @@ import {
   modes,
   wait,
   resource,
+  previewOnly,
   filename,
   notice,
   copy,
@@ -266,7 +267,7 @@ const handlers = {
 };
 async function execute(original = false, index) {
   const s = current;
-  if (!s || s.busy || !s.editor) return;
+  if (previewOnly || !s || s.busy || !s.editor) return;
   if (s.input) {
     s.pending = () => execute(original, index);
     return;
@@ -313,11 +314,13 @@ function switchTab(tab) {
   $('.work').classList.toggle('editing', tab === 'edit');
   $('.viewer').classList.toggle('show-log', tab === 'edit');
   $$('.tabs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
-  const live = ['edit', 'live'].includes(tab);
+  const live = !previewOnly && ['edit', 'live'].includes(tab);
   $('#live-tools').hidden = !live;
   $('.figure-tabs').hidden = !live;
   $('#run').hidden = !live;
-  if (!live) {
+  if (previewOnly && tab === 'edit') {
+    stageMessage('Source preview', 'Python execution is disabled on this host. Copy or download the script to run it locally.');
+  } else if (!live) {
     s.rendered = false;
     compareMode(s.row, tab);
   } else if (tab === 'live') {
@@ -357,7 +360,7 @@ export async function studio(main, { row, rows, group, params, previousGallery }
       : '';
   const tabs = row
     ? [
-        ...(row.live ? [['live', 'Live', 'Zap']] : []),
+        ...(row.live && !previewOnly ? [['live', 'Live', 'Zap']] : []),
         ...(row.native ? [['native', 'VisPy2', 'Box']] : []),
         ['reference', row.collection ? 'Preview' : 'Matplotlib', 'ChartNoAxesCombined'],
         ...(row.native

@@ -23,7 +23,7 @@ python -m build --wheel --outdir ../wheels .
 
 Use a clean output directory when exact artifact identity matters. The checked-in qualification
 harness accepts explicit wheel paths and verifies hashes rather than selecting an arbitrary wheel
-from a directory. Build `gsp-datoviz` as well for the Datoviz combination below. The coordinated first alpha targets both rendering combinations after exact-wheel and manual acceptance.
+from a directory. Build `gsp-datoviz` as well for the Datoviz combination below. The coordinated release targets both rendering combinations. The wheel names here reflect current development versions.
 
 ## Producer-only installation
 
@@ -52,8 +52,9 @@ python -m venv .venv-matplotlib
 .venv-matplotlib/bin/python examples/static_mesh3d.py matplotlib
 ```
 
-This is the intended local equivalent of the future `vispy2[matplotlib]` extra. `Figure.savefig`
-and implicit blocking `Figure.show` require this provider.
+This installs the Matplotlib reference adapter. Use `fig.show(backend="matplotlib")`
+for a Matplotlib window. `fig.savefig("figure.pdf")` uses this adapter by default.
+A plain `fig.show()` opens a Datoviz window and needs the Datoviz adapter below.
 
 PNG, SVG and PDF export do not require a Datoviz runtime. Set `MPLBACKEND=Agg` for headless
 Matplotlib export. Interactive Matplotlib needs a working GUI backend; the local review
@@ -63,7 +64,11 @@ figures can explicitly select
 
 ## Datoviz installation
 
-The first alpha targets a compatible `gsp-datoviz` adapter and `datoviz>=0.4.0rc3,<0.5` runtime. Final Datoviz v0.4, GSP and VisPy2 are planned to release together; candidate artifacts support testing before that shared release. Datoviz RC3 is available on PyPI. Install local adapter and producer wheels together and let the package index supply the runtime:
+Use the matching Datoviz 0.4 development wheel for your platform. Place it in
+the clean wheels directory above. The native window uses Vulkan. To run existing
+pyplot code through the VisPy2 backend, install Matplotlib **3.11.2** alongside
+the native adapter. This version pin applies to the pyplot bridge. Pure VisPy2
+scripts with the Datoviz adapter can omit Matplotlib.
 
 ```console
 python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-datoviz
@@ -72,19 +77,18 @@ python -m venv .venv-datoviz
   ../wheels/gsp_core-1.0.0a1-py3-none-any.whl \
   ../wheels/gsp_datoviz-1.0.0a1-py3-none-any.whl \
   ../wheels/vispy2-2.0.0a1-py3-none-any.whl \
-  "datoviz==0.4.0rc3"
+  ../wheels/datoviz-*.whl "matplotlib==3.11.2"
 
 GSP_DATOVIZ_SOURCE=none \
 .venv-datoviz/bin/python examples/launch_measurements.py --backend datoviz --output measurements.png
 ```
 
-For exact-artifact qualification, download the runtime wheel for your platform, record its SHA256 and supply its path instead of the version requirement. A Vulkan runtime is required. Datoviz output is PNG; Matplotlib also supports SVG and PDF. An installed-wheel acceptance environment must disable source bootstrap and remove `PYTHONPATH`, `DATOVIZ_LIBRARY`, `DVZ_WHEEL_RUNTIME_DIRS` and other native-library overrides that could select another build.
-
-The RC3 command above is a compatibility baseline. Newer features such as explicit native
-Lambert sphere shading and retained panel titles require compatible bindings and capability
-checks; the reviewed RC4 development wheel is not a published final runtime. For RC4
-qualification, install the exact wheel supplied by the engine lane and record its hash rather
-than assuming the RC3 dependency range selects it. No final RC4 pin has been chosen here.
+Use `fig.savefig("scene.png", backend="datoviz")` for native PNG export.
+RC3 satisfies the declared dependency range but lacks some capabilities used
+here, including native Lambert shading and retained panel titles. Record the
+exact runtime wheel hash for qualification. Disable source bootstrap with
+`GSP_DATOVIZ_SOURCE=none` and remove `PYTHONPATH`, `DATOVIZ_LIBRARY` and
+`DVZ_WHEEL_RUNTIME_DIRS` to avoid loading a different build.
 
 For source development, `GSP_DATOVIZ_SOURCE=/absolute/path/to/datoviz` selects a checkout with a compatible native build. This is separate evidence from installed-wheel compatibility. The gallery harness accepts `--datoviz-source` and an expected `--datoviz-source-revision`; it records the imported binding, native library hash and checkout state.
 

@@ -27,9 +27,9 @@ def _run(path: Path, monkeypatch: pytest.MonkeyPatch) -> vp.Figure:
 
 def test_collection() -> None:
     names = [path.name for path in EXAMPLES]
-    assert sum(name.startswith("show_") for name in names) == 6
+    assert sum(name.startswith("show_") for name in names) == 9
     assert sum(name.startswith("learn_") for name in names) == 8
-    assert len(names) == 14
+    assert len(names) == 17
 
 
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda path: path.stem)

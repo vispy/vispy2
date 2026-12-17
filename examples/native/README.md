@@ -16,6 +16,8 @@ For a file instead of a window, replace the last line with
 `plot.savefig("scene.png", backend="datoviz")`. Several 3D scenes use
 per-vertex mesh colors and require this backend. The Matplotlib exporter
 cannot represent every scene. Desktop mouse orbiting is experimental.
+Set `GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV=1` before launching a 3D
+example to try it. Static rendering needs no opt-in.
 The [website](../../website/README.md) runs the same code in a WebGPU canvas,
 omitting the final window call.
 
@@ -33,3 +35,11 @@ omitting the final window call.
 All datasets are generated. The recordings, cells, stars and geology are
 illustrative simulations. Several scenes use fixed lighting baked into colors.
 The 2D showcase backgrounds are filled shapes with finite data bounds.
+
+
+## Four more scenes to explore
+
+- [Genome ribbons](plane/show_genome_ribbons.py) trace relationships between genomic regions.
+- [Rain shadow](plane/show_rain_shadow.py) combines terrain and weather.
+- [Vortex street](plane/show_vortex_street.py) follows alternating vortices in a wake.
+- [Nucleosome](space/show_nucleosome.py) wraps a DNA strand around a protein core.

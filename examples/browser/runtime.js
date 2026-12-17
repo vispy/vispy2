@@ -134,22 +134,43 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
     const rect = canvas.getBoundingClientRect();
     return { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height };
   }
+  // Some browser gestures consume the secondary button. Shift-drag is equivalent.
+  canvas.addEventListener('contextmenu', event => {
+    if (!active) return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
   canvas.addEventListener('pointerdown', event => {
-    if (!active || event.button || !event.isPrimary) return;
+    if (!active || !event.isPrimary || ![0, 2].includes(event.button)) return;
+    const zooming = event.button === 2 || event.shiftKey;
+    if (zooming) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
     canvas.setPointerCapture(event.pointerId);
-    drag = point(event);
-    input({ kind: 'press', ...drag });
+    drag = { anchor: point(event), zooming, lastY: event.clientY, id: event.pointerId };
+    if (!zooming) input({ kind: 'press', ...drag.anchor });
   });
-  canvas.addEventListener('pointermove', event => {
-    if (!drag || !canvas.hasPointerCapture(event.pointerId)) return;
-    drag = point(event);
-    input({ kind: 'move', ...drag });
-  });
+  function move(event) {
+    if (!drag || drag.id !== event.pointerId || !canvas.hasPointerCapture(event.pointerId)) return;
+    if (drag.zooming) {
+      const steps = (drag.lastY - event.clientY) / 18;
+      drag.lastY = event.clientY;
+      if (steps) input({ kind: 'zoom', ...drag.anchor, steps });
+    } else {
+      drag.anchor = point(event);
+      input({ kind: 'move', ...drag.anchor });
+    }
+  }
+  canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', event => {
-    if (drag && event.isPrimary) drag = point(event);
+    if (!drag || drag.id !== event.pointerId) return;
+    if (drag.zooming) move(event);
+    else drag.anchor = point(event);
   });
   canvas.addEventListener('lostpointercapture', event => {
-    if (drag && event.isPrimary) input({ kind: 'release', ...drag });
+    if (!drag || drag.id !== event.pointerId) return;
+    if (!drag.zooming) input({ kind: 'release', ...drag.anchor });
     drag = null;
   });
   canvas.addEventListener('wheel', event => {

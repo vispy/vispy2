@@ -105,7 +105,7 @@ export function preview(root) {
           onFrame() {
             if (canvas !== target || !progress) return;
             finish(true);
-            message.textContent = 'Drag to pan · Scroll to zoom · Double-click to reset';
+            message.textContent = 'Drag to pan · Scroll or Shift-drag to zoom';
           },
         });
       }

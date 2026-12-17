@@ -59,7 +59,7 @@ export async function performancePage(target, compact = false) {
   const host = html(settings.host_label.replace(/^,/, environment.cpu + ','));
   const detail = `${compact ? '<h2>Desktop performance</h2>' : '<h1>Performance</h1>'}
   ${draft ? '<small>Local draft</small>' : ''}
-  <p>Pan and zoom through a million points, or move each point from Python.</p>
+  <p>Pan and zoom through a million points, or move each point from Python. These are early results. We regularly profile rendering, optimize the slowest steps and rerun the benchmarks.</p>
   ${frameCards(data.fps, compact)}
   <div class="runmeta"><small>${host} · ${settings.pixels.join(' × ')} px · Median window FPS</small>
   ${compact ? `<a class="text-btn" href="#performance">All results and methods ${icon('ArrowRight')}</a>` : ''}</div>`;

@@ -179,18 +179,32 @@ export function orbit(canvas, toggle) {
     );
   }
   canvas.onpointerdown = (e) => {
-    if (!e.isPrimary || e.button) return;
+    if (!e.isPrimary || ![0, 2].includes(e.button)) return;
+    const zooming = e.button === 2 || e.shiftKey;
+    if (zooming) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     canvas.setPointerCapture(e.pointerId);
-    drag = { from: point(e), rotation };
+    drag = { from: point(e), rotation, zooming, y: e.clientY, magnification };
   };
   canvas.onpointermove = (e) => {
     if (!drag || !canvas.hasPointerCapture(e.pointerId)) return;
-    rotation = turn(drag.from, point(e), drag.rotation);
+    if (drag.zooming) {
+      magnification = Math.max(
+        0.56,
+        Math.min(2.2, drag.magnification * Math.exp((drag.y - e.clientY) / 190)),
+      );
+    } else rotation = turn(drag.from, point(e), drag.rotation);
     paint(performance.now());
   };
   canvas.onlostpointercapture = () => {
     drag = null;
     resume = performance.now() + 800;
+  };
+  canvas.oncontextmenu = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
   };
   canvas.onwheel = (e) => {
     if (e.ctrlKey || e.metaKey) return;

@@ -943,3 +943,59 @@ progress::-moz-progress-bar {
     margin-top: 16px;
   }
 }
+.native-feature {
+  display: grid;
+  grid-template-columns: 1fr 1.08fr;
+  align-items: center;
+  gap: 4%;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  margin: 24px 0;
+}
+.native-feature img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.native-feature > div {
+  min-width: 0;
+  padding: 24px 7% 24px 0;
+}
+.native-feature h3 {
+  font: 750 clamp(22px, 2.1vw, 32px) / 1.2 var(--display);
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+.native-feature p {
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.native-feature pre.vz-editor {
+  font: clamp(12px, 1vw, 15px) / 1.65 var(--mono);
+  height: auto;
+  padding: 16px 20px;
+  overflow: auto;
+  background: var(--bg);
+  border-radius: 12px;
+}
+@media (max-width: 850px) {
+  .native-feature {
+    display: block;
+  }
+  .native-feature > div {
+    padding: 24px;
+  }
+}
+@media (max-width: 500px) {
+  .native-feature > div {
+    padding: 18px 14px;
+  }
+  .native-feature pre.vz-editor {
+    padding: 14px 10px;
+    font-size: clamp(10px, 3vw, 12px);
+    white-space: pre-wrap;
+  }
+}

@@ -1,3 +1,4 @@
+import { pythonCode } from './editor.js';
 import { preview } from './preview.js';
 import { collection, nativeCard, nativeGallery } from './native.js';
 import { performancePage } from './performance.js';
@@ -120,18 +121,35 @@ function home() {
   const featured = rows.filter((r) => r.live && !r.mode).slice(0, 4);
   main.innerHTML = `<section class="intro"><div class="wrap mast">
  <div class="copy">
- <a class="eyebrow release" href="#guide/coverage"><i class="dot"></i> ${previewOnly ? 'Gallery preview · Python disabled' : 'Scientific visualization in Python'} ${icon('ChevronRight', 14)}</a>
+ <a class="eyebrow release" href="#guide/credits"><i class="dot"></i> ${previewOnly ? 'Gallery preview · Python disabled' : 'Open source · Scientific Python'} ${icon('ChevronRight', 14)}</a>
  <h1>Python plots.<br><em>GPU speed.</em></h1>
- <p>Bring your Matplotlib plots to the GPU. Or build interactive 2D and 3D scenes directly in Python.<br><strong>Vulkan on desktop. WebGPU in your browser.</strong></p>
+ <p>VisPy2 is an open-source Python library for scientific visualization. Accelerate Matplotlib plots or build interactive 2D and 3D scenes.<br><strong>Vulkan on desktop. WebGPU in your browser.</strong></p>
  <div class="actions"><a class="btn primary" href="#native">Explore gallery ${icon('ArrowRight', 18)}</a><a class="btn" href="#playground">${icon('CodeXml', 19)} ${previewOnly ? 'View Python' : 'Open playground'}</a></div>
  </div>
  <div class="art"><div class="orbit-grid"></div><canvas aria-label="Rotating trefoil knot drawn with a hundred thousand particles. Drag to rotate, scroll to zoom, double-click to reset."></canvas>
  <a class="plotkey" href="#scene/show_trefoil" title="Explore the native Python version of this WebGL illustration"><i></i>Custom WebGL art <span>VisPy2 demo ↗</span></a>
- <div class="arttools"><span>Drag to rotate · Scroll to zoom</span><button class="icon-btn" id="motion" aria-label="Pause animation"><span class="pause">${icon('Pause', 15)}</span><span class="play" hidden>${icon('Play', 15)}</span></button></div></div>
+ <div class="arttools"><span>Drag to rotate · Shift-drag to zoom</span><button class="icon-btn" id="motion" aria-label="Pause animation"><span class="pause">${icon('Pause', 15)}</span><span class="play" hidden>${icon('Play', 15)}</span></button></div></div>
  </div></section>
  <section class="wrap highlights"><div class="sectionhead"><div><div class="eyebrow">Native VisPy2</div><h2>From data to scenes</h2></div><a class="text-btn" href="#native">Native gallery ${icon('ArrowRight')}</a></div>
+ ${
+   scenes.some((r) => r.id === 'show_harmonic_sculpture' && r.live)
+     ? `<div class="native-feature">
+ <a href="#scene/show_harmonic_sculpture"><img src="samples/show_harmonic_sculpture.webp" loading="lazy" alt="Spherical harmonics rendered as a ridged surface shaded in teal, indigo and gold"></a>
+ <div><h3>Draw a 3D surface with VisPy2</h3><p>Start with NumPy arrays of vertices, triangles and colors. The native API draws the mesh directly, without Matplotlib.</p>
+ <pre class="vz-editor">${pythonCode(`import vispy2 as vp
+
+plot, ax = vp.subplots(projection="3d")
+ax.mesh(vertices, faces, color=rgba,
+        color_mode="vertex")
+plot.show()`)}</pre>
+ <a class="text-btn" href="#scene/show_harmonic_sculpture">Explore the full example ${icon('ArrowRight', 16)}</a></div></div>`
+     : ''
+ }
  <div class="grid featured-scenes">${scenes
-   .filter((r) => r.live && r.showcase)
+   .filter(
+     (r) =>
+       r.live && r.showcase && !['show_spiral_galaxy', 'show_harmonic_sculpture'].includes(r.id),
+   )
    .slice(0, 4)
    .map(nativeCard)
    .join('')}</div></section>

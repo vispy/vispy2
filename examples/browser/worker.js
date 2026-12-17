@@ -17,15 +17,20 @@ function output(text, isError = false) {
 
 async function boot() {
   postMessage({ status: 'Loading Python…' });
-  const [packages, library, py] = await Promise.all([
-    binary('packages.zip'), binary('libdatoviz.so'),
-    loadPyodide({
+  // Start loading wheels as soon as Python is ready, even on a slow library download.
+  async function python() {
+    const py = await loadPyodide({
       stdout: text => output(text),
       stderr: text => output(text, true),
-    }),
+    });
+    postMessage({ status: 'Loading NumPy and Matplotlib…' });
+    await py.loadPackage(['numpy', 'matplotlib', 'platformdirs', 'requests'], { messageCallback() {} });
+    return py;
+  }
+  const [packages, library, py] = await Promise.all([
+    binary('packages.zip'), binary('libdatoviz.so'),
+    python(),
   ]);
-  postMessage({ status: 'Loading NumPy and Matplotlib…' });
-  await py.loadPackage(['numpy', 'matplotlib', 'platformdirs', 'requests'], { messageCallback() {} });
   postMessage({ status: 'Preparing Datoviz…' });
   py.FS.writeFile('/libdatoviz.so', library);
   py.unpackArchive(packages, 'zip');

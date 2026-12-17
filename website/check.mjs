@@ -31,6 +31,15 @@ async function edit(source) {
 try {
   await go('home');
   await page.waitForSelector('.featured-scenes a');
+  assert.match(await text('.intro'), /open.source/i);
+  assert.match(await text('.native-feature'), /ax.mesh/);
+  assert(
+    await page.locator('.native-feature img').evaluate(async (img) => {
+      img.loading = 'eager';
+      await img.decode();
+      return img.naturalWidth > 0;
+    }),
+  );
   await page.locator('.quickstart').scrollIntoViewIfNeeded();
   assert.equal(await page.locator('.zoom-row').count(), 0);
   await page.waitForSelector('#home-editor [contenteditable=true]');
@@ -112,6 +121,28 @@ try {
   await page.waitForTimeout(500);
   await rendered();
   assert(!start.equals(await canvas.screenshot()), '3D drag did not change the surface');
+  assert(
+    await canvas.evaluate(
+      (c) => !c.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true })),
+    ),
+  );
+  assert(
+    await page.evaluate(() =>
+      document.body.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true })),
+    ),
+  );
+  for (const button of ['right', 'left']) {
+    await page.mouse.move(x, y);
+    const before = await canvas.screenshot();
+    if (button === 'left') await page.keyboard.down('Shift');
+    await page.mouse.down({ button });
+    await page.mouse.move(x, y - 48, { steps: 5 });
+    await page.mouse.up({ button });
+    if (button === 'left') await page.keyboard.up('Shift');
+    await page.waitForTimeout(500);
+    await rendered();
+    assert(!before.equals(await canvas.screenshot()), button + ' drag failed to zoom');
+  }
   await page.mouse.wheel(0, -100);
   await page.waitForTimeout(350);
   assert.equal(

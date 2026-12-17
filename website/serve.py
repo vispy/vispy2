@@ -24,7 +24,7 @@ def assets(site):
         for f in ("command_metadata", "context", "device", "packet", "webgpu")
     )
     names.update("samples/" + mode + ".webp" for mode in ("gsp", "vispy2", "datoviz"))
-    for asset in ("first.webp", "first.bin.gz", "first.bin.br", "first.json"):
+    for asset in ("plotting-workflows.md", "first.webp", "first.bin.gz", "first.bin.br", "first.json"):
         if (site / asset).is_file():
             names.add(asset)
     if (site / "native.json").exists():

@@ -10,10 +10,15 @@ export function preview(root) {
     message = get('.live-row span'),
     bar = get('progress'),
     output = get('#home-output');
-  const editor = createEditor(get('#home-editor'), { value: first.trim(), onRun: run });
-  get('#resetPlot').onclick = () => editor.setValue(first.trim());
-  get('#copyPlot').onclick = () =>
-    copy(get('#starter').textContent + '\n\n' + editor.getValue() + '\n');
+  const setup = 'import vispy2\nvispy2.use_matplotlib_backend()';
+  const original = setup + '\n\n' + first.trim();
+  const editor = createEditor(get('#home-editor'), {
+    value: original,
+    onRun: run,
+    highlightPrefix: setup,
+  });
+  get('#resetPlot').onclick = () => editor.setValue(original);
+  get('#copyPlot').onclick = () => copy(editor.getValue() + '\n');
   let session,
     canvas,
     progress,
@@ -59,7 +64,9 @@ export function preview(root) {
     launch.textContent = 'Cancel';
     exit.hidden = true;
     message.textContent = session ? 'Running…' : 'Starting Python…';
-    const source = editor.getValue();
+    // The browser already chose the backend. Preserve traceback line numbers.
+    const code = editor.getValue();
+    const source = code.startsWith(setup + '\n') ? '\n' + code.slice(setup.length) : code;
     if (!canvas) {
       canvas = document.createElement('canvas');
       canvas.hidden = true;

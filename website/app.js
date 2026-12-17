@@ -1,5 +1,3 @@
-import { pythonCode } from './editor.js';
-
 import { preview } from './preview.js';
 import { collection, nativeCard, nativeGallery } from './native.js';
 import { performancePage } from './performance.js';
@@ -138,11 +136,10 @@ function home() {
    .map(nativeCard)
    .join('')}</div></section>
  <section class="wrap quickstart">
- <div class="quick-title"><h2>Matplotlib on the GPU in two lines</h2><p><a class="installation" href="#guide/installation">Install VisPy2</a>, then add these two lines before importing pyplot to run your plot on the desktop with Vulkan.</p></div>
+ <div class="quick-title"><h2>Matplotlib on the GPU in two lines</h2><p><a class="installation" href="#guide/installation">Install VisPy2</a>, then add the two highlighted lines before importing pyplot. Your desktop uses Vulkan. Try the same plot here in your browser with WebGPU.</p></div>
  <div class="snippet"><div class="toolbar">${icon('CodeXml')} first_plot.py ${button('resetPlot', 'Restore original code', 'RotateCcw')}${button('copyPlot', 'Copy desktop script', 'Copy')}</div>
- <pre id="starter" class="vz-editor"><mark>${pythonCode('import vispy2\nvispy2.use_matplotlib_backend()')}</mark></pre>
  <div id="home-editor" class="vz-editor"></div>
- <small>${previewOnly ? 'Desktop example' : 'Edit the plot below the highlighted lines. Press Shift+Enter to run it with WebGPU.'}</small></div>
+ <small>${previewOnly ? 'Desktop example' : 'Edit the code and press Shift+Enter to run it. The browser handles the two setup lines for you.'}</small></div>
  <div class="plot-demo"><div class="plot-frame"><img src="first.webp" loading="lazy" alt="30,000 points forming a spiral, colored from purple to gold"></div>
  ${previewOnly ? '' : '<div class="live-row"><span role="status">First run loads Python in about 10 seconds.</span><progress class="boot" max="100" value="0" hidden aria-label="Estimated plot progress"></progress><button class="btn small" id="exitPlot" hidden>Exit live</button><button class="btn small" id="livePlot">Go live</button></div>'}</div>
  <pre id="home-output" hidden></pre></section>

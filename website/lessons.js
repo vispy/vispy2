@@ -11,6 +11,7 @@ export const lessons = {
   start: [
     'Getting started',
     `<p>VisPy2 draws Python plots on the GPU. Keep your Matplotlib code and change the backend, or build figures directly with the VisPy2 API. Both work on the desktop, and this site runs them in your browser.</p>
+  <p><a href="#guide/agents">Plot with a coding agent</a> · <a href="#guide/outputs">Compare notebook and export options</a></p>
   <h2>Try it in the browser</h2><p>There is nothing to install. Open the playground, press <kbd>Shift</kbd> + <kbd>Enter</kbd>, then drag inside the axes to pan. Scroll to zoom. Reset view returns to the original limits.</p>
   ${py(`
 import matplotlib.pyplot as plt
@@ -41,6 +42,26 @@ plt.show()
   <p><b>You are building a plotting tool.</b> <a href="#guide/architecture">How it fits together</a> explains what VisPy2, GSP and Datoviz each do.</p>
   <h2>Using the gallery</h2><p>Start with <a href="#gallery?show=live">live figures</a>. Select Compare and drag the divider to see Matplotlib on the left and VisPy2 on the right. Live runs the original example. Edit code opens your own copy.</p>
   <p>Press <kbd>/</kbd> to search. On a figure page, use the arrow keys to browse. <kbd>M</kbd>, <kbd>V</kbd>, <kbd>C</kbd>, <kbd>L</kbd> and <kbd>E</kbd> open the available views. Save a favorite with the heart button.</p>`,
+  ],
+  outputs: [
+    'Notebooks & sharing',
+    `<p>Choose what the reader should be able to do after you share a plot. For a paper, <a href="#guide/export">save a PNG, SVG or PDF</a>. For an editable example today, try the <a href="#playground">browser playground</a>.</p>
+    <div class="output-matrix" tabindex="0" role="region" aria-label="Notebook and export options"><table><thead><tr><th>Output</th><th>Where it runs</th><th>What the reader can do</th><th>Status</th></tr></thead>
+    <tbody>
+    <tr><th>Inline PNG</th><td>Kernel GPU</td><td>View a saved image after the kernel stops</td><td><a href="#guide/interaction">Available for pyplot</a></td></tr>
+    <tr><th>Remote live</th><td>Server GPU</td><td>Move the camera while the server streams images</td><td>Planned</td></tr>
+    <tr><th>Compact HTML</th><td>Browser GPU</td><td>Pan, zoom or orbit without Python</td><td>Planned</td></tr>
+    <tr><th>Full Python bundle</th><td>Browser Python and GPU</td><td>Edit and run the code without a notebook kernel</td><td>Export planned</td></tr>
+    </tbody></table></div>
+    <h2>Record a video</h2><p>Datoviz has built-in MP4 capture. On supported NVIDIA systems, a build with NVENC can encode video on the GPU. A VisPy2 API for recording live interaction and rendering scripted animations is planned.</p>
+    <p>For a responsive desktop window while you work at the prompt, use <a href="#guide/interaction">terminal IPython</a>.</p>`,
+  ],
+  agents: [
+    'Plot with an AI agent',
+    `<p>VisPy2’s examples and API reference are designed for you and your coding agent. Tell it what your data looks like, what you want to see and where the result will run. You can describe the columns and units without sharing private data.</p>
+    <h2>Try this request</h2><blockquote>I have two equal-length NumPy arrays, time_s and voltage_mv. Make a VisPy2 line plot with labeled axes, save a PNG and open a desktop window. Test the export using synthetic data first.</blockquote>
+    <h2>Give your agent the right context</h2><p>Share the <a href="plotting-workflows.md">plain Markdown guide</a>, <a href="api.json">API signatures in JSON</a> and a <a href="#native">similar example</a>. Ask the agent to check your installed version and use public methods. If you have an existing script, point it to the <a href="#guide/matplotlib">Matplotlib backend</a>.</p>
+    <h2>Check the result</h2><p>Verify the axis units, orientation and a few known values. Open the saved file. Ask which interactions the agent actually tested.</p>`,
   ],
   installation: [
     'Installation',
@@ -312,7 +333,7 @@ ax.plot([0, 1, 2], [0, 1, 0])
   ],
   export: [
     'Save & export',
-    `<p>Choose vector output for a paper, or a PNG drawn by the GPU when you want the native rendering.</p>
+    `<p><a href="#guide/outputs">Compare notebook and sharing options</a>. Choose vector output for a paper, or a PNG drawn by the GPU when you want the native rendering.</p>
   <h2>From VisPy2</h2>
   ${py(`
 import vispy2 as vp

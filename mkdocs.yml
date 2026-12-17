@@ -51,23 +51,28 @@ validation:
 
 nav:
   - Home: index.md
-  - Installation: installation.md
-  - First alpha scope: first-release.md
-  - Release readiness: release-readiness.md
-  - User guide: user-guide.md
-  - Public API: api-reference.md
-  - Producer and backends: producer-and-backends.md
-  - Detached Matplotlib semantic import: matplotlib-semantic.md
-  - Native Matplotlib backend: matplotlib-native.md
-  - Native figures in notebooks: matplotlib-native-notebook.md
-  - Matplotlib gallery adaptations: matplotlib-gallery.md
-  - Upstream gallery original-script pilot: upstream-gallery.md
-  - Native Matplotlib backend plan: matplotlib-native-plan.md
-  - Retired bridge migration: matplotlib-bridge.md
-  - Retired pyplot backend migration: matplotlib-backend.md
-  - Gallery: gallery.md
-  - Capability matrix: capability-matrix.md
-  - Interactive project review: review.md
-  - Local review dashboard: review-dashboard.md
-  - Manual pre-release review: manual-pre-release-review.md
-  - Accepted human-review record: M284-human-review.md
+  - Choose a workflow: plotting-workflows.md
+  - Get started:
+    - Installation: installation.md
+    - User guide: user-guide.md
+    - Gallery: gallery.md
+  - Use Matplotlib:
+    - Detached Matplotlib semantic import: matplotlib-semantic.md
+    - Native Matplotlib backend: matplotlib-native.md
+    - Native figures in notebooks: matplotlib-native-notebook.md
+    - Matplotlib gallery adaptations: matplotlib-gallery.md
+  - Look up a capability:
+    - Public API: api-reference.md
+    - Capability matrix: capability-matrix.md
+    - Producer and backends: producer-and-backends.md
+  - Release and development:
+    - First alpha scope: first-release.md
+    - Release readiness: release-readiness.md
+    - Upstream gallery original-script pilot: upstream-gallery.md
+    - Native Matplotlib backend plan: matplotlib-native-plan.md
+    - Retired bridge migration: matplotlib-bridge.md
+    - Retired pyplot backend migration: matplotlib-backend.md
+    - Interactive project review: review.md
+    - Local review dashboard: review-dashboard.md
+    - Manual pre-release review: manual-pre-release-review.md
+    - Accepted human-review record: M284-human-review.md

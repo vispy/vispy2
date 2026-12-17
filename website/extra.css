@@ -36,18 +36,6 @@
   height: calc(100% - 40px);
   background: white;
 }
-#starter mark {
-  display: inline-block;
-  width: 100%;
-  border-left: 2px solid var(--accent);
-  margin-left: -12px;
-  padding: 4px 10px;
-  color: var(--ink);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-}
-#starter mark b {
-  color: var(--accent);
-}
 .snippet small {
   border-top: 1px solid var(--line);
   font-size: 12px;
@@ -739,11 +727,6 @@ progress::-moz-progress-bar {
   margin: 8px 0 16px;
   font-size: 14px;
 }
-#starter.vz-editor {
-  height: auto;
-  overflow: auto;
-  background: transparent;
-}
 .source-view {
   position: absolute;
   inset: 0;
@@ -853,9 +836,9 @@ progress::-moz-progress-bar {
 .quickstart .toolbar #resetPlot {
   margin-left: auto;
 }
-.quickstart #starter {
-  margin: 0;
-  padding: 14px 22px 4px;
+#home-editor .cm-line.setup-line {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 2px 0 var(--accent);
 }
 #home-editor {
   height: auto;
@@ -886,4 +869,77 @@ progress::-moz-progress-bar {
 }
 .live-row span {
   flex: 1;
+}
+
+.docs aside {
+  max-height: calc(100dvh - 60px);
+  overflow: auto;
+}
+.output-matrix {
+  overflow: auto;
+}
+.output-matrix table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.55;
+  text-align: left;
+}
+.output-matrix th,
+.output-matrix td {
+  text-align: left;
+  text-transform: none;
+  min-width: 8rem;
+  border-bottom: 1px solid var(--line);
+  padding: 14px 10px;
+  vertical-align: top;
+}
+.output-matrix thead {
+  background: var(--surface);
+  color: var(--accent);
+}
+.prose blockquote {
+  margin: 20px 0;
+  border-left: 3px solid var(--accent);
+  padding: 14px 20px;
+  background: var(--surface);
+  line-height: 1.7;
+}
+@media (max-width: 600px) {
+  .output-matrix table,
+  .output-matrix tbody,
+  .output-matrix tr,
+  .output-matrix td,
+  .output-matrix th {
+    display: block;
+  }
+  .output-matrix thead {
+    position: absolute;
+    clip-path: inset(100%);
+    height: 1px;
+    overflow: hidden;
+  }
+  .output-matrix tr {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin: 12px 0;
+  }
+  .output-matrix td,
+  .output-matrix th {
+    padding: 3px 0;
+    border: none;
+  }
+  .output-matrix th {
+    font-size: 17px;
+  }
+  .output-matrix td:first-of-type {
+    color: var(--muted);
+  }
+  .output-matrix td:last-of-type {
+    color: var(--accent);
+  }
+  .quickstart .plot-demo {
+    margin-top: 16px;
+  }
 }

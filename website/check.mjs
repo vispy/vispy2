@@ -34,6 +34,12 @@ try {
   await page.locator('.quickstart').scrollIntoViewIfNeeded();
   assert.equal(await page.locator('.zoom-row').count(), 0);
   await page.waitForSelector('#home-editor [contenteditable=true]');
+  assert.equal(await page.locator('#home-editor .setup-line').count(), 2);
+  assert.match(await text('#home-editor .cm-lineNumbers'), /^1\s+2\s+3\s+4/);
+  const columns = await page
+    .locator('#home-editor .cm-line')
+    .evaluateAll((lines) => lines.map((line) => line.getBoundingClientRect().x));
+  assert.equal(new Set(columns).size, 1);
   await page.waitForSelector('.plot-frame img');
   assert(
     !(await page.evaluate(() =>
@@ -194,6 +200,8 @@ try {
     'guide/coverage',
     'guide/api',
     'guide/installation',
+    'guide/agents',
+    'guide/outputs',
     'figure/mplot3d/surface3d_radial/0',
   ]) {
     await go(route);

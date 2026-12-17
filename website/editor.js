@@ -50,6 +50,7 @@ import { highlightTree, tagHighlighter, tags as t } from '@lezer/highlight';
  * @property {string} [value] Initial source code.
  * @property {(value: string) => void} [onChange] Called after user edits
  *   (not after setValue).
+ * @property {string} [highlightPrefix] Emphasize matching setup lines.
  * @property {(value: string) => void} [onRun] Called on Shift-Enter / Mod-Enter.
  */
 
@@ -286,7 +287,7 @@ const currentDark = () => document.documentElement.dataset.theme !== 'light';
  * @param {EditorOptions} [options]
  * @returns {PlaygroundEditor}
  */
-export function createEditor(parent, { value = '', onChange, onRun } = {}) {
+export function createEditor(parent, { value = '', onChange, onRun, highlightPrefix } = {}) {
   const root = document.createElement('div');
   root.className = 'vz-editor';
   parent.appendChild(root);
@@ -338,6 +339,18 @@ export function createEditor(parent, { value = '', onChange, onRun } = {}) {
       if (update.docChanged && onChange) onChange(update.state.doc.toString());
     }),
   ];
+
+  if (highlightPrefix) {
+    const highlight = Decoration.line({ class: 'setup-line' });
+    const lines = highlightPrefix.split('\n');
+    extensions.push(
+      EditorView.decorations.compute(['doc'], ({ doc }) => {
+        if (doc.lines < lines.length || lines.some((line, i) => doc.line(i + 1).text !== line))
+          return Decoration.none;
+        return Decoration.set(lines.map((_, i) => highlight.range(doc.line(i + 1).from)));
+      }),
+    );
+  }
 
   /** @param {string} doc */
   const makeState = (doc) =>

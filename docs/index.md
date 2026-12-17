@@ -1,8 +1,10 @@
 # VisPy2
 
-VisPy2 is the high-level scientific plotting producer for Graphics Server Protocol scenes.
-Figures and axes own semantic plotting state; GSP sessions own backend selection, capabilities,
-native resources, windows, event loops, and displays.
+[Choose a plotting workflow](plotting-workflows.md) for desktop Python, Jupyter, a web browser or a publication. The guide includes an example prompt and implementation checklist for coding agents.
+
+- [Install VisPy2](installation.md) and draw your first figure below.
+- [Keep your Matplotlib code](matplotlib-native.md) and use the GPU backend.
+- [Build native 2D and 3D plots](user-guide.md) or [compare output formats](plotting-workflows.md#notebook-and-export-options).
 
 ```python
 import vispy2 as vp

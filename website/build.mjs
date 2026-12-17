@@ -16,6 +16,15 @@ await build({
 });
 for (const name of ['index.html', 'style.css', 'editor.css', 'extra.css', 'mark.svg'])
   await copyFile(name, out + '/' + name);
+// Keep the agent handout readable without loading the JavaScript application.
+const workflows = await readFile('../docs/plotting-workflows.md', 'utf8');
+await writeFile(
+  out + '/plotting-workflows.md',
+  workflows.replace(
+    /\]\(([a-z0-9-]+\.md)\)/g,
+    '](https://github.com/vispy/vispy2/blob/main/docs/$1)',
+  ),
+);
 for (const font of ['manrope', 'inter', 'jetbrains-mono']) {
   const variable = font !== 'jetbrains-mono';
   const base = 'node_modules/@fontsource' + (variable ? '-variable' : '') + '/' + font;

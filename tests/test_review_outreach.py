@@ -64,7 +64,7 @@ def plan_value(tmp_path: Path) -> dict:
         ],
         "shared_cut": {
             "context": ["import matplotlib.pyplot as plt"],
-            "added": ["import vispy2", "vispy2.use_matplotlib_backend()"],
+            "added": ["import vispy2", "vispy2.enable_matplotlib()"],
             "command": "python plot.py",
             "rerun_label": "Rerun · startup skipped",
             "note": "Rerun, not hot swap.",

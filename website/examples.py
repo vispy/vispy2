@@ -51,6 +51,47 @@ def example(path):
     )
 
 
+def light_preview(source: str) -> str | None:
+    """Restyle only the screen-space backdrop and its labels for static previews."""
+    tree = ast.parse(source)
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
+    if any(
+        key.arg == "blend" and isinstance(key.value, ast.Constant) and key.value.value == "additive"
+        for call in calls
+        for key in call.keywords
+    ):
+        return None
+    changed = False
+    for call in calls:
+        if not isinstance(call.func, ast.Attribute):
+            continue
+        if call.func.attr == "set_facecolor" and call.args:
+            call.args[0] = ast.parse("[255, 255, 255, 255]", mode="eval").body
+            changed = True
+            continue
+        args = {kw.arg: kw for kw in call.keywords}
+        color = args.get("color")
+        space = args.get("coordinate_space")
+        if color is None or not isinstance(color.value, ast.List):
+            continue
+        if (
+            call.func.attr == "mesh"
+            and space
+            and isinstance(space.value, ast.Constant)
+            and space.value.value == "ndc"
+            and "order" in args
+            and ast.literal_eval(args["order"].value) == -1
+        ):
+            values = color.value.elts
+            white = [255, 255, 255, 255]
+            rgba = [white] * len(values) if values and isinstance(values[0], ast.List) else white
+            color.value = ast.parse(repr(rgba), mode="eval").body
+            changed = True
+        elif call.func.attr == "text":
+            color.value = ast.parse("[26, 34, 52, 255]", mode="eval").body
+    return ast.unparse(tree) if changed else None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site", type=Path)
@@ -60,6 +101,8 @@ def main():
     if len(set(r["id"] for r in examples)) != len(examples):
         raise ValueError("Duplicate native example name")
     (args.site / "native.json").write_text(json.dumps(examples))
+    light = {r["id"]: light_preview(r["code"]) for r in examples}
+    (args.site / "light-sources.json").write_text(json.dumps(light))
     (args.site / "api.json").write_text(json.dumps(list(api())))
 
 

@@ -30,7 +30,7 @@ plt.show()
   <h2>Open a desktop window</h2><p>On the desktop, add two lines before you import pyplot. The same script then opens a native Vulkan window.</p>
   ${py(`
 import vispy2
-vispy2.use_matplotlib_backend()
+vispy2.enable_matplotlib()
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -58,7 +58,7 @@ plt.show()
     <div class="output-matrix" tabindex="0" role="region" aria-label="Notebook and export options"><table><thead><tr><th>Output</th><th>Where it runs</th><th>What the reader can do</th><th>Status</th></tr></thead>
     <tbody>
     <tr><th>Inline PNG</th><td>Kernel host</td><td>View a saved image after the kernel stops</td><td><a href="#guide/interaction">Available for pyplot</a></td></tr>
-    <tr><th>Remote live</th><td>Kernel host</td><td>Rotate and zoom while the kernel sends PNG frames</td><td>Widget prototype</td></tr>
+    <tr><th>Remote live</th><td>Kernel host</td><td>Pan and zoom with PNG or optional H.264 during motion</td><td>Experimental native widget</td></tr>
     <tr><th>Compact HTML</th><td>Browser</td><td>Pan, zoom or orbit without Python</td><td>Two demo scenes</td></tr>
     <tr><th>Full Python bundle</th><td>Browser Python and GPU</td><td>Edit and run the code without a notebook kernel</td><td>Prototype</td></tr>
     <tr><th>PNG, SVG or PDF</th><td>Desktop or server</td><td>Read or print a snapshot</td><td><a href="#guide/export">Available</a></td></tr>
@@ -122,15 +122,15 @@ axes.fit_data()
 `)}
   <p><a href="#playground?example=gsp">GSP</a> accepts a scene in <code>plot</code>. Both GSP and VisPy2 also accept lists of outputs.</p>
   <p><a href="#playground?example=datoviz">Datoviz</a> accepts a single raw figure in <code>plot</code> and the owning <code>scene</code>. Leave an optional <code>router</code> for input. The host manages their lifetimes.</p>
-  <h2>Interaction and diagnostics</h2><p>In 2D, drag to pan. Right-drag horizontally to zoom along x, vertically to zoom along y, or diagonally to change both. In 3D, drag to orbit and right-drag to pan. Scroll to zoom and double-click to reset. If a browser extension uses right-drag, hold Shift and drag with the left button. Polar and other specialized plots may be static. Hover over the frame timing to inspect Python, encoding and GPU submission times. These figures describe individual frames, not sustained FPS. See <a href="#performance">performance</a> for how to read timings.</p>`,
+  <h2>Interaction and diagnostics</h2><p>In 2D, drag to pan. Right-drag horizontally to zoom along x, vertically to zoom along y, or diagonally to change both. In 3D, drag to orbit and right-drag to pan. Scroll to zoom and double-click to reset. Embedded plots allow up to 10× zoom in or out in 2D and 5× in 3D. If a browser extension uses right-drag, hold Shift and drag with the left button. Polar and other specialized plots may be static. Hover over the frame timing to inspect Python, encoding and GPU submission times. These figures describe individual frames, not sustained FPS. See <a href="#performance">performance</a> for how to read timings.</p>`,
   ],
   matplotlib: [
     'Matplotlib scripts',
     `<p>Keep using pyplot to set up your figure, axes and styles. When you call <code>show()</code>, the VisPy2 backend converts the figure into a GPU scene.</p>
-  <h2>Select the backend first</h2><p>Call <code>use_matplotlib_backend()</code> before importing pyplot or creating a figure. A late call raises an error instead of closing figures you already have.</p>
+  <h2>Select the backend first</h2><p>Call <code>enable_matplotlib()</code> before importing pyplot or creating a figure. A late call raises an error instead of closing figures you already have.</p>
   ${py(`
 import vispy2
-vispy2.use_matplotlib_backend()
+vispy2.enable_matplotlib()
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -151,7 +151,7 @@ plt.show()
   <h2>Change data in a script</h2><p>Edit the artists, then let the window process events with <code>plt.pause()</code>. This works when the number of points and the figure structure stay the same.</p>
   ${py(`
 import vispy2
-vispy2.use_matplotlib_backend()
+vispy2.enable_matplotlib()
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -244,7 +244,7 @@ fig.show()
   <h2>Start from Matplotlib</h2><p>Figures made with <code>projection="3d"</code> use the same two-line setup.</p>
   ${py(`
 import vispy2
-vispy2.use_matplotlib_backend()
+vispy2.enable_matplotlib()
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -306,7 +306,7 @@ fig.savefig("view.png", backend="datoviz")
   <h2>Live plots in IPython</h2><p>Enable the prompt hook once, right after choosing the backend.</p>
   ${py(`
 import vispy2
-vispy2.use_matplotlib_backend()
+vispy2.enable_matplotlib()
 vispy2.enable_ipython()
 
 import matplotlib.pyplot as plt
@@ -336,7 +336,7 @@ with vp.open_session("datoviz") as session:
     fig.update_point(session, replace(points, positions=moved))
     session.run()
 `)}
-  <h2>Jupyter notebooks</h2><p>Notebooks show static PNG images drawn by the GPU. Select the inline backend before creating figures.</p>
+  <h2>Jupyter notebooks</h2><p>The Matplotlib inline backend displays GPU-rendered PNG images. Select the inline backend before creating figures.</p>
   ${py(`
 import matplotlib
 matplotlib.use("module://vispy2.mpl_native_inline")
@@ -346,7 +346,7 @@ import matplotlib.pyplot as plt
 fig, ax = plt.subplots()
 ax.plot([0, 1, 2], [0, 1, 0])
 `)}
-  <p>Interactive notebook figures are not available. The <a href="${docs}matplotlib-native-notebook.md">notebook guide</a> covers image resolution and display rules.</p>`,
+  <p>For a native VisPy2 figure, try the <a href="#guide/notebooks">interactive notebook widget</a>. The <a href="${docs}matplotlib-native-notebook.md">notebook guide</a> covers image resolution and display rules.</p>`,
   ],
   export: [
     'Save & export',
@@ -369,7 +369,7 @@ fig.savefig("figure-gpu.png", backend="datoviz")
 from pathlib import Path
 
 import vispy2
-vispy2.use_matplotlib_backend()
+vispy2.enable_matplotlib()
 
 import matplotlib.pyplot as plt
 
@@ -450,6 +450,23 @@ fig.savefig("response.svg")
 plt.close(fig)
 `)}
     <p>For a sharper inline image, set <code>device_scale=2</code> before creating the figure. Doubling each dimension gives four times as many pixels to render and transfer. Return to <code>close_figures=True</code> for independent plots in each cell.</p>
+    <h2>Explore a native figure in Jupyter</h2>
+    <p>Install the notebook extra in the kernel environment. Run this cell and drag to pan, scroll to zoom or double-click to reset. The kernel renders with Vulkan. The browser only needs to display images.</p>
+    ${py(`
+import numpy as np
+import vispy2 as vp
+
+fig, ax = vp.subplots()
+x = np.linspace(0, 20, 2000)
+ax.plot(x, np.sin(x))
+ax.fit_data()
+fig.show()
+`)}
+    <p>The notebook saves a PNG of the initial view. Without widget support, you still get the static image. Close the widget when you’re done to release the GPU session.</p>
+    <h2>Use video while dragging</h2><p>With the video extra, replace the last line with the following two lines. The kernel encodes H.264 during motion. The view switches back to lossless PNG at rest or if the browser cannot decode video.</p>
+    ${py(`from vispy2.notebook import view
+view(fig, video=True)`)}
+    <p>The widget is experimental. See the <a href="${docs}notebook-widget.md">setup and troubleshooting guide</a> for 3D controls, encoder support and browser requirements.</p>
     <h2>Which kind of interaction do you need?</h2><p>For an editable prompt and a separate desktop window, follow <a href="#guide/interaction">terminal IPython</a>. For a plot that responds to dragging directly in your browser, open the <a href="#playground">playground</a>. Its Python process runs in the tab and has no access to your notebook variables. The inline backend produces still images.</p>`,
   ],
   accuracy: [
@@ -459,7 +476,7 @@ plt.close(fig)
     ${py(`
 from pathlib import Path
 import vispy2
-vispy2.use_matplotlib_backend()
+vispy2.enable_matplotlib()
 import matplotlib.pyplot as plt
 
 fig, ax = plt.subplots(figsize=(6, 4), dpi=100)
@@ -500,7 +517,7 @@ with gsp.open_session("matplotlib", require={"output.file"}) as session:
   troubleshooting: [
     'Troubleshooting',
     `<p>Start with the error message. VisPy2 names unsupported features and missing packages.</p>
-  <h2>The backend must be selected first</h2><p>Move <code>vispy2.use_matplotlib_backend()</code> above every pyplot import, including imports made by other libraries. In IPython, restart the session if pyplot is already loaded.</p>
+  <h2>The backend must be selected first</h2><p>Move <code>vispy2.enable_matplotlib()</code> above every pyplot import, including imports made by other libraries. In IPython, restart the session if pyplot is already loaded.</p>
   <h2>The Datoviz backend is unavailable</h2><p>Run the probe from <a href="#guide/installation">Installation</a> and read its diagnostics. Check your Vulkan driver, and install all local wheels together so their versions match. Remove old <code>PYTHONPATH</code> or <code>DATOVIZ_LIBRARY</code> settings that could select another build.</p>
   <h2>My VisPy2 data is out of view</h2><p>Call <code>ax.fit_data()</code> after adding 2D data, or <code>ax.fit_camera()</code> in 3D. Limits do not follow data added later.</p>
   <h2>My Matplotlib figure is refused</h2><p>The error identifies the artist or setting. Look for a related <a href="#gallery">gallery figure</a> that works, and remove one feature at a time. Choose an ordinary Matplotlib backend if you need that feature unchanged.</p>
@@ -508,7 +525,7 @@ with gsp.open_session("matplotlib", require={"output.file"}) as session:
   <h2>The window stops responding</h2><p>A non-blocking window needs regular calls to <code>plt.pause()</code> or <code>fig.canvas.flush_events()</code>. The IPython hook runs only while the prompt is idle.</p>
   <h2>IPython reports another GUI hook</h2><p>Run <code>%gui</code> with no argument, then call <code>vispy2.enable_ipython()</code> again. The hook needs terminal IPython. It does not support Jupyter or the plain Python prompt.</p>
   <h2>The 3D window does not rotate</h2><p>Desktop 3D mouse navigation is opt-in. See <a href="#guide/native3d">Native 3D</a>.</p>
-  <h2>I see a dense line warning</h2><p>Very dense lines can use a lighter drawing mode. Try <code>use_matplotlib_backend(line_rendering="auto")</code>. See <a href="#performance">performance</a> and the <a href="${docs}matplotlib-native.md#dense-lines-and-opt-in-representations">dense line reference</a> for the tradeoffs.</p>
+  <h2>I see a dense line warning</h2><p>Very dense lines can use a lighter drawing mode. Try <code>enable_matplotlib(line_rendering="auto")</code>. See <a href="#performance">performance</a> and the <a href="${docs}matplotlib-native.md#dense-lines-and-opt-in-representations">dense line reference</a> for the tradeoffs.</p>
   <h2>The playground does not draw</h2><p>Update your browser, enable GPU acceleration and use localhost or HTTPS. Read the console below the plot. If a script never ends, press Stop and run again.</p>
   <p>If you are still stuck, <a href="https://github.com/vispy/vispy2/issues">open an issue</a> with a short script, the full error and the probe output.</p>`,
   ],

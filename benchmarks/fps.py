@@ -94,7 +94,7 @@ def measure(name, backend, frames):
     if backend == "native":
         import vispy2
 
-        vispy2.use_matplotlib_backend()
+        vispy2.enable_matplotlib()
         if name == "navigation":
             from vispy2 import mpl_native
 

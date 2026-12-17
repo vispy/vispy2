@@ -8,7 +8,7 @@ class DenseLinePerformanceWarning(UserWarning):
     """Dense native lines may benefit from another rendering representation."""
 
 
-def use_matplotlib_backend(
+def enable_matplotlib(
     *,
     line_rendering: Literal["stroked", "auto", "envelope"] = "stroked",
     warn_dense_lines: bool = True,

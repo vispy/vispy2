@@ -1,7 +1,7 @@
 """High-level scientific plotting producer for GSP."""
 
 from ._ipython import disable_ipython, enable_ipython
-from ._matplotlib import DenseLinePerformanceWarning, use_matplotlib_backend
+from ._matplotlib import DenseLinePerformanceWarning, enable_matplotlib
 from .emission_features import EMISSION_FEATURES, EmissionFeature
 from .protocol import (
     Axes,
@@ -30,7 +30,7 @@ __version__ = "2.0.0a1"
 
 __all__ = [
     "__version__",
-    "use_matplotlib_backend",
+    "enable_matplotlib",
     "enable_ipython",
     "disable_ipython",
     "DenseLinePerformanceWarning",

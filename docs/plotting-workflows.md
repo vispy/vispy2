@@ -16,13 +16,13 @@ Choose a workflow by what you want to do with the plot. Try it in the browser pl
 | Output | Where rendering happens | Interaction | Running kernel | Availability |
 | --- | --- | --- | --- | --- |
 | Inline PNG | Kernel host GPU | Static | Only to regenerate | Available for pyplot |
-| Remote live | Kernel host sends PNG frames | Rotate and zoom | Yes | Widget prototype |
+| [Native widget](notebook-widget.md) | Kernel GPU sends PNG or optional H.264 during motion | Pan and zoom in 2D, experimental orbit in 3D | Yes | Experimental notebook extra |
 | Compact HTML | Browser replay without Python | Selected camera controls | No | Two demo scenes |
 | Full Python bundle | Browser Python and GPU | Edit and run | No | Export prototype. The website already runs Python. |
 | PNG, SVG or PDF | Desktop or server | Static | No | Available |
 | MP4 | Recording host | Playback | No | Scripted prototype |
 
-Only available options have public VisPy2 APIs. Do not generate calls to prototype features. For a saved notebook, check that outputs remain visible with the kernel stopped. For a live session, verify Vulkan on the kernel host.
+For a native figure in Jupyter with the notebook extra, use `fig.show()`. Without widget support, the default is a PNG. For video during interaction use `from vispy2.notebook import view` and `view(fig, video=True)` with the video extra. Do not generate calls to prototype features. For a saved notebook, check that outputs remain visible with the kernel stopped. For a live session, verify Vulkan on the kernel host.
 
 Datoviz has built-in MP4 capture and an optional NVIDIA NVENC hardware encoder on supported systems. Check whether your Datoviz build and GPU support NVENC before choosing it. Live recording and scripted MP4 export through a high-level VisPy2 API are planned. Use only the export methods listed in the [public API](api-reference.md).
 
@@ -52,6 +52,6 @@ fig.show()
 ### Implementation checklist
 
 1. Check the installed version, available adapters and [capability matrix](capability-matrix.md). Use the [public API](api-reference.md) for signatures. Check a matching [example](gallery.md) before writing code.
-2. Keep the two workflows distinct. Use `import vispy2` and `vispy2.use_matplotlib_backend()` before pyplot for desktop Matplotlib. Use `vp.subplots()` directly for native VisPy2. In the website playground use the selected template.
+2. Keep the two workflows distinct. Use `import vispy2` and `vispy2.enable_matplotlib()` before pyplot for desktop Matplotlib. Use `vp.subplots()` directly for native VisPy2. In the website playground use the selected template.
 3. For file-only runs omit the blocking `fig.show()`. Native VisPy2 `fig.savefig("trace.png")` uses Matplotlib by default. Choose `backend="datoviz"` for a GPU PNG. In a notebook select the inline backend before pyplot.
 4. Verify dimensions, units, axis orientation and a few known values. Check the actual exported file and disclose untested interactions. If a capability is unavailable, state the limitation and offer a supported route.

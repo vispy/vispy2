@@ -92,7 +92,7 @@ export async function performancePage(target, compact = false) {
  <h2>What changed?</h2>
  <p>The first two series use identical Matplotlib plotting calls and update axis limits through pyplot. VisPy2 recompiles the figure on this path and can be slower. To select the native renderer, insert these two lines before importing pyplot.</p>
  <pre>import vispy2
-vispy2.use_matplotlib_backend()</pre>
+vispy2.enable_matplotlib()</pre>
  <p>The third series measures a different operation. A GSP session updates the camera ranges on the existing scene. This isolates retained navigation from Python edits. The harness drives the view directly, so it excludes mouse handling.</p>
  <h2>How to read the chart</h2>
  <p>Each run uses one frame at a time. Throughput counts completed updates per second over the whole measured loop, including checks of the requested view. It is independent of monitor refresh. Frame timings exclude those checks.</p>

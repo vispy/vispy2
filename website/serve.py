@@ -14,7 +14,7 @@ from urllib.parse import unquote, urlsplit
 def assets(site):
     names = set(
         (
-            "index.html app.js style.css mark.svg editor.css manrope.woff2 "
+            "index.html app.js style.css mark.svg favicon.svg editor.css manrope.woff2 "
             "inter.woff2 jetbrains-mono.woff2 LICENSE-matplotlib.txt notices.txt catalog.json live.json native.json api.json performance.json benchmarks.zip extra.css "
             "engine/index.html engine/style.css engine/editor.js engine/worker.js engine/runtime.js engine/motion.js "
             "engine/libdatoviz.so engine/packages.zip engine/templates.json "
@@ -30,6 +30,7 @@ def assets(site):
     for asset in (
         "plotting-workflows.md",
         "first.webp",
+        "first-light.webp",
         "first.bin.gz",
         "first.bin.br",
         "first.json",
@@ -41,6 +42,11 @@ def assets(site):
             "samples/" + item["id"] + ".webp"
             for item in json.loads((site / "native.json").read_text())
         )
+    names.update(
+        name.removesuffix(".webp") + "-light.webp"
+        for name in list(names)
+        if name.startswith("samples/") and name.endswith(".webp")
+    )
     db = json.loads((site / "catalog.json").read_text())
     for key in db["scripts"]:
         names.add("scripts/" + key.replace("/", "--") + ".py")

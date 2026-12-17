@@ -4,7 +4,7 @@ Enable the bounded native backend before importing pyplot:
 
 ```python
 import vispy2
-vispy2.use_matplotlib_backend()
+vispy2.enable_matplotlib()
 
 import matplotlib.pyplot as plt
 
@@ -48,7 +48,7 @@ responsive while the prompt waits for input:
 
 ```python
 import vispy2
-vispy2.use_matplotlib_backend()
+vispy2.enable_matplotlib()
 vispy2.enable_ipython()
 
 import numpy as np
@@ -420,7 +420,7 @@ For eligible dense signals, select before importing pyplot:
 
 ```python
 import vispy2
-vispy2.use_matplotlib_backend(line_rendering="envelope")
+vispy2.enable_matplotlib(line_rendering="envelope")
 import matplotlib.pyplot as plt
 ```
 
@@ -444,7 +444,7 @@ latency predictions. Width is fixed at publication, using the panel allocation
 (or a consumed plot layout); resizing does not recompute the density policy.
 
 ```python
-vispy2.use_matplotlib_backend(
+vispy2.enable_matplotlib(
     dense_line_min_samples=200_000,
     dense_line_samples_per_pixel=150,
     warn_dense_lines=False,  # Optional suppression; ordinary warnings filters also work.

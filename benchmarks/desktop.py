@@ -90,7 +90,7 @@ def run_case(case: Case, output: Path) -> dict[str, Any]:
     if case.backend == "native":
         import vispy2
 
-        vispy2.use_matplotlib_backend(line_rendering=case.line_rendering)  # type: ignore[arg-type]
+        vispy2.enable_matplotlib(line_rendering=case.line_rendering)  # type: ignore[arg-type]
         if path == "resident":
             from vispy2 import mpl_native
 

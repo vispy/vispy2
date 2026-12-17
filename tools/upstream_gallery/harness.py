@@ -346,7 +346,7 @@ def run(spec: dict[str, Any]) -> dict[str, Any]:
     else:
         import vispy2
 
-        vispy2.use_matplotlib_backend()
+        vispy2.enable_matplotlib()
     import matplotlib.pyplot as plt
     from matplotlib._pylab_helpers import Gcf
 

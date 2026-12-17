@@ -39,9 +39,9 @@ Opens an explicit caller-owned GSP session. `require` is the set of capabilities
 available. `adaptation` is the set of adaptations the caller accepts. Use the returned object as a
 context manager.
 
-### `use_matplotlib_backend`
+### `enable_matplotlib`
 
-`use_matplotlib_backend() -> None`
+`enable_matplotlib() -> None`
 
 Selects `module://vispy2.mpl_native` before importing pyplot or creating Matplotlib
 figures. Importing VisPy2 stays lazy; calling this helper imports Matplotlib but opens

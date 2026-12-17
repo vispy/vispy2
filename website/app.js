@@ -11,6 +11,7 @@ import {
   get,
   save,
   theme,
+  poster,
   brand,
   button,
   modes,
@@ -58,6 +59,8 @@ function header() {
     const t = theme() === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = t;
     save('theme', t);
+    for (const img of $$('img[data-dark]')) img.src = img.dataset[t];
+    window.dispatchEvent(new Event('vispy-theme'));
     $('#theme').innerHTML = icon(t === 'light' ? 'Moon' : 'Sun');
   };
   $('#quick').onclick = quick;
@@ -134,7 +137,7 @@ function home() {
  ${
    scenes.some((r) => r.id === 'show_harmonic_sculpture' && r.live)
      ? `<div class="native-feature">
- <a href="#scene/show_harmonic_sculpture"><img src="samples/show_harmonic_sculpture.webp" loading="lazy" alt="Spherical harmonics rendered as a ridged surface shaded in teal, indigo and gold"></a>
+ <a href="#scene/show_harmonic_sculpture"><img ${poster('samples/show_harmonic_sculpture.webp')} loading="lazy" alt="Spherical harmonics rendered as a ridged surface shaded in teal, indigo and gold"></a>
  <div><h3>Draw a 3D surface with VisPy2</h3><p>Start with NumPy arrays of vertices, triangles and colors. The native API draws the mesh directly, without Matplotlib.</p>
  <pre class="vz-editor">${pythonCode(`import vispy2 as vp
 
@@ -158,14 +161,14 @@ plot.show()`)}</pre>
  <div class="snippet"><div class="toolbar">${icon('CodeXml')} first_plot.py ${button('resetPlot', 'Restore original code', 'RotateCcw')}${button('copyPlot', 'Copy desktop script', 'Copy')}</div>
  <div id="home-editor" class="vz-editor"></div>
  <small>${previewOnly ? 'Desktop example' : 'Edit the code and press Shift+Enter to run it. The browser handles the two setup lines for you.'}</small></div>
- <div class="plot-demo"><div class="plot-frame"><img src="first.webp" loading="lazy" alt="30,000 points forming a spiral, colored from purple to gold"></div>
+ <div class="plot-demo"><div class="plot-frame"><img ${poster('first.webp')} loading="lazy" alt="30,000 points forming a spiral, colored from purple to gold"></div>
  ${previewOnly ? '' : '<div class="live-row"><span role="status">First run loads Python in about 10 seconds.</span><progress class="boot" max="100" value="0" hidden aria-label="Estimated plot progress"></progress><button class="btn small" id="exitPlot" hidden>Exit live</button><button class="btn small" id="livePlot">Go live</button></div>'}</div>
  <pre id="home-output" hidden></pre></section>
  <section id="speed" class="wrap"></section>
- <section class="wrap mechanism"><div><h2>How it works</h2><p>VisPy2 turns your Python plot into a scene described by GSP, the Graphics Server Protocol.</p><p>Datoviz renders interactive plots on the desktop with Vulkan and in the browser with WebAssembly and WebGPU. For publication, the Matplotlib renderer can save supported scenes as SVG, PDF or PNG.</p><a class="text-btn" href="#guide/vispy2">Explore the native API ${icon('ArrowRight')}</a></div>
+ <section class="wrap mechanism"><div><h2>How it works</h2><p>VisPy2 turns your Python plot into a scene described by <a class="spec-link" href="https://github.com/vispy/gsp/blob/main/SPEC_INDEX.md">GSP, the Graphics Server Protocol</a>.</p><p>Datoviz renders interactive plots on the desktop with Vulkan and in the browser with WebAssembly and WebGPU. For publication, the Matplotlib renderer can save supported scenes as SVG, PDF or PNG.</p><a class="text-btn" href="#guide/vispy2">Explore the native API ${icon('ArrowRight')}</a></div>
  <div class="pipeline"><div><a href="#gallery">Matplotlib</a><a href="#native">Native Python</a></div><span>↓</span><a href="#guide/api"><b>VisPy2</b> Python plotting</a><span>↓</span><a href="https://github.com/vispy/gsp/blob/main/SPEC_INDEX.md"><b>GSP</b> Read the specification</a><span>↙　　↘</span><div><a href="https://datoviz.org/"><b>Datoviz</b>Vulkan · WebGPU</a><a href="#guide/installation"><b>Matplotlib</b>SVG · PDF · PNG</a></div></div></section>
  <section class="wrap highlights"><div class="sectionhead"><div><div class="eyebrow">Matplotlib gallery</div><h2>Familiar plots on the GPU</h2></div><a class="text-btn" href="#gallery?show=live">All live examples ${icon('ArrowRight')}</a></div>
- <div class="gallery-progress"><p>We tested ${scripts} plotting examples from the Matplotlib 3.11.2 gallery. They produce ${total} figures. We count each figure separately and will keep working toward 100% coverage over the coming months.</p>
+ <div class="gallery-progress"><p>We tested ${scripts} Matplotlib 3.11.2 examples with two extra lines. We’re working to support more of their ${total} figures.</p>
  <a href="#guide/coverage">${[
    ['Desktop · Vulkan', desktop],
    ['Browser · WebGPU', browser],

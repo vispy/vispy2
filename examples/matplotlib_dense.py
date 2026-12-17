@@ -33,7 +33,7 @@ def run(
     if backend == "datoviz":
         import vispy2
 
-        vispy2.use_matplotlib_backend(line_rendering=line_rendering)
+        vispy2.enable_matplotlib(line_rendering=line_rendering)
     else:
         import matplotlib
 

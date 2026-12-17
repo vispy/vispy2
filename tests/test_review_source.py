@@ -130,9 +130,7 @@ def test_semantic_review_uses_detached_api_without_hybrid_machinery():
 def test_native_pyplot_review_uses_real_one_line_selection_and_standard_reference():
     scripts = user_scripts(get_case("mpl-native"))
     native = scripts["datoviz"]
-    assert native.index("vispy2.use_matplotlib_backend()") < native.index(
-        "import matplotlib.pyplot"
-    )
+    assert native.index("vispy2.enable_matplotlib()") < native.index("import matplotlib.pyplot")
     assert "plt.show()" in native
     assert "compile_figure" not in native
     assert "gsp.open_session" not in native
@@ -148,6 +146,6 @@ def test_retired_hybrid_cases_are_not_catalogued_or_launchable():
 
 def test_dense_opt_in_script_matches_the_launched_policy():
     scripts = user_scripts(get_case("mpl-dense"))
-    assert 'use_matplotlib_backend(line_rendering="envelope")' in scripts["datoviz"]
-    assert "use_matplotlib_backend" not in scripts["matplotlib"]
+    assert 'enable_matplotlib(line_rendering="envelope")' in scripts["datoviz"]
+    assert "enable_matplotlib" not in scripts["matplotlib"]
     assert "200_000" in scripts["datoviz"] or "200000" in scripts["datoviz"]

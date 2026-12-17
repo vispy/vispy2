@@ -255,9 +255,9 @@ def _script(case: Case, backend: str) -> str:
         dependencies = source.dependencies(body)
         selection = (
             (
-                'import vispy2\nvispy2.use_matplotlib_backend(line_rendering="envelope")\n'
+                'import vispy2\nvispy2.enable_matplotlib(line_rendering="envelope")\n'
                 if case.id == "mpl-dense"
-                else "import vispy2\nvispy2.use_matplotlib_backend()\n"
+                else "import vispy2\nvispy2.enable_matplotlib()\n"
             )
             if backend == "datoviz"
             else "import matplotlib\nmatplotlib.use('QtAgg')\n"

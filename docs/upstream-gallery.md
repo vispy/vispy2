@@ -69,7 +69,7 @@ The rules are applied mechanically. Native pass status is not a criterion.
 child process under its own temporary directory:
 
 - **Agg reference.** Each captured figure is saved with `savefig`.
-- **Native candidate.** The backend is set with `vispy2.use_matplotlib_backend()`.
+- **Native candidate.** The backend is set with `vispy2.enable_matplotlib()`.
   Each figure is read back with `FigureCanvasNative.capture_png_bytes()`, which
   returns a completed offscreen frame from the `gsp_datoviz` session. This is
   recorded as `capture_method: gsp_session_capture` together with the session type.

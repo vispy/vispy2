@@ -221,7 +221,7 @@ def authored_updates(figure, canvas, session, renderer):
 def run(args):
     import vispy2
 
-    vispy2.use_matplotlib_backend(line_rendering=args.line_rendering)
+    vispy2.enable_matplotlib(line_rendering=args.line_rendering)
     import matplotlib.pyplot as plt
     import numpy as np
 

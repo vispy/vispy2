@@ -1,7 +1,7 @@
 import { plotProgress } from './progress.js';
-import { first } from './first.mjs';
+import { firstPlot } from './first.mjs';
 import { createEditor } from './editor.js';
-import { copy } from './ui.js';
+import { copy, theme } from './ui.js';
 
 export function preview(root) {
   const get = (selector) => root.querySelector(selector);
@@ -10,8 +10,9 @@ export function preview(root) {
     message = get('.live-row span'),
     bar = get('progress'),
     output = get('#home-output');
-  const setup = 'import vispy2\nvispy2.use_matplotlib_backend()';
-  const original = setup + '\n\n' + first.trim();
+  const setup = 'import vispy2\nvispy2.enable_matplotlib()';
+  const example = () => setup + '\n\n' + firstPlot(theme() === 'light').trim();
+  let original = example();
   const editor = createEditor(get('#home-editor'), {
     value: original,
     onRun: run,
@@ -24,6 +25,12 @@ export function preview(root) {
       }).catch(() => {});
     },
   });
+  function changeTheme() {
+    const unchanged = editor.getValue() === original;
+    original = example();
+    if (unchanged) editor.setValue(original);
+  }
+  window.addEventListener('vispy-theme', changeTheme);
   get('#resetPlot').onclick = () => editor.setValue(original);
   get('#copyPlot').onclick = () => copy(editor.getValue() + '\n');
   let preparing = false,
@@ -127,6 +134,7 @@ export function preview(root) {
     }
   }
   return () => {
+    window.removeEventListener('vispy-theme', changeTheme);
     closed = true;
     progress?.stop();
     release();

@@ -214,9 +214,14 @@ export const thumb = (r) =>
       : r.reference
         ? 'thumbs/' + r.reference + '.webp'
         : null;
+export function poster(src, themed = true) {
+  if (!themed) return `src="${src}"`;
+  const light = src.replace(/\.webp$/, '-light.webp');
+  return `src="${theme() === 'light' ? light : src}" data-light="${light}" data-dark="${src}"`;
+}
 export function image(r) {
   return thumb(r)
-    ? `<img loading="lazy" src="${thumb(r)}" alt="${html(r.title)}">`
+    ? `<img loading="lazy" ${poster(thumb(r), r.lightPoster === true)} alt="${html(r.title)}">`
     : `<div class="missing">${icon('Eye', 24)}<span>No verified preview</span></div>`;
 }
 export function badge(r) {

@@ -1,6 +1,6 @@
 # Desktop benchmarks
 
-These benchmarks compare ordinary Matplotlib (`QtAgg`) with `vispy2.use_matplotlib_backend()` on the same seeded pyplot figure and the same scripted zoom. They report the latency of each **completed** frame. Throughput counts completed updates over the entire measured loop, including per-frame view checks, then takes the median across processes. This measures application throughput independently of physical display refresh.
+These benchmarks compare ordinary Matplotlib (`QtAgg`) with `vispy2.enable_matplotlib()` on the same seeded pyplot figure and the same scripted zoom. They report the latency of each **completed** frame. Throughput counts completed updates over the entire measured loop, including per-frame view checks, then takes the median across processes. This measures application throughput independently of physical display refresh.
 
 ## Run
 

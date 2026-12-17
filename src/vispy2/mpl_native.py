@@ -227,7 +227,7 @@ class FigureCanvasNative(FigureCanvasBase):
         if any(r.eligible and "envelope" in r.supported_modes for r in slow):
             message += (
                 ". For eligible dense lines, select before importing pyplot:\n"
-                '    vispy2.use_matplotlib_backend(line_rendering="envelope")\n'
+                '    vispy2.enable_matplotlib(line_rendering="envelope")\n'
                 "ENVELOPE changes the line representation and does not support item picking. "
                 'line_rendering="auto" is another option; it may retain STROKED when '
                 "the workload/device is uncalibrated. Sparse or ineligible lines remain STROKED"

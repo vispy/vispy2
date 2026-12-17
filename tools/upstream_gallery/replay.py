@@ -39,7 +39,7 @@ STANDALONE_LINES = (
 )
 EXECUTION_POLICY = (
     "The runner executes the original script bytes unchanged. Its harness selects the "
-    "backend before the script runs (vispy2.use_matplotlib_backend(), i.e. "
+    "backend before the script runs (vispy2.enable_matplotlib(), i.e. "
     f"{NATIVE_BACKEND} with default line rendering), treats pyplot.show() as a capture "
     "boundary, sandboxes process spawning, network access and file writes, and (since "
     "the seeded harness) sets the standard-library random module and NumPy's legacy "

@@ -439,7 +439,7 @@ def capture_gallery_states(case: Case, backend: str, directory: Path) -> dict:
     if backend == "datoviz":
         import vispy2
 
-        vispy2.use_matplotlib_backend()
+        vispy2.enable_matplotlib()
     else:
         import matplotlib
 

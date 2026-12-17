@@ -80,7 +80,7 @@ def enable_ipython() -> None:
     """Keep native Matplotlib windows live while the terminal IPython prompt is idle.
 
     ``plt.show()`` then returns immediately, and edits to existing artists appear when
-    the prompt returns. Call this once, before or after ``use_matplotlib_backend()``.
+    the prompt returns. Call this once, before or after ``enable_matplotlib()``.
     It raises ``RuntimeError`` outside terminal IPython or if another GUI hook is active.
     """
     if current_thread() is not main_thread():

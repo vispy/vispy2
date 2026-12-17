@@ -34,7 +34,7 @@ Preferred convenience spelling, selected before importing pyplot or creating fig
 
 ```python
 import vispy2
-vispy2.use_matplotlib_backend()
+vispy2.enable_matplotlib()
 
 import matplotlib.pyplot as plt
 
@@ -50,7 +50,7 @@ import matplotlib
 matplotlib.use("module://vispy2.mpl_native")
 ```
 
-The helper/module names are `use_matplotlib_backend` and `vispy2.mpl_native`.
+The helper/module names are `enable_matplotlib` and `vispy2.mpl_native`.
 The helper will select a Matplotlib backend; it will not patch global artist methods.
 It must reject switching an active figure/session rather than partially migrating it.
 The old `module://vispy2.mpl_backend` selector has been removed. Use the helper

@@ -1833,3 +1833,11 @@ td a:hover {
 [data-theme='light'] .brand img {
   filter: brightness(0.52) saturate(1.7);
 }
+.spec-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.brand span {
+  color: var(--other);
+}

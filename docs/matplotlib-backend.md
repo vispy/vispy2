@@ -5,7 +5,7 @@
 
 ```python
 import vispy2
-vispy2.use_matplotlib_backend()
+vispy2.enable_matplotlib()
 import matplotlib.pyplot as plt
 ```
 

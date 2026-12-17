@@ -41,7 +41,7 @@ describe experimental candidates rather than package-index releases.
 
 - Removed the experimental hybrid Matplotlib backend, live bridge/controller, raster
   composition, examples, profilers and review cases after approval of the semantic
-  importer and native pyplot backend. Use `vispy2.use_matplotlib_backend()` for
+  importer and native pyplot backend. Use `vispy2.enable_matplotlib()` for
   ordinary supported pyplot scripts, or `compile_figure` for detached scenes.
 - Added detached scatter/image semantic import and a native pyplot backend with
   retained GSP navigation and authored value transactions.

@@ -1,5 +1,6 @@
 // Headed Chromium integration check. Run from a directory with playwright-core.
 // Usage: node qualify.mjs SITE RESULTS [--use-angle=vulkan --enable-features=Vulkan]
+import { firstPlot } from './first.mjs';
 import { chromium } from 'playwright-core';
 import { readFileSync, appendFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -7,14 +8,23 @@ import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
 const [site, results, ...args] = process.argv.slice(2);
-const native = args[0] === '--native';
+const light = args[0] === '--light';
+const native = light || args[0] === '--native';
 if (native) args.shift();
 const url = 'http://127.0.0.1:' + (process.env.PORT || 18320) + '/';
 const read = (p) => readFileSync(resolve(site, p));
 const catalog = JSON.parse(read('catalog.json'));
-const steps = native
+let steps = native
   ? JSON.parse(read('native.json')).map((r) => ({ ...r, mode: 'vispy2', index: 0 }))
   : catalog.figures.filter((r) => r.native && !catalog.scripts[r.script].blocked);
+// Only change the decorative screen-space backdrop. Additive light needs a dark field.
+if (light) {
+  const sources = JSON.parse(read('light-sources.json'));
+  steps = steps
+    .filter((row) => row.live && sources[row.id] && !row.code.includes('blend="additive"'))
+    .map((row) => ({ ...row, code: sources[row.id] }));
+  steps.push({ id: 'first', mode: 'matplotlib', code: firstPlot(true), index: 0 });
+}
 const templates = JSON.parse(read('engine/templates.json'));
 const modes = native ? [] : ['vispy2', 'gsp', 'datoviz'];
 const checks = steps.concat(modes.map((mode) => ({ id: mode, mode, index: 0 })));
@@ -33,7 +43,7 @@ try {
   for (const [i, row] of checks.entries()) {
     if (i % 40 === 0 || page.isClosed()) {
       await page?.close();
-      page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
+      page = await browser.newPage({ viewport: { width: 1100, height: 850 }, deviceScaleFactor: light ? 2 : 1 });
       page.on('pageerror', (err) => errors.push(err.message.slice(-300)));
       await page.goto(url + '#guide');
       await page.evaluate(async () => {
@@ -116,7 +126,7 @@ try {
       [script.toString(), row.index, row.mode],
     );
     if (result.thumbnail) {
-      writeFileSync(resolve(results, 'samples/' + row.id + '.webp'), Buffer.from(result.thumbnail));
+      writeFileSync(resolve(results, (row.id === 'first' ? '' : 'samples/') + row.id + (light ? '-light.webp' : '.webp')), Buffer.from(result.thumbnail));
       delete result.thumbnail;
     }
     appendFileSync(log, JSON.stringify({ id: row.id, ...result }) + '\n');
@@ -132,7 +142,11 @@ try {
   const live = records.filter((r) => r.frame && r.visible).map((r) => r.id);
   assert.deepEqual(errors, []);
   assert(modes.every((m) => live.includes(m)));
-  if (native) {
+  if (light) {
+    assert.equal(live.length, steps.length);
+    const cards = JSON.parse(read('native.json')).map((r) => ({ ...r, lightPoster: live.includes(r.id) }));
+    writeFileSync(resolve(results, 'native.json'), JSON.stringify(cards));
+  } else if (native) {
     const cards = JSON.parse(read('native.json')).map((r) => ({ ...r, live: live.includes(r.id) }));
     writeFileSync(resolve(results, 'native.json'), JSON.stringify(cards));
   }

@@ -4,6 +4,7 @@ import {
   $,
   $$,
   icon,
+  poster,
   html,
   get,
   save,
@@ -23,7 +24,7 @@ import {
 import { card, category, heart } from './gallery.js';
 import { createEditor, pythonCode } from './editor.js';
 
-import { first } from './first.mjs';
+import { firstPlot } from './first.mjs';
 const signal = `import numpy as np
 import matplotlib.pyplot as plt
 
@@ -73,7 +74,7 @@ const canvas = document.createElement('canvas');
 canvas.setAttribute('aria-label', 'Live WebGPU plot');
 let engine, current;
 const pic = (row, kind) =>
-  `<img class="plot-img" src="${row.collection ? 'samples' : 'plots'}/${row[kind]}" alt="${row.collection ? 'WebGPU' : kind === 'reference' ? 'Matplotlib' : 'VisPy2'} · ${html(row.title)}">`;
+  `<img class="plot-img" ${poster((row.collection ? 'samples/' : 'plots/') + row[kind], row.lightPoster === true)} alt="${row.collection ? 'WebGPU' : kind === 'reference' ? 'Matplotlib' : 'VisPy2'} · ${html(row.title)}">`;
 export function closeStudio() {
   if (!current) return;
   if (current.busy || current.input) engine?.stop();
@@ -188,7 +189,7 @@ async function sourceFor(row, key) {
   if (row) return resource(filename(row), 'text');
   const templates = {
     signal,
-    first,
+    first: firstPlot(document.documentElement.dataset.theme === 'light'),
     cloud,
     multiple,
     ...(await resource('engine/templates.json')),

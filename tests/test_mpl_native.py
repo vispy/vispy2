@@ -91,20 +91,20 @@ def test_selection_helper_lazy_import_and_guard():
 import sys
 import vispy2
 assert 'matplotlib' not in sys.modules
-vispy2.use_matplotlib_backend()
+vispy2.enable_matplotlib()
 assert 'gsp_datoviz' not in sys.modules
 assert 'gsp_matplotlib' not in sys.modules
 import matplotlib.pyplot as plt
 assert plt.get_backend() == 'module://vispy2.mpl_native'
 try:
-    vispy2.use_matplotlib_backend()
+    vispy2.enable_matplotlib()
 except RuntimeError:
     pass
 else:
     raise AssertionError('late selection accepted')
 plt.figure()
 try:
-    vispy2.use_matplotlib_backend()
+    vispy2.enable_matplotlib()
 except RuntimeError:
     pass
 else:
@@ -420,7 +420,7 @@ def test_dense_warning_grouped_labelled_once_and_no_navigation_inspection(native
     assert len(warnings_seen) == 1
     message = str(warnings_seen[0].message)
     assert "measured signal" in message and "axes 1, line 2" in message
-    assert 'vispy2.use_matplotlib_backend(line_rendering="envelope")' in message
+    assert 'vispy2.enable_matplotlib(line_rendering="envelope")' in message
     assert 'line_rendering="auto"' in message
     fig.canvas._show()
     for _ in range(10):
@@ -461,7 +461,7 @@ def test_ineligible_warning_does_not_recommend_unusable_envelope(native):
     with pytest.warns(DenseLinePerformanceWarning) as seen:
         fig.canvas.draw()
     assert "ineligible_non_monotone_x" in str(seen[0].message)
-    assert "use_matplotlib_backend(" not in str(seen[0].message)
+    assert "enable_matplotlib(" not in str(seen[0].message)
 
 
 def test_warning_error_does_not_leave_canvas_busy_and_suppression(native):
@@ -502,7 +502,7 @@ def test_selection_helper_policy_and_validation_subprocess():
     code = """
 import vispy2
 from gsp import PathRenderingOptions
-vispy2.use_matplotlib_backend(line_rendering="envelope", warn_dense_lines=False,
+vispy2.enable_matplotlib(line_rendering="envelope", warn_dense_lines=False,
                              dense_line_min_samples=500, dense_line_samples_per_pixel=2)
 from vispy2 import mpl_native
 assert mpl_native._path_rendering == PathRenderingOptions("envelope", 500, 2)
@@ -512,7 +512,7 @@ for options, error in [({"line_rendering":"bad"}, ValueError),
                        ({"dense_line_min_samples":True}, TypeError),
                        ({"dense_line_samples_per_pixel":float("nan")}, ValueError)]:
     try:
-        vispy2.use_matplotlib_backend(**options)
+        vispy2.enable_matplotlib(**options)
     except error:
         pass
     else:

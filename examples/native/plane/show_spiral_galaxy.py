@@ -19,18 +19,16 @@ radius[bulge] = np.abs(rng.normal(0, 0.94, bulge.stop))
 arm = slice(760_000, n)
 radius[arm] = 0.9 + rng.gamma(2.7, 1.28, n - arm.start)
 
-
-def ridge(r):
-    return 4.2 * np.log1p(r) + 0.07 * np.sin(1.3 * r)
-
-
 side = rng.choice([0, np.pi], n - arm.start, p=[0.56, 0.44])
 r = radius[arm]
-angle[arm] = ridge(r) + side + 0.17 * np.sin(0.8 * r + side) + rng.normal(0, 0.19 + 0.34 / r)
+bend = 0.17 * np.sin(0.8 * r + side)
+scatter = rng.normal(0, 0.19 + 0.34 / r)
 
 # Small associations of young stars break up the smooth spiral.
 knots = rng.choice(rng.integers(arm.start, 960_000, 420), 40_000)
 radius[960_000:] = radius[knots] + rng.normal(0, 0.16, len(knots))
+ridge = 4.2 * np.log1p(radius) + 0.07 * np.sin(1.3 * radius)
+angle[arm] = ridge[arm] + side + bend + scatter
 angle[960_000:] = angle[knots] + rng.normal(0, 0.033, len(knots))
 u = radius * np.cos(angle)
 v = 0.62 * radius * np.sin(angle) + rng.normal(0, 0.08, n)
@@ -44,7 +42,7 @@ color[bulge] = [254, 211, 142, 65]
 color[arm] = [126, 151, 208, 33]
 color[960_000:] = [155, 186, 239, 54]
 color[960_000:][knots % 7 == 0] = [252, 144, 164, 64]
-phase = angle - ridge(radius)
+phase = angle - ridge
 phase -= 0.17 * np.sin(0.8 * radius) * np.sign(np.cos(phase))
 dust = (radius > 1.1) & (np.abs(np.sin(phase - 0.21)) < rng.uniform(0, 0.11, n))
 color[dust] = [68, 51, 42, 37]
@@ -52,7 +50,7 @@ color[rng.random(n) < np.exp(-((radius / 0.62) ** 2))] = [255, 239, 202, 90]
 color[:, 3] = np.clip(color[:, 3] * rng.lognormal(-0.2, 0.75, n), 4, 220)
 
 plot, axes = vp.subplots()
-axes.fill_between([-100, 100], -100, 100, color=[6, 9, 26, 255])
+axes.set_facecolor([6, 9, 26, 255])
 axes.pixels(x, y, color=color, size=1)
 
 # A few larger foreground stars add depth.

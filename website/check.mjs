@@ -141,7 +141,7 @@ try {
     if (button === 'left') await page.keyboard.up('Shift');
     await page.waitForTimeout(500);
     await rendered();
-    assert(!before.equals(await canvas.screenshot()), button + ' drag failed to zoom');
+    assert(!before.equals(await canvas.screenshot()), button + ' drag failed to pan in 3D');
   }
   await page.mouse.wheel(0, -100);
   await page.waitForTimeout(350);

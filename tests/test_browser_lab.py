@@ -357,3 +357,25 @@ def test_particle_motion_buffers(lab: Any) -> None:
     assert len(lab._particle_motion(points, [origin, origin], axis)["axes"]) == 48
     with pytest.raises(ValueError, match="finite"):
         lab._particle_motion(points, origin, [0, 0, float("nan")])
+
+
+@pytest.mark.parametrize("dx,dy", [(0.15, 0), (0, -0.15), (0.15, -0.15)])
+def test_right_drag_zooms_axes_independently(lab: Any, dx: float, dy: float) -> None:
+    lab.execute(TEMPLATES["vispy2"], "vispy2")
+    lab.frame(CAPABILITIES, 1.0)
+    (home,) = lab.opened[-1].view2d_snapshot()
+    for kind, x, y in (
+        ("press", 0.5, 0.5),
+        ("move", 0.5 + dx, 0.5 + dy),
+        ("release", 0.5 + dx, 0.5 + dy),
+    ):
+        lab.navigate(json.dumps({"kind": kind, "right": True, "x": x, "y": y}))
+    (view,) = lab.opened[-1].view2d_snapshot()
+    for delta, before, after in (
+        (dx, home.x_range, view.x_range),
+        (dy, home.y_range, view.y_range),
+    ):
+        if delta:
+            assert after[1] - after[0] < before[1] - before[0]
+        else:
+            assert after == pytest.approx(before)

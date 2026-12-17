@@ -185,35 +185,27 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
   });
   canvas.addEventListener('pointerdown', event => {
     if (!active || !event.isPrimary || ![0, 2].includes(event.button)) return;
-    const zooming = event.button === 2 || event.shiftKey;
-    if (zooming) {
+    const right = event.button === 2 || event.shiftKey;
+    if (right) {
       event.preventDefault();
       event.stopPropagation();
     }
     canvas.setPointerCapture(event.pointerId);
-    drag = { anchor: point(event), zooming, lastY: event.clientY, id: event.pointerId };
-    if (!zooming) input({ kind: 'press', ...drag.anchor });
+    drag = { position: point(event), right, id: event.pointerId };
+    input({ kind: 'press', right, ...drag.position });
   });
   function move(event) {
     if (!drag || drag.id !== event.pointerId || !canvas.hasPointerCapture(event.pointerId)) return;
-    if (drag.zooming) {
-      const steps = (drag.lastY - event.clientY) / 18;
-      drag.lastY = event.clientY;
-      if (steps) input({ kind: 'zoom', ...drag.anchor, steps });
-    } else {
-      drag.anchor = point(event);
-      input({ kind: 'move', ...drag.anchor });
-    }
+    const position = point(event);
+    if (position.x === drag.position.x && position.y === drag.position.y) return;
+    drag.position = position;
+    input({ kind: 'move', right: drag.right, ...position });
   }
   canvas.addEventListener('pointermove', move);
-  canvas.addEventListener('pointerup', event => {
-    if (!drag || drag.id !== event.pointerId) return;
-    if (drag.zooming) move(event);
-    else drag.anchor = point(event);
-  });
+  canvas.addEventListener('pointerup', move);
   canvas.addEventListener('lostpointercapture', event => {
     if (!drag || drag.id !== event.pointerId) return;
-    if (!drag.zooming) input({ kind: 'release', ...drag.anchor });
+    input({ kind: 'release', right: drag.right, ...drag.position });
     drag = null;
   });
   canvas.addEventListener('dblclick', event => {

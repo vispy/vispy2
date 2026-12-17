@@ -121,7 +121,7 @@ axes.fit_data()
 `)}
   <p><a href="#playground?example=gsp">GSP</a> accepts a scene in <code>plot</code>. Both GSP and VisPy2 also accept lists of outputs.</p>
   <p><a href="#playground?example=datoviz">Datoviz</a> accepts a single raw figure in <code>plot</code> and the owning <code>scene</code>. Leave an optional <code>router</code> for input. The host manages their lifetimes.</p>
-  <h2>Interaction and diagnostics</h2><p>Drag 2D panels to pan or supported 3D scenes to orbit. Zoom with the wheel or drag up and down with the right mouse button. If a browser extension uses right-drag, hold Shift and drag with the left button. Polar and other specialized plots may be static. Hover over the frame timing to inspect Python, encoding and GPU submission times. These figures describe individual frames, not sustained FPS. See <a href="#performance">performance</a> for how to read timings.</p>`,
+  <h2>Interaction and diagnostics</h2><p>In 2D, drag to pan. Right-drag horizontally to zoom along x, vertically to zoom along y, or diagonally to change both. In 3D, drag to orbit and right-drag to pan. Scroll to zoom and double-click to reset. If a browser extension uses right-drag, hold Shift and drag with the left button. Polar and other specialized plots may be static. Hover over the frame timing to inspect Python, encoding and GPU submission times. These figures describe individual frames, not sustained FPS. See <a href="#performance">performance</a> for how to read timings.</p>`,
   ],
   matplotlib: [
     'Matplotlib scripts',

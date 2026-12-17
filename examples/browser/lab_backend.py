@@ -357,6 +357,8 @@ def navigate(message: str) -> None:
         _press = x, y
     for name in _POINTER_EVENTS.get(kind, ()):
         event = _event(name, x, y, width, height)
+        if action.get("right"):
+            event.button = int(dvz.DVZ_POINTER_BUTTON_RIGHT)
         if name == "WHEEL":
             event.content.w.dir[1] = action["steps"]
         elif name.startswith("DRAG") and _press is not None:

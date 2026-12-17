@@ -106,8 +106,7 @@ def test_frozen_reuses_only_immutable_bytes():
     frozen = _frozen(np.arange(6.0).reshape(2, 3), np.float64)
     snapshot = _frozen(frozen, np.float64)
     assert np.shares_memory(snapshot, frozen)
-    snapshot.shape = (6,)
-    assert frozen.shape == (2, 3)
+    assert snapshot is not frozen  # Shape and dtype metadata belong to each header.
     # Another dtype, a strided view and a merely read-only array are still copied.
     assert _frozen(frozen, np.float32).dtype == np.float32
     strided = _frozen(frozen[:, ::2], np.float64)

@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-import os
-
 import vispy2 as vp
 from gsp.protocol import CanvasSize, NormalizedRenderTargetRect, QueryRequest, QueryStatus
 
 
 def check() -> None:
-    # Keep experimental 3D opt-in confined to this qualification process.
-    os.environ["GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV"] = "1"
     import datoviz as dvz
 
     for mode in ("single", "horizontal", "vertical"):

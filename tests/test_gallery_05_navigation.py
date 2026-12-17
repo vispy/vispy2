@@ -210,7 +210,6 @@ def test_live_gallery_closes_each_repeated_session_after_interrupt(
         sessions.append(session)
         return session
 
-    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
     monkeypatch.setattr(module.vp, "open_session", open_session)
     monkeypatch.setattr(module, "make_figure", lambda: _FakeFigure(None))
     module.main()
@@ -228,7 +227,6 @@ def test_live_gallery_closes_session_when_display_fails(
     module = _gallery_module()
     session = _FakeSession(display_error=RuntimeError("display failed"))
 
-    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
     monkeypatch.setattr(module.vp, "open_session", lambda *args, **kwargs: session)
     monkeypatch.setattr(module, "make_figure", lambda: _FakeFigure(session))
 

@@ -18,6 +18,26 @@ For live checks, open a window from terminal IPython, edit the figure at the pro
 and confirm that closing the window leaves the prompt usable. Include Matplotlib
 with interactive mode off and the native Datoviz backend.
 
+### Desktop window check
+
+From a clean combined wheel environment on Linux, install Pillow and the X11
+tools Xvfb, xauth, xprop, xwininfo and libXtst. Run these commands from the
+VisPy2 checkout. Keep the results with the wheel hashes and record skipped tests.
+
+```sh
+python -I tools/check_desktop_3d.py
+xvfb-run -a python -I examples/check_live_input.py
+VISPY2_TEST_LAUNCH_BACKENDS=matplotlib,datoviz REVIEW_NATIVE_LAYOUT_TESTS=1 \
+  xvfb-run -a python -m pytest -q -rs tests/test_launch_examples.py tests/test_review_media.py
+```
+
+The first command opens disposable X11 windows and exercises both projections.
+It checks visible movement, camera state, picking after an orbit, zoom, reset,
+mesh uploads and window close. The second injects native events into single
+and mixed panels. Neither replaces the physical laptop checks. The wheel
+probe records the loaded library, capability snapshot and supported controls.
+A successful import or PNG export alone cannot establish that input works.
+
 ## December 7 review baseline
 
 The December 7 code baseline is GSP `d7958cc` paired with VisPy2 `d9ecf1d`, integrated directly
@@ -55,12 +75,12 @@ The December 6 published-wheel gate passed 316 VisPy2 and 906 GSP installed-whee
 - Producer-only installation constructs scenes without Matplotlib or Datoviz adapters.
 - The six launch examples execute through installed wheels on both backends; Matplotlib SVG/PDF output is checked separately.
 - The native gallery checks panel geometry, scientific grids, retained point updates and bounded queries.
-- `examples/check_live_input.py` exercises raw native gestures, horizontal and vertical mixed panels, hosted resize and callback teardown. It enables experimental 3D only inside its process and does not grant human-review acceptance.
+- `examples/check_live_input.py` exercises raw native gestures, horizontal and vertical mixed panels, hosted resize and callback teardown. This exercises the default settings with simulated events. Also run the desktop window check above.
 - Ordinary CI validates source, types, docs and installed wheels. Candidate CI accepts a full engine source SHA or an HTTPS runtime-wheel URL plus its required SHA256. Source-build evidence remains distinct from runtime-wheel evidence.
 
 ## Gates before publication
 
-Complete the manual paired-window review, supported-platform artifact checks and Datoviz's existing mandatory final profile. Resolve or explicitly retain the experimental 3D mouse-navigation boundary. Published Datoviz RC3 has no retained title API. The approved RC4 title slice and optional GSP adaptation now have local implementation; exact-candidate evidence and maintainer acceptance govern release promotion.
+Complete the manual paired-window review, supported-platform artifact checks and Datoviz's existing mandatory final profile. Verify live 3D controls without feature overrides. Published Datoviz RC3 has no retained title API. The approved RC4 title slice and optional GSP adaptation now have local implementation; exact-candidate evidence and maintainer acceptance govern release promotion.
 
 Rebuild and qualify the exact RC4 and alpha package versions. The published RC3 runtime resolves from
 PyPI with local downstream wheels; that is separate from finished RC4 qualification. GSP and

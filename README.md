@@ -80,8 +80,7 @@ fig.show()
 ```
 
 Matplotlib figures made with `projection="3d"` use the same two-line setup as 2D figures.
-Mouse orbiting in desktop windows is experimental and
-[off by default](docs/first-release.md#limits-to-keep-visible).
+In a native 3D window, drag to orbit, right-drag to pan, scroll to zoom, and double-click to reset.
 
 ## Explore large datasets
 

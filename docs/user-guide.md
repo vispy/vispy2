@@ -455,7 +455,7 @@ Current product boundaries:
   figures;
 - VisPy2 produces semantic snapshots and imports no concrete adapter;
 - DATA-space `imshow` and linked colorbars require the qualified Datoviz retained-image binding;
-- live Datoviz View3D navigation is experimental, opt-in, and caller-owned;
+- Datoviz windows support 3D mouse navigation on compatible runtimes;
 - fonts, text metrics, antialiasing, raster sizes, and some guide behavior vary by backend;
 - unsupported behavior must fail through capabilities, diagnostics, or structured query results.
 

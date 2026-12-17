@@ -5,6 +5,9 @@ describe experimental candidates rather than package-index releases.
 
 ## Unreleased
 
+- Compatible Datoviz runtimes enable 3D orbit, pan, zoom and reset by default.
+  Desktop windows, browser examples and notebook widgets use the same capability checks.
+
 - Blocking `Figure.show()` now defaults to Datoviz. Use `show(backend="matplotlib")`
   for the previous behavior. Both `show()` and `savefig()` accept a backend name.
   File export still defaults to Matplotlib.

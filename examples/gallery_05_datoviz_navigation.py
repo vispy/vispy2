@@ -1,16 +1,15 @@
-"""Gallery 5: experimental live Datoviz flat-Lambert View3D navigation.
+"""Gallery 5: live Datoviz flat-Lambert View3D navigation.
 
 Controls: left-drag orbits, right-drag pans, wheel zooms, and double-click
 resets the construction camera. Close the window to release the session;
-Ctrl-C is the terminal fallback. The backend advertises this path only after
-explicit experimental opt-in and its binding/lifecycle checks pass. The mesh
+Ctrl-C is the terminal fallback. The backend advertises this path when
+the installed binding supports navigation. The mesh
 uses generated face normals, one scalar ambient term, and one white
 directional light from the backend-neutral GSP lighting contract.
 """
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 import numpy as np
@@ -109,12 +108,6 @@ def _validate_capabilities(capabilities: Any) -> None:
 
 
 def main() -> None:
-    if os.environ.get("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV") != "1":
-        raise RuntimeError(
-            "live View3D navigation is unadvertised; set "
-            "GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV=1 only for the isolated "
-            "manual-review run"
-        )
     figure = make_figure()
     try:
         with vp.open_session("datoviz", require=REQUIRED_SESSION_CAPABILITIES) as session:

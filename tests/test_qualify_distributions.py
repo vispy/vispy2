@@ -131,3 +131,23 @@ def test_optional_bridge_import_boundary(tmp_path, module, source, allowed):
     else:
         with pytest.raises(ValueError, match="forbidden import"):
             TOOL["wheel_metadata"](wheel)
+
+
+def test_probe_removes_development_overrides(tmp_path, monkeypatch):
+    keys = (
+        "GSP_TEST",
+        "GSP_DATOVIZ_SOURCE",
+        "DATOVIZ_LIBRARY",
+        "DVZ_WHEEL_RUNTIME_DIRS",
+        "PYTHONPATH",
+    )
+    for key in keys:
+        monkeypatch.setenv(key, "override")
+    records = []
+    TOOL["run"](
+        [sys.executable, "-c", f"import os; assert not set({keys!r}).intersection(os.environ)"],
+        tmp_path,
+        tmp_path / "clean.log",
+        records,
+    )
+    assert set(keys) <= set(records[0]["removed_overrides"])

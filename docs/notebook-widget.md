@@ -61,6 +61,5 @@ Rendering runs on the kernel thread. Slow frames can delay other cells.
 Viewers share the kernel's graphics resources. Reopen a view after restarting
 the kernel. Use a separate session for a native desktop window.
 
-Native 3D interaction remains experimental. Start the kernel with
-`GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV=1` to try it. Otherwise a 3D
-figure displays a still image. Use PNG for inspecting fine lines and colors.
+The widget supports orbit, pan, zoom and reset with a compatible Datoviz runtime.
+If the runtime cannot navigate the figure, the notebook displays a still PNG instead.

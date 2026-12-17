@@ -36,7 +36,7 @@ The existing [scientific-grid check](../examples/check_scientific_grid.py) and [
 
 - Datoviz panel titles are unsupported. These examples omit them; explicit text annotations remain available.
 - Linked limits apply to producer setters and fitting. Native mouse navigation across linked panels is deferred.
-- Datoviz live View3D navigation is experimental and requires explicit opt-in. Static 3D output does not depend on that mode.
+- Datoviz enables 3D navigation when the runtime supports retained camera updates, readback and input.
 - Ordinary native-layout windows refresh navigation after resize. A caller-supplied fixed layout must be rerendered after resize or a device-scale change; navigation pauses and queries report stale until then.
 - Retained point updates preserve point count and structure. They do not provide general scene mutation or streaming.
 - General frontmost multi-mesh picking, exact image texel identity, legends and a command server are outside this alpha scope. Bounded query support remains capability-gated.

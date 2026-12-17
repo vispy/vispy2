@@ -180,7 +180,7 @@ STEPS: tuple[ReviewStep, ...] = (
     ReviewStep(
         "geometry-3d",
         "3D projection, cameras, and meshes",
-        "Review view3d state, projection, camera operations, mesh data, and material capability checks. Matplotlib adapts 3D projection; Datoviz native live navigation remains experimental and opt-in. Keep declared support distinct from behavior actually qualified on a backend.",
+        "Review view3d state, projection, camera operations, mesh data, and material capability checks. Matplotlib adapts 3D projection; Datoviz windows support 3D gestures on compatible runtimes. Keep declared support distinct from behavior actually qualified on a backend.",
         (
             "How are orthographic and perspective views specified?",
             "Which material and normal features are capability gated?",

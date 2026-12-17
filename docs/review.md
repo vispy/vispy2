@@ -31,9 +31,7 @@ when ready. The commands are `run`, `pass`, `issue`, `note`, `repeat`, `skip`, `
 successfully. If a child process fails, the failure is recorded and that step cannot be passed.
 Findings accept the severities `blocker`, `bug`, `doc`, `adaptation`, and `preference`.
 
-The navigation step opts into experimental Datoviz View3D gestures for that exercise. Set
-`GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV=0` to keep them disabled. This does not change the
-adapter's default behavior outside the tour.
+The navigation exercise uses the installed Datoviz backend with its normal defaults.
 
 The default full plan reviews the whole project. A shorter `--plan smoke` samples seven selected
 steps. `--list` prints the step catalog without preparing a graphics backend. `--step STEP_ID`

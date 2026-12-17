@@ -675,7 +675,7 @@ CASES = (
         scenario="camera",
         video=True,
         limitations=(
-            "The video shows programmatic snapshots. Live Datoviz 3D mouse navigation remains experimental.",
+            "The video shows programmatic snapshots. Open the native window to try live orbit, pan and zoom.",
         ),
     ),
     Case(

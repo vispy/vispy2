@@ -92,7 +92,7 @@ exact runtime wheel hash for qualification. Disable source bootstrap with
 
 For source development, `GSP_DATOVIZ_SOURCE=/absolute/path/to/datoviz` selects a checkout with a compatible native build. This is separate evidence from installed-wheel compatibility. The gallery harness accepts `--datoviz-source` and an expected `--datoviz-source-revision`; it records the imported binding, native library hash and checkout state.
 
-The `--datoviz-runtime-wheel` qualification mode checks the runtime version, disables source bootstrap, and verifies that the binding and native library came from the isolated wheel site. The historical `--pre-rc3-runtime` opt-in is for older development artifacts, not first-alpha acceptance. Keep experimental live View3D navigation disabled for ordinary rendering; its manual-review opt-in is described in the [gallery guide](gallery.md).
+The `--datoviz-runtime-wheel` qualification mode checks the runtime version, disables source bootstrap, and verifies that the binding and native library came from the isolated wheel site. The historical `--pre-rc3-runtime` opt-in is for older development artifacts, not first-alpha acceptance. Check 3D controls using the [gallery guide](gallery.md).
 
 ## Verify provider discovery
 

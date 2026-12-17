@@ -16,7 +16,7 @@ Choose a workflow by what you want to do with the plot. Try it in the browser pl
 | Output | Where rendering happens | Interaction | Running kernel | Availability |
 | --- | --- | --- | --- | --- |
 | Inline PNG | Kernel host GPU | Static | Only to regenerate | Available for pyplot |
-| [Native widget](notebook-widget.md) | Kernel GPU sends PNG or optional H.264 during motion | Pan and zoom in 2D, experimental orbit in 3D | Yes | Experimental notebook extra |
+| [Native widget](notebook-widget.md) | Kernel GPU sends PNG or optional H.264 during motion | Pan and zoom in 2D, orbit in 3D | Yes | Experimental notebook extra |
 | Compact HTML | Browser replay without Python | Selected camera controls | No | Two demo scenes |
 | Full Python bundle | Browser Python and GPU | Edit and run | No | Export prototype. The website already runs Python. |
 | PNG, SVG or PDF | Desktop or server | Static | No | Available |

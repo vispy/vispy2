@@ -1166,7 +1166,6 @@ Expected:
 From the shell in the same terminal, run:
 
 ```console
-GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV=1 \
 "$VISPY2_REVIEW_PYTHON" examples/gallery_05_datoviz_navigation.py
 ```
 

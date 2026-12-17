@@ -161,7 +161,7 @@ Cross-backend pixels, fonts, lighting and depth adaptations are not expected to 
 
 If the selected environment needs the desktop Matplotlib toolkit, run `just review-setup` with the same `VISPY2_REVIEW_PYTHON` setting before using its launch button.
 
-Datoviz 3D mouse navigation is experimental. Desktop review children opt into it explicitly; ordinary rendering defaults do not change.
+Desktop review launches use the same 3D navigation defaults as ordinary Python scripts.
 
 Matplotlib supports direct left-drag panning in 2D and object-grab trackball rotation in 3D.
 In both 3D windows, right-drag pans, the wheel zooms and a double-click resets the view. Review

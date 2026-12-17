@@ -45,7 +45,6 @@ with zipfile.ZipFile('startup-bytecode.zip') as cache:
 `);
     py.FS.unlink('startup-bytecode.zip');
   }
-  py.runPython("import os; os.environ['GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV'] = '1'");
   const backend = py.pyimport('lab_backend');
   if (!nativeOnly) py.pyimport('lab_pyplot').destroy();
   return { py, backend, nativeOnly };

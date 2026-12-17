@@ -86,7 +86,6 @@ def _emit(figure: Any, capabilities: dict[str, Any], *, pixel_ratio: float) -> d
 @pytest.fixture
 def lab(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     # Match the scene-only host configuration in worker.js.
-    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
     monkeypatch.setenv("DATOVIZ_LIBRARY", "")
     monkeypatch.setenv("MPLBACKEND", "")
     previous = matplotlib.get_backend()

@@ -93,7 +93,6 @@ def candidate_state(python: str, datoviz_source: str | None) -> dict[str, Any]:
             for name in (
                 "MPLBACKEND",
                 "QT_API",
-                "GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV",
             )
         },
     }
@@ -462,11 +461,6 @@ def launch(
             )
             if probe.returncode == 0:
                 env["MPLBACKEND"], env["QT_API"] = "QtAgg", "pyside6"
-        if step.id == "navigation":
-            env.setdefault("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
-            print(
-                "This navigation exercise opts in to experimental Datoviz View3D gestures unless explicitly disabled in your environment."
-            )
     attempt: dict[str, Any] = {
         "at": timestamp(),
         "mode": "headless" if headless else "live",

@@ -15,9 +15,8 @@ python examples/native/space/show_folded_terrain.py
 For a file instead of a window, replace the last line with
 `plot.savefig("scene.png", backend="datoviz")`. Several 3D scenes use
 per-vertex mesh colors and require this backend. The Matplotlib exporter
-cannot represent every scene. Desktop mouse orbiting is experimental.
-Set `GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV=1` before launching a 3D
-example to try it. Static rendering needs no opt-in.
+cannot represent every scene. In a 3D window, drag to orbit, right-drag to pan,
+scroll to zoom and double-click to reset.
 The [website](../../website/README.md) runs the same code in a WebGPU canvas,
 omitting the final window call.
 

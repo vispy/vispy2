@@ -25,8 +25,8 @@ Status vocabulary: **strict** preserves the named GSP semantic contract; **adapt
 bounded semantics with documented raster/layout/depth differences; **experimental** is opt-in and
 remains outside the default execution path; **unsupported** returns a capability error or
 structured query result. “Probe” means gallery 6 checks installed provider metadata and
-diagnostics. The recorded experimental live-navigation path has completed owner review, but that
-acceptance does not make it a default or universal backend claim.
+diagnostics. The earlier review used an explicit opt-in. Current Datoviz sessions detect 3D navigation
+support from the installed runtime.
 
 M300 adds focused strict evidence for the public DATA-space scalar-image path: retained
 View2D placement, lower-origin texture coordinates, nearest sampling, overlay registration,
@@ -54,7 +54,7 @@ independent of still-unadvertised Datoviz image-texel query/readback.
 | G4 orbit | canonical orbit reducer | `Axes3D.orbit` | yes | yes | strict programmatic state | installed-wheel G4 | both `04-01` PNGs | not a live-input claim |
 | G4 pan | canonical pan reducer | `Axes3D.pan` | yes | yes | strict programmatic state | installed-wheel G4 | both `04-02` PNGs | not a live-input claim |
 | G4 zoom | canonical zoom reducer | `Axes3D.zoom` | yes | yes | strict programmatic state | installed-wheel G4 | both `04-03` PNGs | not a live-input claim |
-| G5 live camera | `view3d.navigation.orbit_pan_zoom.v1` | caller-owned `display` | no | opt-in only | experimental | manual review | none | close window; `Ctrl-C` fallback |
+| G5 live camera | `view3d.navigation.orbit_pan_zoom.v1` | caller-owned `display` | no | native input | capability checked | manual review | none | close window; `Ctrl-C` fallback |
 | G6 discovery | provider metadata + snapshot | `discover_backends`, `open_session` | yes | yes | strict selection/probe | installed-wheel G6 | console only | Datoviz surface is binding-dependent |
 | G7 point query | panel query, identity payload | `Figure.query` | yes | bounded point path | strict bounded path | G7 MPL; adapter/install DVZ | console `HIT` | rendered caller-owned session required |
 | G7 sphere query | structured unsupported result | `Figure.query` | unsupported | unsupported | unsupported by design | G7 MPL; capability boundary DVZ | console `UNSUPPORTED` | no sphere/3D picking |

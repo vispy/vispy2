@@ -124,15 +124,10 @@ For release qualification, supply the exact candidate wheel URL and SHA256 toget
 Gallery 5 is manual. Its tetrahedron uses strict flat diffuse Lambert shading with generated face
 normals so its faces remain visibly distinct while the camera moves. The intentionally narrow
 backend-neutral lighting model is one scalar ambient term plus one white directional light.
-From the Mission Control `GSP_API` checkout, enable it only for isolated review with this copyable
-repository-relative command:
+From the VisPy2 checkout with the candidate wheels installed, run
 
 ```console
-cd ../vispy2 &&
-GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV=1 \
-PYTHONPATH=src:../datoviz \
-GSP_DATOVIZ_SOURCE=../datoviz \
-../gsp/.venv/bin/python examples/gallery_05_datoviz_navigation.py
+python examples/gallery_05_datoviz_navigation.py
 ```
 
 Left-drag orbits, right-drag pans, the wheel zooms, and double-click resets the construction

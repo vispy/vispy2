@@ -554,7 +554,6 @@ class Workspace:
                     if self.launch_frames:
                         command.extend(["--frames", str(self.launch_frames)])
                     env = clean_environment(live=True)
-                    env["GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV"] = "1"
                     with log.open("wb") as stream:
                         process = subprocess.Popen(
                             command,

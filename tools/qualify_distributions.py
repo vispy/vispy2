@@ -136,6 +136,29 @@ from gsp.protocol import CanvasSize
 fig, ax = vp.subplots(canvas_size=CanvasSize.pixel_exact(320, 240))
 ax.scatter([0.0, 0.5, 1.0], [0.0, 1.0, 0.0], color=[230, 60, 30, 255])
 assert fig.to_scene().visuals
+if 'datoviz' in backends:
+    import datoviz._ctypes as ct
+    library = pathlib.Path(ct.dvz._name).resolve()
+    assert library.is_relative_to(pathlib.Path(sys.prefix).resolve()), library
+    with vp.open_session('datoviz') as native:
+        caps = native.capabilities
+        key = 'view3d.navigation.orbit_pan_zoom.v1'
+        assert caps.supports_view3d_capability(key), caps.metadata
+        assert caps.supports_navigation_capability(key), caps.metadata
+        result['native'] = dict(library=str(library), snapshot=caps.snapshot_id,
+                                navigation=list(caps.navigation_capabilities),
+                                view3d=list(caps.view3d_capabilities))
+    # More labels than separate native text objects can hold. This exercises
+    # actual batching, including the installed binding's DvzTextItem layout.
+    labels, panel = vp.subplots(canvas_size=CanvasSize.pixel_exact(640, 480))
+    panel.text([i % 12 for i in range(144)], [i // 12 for i in range(144)],
+               [str(i) for i in range(144)])
+    panel.set_xlim(-1, 12)
+    panel.set_ylim(-1, 12)
+    target = pathlib.Path(output) / (mode + '-labels.png')
+    labels.savefig(target, backend='datoviz')
+    assert target.read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
+    result['pngs'].append(str(target))
 if mode == 'datoviz':
     # Exercise default session selection and display without entering an unbounded GUI loop.
     from unittest.mock import patch
@@ -173,8 +196,11 @@ def run(command: list[str], cwd: Path, log: Path, records: list, timeout: int = 
     env = {
         key: value
         for key, value in os.environ.items()
-        if key not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT")
+        if key
+        not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "MATPLOTLIBRC")
+        and not key.startswith(("GSP_", "VISPY2_", "DATOVIZ_", "DVZ_"))
     }
+    record["removed_overrides"] = sorted(os.environ.keys() - env.keys())
     env["MPLBACKEND"] = "Agg"
     with log.open("w") as stream:
         process = subprocess.Popen(

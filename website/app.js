@@ -128,7 +128,7 @@ function home() {
  <div class="actions"><a class="btn primary" href="#native">Explore gallery ${icon('ArrowRight', 18)}</a><a class="btn" href="#playground">${icon('CodeXml', 19)} ${previewOnly ? 'View Python' : 'Open playground'}</a></div>
  </div>
  <div class="art"><div class="orbit-grid"></div><canvas aria-label="Rotating trefoil knot drawn with a hundred thousand particles. Drag to rotate, scroll to zoom, double-click to reset."></canvas>
- <a class="plotkey" href="#scene/show_trefoil" title="Explore the native Python version of this WebGL illustration"><i></i>Trefoil ↗ <span>100k particles</span></a>
+ <a class="plotkey" href="#scene/show_trefoil" title="Explore the native Python version of this WebGL illustration"><i></i>Custom WebGL art <span>VisPy2 demo ↗</span></a>
  <div class="arttools"><span>Drag to rotate · Scroll to zoom</span><button class="icon-btn" id="motion" aria-label="Pause animation"><span class="pause">${icon('Pause', 15)}</span><span class="play" hidden>${icon('Play', 15)}</span></button></div></div>
  </div></section>
  <section class="wrap highlights"><div class="sectionhead"><div><div class="eyebrow">Native VisPy2</div><h2>From data to scenes</h2></div><a class="text-btn" href="#native">Native gallery ${icon('ArrowRight')}</a></div>

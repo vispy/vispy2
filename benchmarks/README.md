@@ -85,3 +85,26 @@ Versions, the VisPy2 source hash and the loaded Datoviz library hash are recorde
 - The images come from captures after timing, not from the window surface.
 - Native styling, layout and antialiasing differ from Agg.
 - The wheel scenario depends on `tools/check_mpl_semantic.py`, `xwininfo`, `xprop` and XTest. It measures one event at a time, not a continuous gesture.
+
+## Throughput in a changing desktop window
+
+Run from the checkout root with the desktop dependencies above, Xvfb and libX11.
+Use a dedicated display. The probe reads a 700 × 140 patch of the root window.
+
+```sh
+unset MPLBACKEND
+export QT_API=pyside6 QT_QPA_PLATFORM=xcb QT_SCALE_FACTOR=1
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VISPY2_PRIVATE_XVFB=1
+xvfb-run -a -s '-screen 0 1440x960x24 -noreset' python -m benchmarks.fps --output /tmp/vispy2-fps
+```
+
+Data update translates all scatter positions in NumPy and calls
+`set_offsets` each frame. Navigation keeps the data fixed and changes the
+view through the native camera or QtAgg axis limits. Each trial warms up
+for five frames and times 48 updates including the wait for changed pixels.
+We report the median frames per second across five fresh processes per
+case and backend, with the full range. The runner shuffles case order,
+checks inputs, counts draws or accepted frames and saves pixel checksums.
+This includes readback overhead and measures virtual window throughput.
+It does not measure monitor refresh or input latency. Keep the separate
+redraw timings in milliseconds for diagnostics.

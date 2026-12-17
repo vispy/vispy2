@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from ._arrays import _frozen
+from ._arrays import _frozen, cycled
 
 Array = npt.NDArray[np.float64]
 
@@ -69,7 +69,7 @@ def extract(artist: Any, ax: Any) -> tuple[list[str], dict[str, Any]]:
     faces = np.asarray(artist.get_facecolor(), dtype=np.float64).reshape(-1, 4)
     if not faces.size:
         return ["unfilled polygons are unsupported"], {}
-    faces = np.resize(faces, (count, 4))
+    faces = cycled(faces, (count, 4))
     if not np.all(np.isfinite(faces)):
         return ["nonfinite polygon colours"], {}
     visible = faces[:, 3] > 0
@@ -154,7 +154,7 @@ def _edge_paint(artist: Any, faces: Array) -> tuple[list[str], Array | None]:
     widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
     if not (edges.size and np.any(edges[:, 3] != 0) and np.any(widths != 0)):
         return [], None
-    edges = np.resize(edges, (len(faces), 4))
+    edges = cycled(edges, (len(faces), 4))
     reasons = []
     if not np.all(np.isfinite(widths)) or np.any(widths <= 0) or np.ptp(widths) != 0:
         reasons.append("offset polygon edges require one finite positive width")

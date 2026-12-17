@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
-from ._arrays import _frozen, source_rows
+from ._arrays import _frozen, cycled, source_rows
 from .stock_markers import line_paint, stock_geometry
 
 if TYPE_CHECKING:
@@ -352,13 +352,13 @@ def _stroked_scatter(
         return ["markers with no face and no edge paint nothing"], {}
     # Matplotlib can give a list of masked scalars for the omitted offsets.
     raw_widths = [np.nan if w is np.ma.masked else w for w in artist.get_linewidth()]
-    widths = np.resize(np.asarray(raw_widths, dtype=np.float64), count)[valid]
+    widths = cycled(np.asarray(raw_widths, dtype=np.float64), count, valid)
     if not np.all(widths == widths[0]):
         return ["open scatter markers require one finite stroke width"], {}
     if any(dashes is not None for _, dashes in artist.get_linestyle()):
         return ["dashed edge stroke"], {}
-    colors = np.resize(edges, (count, 4))[valid]
-    areas = np.resize(np.ma.asarray(artist.get_sizes(), dtype=np.float64).data, count)[valid]
+    colors = cycled(edges, (count, 4), valid)
+    areas = cycled(np.ma.asarray(artist.get_sizes(), dtype=np.float64).data, count, valid)
     reasons, data = _stroke_style(
         artist,
         strokes,
@@ -600,19 +600,19 @@ def scatter_template(
     raw_widths = [np.nan if w is np.ma.masked else w for w in artist.get_linewidths()]
     if not raw_widths:
         return None
-    widths = np.resize(np.asarray(raw_widths, dtype=np.float64), count)[valid]
-    sizes = np.resize(np.asarray(sizes, dtype=np.float64).ravel(), count)[valid]
+    widths = cycled(np.asarray(raw_widths, dtype=np.float64), count, valid)
+    sizes = cycled(np.asarray(sizes, dtype=np.float64).ravel(), count, valid)
     if not np.all(widths == widths[0]):
         return None
     width = float(widths[0])
     filled = faces.size > 0
-    faces = np.resize(faces, (count, 4))[valid] if filled else np.zeros((len(positions), 4))
+    faces = cycled(faces, (count, 4), valid) if filled else np.zeros((len(positions), 4))
     edges = np.asarray(artist.get_edgecolors())
     if not edges.size:
         edges = np.zeros((len(positions), 4))
         width = 0
     else:
-        edges = np.resize(edges, (count, 4))[valid]
+        edges = cycled(edges, (count, 4), valid)
     if not np.all(np.isfinite(faces)) or not np.all(np.isfinite(edges)):
         return None
     join, cap = str(artist.get_joinstyle() or "round"), str(artist.get_capstyle() or "butt")

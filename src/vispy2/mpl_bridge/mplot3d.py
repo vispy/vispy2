@@ -68,7 +68,7 @@ from gsp.protocol import (
     VisualAttachment,
 )
 
-from ._arrays import source_rows
+from ._arrays import cycled, finite_rows, source_rows
 from .semantic import CompiledFigure, SemanticDiagnostic, SemanticImportError
 
 __all__ = [
@@ -595,7 +595,7 @@ def _scatter(artist: Any, visual_id: str, dpi: float, context: str) -> list[Any]
     count = len(xyz)
     if count == 0:
         return []
-    valid = ~np.ma.getmaskarray(xyz).any(axis=1) & np.all(np.isfinite(np.ma.getdata(xyz)), axis=1)
+    valid = finite_rows(xyz)
     if not valid.any():
         _refuse("scatter", f"{context}: no finite positions")
     positions = np.ma.getdata(xyz)[valid]
@@ -607,14 +607,14 @@ def _scatter(artist: Any, visual_id: str, dpi: float, context: str) -> list[Any]
         _refuse("scatter", f"{context}: nonpositive sizes")
     if faces.size == 0:
         _refuse("marker", f"{context}: unfilled markers are unsupported")
-    areas = np.resize(np.asarray(sizes.data).ravel(), count)[valid] * factor**2
-    faces = np.resize(faces, (count, 4))[valid]
+    areas = cycled(np.asarray(sizes.data).ravel(), count, valid) * factor**2
+    faces = cycled(faces, (count, 4), valid)
     _opaque(faces, context)
     edges = np.asarray(PathCollection.get_edgecolor(artist), dtype=np.float64)
     widths = np.atleast_1d(np.asarray(artist._linewidths3d, dtype=np.float64))
     if edges.size and widths.size:
-        edges = np.resize(edges, (count, 4))[valid]
-        widths = np.resize(widths, count)[valid]
+        edges = cycled(edges, (count, 4), valid)
+        widths = cycled(widths, count, valid)
         stroked = (widths != 0) & (edges[:, 3] != 0)
         if stroked.any():
             if not np.all(np.isfinite(widths)) or np.any(widths < 0):
@@ -1047,8 +1047,8 @@ def _segments(artist: Any, visual_id: str, dpi: float, context: str) -> list[Any
     widths = np.atleast_1d(np.asarray(artist.get_linewidth(), dtype=np.float64))
     if colors.size == 0 or not len(widths):
         return []
-    colors = np.resize(colors, (count, 4))
-    widths = np.resize(widths, count)
+    colors = cycled(colors, (count, 4))
+    widths = cycled(widths, count)
     if np.any(~np.isfinite(widths)) or np.any(widths < 0):
         _refuse("line3d_collection", f"{context}: invalid line widths")
     runs, run_colors, run_widths = [], [], []

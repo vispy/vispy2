@@ -51,6 +51,9 @@ from .artist_checks import _clip_reasons, _effect_reasons
 from .text_extraction import _text_item
 from ._arrays import (
     _frozen,
+    cycled,
+    finite_rows,
+    frozen_rows,
     MAX_PROJECTION_ERROR_PX as MAX_PROJECTION_ERROR_PX,
     float32_projection_error_px as float32_projection_error_px,
     source_rows,
@@ -475,10 +478,10 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return [*reasons, "offsets are not (N, 2)"], {}
     # Matplotlib skips points whose offset is masked or nonfinite, while every
     # per-point property keeps cycling by the original index (_iter_collection).
-    valid = ~np.ma.getmaskarray(offsets).any(axis=1) & np.all(np.isfinite(offsets.data), axis=1)
+    valid = finite_rows(offsets)
     if not valid.any():
         return [*reasons, "scatter has no finite positions"], {}
-    positions = offsets.data[valid]
+    positions = frozen_rows(offsets.data, valid, np.float64)
     if np.abs(positions).max() > np.finfo(np.float32).max:
         reasons.append("positions overflow float32")
     count = len(offsets)
@@ -525,12 +528,12 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not np.all(np.isfinite(faces)):
         return [*reasons, "nonfinite colors"], {}
     # Matplotlib cycles shorter (and truncates longer) property sequences.
-    extents = np.sqrt(np.resize(np.asarray(sizes.data, dtype=np.float64).ravel(), count)[valid])
+    extents = np.sqrt(cycled(np.asarray(sizes.data, dtype=np.float64).ravel(), count, valid))
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         areas = _marker_areas(extents * factor, float(ax.figure.dpi))
     if isinstance(areas, str):
         return [*reasons, areas], {}
-    faces = np.resize(faces, (count, 4))[valid]
+    faces = cycled(faces, (count, 4), valid)
     # GSP-SCENE-031: translucent faces composite in source order, marker by marker.
     translucent = bool(np.any(faces[:, 3] != 1.0))
 
@@ -543,8 +546,8 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         raw_widths = [np.nan if w is np.ma.masked else w for w in raw_widths]
     widths = np.atleast_1d(np.asarray(raw_widths, dtype=np.float64))
     if edges.size and widths.size:
-        edges = np.resize(edges, (count, 4))[valid]
-        widths = np.resize(widths, count)[valid]
+        edges = cycled(edges, (count, 4), valid)
+        widths = cycled(widths, count, valid)
         stroked = (widths != 0) & (edges[:, 3] != 0)
         if stroked.any():
             if not reasons and (
@@ -1203,7 +1206,7 @@ def _segments(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     if not colors.size or not widths.size:
         return [*reasons, "missing segment colors or widths"], {}
     # Matplotlib cycles shorter property sequences across segments.
-    colors, widths = np.resize(colors, (count, 4)), np.resize(widths, count)
+    colors, widths = cycled(colors, (count, 4)), cycled(widths, count)
     if not np.all(np.isfinite(colors)) or np.any(colors[:, 3] != 1):
         reasons.append("transparent segments are unsupported")
     if not np.all(np.isfinite(widths)) or np.any(widths <= 0):
@@ -1499,7 +1502,7 @@ def _contour_lines(
     widths = np.atleast_1d(np.asarray(artist.get_linewidths(), dtype=np.float64))
     if not count or not colors.size or not widths.size:
         return [*reasons, "empty contour set"], {}
-    colors, widths = np.resize(colors, (count, 4)), np.resize(widths, count)
+    colors, widths = cycled(colors, (count, 4)), cycled(widths, count)
     if not np.all(np.isfinite(colors)) or np.any(colors[:, 3] != 1):
         reasons.append("transparent contours are unsupported")
     if not np.all(np.isfinite(widths)) or np.any(widths <= 0):
@@ -2110,8 +2113,8 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
         return [*reasons, "empty band"], {}
     if not widths.size and edges.size and np.any(edges[:, 3] != 0):
         reasons.append("band edge strokes require resolved widths")
-    edges = np.resize(edges, (len(paths), 4)) if edges.size else np.zeros((len(paths), 4))
-    widths = np.resize(widths, len(paths))
+    edges = cycled(edges, (len(paths), 4)) if edges.size else np.zeros((len(paths), 4))
+    widths = cycled(widths, len(paths))
     active = (edges[:, 3] != 0) & (widths != 0)
     join = str(artist.get_joinstyle() or "round")
     if np.any(active):
@@ -2131,7 +2134,7 @@ def _band(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
             reasons.append("unsupported band edge join or forced pixel snapping")
     if not faces.size:
         return [*reasons, "unfilled bands are unsupported"], {}
-    faces = np.resize(faces, (len(paths), 4))
+    faces = cycled(faces, (len(paths), 4))
     if not np.all(np.isfinite(faces)):
         reasons.append("nonfinite band colours")
     if reasons:
@@ -2316,7 +2319,7 @@ def _triangles(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     faces = np.asarray(artist.get_facecolor(), dtype=np.float64).reshape(-1, 4)
     if not faces.size:
         return [*reasons, "unfilled polygons are unsupported"], {}
-    faces = np.resize(faces, (len(paths), 4))
+    faces = cycled(faces, (len(paths), 4))
     if not np.all(np.isfinite(faces)):
         reasons.append("nonfinite polygon colours")
     # GSP-SCENE-031: translucent faces composite in path order (one triangle list).
@@ -2456,7 +2459,7 @@ def _face_coloured_outline(
     if any(len(c) != 2 for c in corners):
         return ["polygon edge strokes are only supported on rectangles"], {}
     count = len(corners)
-    edges, widths = np.resize(edges, (count, 4)), np.resize(widths, count)
+    edges, widths = cycled(edges, (count, 4)), cycled(widths, count)
     if not np.allclose(edges, faces, rtol=0, atol=1e-6) or np.any(faces[:, 3] != 1):
         return ["polygon edge strokes are unsupported unless they repeat the opaque face"], {}
     if not np.allclose(faces, faces[0], rtol=0, atol=1e-6):

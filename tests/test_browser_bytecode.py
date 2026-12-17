@@ -72,3 +72,19 @@ def test_failed_build_preserves_source(tmp_path: Path, compiler: ModuleType, err
     with pytest.raises(ValueError, match=error):
         compiler.precompile(tmp_path, tmp_path / "profile")
     assert packages.read_bytes() == before
+
+
+def test_stdlib_uses_checked_adjacent_zip_bytecode(tmp_path: Path, compiler: ModuleType) -> None:
+    profile = tmp_path / "profile"
+    profile.write_text(json.dumps([compiler.HOME + "lab_backend.py", compiler.STDLIB + "demo.py"]))
+    stdlib = tmp_path / "pyodide/python_stdlib.zip"
+    with zipfile.ZipFile(stdlib, "w") as archive:
+        archive.writestr("demo.py", "answer = 123")
+        archive.writestr("other.py", "pass")
+    compiler.precompile(tmp_path, profile)
+    with zipfile.ZipFile(stdlib) as archive:
+        assert set(archive.namelist()) == {"demo.py", "demo.pyc", "other.py"}
+        assert archive.read("demo.pyc")[:8] == importlib.util.MAGIC_NUMBER + (3).to_bytes(
+            4, "little"
+        )
+        assert archive.read("demo.py") == b"answer = 123"

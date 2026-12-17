@@ -2,6 +2,36 @@ import { orbitParticles } from './motion.js';
 import { acquireWebGPU } from './drp2/context.js';
 import { Drp2WebGpuRuntime } from './drp2/webgpu.js';
 
+// A spare belongs to this page only. It has never received any user code.
+let spare, expiry;
+function createWorker() {
+  return new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+}
+function discardSpare() {
+  clearTimeout(expiry);
+  spare?.terminate();
+  spare = null;
+}
+export function preparePython() {
+  if (spare || document.hidden || !navigator.gpu || navigator.connection?.saveData) return;
+  try {
+    spare = createWorker();
+    spare.onerror = discardSpare;
+    spare.onmessage = ({ data }) => { if (data.error) discardSpare(); };
+    spare.postMessage({ kind: 'prepare' });
+    expiry = setTimeout(discardSpare, 60000);
+  } catch {
+    // Surface worker creation failures only on an explicit Run.
+    discardSpare();
+  }
+}
+function takeWorker() {
+  const worker = spare ?? createWorker();
+  clearTimeout(expiry);
+  spare = null;
+  return worker;
+}
+
 // One outstanding request. Coalesce input *before* emission, since DRP2 updates
 // depend on the preceding packet set having been executed in order.
 export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }) {
@@ -136,7 +166,7 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
     worker.postMessage({ ...action, scale, capabilities: JSON.stringify(gpu.capabilities) });
   }
 
-  async function run(source, { mode = 'matplotlib', index = 0 } = {}) {
+  async function run(source, { mode = 'matplotlib', index = 0, nativeOnly = false } = {}) {
     if (busy) return;
     busy = true;
     onBusy(true);
@@ -147,7 +177,7 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
     runtime = null;
     onStatus('Starting WebGPU…');
     try {
-      worker ??= new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+      worker ??= takeWorker();
     } catch (error) {
       return fail(error);
     }
@@ -167,7 +197,7 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
         });
       }
       scale = Math.min(2, window.devicePixelRatio || 1);
-      send({ kind: 'run', source, mode, index });
+      send({ kind: 'run', source, mode, index, nativeOnly });
     } catch (error) {
       if (owner === worker) fail(error);
     }

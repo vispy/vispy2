@@ -87,6 +87,16 @@ try {
   assert.equal(await page.locator('.card').count(), 1);
   await click('.card .heart');
   await page.waitForSelector('.card', { state: 'detached' });
+  await go('figure/axisartist/simple_axis_pad/0');
+  await click('[data-tab=pair]');
+  await page.waitForSelector('.pair.stacked');
+  await click('[data-tab=compare]');
+  const vertical = page.locator('.wipe.stacked input');
+  await vertical.waitFor();
+  assert.equal(await vertical.getAttribute('aria-orientation'), 'vertical');
+  const divider = await vertical.boundingBox();
+  await page.mouse.click(divider.x + divider.width / 2, divider.y + divider.height / 4);
+  assert(Math.abs(Number(await vertical.inputValue()) - 25) < 5);
   await go('figure/mplot3d/surface3d_radial/0');
   await click('[data-tab=code]');
   await page.waitForSelector('.source-view pre');

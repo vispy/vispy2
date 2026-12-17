@@ -15,16 +15,19 @@ function output(text, isError = false) {
   if (remaining <= 0) postMessage({ text: 'Output truncated.', isError: true });
 }
 
-async function boot() {
+const base = ['numpy', 'platformdirs', 'requests'];
+async function boot(nativeOnly) {
   postMessage({ status: 'Loading Python…' });
-  // Start loading wheels as soon as Python is ready, even on a slow library download.
+  // Pyodide can fetch the wheels while it initializes the interpreter.
   async function python() {
+    const packages = nativeOnly ? base : [...base, 'matplotlib'];
     const py = await loadPyodide({
+      packages,
       stdout: text => output(text),
       stderr: text => output(text, true),
     });
-    postMessage({ status: 'Loading NumPy and Matplotlib…' });
-    await py.loadPackage(['numpy', 'matplotlib', 'platformdirs', 'requests'], { messageCallback() {} });
+    postMessage({ status: nativeOnly ? 'Loading NumPy…' : 'Loading NumPy and Matplotlib…' });
+    await py.loadPackage(packages, { messageCallback() {} });
     return py;
   }
   const [packages, library, py] = await Promise.all([
@@ -43,14 +46,23 @@ with zipfile.ZipFile('startup-bytecode.zip') as cache:
     py.FS.unlink('startup-bytecode.zip');
   }
   py.runPython("import os; os.environ['GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV'] = '1'");
-  return py.pyimport('lab_backend');
+  const backend = py.pyimport('lab_backend');
+  if (!nativeOnly) py.pyimport('lab_pyplot').destroy();
+  return { py, backend, nativeOnly };
 }
 
-let backend, count, index;
+let initialization, count, index;
 self.onmessage = async ({ data }) => {
   try {
     if (data.kind === 'run') remaining = 64000;
-    backend ??= await boot();
+    const session = await (initialization ??= boot(data.nativeOnly));
+    const { py, backend } = session;
+    if (data.kind === 'run' && session.nativeOnly && !data.nativeOnly) {
+      postMessage({ status: 'Loading NumPy and Matplotlib…' });
+      await py.loadPackage('matplotlib', { messageCallback() {} });
+      session.nativeOnly = false;
+    }
+    if (data.kind === 'prepare') return;
     const begin = performance.now();
     if (data.kind !== 'input') {
       postMessage({ status: 'Running Python…' });

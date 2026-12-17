@@ -94,6 +94,8 @@ def lab(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
         webgpu.emit_frame = _emit  # type: ignore[attr-defined]
         monkeypatch.setitem(sys.modules, "datoviz.webgpu", webgpu)
     module = _load("lab_backend", BROWSER / "lab_backend.py", monkeypatch)
+    monkeypatch.syspath_prepend(str(BROWSER))
+    monkeypatch.delitem(sys.modules, "lab_pyplot", raising=False)
     monkeypatch.setattr(module, "emit_frame", _emit)
     opened: list[Any] = []
     open_session = module._open_session
@@ -107,7 +109,9 @@ def lab(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     yield module
     module._close()
     assert all(session._closed for session in opened)
-    module.mpl_native.configure()
+    from vispy2 import mpl_native
+
+    mpl_native.configure()
     matplotlib.pyplot.switch_backend(previous)
 
 
@@ -195,13 +199,15 @@ with plt.rc_context({"savefig.dpi": 37}):
     plt.show()
 """
     seen = []
-    render = lab.FigureCanvas.render
+    from lab_pyplot import FigureCanvas
+
+    render = FigureCanvas.render
 
     def spy(canvas: Any) -> Any:
         seen.append((matplotlib.rcParams["savefig.dpi"], "lab_test" in matplotlib.colormaps))
         return render(canvas)
 
-    monkeypatch.setattr(lab.FigureCanvas, "render", spy)
+    monkeypatch.setattr(FigureCanvas, "render", spy)
     before = matplotlib.rcParams["savefig.dpi"]
     assert lab.execute(source) == 2
     lab.select(1)

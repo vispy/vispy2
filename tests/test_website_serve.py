@@ -49,7 +49,8 @@ def test_runtime_revision(preview, tmp_path):
     server, request = preview
     status, headers, _ = request("/engine/worker.js")
     assert status == 307 and headers["Cache-Control"] == "no-cache"
-    url = headers["Location"].replace("worker.js", "libdatoviz.so")
+    relative = headers["Location"].replace("worker.js", "libdatoviz.so")
+    url = request(relative)[1]["Location"]
     (tmp_path / "engine/libdatoviz.so").write_bytes(b"other")
     status, headers, data = request(url, **{"Accept-Encoding": "br, gzip"})
     assert status == 200 and gzip.decompress(data) == b"first"
@@ -63,7 +64,8 @@ def test_runtime_revision(preview, tmp_path):
     server.snapshot = snapshot_engine(tmp_path, server.assets)
     assert request(url)[0] == 404
     new_url = request("/engine/worker.js")[1]["Location"]
-    assert request(new_url.replace("worker.js", "libdatoviz.so"))[2] == b"other"
+    destination = request(new_url.replace("worker.js", "libdatoviz.so"))[1]["Location"]
+    assert request(destination)[2] == b"other"
 
 
 def test_revalidate(preview, tmp_path):
@@ -84,3 +86,26 @@ def test_snapshot_rejects_symlink(tmp_path):
     (tmp_path / "engine/worker.js").symlink_to(tmp_path / "private")
     with pytest.raises(ValueError):
         snapshot_engine(tmp_path, {"engine/worker.js"})
+
+
+def test_python_cache_is_independent_of_application_code(preview, tmp_path):
+    server, request = preview
+    path = "engine/pyodide/pyodide.mjs"
+    (tmp_path / path).parent.mkdir()
+    (tmp_path / path).write_bytes(b"interpreter")
+    server.assets.add(path)
+
+    def urls():
+        server.snapshot = snapshot_engine(tmp_path, server.assets)
+        worker = request("/engine/worker.js")[1]["Location"]
+        python = request(worker.replace("worker.js", "pyodide/pyodide.mjs"))[1]["Location"]
+        return worker, python
+
+    first, runtime = urls()
+    assert request(runtime)[2] == b"interpreter"
+    (tmp_path / "engine/worker.js").write_bytes(b"second")
+    updated, cached = urls()
+    assert first != updated and runtime == cached
+    (tmp_path / path).write_bytes(b"new")
+    assert urls()[1] != cached
+    assert request(runtime)[0] == 404

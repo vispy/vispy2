@@ -14,10 +14,6 @@
   gap: 1px;
   background: var(--line);
 }
-.pair.stacked {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-}
 .pair figure {
   position: relative;
   background: var(--bg);
@@ -364,10 +360,6 @@
   }
   .pipeline a {
     font-size: 12px;
-  }
-  .pair {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr 1fr;
   }
   .work:has(.pair) {
     height: 110vw;
@@ -1042,3 +1034,17 @@ progress::-moz-progress-bar {
   overflow: auto;
   font-family: var(--vz-ed-font);
 }
+.pair.stacked {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.wipe.stacked img + img { clip-path: inset(var(--pos) 0 0 0); }
+.wipe.stacked .wipe-name.right { top: auto; bottom: 14px; }
+.wipe.stacked input { writing-mode: vertical-lr; cursor: ns-resize; }
+.wipe.stacked .rail {
+  inset: var(--pos) 0 auto;
+  width: auto;
+  height: 2px;
+  align-content: center;
+}
+.wipe.stacked .rail svg { transform: rotate(90deg); }

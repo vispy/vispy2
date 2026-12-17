@@ -117,10 +117,20 @@ print(
 )
 ```
 
-Only matching Python sources in the staged bundle and lock-verified wheels
-are compiled. The builder embeds a compressed cache inside `packages.zip`.
+Only matching sources in the standard library, staged bundle and lock-verified
+wheels are compiled. The standard library zip keeps each source next to its
+checked bytecode so the interpreter can use it during initialization. The builder embeds a compressed cache inside `packages.zip`.
 The worker unpacks it into ephemeral memory before importing the backend.
 Python checks source hashes on import and can compile changed or missing
 cache entries from source. These checks detect stale files, not malicious
 code. Use only trusted build inputs. Rebuild from a fresh directory whenever
-inputs change and serve the whole engine under one content-based revision.
+inputs change. The preview server versions the worker, Python distribution,
+application archive and Datoviz library so unchanged downloads can survive a
+site rebuild.
+
+The website requests the smaller dependency set for its bundled native scenes.
+The first Matplotlib example or edited script loads the plotting dependencies
+in the existing worker. Normal runs use the full package set by default.
+Editing may start an empty interpreter ahead of Run. An unused interpreter
+expires after one minute. This never evaluates the draft, and pages never
+share a running interpreter.

@@ -16,10 +16,18 @@ export function preview(root) {
     value: original,
     onRun: run,
     highlightPrefix: setup,
+    onChange: () => {
+      if (session || closed || progress || preparing) return;
+      preparing = true;
+      import('./engine/runtime.js').then(({ preparePython }) => {
+        if (!session && !closed && !progress) preparePython();
+      }).catch(() => {});
+    },
   });
   get('#resetPlot').onclick = () => editor.setValue(original);
   get('#copyPlot').onclick = () => copy(editor.getValue() + '\n');
-  let session,
+  let preparing = false,
+    session,
     canvas,
     progress,
     busy = false,

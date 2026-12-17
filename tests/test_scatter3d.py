@@ -36,3 +36,12 @@ def test_scatter3d_xyz_and_validation() -> None:
     with pytest.raises(ValueError, match="size"):
         axes.scatter([[1, 2, 3]], size=[1, 2])
     assert axes.visuals == [points]
+
+
+def test_additive_points_are_explicit_and_survive_scene_creation() -> None:
+    figure, axes = vp.subplots(projection="3d")
+    points = axes.scatter([[0, 0, 0]], color=[128, 128, 255, 128], blend="additive")
+    assert points.blend == figure.to_scene().visuals[0].blend == "additive"
+    assert axes.scatter([[0, 0, 1]]).blend == "source_over"
+    with pytest.raises(ValueError, match="blend"):
+        axes.scatter([[1, 0, 0]], blend="screen")

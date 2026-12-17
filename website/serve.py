@@ -63,6 +63,7 @@ def assets(site):
 def snapshot_engine(site, names):
     """Freeze the worker dependency tree for the lifetime of this preview."""
     digest = hashlib.sha256()
+    python_digest = hashlib.sha256()
     files = {}
     for name in sorted(names):
         if not (
@@ -74,13 +75,33 @@ def snapshot_engine(site, names):
         if path.resolve() != path or not path.is_file():
             raise ValueError(f"Invalid engine asset {name}")
         data = path.read_bytes()
-        digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+        fingerprint = name.encode() + b"\0" + hashlib.sha256(data).digest()
+        digest.update(fingerprint)
+        if name.startswith("engine/pyodide/"):
+            python_digest.update(fingerprint)
         compressed = None
         if path.suffix in {".wasm", ".so", ".mjs", ".js", ".json"}:
             compressed = gzip.compress(data, compresslevel=3, mtime=0)
         files[name] = data, compressed
     prefix = f"_runtime/{digest.hexdigest()}/"
-    return {prefix + name: body for name, body in files.items()}, "/" + prefix + "engine/worker.js"
+    # Package edits need a new worker, but the interpreter and its wheels can
+    # keep their cached URLs. Relative module imports use the final response URL.
+    python_prefix = f"_python/{python_digest.hexdigest()}/"
+    frozen = {prefix + name: body for name, body in files.items()}
+    for name, body in files.items():
+        if name.startswith("engine/pyodide/"):
+            frozen[python_prefix + name] = body
+    redirects = {"engine/worker.js": "/" + prefix + "engine/worker.js"}
+    entry = "engine/pyodide/pyodide.mjs"
+    if entry in files:
+        redirects[prefix + entry] = "/" + python_prefix + entry
+    for name in ("engine/libdatoviz.so", "engine/packages.zip"):
+        if name in files:
+            key = hashlib.sha256(files[name][0]).hexdigest()
+            target = f"_asset/{key}/{name}"
+            frozen[target] = frozen.pop(prefix + name)
+            redirects[prefix + name] = "/" + target
+    return frozen, redirects
 
 
 def accepts_gzip(header):
@@ -110,10 +131,12 @@ class Preview(SimpleHTTPRequestHandler):
         self.cache_control = "no-cache"
         self.encoding_br = False
         if hasattr(self.server, "snapshot"):
-            files, worker = self.server.snapshot
-            if name == "engine/worker.js":
+            files, redirects = self.server.snapshot
+            if name in redirects:
+                if name != "engine/worker.js":
+                    self.cache_control = "private, max-age=31536000, immutable"
                 self.send_response(307)
-                self.send_header("Location", worker)
+                self.send_header("Location", redirects[name])
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return None

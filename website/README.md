@@ -161,3 +161,23 @@ Python on demand. **Exit live** restores the poster and keeps the worker
 and WebGPU device ready. Cancelling a run or leaving the page releases both.
 The desktop setup lines are included when copying the script. Only the
 editable Matplotlib code runs in the browser.
+
+### Measure browser startup
+
+Use a fresh build of the site. For the optimized variant, pass
+`--bytecode-profile used.json` to the browser builder under the exact CPython
+version pinned in [the bytecode instructions](../examples/browser/README.md).
+Start the local server with `--cache-engine`.
+
+```sh
+PORT=18320 CHROME=/path/to/chrome TRIALS=3 node bench-startup.mjs \
+  --use-angle=vulkan --enable-features=Vulkan > startup.jsonl
+```
+
+The benchmark opens a temporary Chrome profile for each workload and trial.
+It times Run through WebGPU completion, then repeats the plot in the same
+worker and a second tab. Browser launch and page load are excluded. Bytes
+come from worker Resource Timing entries and exclude the page and worker
+entry script. Compare matching browser, GPU, site and network configurations.
+The native workload uses the bundled line example. The other workload uses
+Matplotlib in the playground. Prewarming never runs user code.

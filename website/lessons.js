@@ -280,6 +280,9 @@ ax.text([0], [0], [1.3], ["z"])
 ax.fit_camera(margin=1.2)
 fig.show()
 `)}
+  <h2>Make dense clouds glow</h2>
+  <p>On a dark background, use <code>ax.scatter(xyz, color=rgba, size=2, blend="additive")</code> on 3D axes. Each point adds light in proportion to its alpha. Keep alpha low where many points overlap or the colors will saturate. Try it for stars or particles. A bright crossing shows overlap, not which point is closer.</p>
+  <p>Use the default <code>blend="source_over"</code> for Matplotlib output. Additive points require the Datoviz backend.</p>
   <h2>Control the camera</h2><p>Set a viewpoint yourself, then orbit or zoom from Python. Orbit angles use radians. The perspective field of view uses degrees.</p>
   ${py(`
 import vispy2 as vp

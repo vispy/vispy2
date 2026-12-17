@@ -132,6 +132,18 @@ function wiped(row) {
  <div class="rail">${icon('ChevronsLeftRight', 23)}</div>
  <input aria-label="Comparison divider" type="range" min="0" max="100" value="50"></div>`;
 }
+const narrowComparison = matchMedia('(max-width: 740px)');
+function arrangeComparison() {
+  const panel = document.querySelector('#screen .pair, #screen .wipe');
+  if (!panel) return;
+  const image = panel.querySelector('img');
+  const stacked = narrowComparison.matches || (image.naturalWidth > 0 &&
+    image.naturalWidth >= 2 * image.naturalHeight);
+  panel.classList.toggle('stacked', stacked);
+  panel.querySelector('input')?.setAttribute('aria-orientation', stacked ? 'vertical' : 'horizontal');
+}
+narrowComparison.addEventListener('change', arrangeComparison);
+
 function compareMode(row, mode) {
   const stage = $('#screen');
   stage.replaceChildren();
@@ -153,13 +165,6 @@ function compareMode(row, mode) {
         )
         .join('') +
       '</div>';
-    const pair = stage.querySelector('.pair');
-    const reference = pair.querySelector('img');
-    const arrange = () => {
-      pair.classList.toggle('stacked', reference.naturalWidth >= 2 * reference.naturalHeight);
-    };
-    if (reference.naturalWidth) arrange();
-    else reference.addEventListener('load', arrange, { once: true });
   } else if (mode === 'compare') {
     stage.innerHTML = wiped(row);
     $('.wipe input').oninput = (e) => $('.wipe').style.setProperty('--pos', e.target.value + '%');
@@ -171,6 +176,12 @@ function compareMode(row, mode) {
         ? 'This script requires functionality outside the browser gallery.'
         : 'A reference image was unavailable for this figure.',
     );
+  const comparison = stage.querySelector('.pair, .wipe');
+  if (comparison) {
+    const reference = comparison.querySelector('img');
+    arrangeComparison();
+    if (!reference.complete) reference.addEventListener('load', arrangeComparison, { once: true });
+  }
 }
 async function sourceFor(row, key) {
   if (row?.collection) return row.code;
@@ -327,6 +338,8 @@ async function execute(original = false, index) {
     engine ??= start(handlers);
     await engine.run(s.runningSource, {
       mode: s.mode,
+      // Only bundled native scenes have been checked without Matplotlib.
+      nativeOnly: s.mode === 'vispy2' && !!s.row?.collection && s.runningSource === s.source,
       index: index ?? (s.runningSource === s.source ? (s.row?.index ?? 0) : 0),
     });
   } catch (error) {
@@ -538,6 +551,12 @@ export async function studio(main, { row, rows, group, params, previousGallery }
         onChange: (v) => {
           sync(v);
           save(draft, v);
+          if (!previewOnly && !engine && !s.preparing && !s.busy && s.tab === 'edit') {
+            s.preparing = true;
+            import('./engine/runtime.js').then(({ preparePython }) => {
+              if (current === s && !engine && !s.busy) preparePython();
+            }).catch(() => {});
+          }
         },
         onRun: () => execute(),
       });

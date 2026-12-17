@@ -65,15 +65,20 @@ def bundle(dest: Path, dvz: Path, gsp: Path) -> None:
         tempfile.TemporaryDirectory() as tmp,
         zipfile.ZipFile(dest / "packages.zip", "w", zipfile.ZIP_DEFLATED) as archive,
     ):
+        # Keep identical inputs cacheable across rebuilds, regardless of checkout mtimes.
+        def add(name: str, data: bytes) -> None:
+            archive.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
+
         for root in (HERE.parents[1], gsp / "packages/gsp-core", gsp / "packages/gsp-datoviz"):
             subprocess.run(["uv", "build", "--wheel", "--out-dir", tmp, str(root)], check=True)
         for wheel in sorted(Path(tmp).glob("*.whl")):
             with zipfile.ZipFile(wheel) as package:
-                for name in package.namelist():
-                    archive.writestr(name, package.read(name))
-        for path in (dvz / "datoviz").rglob("*.py"):
-            archive.write(path, path.relative_to(dvz))
-        archive.write(HERE / "lab_backend.py", "lab_backend.py")
+                for name in sorted(package.namelist()):
+                    add(name, package.read(name))
+        for path in sorted((dvz / "datoviz").rglob("*.py")):
+            add(path.relative_to(dvz).as_posix(), path.read_bytes())
+        for module in ("lab_backend.py", "lab_pyplot.py"):
+            add(module, (HERE / module).read_bytes())
 
 
 def main() -> None:

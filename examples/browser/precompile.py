@@ -12,6 +12,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 PYTHON = "3.14.2"
+STDLIB = "/lib/python314.zip/"
 HOME = "/home/pyodide/"
 SITE = "/lib/python3.14/site-packages/"
 OVERLAY = "startup-bytecode.zip"
@@ -39,6 +40,33 @@ def precompile(engine: Path, profile: Path) -> int:
         folder = Path(tmp)
         overlay = folder / OVERLAY
         source, cache = folder / "module.py", folder / "module.pyc"
+        # CPython loads the standard library from a zip before /home is mounted.
+        # zipimport expects adjacent module.pyc entries, not __pycache__ paths.
+        stdlib = runtime / "python_stdlib.zip"
+        compiled = folder / stdlib.name
+        if stdlib.exists() and any(path.startswith(STDLIB) for path in selected):
+            with zipfile.ZipFile(stdlib) as inputs, zipfile.ZipFile(compiled, "w") as archive:
+                names = set(inputs.namelist())
+                for name in sorted(names):
+                    data = inputs.read(name)
+                    archive.writestr(
+                        zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED
+                    )
+                    if STDLIB + name in selected and name + "c" not in names:
+                        source.write_bytes(data)
+                        py_compile.compile(
+                            str(source),
+                            str(cache),
+                            STDLIB + name,
+                            doraise=True,
+                            optimize=0,
+                            invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH,
+                        )
+                        archive.writestr(
+                            zipfile.ZipInfo(name + "c"),
+                            cache.read_bytes(),
+                            compress_type=zipfile.ZIP_DEFLATED,
+                        )
         with zipfile.ZipFile(overlay, "w", zipfile.ZIP_DEFLATED) as out:
             for archive in [packages, *wheels]:
                 if archive != packages and hashlib.sha256(
@@ -78,6 +106,8 @@ def precompile(engine: Path, profile: Path) -> int:
         staged.write_bytes(packages.read_bytes())
         with zipfile.ZipFile(staged, "a") as bundle:
             bundle.writestr(zipfile.ZipInfo(OVERLAY), overlay.read_bytes())
+        if compiled.exists():
+            compiled.replace(stdlib)
         staged.replace(packages)
         print(f"Compiled {count} modules ({overlay.stat().st_size:,} bytes)")
         return count

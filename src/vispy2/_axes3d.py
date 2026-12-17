@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -402,14 +402,20 @@ class Axes3D:
         z: npt.ArrayLike | None = None,
         *,
         color: npt.ArrayLike | None = None,
+        blend: Literal["source_over", "additive"] = "source_over",
         alpha: float = 1.0,
         size: npt.ArrayLike | float = 6.0,
         id: str | None = None,
     ) -> PointVisual:
-        """Create filled discs at 3D DATA positions with screen-pixel diameters."""
+        """Create filled discs at 3D DATA positions with screen-pixel diameters.
+
+        Use blend="additive" on Datoviz for luminous clouds on dark backgrounds.
+        Overlapping points accumulate light. Use the default for Matplotlib output.
+        """
         positions = _positions3d(x, y, z)
         visual = PointVisual(
             id=id or _visual_id("points"),
+            blend=blend,
             positions=positions,
             colors=_fill_colors(color, positions.shape[0], alpha),
             sizes=_sizes(size, positions.shape[0]),

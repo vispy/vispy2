@@ -16,9 +16,13 @@ Start with the data, the view you want and where the result will run. Use [the i
 | Output | Where rendering happens | Interaction | Running kernel | Availability |
 | --- | --- | --- | --- | --- |
 | Inline PNG | Kernel host GPU | Static | Only to regenerate | Available for pyplot |
-| Remote live | Server GPU, images sent to the browser | Pan, zoom and orbit | Yes, or a render server | Planned |
-| Compact HTML | Browser GPU | Selected camera controls | No | Planned |
-| Full Python bundle | Browser Python and GPU | Edit and run | No | Planned for export. The website already runs Python. |
+| Remote live | Kernel host sends PNG frames | Rotate and zoom | Yes | Widget prototype |
+| Compact HTML | Canvas 2D or WebGL2 | Selected camera controls | No | Two demo scenes |
+| Full Python bundle | Browser Python and GPU | Edit and run | No | Export prototype. The website already runs Python. |
+| PNG, SVG or PDF | Desktop or server | Static | No | Available |
+| MP4 | Recording host | Playback | No | Scripted prototype |
+
+Only available options have public VisPy2 APIs. Do not generate calls to prototype features. For a saved notebook, check that outputs remain visible with the kernel stopped. For a live session, verify Vulkan on the kernel host.
 
 Datoviz has built-in MP4 capture and an optional NVIDIA NVENC hardware encoder on supported systems. Check the build and hardware before planning a recording. Live recording and scripted MP4 export through a high-level VisPy2 API are planned. Use only the export methods listed in the [public API](api-reference.md).
 

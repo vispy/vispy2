@@ -48,11 +48,16 @@ plt.show()
     `<p>Choose what the reader should be able to do after you share a plot. For a paper, <a href="#guide/export">save a PNG, SVG or PDF</a>. For an editable example today, try the <a href="#playground">browser playground</a>.</p>
     <div class="output-matrix" tabindex="0" role="region" aria-label="Notebook and export options"><table><thead><tr><th>Output</th><th>Where it runs</th><th>What the reader can do</th><th>Status</th></tr></thead>
     <tbody>
-    <tr><th>Inline PNG</th><td>Kernel GPU</td><td>View a saved image after the kernel stops</td><td><a href="#guide/interaction">Available for pyplot</a></td></tr>
-    <tr><th>Remote live</th><td>Server GPU</td><td>Move the camera while the server streams images</td><td>Planned</td></tr>
-    <tr><th>Compact HTML</th><td>Browser GPU</td><td>Pan, zoom or orbit without Python</td><td>Planned</td></tr>
-    <tr><th>Full Python bundle</th><td>Browser Python and GPU</td><td>Edit and run the code without a notebook kernel</td><td>Export planned</td></tr>
+    <tr><th>Inline PNG</th><td>Kernel host</td><td>View a saved image after the kernel stops</td><td><a href="#guide/interaction">Available for pyplot</a></td></tr>
+    <tr><th>Remote live</th><td>Kernel host</td><td>Rotate and zoom while the kernel sends PNG frames</td><td>Widget prototype</td></tr>
+    <tr><th>Compact HTML</th><td>Browser</td><td>Pan, zoom or orbit without Python</td><td>Two demo scenes</td></tr>
+    <tr><th>Full Python bundle</th><td>Browser Python and GPU</td><td>Edit and run the code without a notebook kernel</td><td>Prototype</td></tr>
+    <tr><th>PNG, SVG or PDF</th><td>Desktop or server</td><td>Read or print a snapshot</td><td><a href="#guide/export">Available</a></td></tr>
+    <tr><th>MP4</th><td>Recording host</td><td>Play a fixed sequence</td><td>Scripted prototype</td></tr>
     </tbody></table></div>
+    <p>Only the available options have public VisPy2 APIs. The prototypes are experiments. The compact examples use Canvas 2D and WebGL2. The editable bundle includes Python and requires WebGPU.</p>
+    <h2>Which notebook should I send?</h2>
+    <p>For a colleague reading your results, run the cells and save the notebook with its PNG outputs. Reopen it without a kernel to check the images. For someone changing the data, include your inputs and package versions. They’ll need a Vulkan driver on the machine running the kernel.</p>
     <h2>Record a video</h2><p>Datoviz has built-in MP4 capture. On supported NVIDIA systems, a build with NVENC can encode video on the GPU. A VisPy2 API for recording live interaction and rendering scripted animations is planned.</p>
     <p>For a responsive desktop window while you work at the prompt, use <a href="#guide/interaction">terminal IPython</a>.</p>`,
   ],

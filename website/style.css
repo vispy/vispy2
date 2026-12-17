@@ -1829,3 +1829,7 @@ td a:hover {
 .limitation a {
   color: var(--accent);
 }
+
+[data-theme='light'] .brand img {
+  filter: brightness(0.52) saturate(1.7);
+}

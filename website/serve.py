@@ -1,6 +1,9 @@
 """Loopback-only preview of the static site. Never expose a checkout."""
 
 import argparse
+import gzip
+import hashlib
+import io
 import json
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -24,7 +27,13 @@ def assets(site):
         for f in ("command_metadata", "context", "device", "packet", "webgpu")
     )
     names.update("samples/" + mode + ".webp" for mode in ("gsp", "vispy2", "datoviz"))
-    for asset in ("plotting-workflows.md", "first.webp", "first.bin.gz", "first.bin.br", "first.json"):
+    for asset in (
+        "plotting-workflows.md",
+        "first.webp",
+        "first.bin.gz",
+        "first.bin.br",
+        "first.json",
+    ):
         if (site / asset).is_file():
             names.add(asset)
     if (site / "native.json").exists():
@@ -51,6 +60,43 @@ def assets(site):
     return names
 
 
+def snapshot_engine(site, names):
+    """Freeze the worker dependency tree for the lifetime of this preview."""
+    digest = hashlib.sha256()
+    files = {}
+    for name in sorted(names):
+        if not (
+            name.startswith("engine/pyodide/")
+            or name in {"engine/worker.js", "engine/packages.zip", "engine/libdatoviz.so"}
+        ):
+            continue
+        path = site / name
+        if path.resolve() != path or not path.is_file():
+            raise ValueError(f"Invalid engine asset {name}")
+        data = path.read_bytes()
+        digest.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+        compressed = None
+        if path.suffix in {".wasm", ".so", ".mjs", ".js", ".json"}:
+            compressed = gzip.compress(data, compresslevel=3, mtime=0)
+        files[name] = data, compressed
+    prefix = f"_runtime/{digest.hexdigest()}/"
+    return {prefix + name: body for name, body in files.items()}, "/" + prefix + "engine/worker.js"
+
+
+def accepts_gzip(header):
+    for entry in header.lower().split(","):
+        coding, _, options = entry.strip().partition(";")
+        if coding.strip() == "gzip":
+            if not options:
+                return True
+            key, _, value = options.strip().partition("=")
+            try:
+                return key.strip() == "q" and 0 < float(value) <= 1
+            except ValueError:
+                return False
+    return False
+
+
 class Preview(SimpleHTTPRequestHandler):
     def send_head(self):
         if self.headers.get("Host") not in {
@@ -61,12 +107,49 @@ class Preview(SimpleHTTPRequestHandler):
         name = unquote(urlsplit(self.path).path)[1:]
         if name in ("", "engine/"):
             name += "index.html"
+        self.cache_control = "no-cache"
+        self.encoding_br = False
+        if hasattr(self.server, "snapshot"):
+            files, worker = self.server.snapshot
+            if name == "engine/worker.js":
+                self.send_response(307)
+                self.send_header("Location", worker)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return None
+            if name in files:
+                data, compressed = files[name]
+                self.cache_control = "private, max-age=31536000, immutable"
+                self.send_response(200)
+                if compressed is not None:
+                    self.send_header("Vary", "Accept-Encoding")
+                    if accepts_gzip(self.headers.get("Accept-Encoding", "")):
+                        data = compressed
+                        self.send_header("Content-Encoding", "gzip")
+                self.send_header("Content-Type", self.guess_type(name))
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                return io.BytesIO(data)
         path = Path(self.directory) / name
         if name not in self.server.assets or path.resolve() != path:
             self.send_error(404)
             return None
         self.encoding_br = name == "first.bin.br"
-        return super().send_head()
+        # Last-Modified alone misses rebuilds within the same second.
+        if not path.is_file():
+            self.send_error(404)
+            return None
+        data = path.read_bytes()
+        etag = '"' + hashlib.sha256(data).hexdigest() + '"'
+        tags = self.headers.get("If-None-Match", "").split(",")
+        fresh = any(tag.strip().removeprefix("W/") in {"*", etag} for tag in tags)
+        self.send_response(304 if fresh else 200)
+        self.send_header("ETag", etag)
+        if not fresh:
+            self.send_header("Content-Type", self.guess_type(name))
+            self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        return None if fresh else io.BytesIO(data)
 
     def list_directory(self, path):
         self.send_error(404)
@@ -83,7 +166,7 @@ class Preview(SimpleHTTPRequestHandler):
         )
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", getattr(self, "cache_control", "no-cache"))
         super().end_headers()
 
 
@@ -91,10 +174,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site", type=Path)
     parser.add_argument("--port", default=18320, type=int)
+    parser.add_argument(
+        "--cache-engine",
+        action="store_true",
+        help="Freeze, compress and version worker assets in memory. Restart after engine changes.",
+    )
     args = parser.parse_args()
     site = args.site.resolve()
     with ThreadingHTTPServer(
         ("127.0.0.1", args.port), partial(Preview, directory=str(site))
     ) as server:
         server.assets = assets(site)
+        if args.cache_engine:
+            server.snapshot = snapshot_engine(site, server.assets)
         server.serve_forever()

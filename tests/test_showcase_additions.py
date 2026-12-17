@@ -15,14 +15,14 @@ import vispy2 as vp
 
 NATIVE = Path(__file__).parents[1] / "examples" / "native"
 CONTENT = {
-    "plane/show_genome_ribbons.py": {"PrimitiveVisual": 4, "PathVisual": 1, "TextVisual": 2},
+    "plane/show_genome_ribbons.py": {"PrimitiveVisual": 3, "PathVisual": 1, "TextVisual": 2},
     "plane/show_rain_shadow.py": {
         "ImageVisual": 2,
         "PixelVisual": 1,
         "TextVisual": 3,
         "VectorVisual": 1,
     },
-    "plane/show_vortex_street.py": {"PrimitiveVisual": 2, "PathVisual": 2},
+    "plane/show_vortex_street.py": {"PrimitiveVisual": 1, "PathVisual": 2},
     "space/show_nucleosome.py": {"MeshVisual": 3, "SphereVisual": 1},
 }
 
@@ -32,6 +32,20 @@ def _run(name: str, monkeypatch: pytest.MonkeyPatch) -> vp.Figure:
     plot = runpy.run_path(str(NATIVE / name), run_name="__main__")["plot"]
     assert isinstance(plot, vp.Figure)
     return plot
+
+
+@pytest.mark.parametrize(
+    ("name", "background"),
+    [
+        ("plane/show_genome_ribbons.py", (8, 11, 30)),
+        ("plane/show_vortex_street.py", (7, 10, 28)),
+    ],
+)
+def test_background_belongs_to_view(
+    name: str, background: tuple[int, int, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    view = _run(name, monkeypatch).to_scene().views2d[0]
+    assert view.plot_background_rgba == (*[channel / 255 for channel in background], 1)
 
 
 @pytest.mark.parametrize("name", CONTENT)

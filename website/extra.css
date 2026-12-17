@@ -14,6 +14,10 @@
   gap: 1px;
   background: var(--line);
 }
+.pair.stacked {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
 .pair figure {
   position: relative;
   background: var(--bg);
@@ -722,10 +726,18 @@ progress::-moz-progress-bar {
   text-underline-offset: 3px;
 }
 .factor {
-  color: var(--accent);
-  font-weight: 600;
-  margin: 8px 0 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 18px 0 22px;
+  color: var(--muted);
   font-size: 14px;
+}
+.factor strong {
+  font: 750 clamp(42px, 4vw, 64px)/1 var(--display);
+  letter-spacing: -0.06em;
+  color: var(--accent);
 }
 .source-view {
   position: absolute;
@@ -1025,3 +1037,8 @@ progress::-moz-progress-bar {
   .guide-examples a { font-size:12px; }
 }
 .docs .guide-group a { display:block; }
+.docs pre.vz-editor {
+  height: auto;
+  overflow: auto;
+  font-family: var(--vz-ed-font);
+}

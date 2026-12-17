@@ -153,6 +153,13 @@ function compareMode(row, mode) {
         )
         .join('') +
       '</div>';
+    const pair = stage.querySelector('.pair');
+    const reference = pair.querySelector('img');
+    const arrange = () => {
+      pair.classList.toggle('stacked', reference.naturalWidth >= 2 * reference.naturalHeight);
+    };
+    if (reference.naturalWidth) arrange();
+    else reference.addEventListener('load', arrange, { once: true });
   } else if (mode === 'compare') {
     stage.innerHTML = wiped(row);
     $('.wipe input').oninput = (e) => $('.wipe').style.setProperty('--pos', e.target.value + '%');

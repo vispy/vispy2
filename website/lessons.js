@@ -1,9 +1,10 @@
+import { pythonCode } from './editor.js';
 import { html, icon } from './ui.js';
 
 const docs = 'https://github.com/vispy/vispy2/blob/main/docs/';
 const code = (source) => `<pre>${html(source.trim())}</pre>`;
 // Python blocks are extracted and checked by tests/test_website_lessons.py.
-const py = code;
+const py = (source) => `<pre class="vz-editor">${pythonCode(source.trim())}</pre>`;
 const sh = code;
 
 /** Practical guide pages: route → [label, body]. */

@@ -1,3 +1,4 @@
+import { pythonCode } from './editor.js';
 import { html, resource } from './ui.js';
 export function api() {
   return `<p>Signatures from this build of VisPy2. Expand a function for the full type annotations and Python documentation.</p><input class="api-search" type="search" aria-label="Filter the API" placeholder="Find a function or method"><div id="apiList">Loading API…</div>`;
@@ -8,6 +9,7 @@ export async function setupApi() {
   const input = document.querySelector('.api-search');
   try {
     const items = await resource('api.json');
+    const signatures = new Map(items.map(r => [r, pythonCode(r.group + "." + r.name + r.signature)]));
     function update() {
       const list = items.filter((r) =>
         (r.group + '.' + r.name + ' ' + r.doc).toLowerCase().includes(input.value.toLowerCase()),
@@ -21,7 +23,7 @@ export async function setupApi() {
                   rows
                     .map(
                       (r) =>
-                        `<details id="api-${group}-${r.name}"><summary>${html(r.name)}<span>${html(r.doc.split('\n')[0])}</span></summary><pre>${group}.${html(r.name + r.signature)}</pre><div>${html(r.doc)}</div></details>`,
+                        `<details id="api-${group}-${r.name}"><summary>${html(r.name)}<span>${html(r.doc.split('\n')[0])}</span></summary><pre class="vz-editor">${signatures.get(r)}</pre><div>${html(r.doc)}</div></details>`,
                     )
                     .join('')
               : '';

@@ -1,7 +1,7 @@
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 
-const url = 'http://127.0.0.1:18320/';
+const url = 'http://127.0.0.1:' + (process.env.PORT || 18320) + '/';
 const browser = await chromium.launch({
   executablePath: process.env.CHROME,
   headless: false,
@@ -37,6 +37,10 @@ try {
   await click('.card .heart');
   await page.waitForSelector('.card', { state: 'detached' });
   await go('figure/mplot3d/surface3d_radial/0');
+  await click('[data-tab=pair]');
+  const pair = page.locator('.pair img');
+  assert.equal(await pair.count(), 2);
+  assert((await pair.first().boundingBox()).x < (await pair.last().boundingBox()).x);
   await click('[data-tab=compare]');
   await page.locator('.wipe input').press('ArrowRight');
   await click('[data-tab=live]');
@@ -47,6 +51,13 @@ try {
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2;
   await page.mouse.move(x, y);
+  await page.evaluate(() => {
+    window.runToggles = 0;
+    new MutationObserver((records) => (window.runToggles += records.length)).observe(
+      document.querySelector('#run'),
+      { attributeFilter: ['disabled', 'hidden'] },
+    );
+  });
   await page.mouse.down();
   await page.mouse.move(x + 90, y + 40, { steps: 10 });
   await page.mouse.up();
@@ -55,6 +66,11 @@ try {
   assert(!start.equals(await canvas.screenshot()), '3D drag did not change the surface');
   await page.mouse.wheel(0, -100);
   await page.waitForTimeout(350);
+  assert.equal(
+    await page.evaluate(() => window.runToggles),
+    0,
+    'navigation changed the Run button',
+  );
   await click('#resetView');
   await rendered();
   const download = page.waitForEvent('download');
@@ -64,6 +80,23 @@ try {
   await page.waitForFunction(() => !!document.fullscreenElement);
   await click('#full');
   await page.waitForFunction(() => !document.fullscreenElement);
+  await go('native');
+  await click('[data-filter="3D"]');
+  assert.equal(await page.locator('#nativeGrid [data-dim="2D"]').count(), 0);
+  await click('[data-scene=show_trefoil] a');
+  await click('[data-tab=live]');
+  await rendered();
+  await click('[data-tab=edit]');
+  assert.match(await page.innerText('.cm-content'), /trefoil/i);
+  await go('guide/coverage');
+  await page.waitForSelector('.mosaic a');
+  assert.equal(await page.locator('.mosaic a').count(), 714);
+  await click('a[href="#gallery?call=scatter"]');
+  await page.waitForSelector('#query');
+  assert.match(await text('#found'), /scatter/);
+  await go('guide/api');
+  await page.fill('.api-search', 'axes3d.mesh');
+  await page.waitForSelector('#api-Axes3D-mesh');
   await go('playground');
   await page.waitForSelector('#sample');
   for (const key of ['signal', 'cloud', 'multiple', 'vispy2', 'gsp', 'datoviz']) {
@@ -101,7 +134,16 @@ try {
   await click('#run');
   await rendered();
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const route of ['home', 'gallery', 'playground', 'guide/coverage']) {
+  for (const route of [
+    'home',
+    'gallery',
+    'native',
+    'playground',
+    'guide/coverage',
+    'guide/api',
+    'guide/installation',
+    'figure/mplot3d/surface3d_radial/0',
+  ]) {
     await go(route);
     await page.waitForTimeout(400);
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth), route);

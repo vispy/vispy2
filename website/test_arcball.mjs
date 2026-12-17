@@ -1,0 +1,12 @@
+import { project, turn } from './arcball.js';
+import assert from 'node:assert/strict';
+const origin = [0, 0, 0, 1];
+assert.deepEqual(project(0, 0), [0, 0, 1]);
+assert.deepEqual(project(2, 0), [1, 0, 0]);
+const quarter = turn(project(0, 0), project(1, 0), origin);
+assert(Math.abs(quarter[1] - Math.SQRT1_2) < 1e-10);
+const restored = turn(project(1, 0), project(0, 0), quarter);
+assert(Math.abs(restored[3] - 1) < 1e-10);
+const opposite = turn(project(-1, 0), project(1, 0), origin);
+assert.equal(Math.hypot(...opposite), 1);
+assert.equal(opposite[3], 0);

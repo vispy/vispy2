@@ -1,3 +1,6 @@
+import { collection, nativeCard, nativeGallery } from './native.js';
+import { performancePage } from './performance.js';
+import { copy } from './ui.js';
 import {
   $,
   $$,
@@ -25,14 +28,22 @@ const main = $('#content'),
 let view,
   params,
   rows,
+  scenes,
   dispose,
   previousGallery = '#gallery',
+  previousNative = '#native',
   savedY = 0;
 document.documentElement.dataset.theme = get('theme', 'dark') === 'light' ? 'light' : 'dark';
-const links = { gallery: 'Gallery', playground: 'Playground', guide: 'Docs' };
+const links = {
+  native: 'Native gallery',
+  gallery: 'Matplotlib',
+  playground: 'Playground',
+  performance: 'Performance',
+  guide: 'Docs',
+};
 function header() {
-  const active = view === 'figure' ? 'gallery' : view;
-  $('#head').innerHTML = `<div class="wrap bar">${brand}<span class="preview">Preview</span>
+  const active = view === 'figure' ? 'gallery' : view === 'scene' ? 'native' : view;
+  $('#head').innerHTML = `<div class="wrap bar">${brand}
  <nav aria-label="Primary">${Object.entries(links)
    .map(([k, v]) => `<a href="#${k}" ${k === active ? 'aria-current="page"' : ''}>${v}</a>`)
    .join('')}</nav>
@@ -52,7 +63,7 @@ function header() {
     `<div class="wrap foot">${brand}<span>GPU plotting for Python</span><a href="#guide/coverage">Coverage</a><a href="#guide/credits">Credits & licenses</a><a href="https://datoviz.org/">Datoviz ${icon('ArrowUpRight', 14)}</a></div>`;
 }
 function quick() {
-  if (view === 'gallery') {
+  if (view === 'gallery' || view === 'native') {
     $('#query').focus();
     $('#query').select();
     return;
@@ -61,7 +72,7 @@ function quick() {
   const input = $('input', dialog);
   let active = 0;
   function list() {
-    const out = search(rows, input.value);
+    const out = search([...scenes, ...rows], input.value);
     $('.matches', dialog).innerHTML =
       out
         .slice(0, 7)
@@ -70,7 +81,7 @@ function quick() {
             `<a href="${route(r)}">${image(r)}<div><strong>${html(r.title)}</strong><small>${html(category(r))}</small></div>${badge(r)}</a>`,
         )
         .join('') +
-      `<a href="#gallery?q=${encodeURIComponent(input.value)}">See all ${out.length} results ${icon('ArrowRight')}</a>`;
+      `<a href="#gallery?q=${encodeURIComponent(input.value)}">Search Matplotlib ${icon('ArrowRight')}</a><a href="#native?q=${encodeURIComponent(input.value)}">Search native gallery ${icon('ArrowRight')}</a>`;
     active = 0;
     highlight();
   }
@@ -102,25 +113,37 @@ function home() {
   const featured = rows.filter((r) => r.live && !r.mode).slice(0, 4);
   main.innerHTML = `<section class="intro"><div class="wrap mast">
  <div class="copy">
- <a class="eyebrow release" href="#guide/coverage"><i class="dot"></i> VisPy2 developer preview ${icon('ChevronRight', 14)}</a>
+ <a class="eyebrow release" href="#guide/coverage"><i class="dot"></i> Scientific visualization in Python ${icon('ChevronRight', 14)}</a>
  <h1>Python plots.<br><em>GPU speed.</em></h1>
- <p>Bring your Matplotlib figures to life with VisPy2. Explore, edit and run Python plots on your GPU, right in the browser.</p>
- <div class="actions"><a class="btn primary" href="#gallery">Explore gallery ${icon('ArrowRight', 18)}</a><a class="btn" href="#playground">${icon('CodeXml', 19)} Open playground</a></div>
+ <p>Run Matplotlib plots on the GPU or build interactive 2D and 3D scenes with VisPy2. Run on your desktop with Vulkan or in your browser with WebGPU.</p>
+ <div class="actions"><a class="btn primary" href="#native">Explore gallery ${icon('ArrowRight', 18)}</a><a class="btn" href="#playground">${icon('CodeXml', 19)} Open playground</a></div>
  </div>
- <div class="art"><div class="orbit-grid"></div><canvas aria-label="Rotating trefoil knot drawn with a hundred thousand particles. Drag to turn it."></canvas>
- <div class="plotkey"><i></i>Trefoil <span>100k particles</span></div>
- <div class="arttools"><span>Drag to rotate</span><button class="icon-btn" id="motion" aria-label="Pause animation"><span class="pause">${icon('Pause', 15)}</span><span class="play" hidden>${icon('Play', 15)}</span></button></div></div>
+ <div class="art"><div class="orbit-grid"></div><canvas aria-label="Rotating trefoil knot drawn with a hundred thousand particles. Drag to rotate, scroll to zoom, double-click to reset."></canvas>
+ <a class="plotkey" href="#scene/show_trefoil" title="Explore the native Python version of this WebGL illustration"><i></i>Trefoil ↗ <span>100k particles</span></a>
+ <div class="arttools"><span>Drag to rotate · Scroll to zoom</span><button class="icon-btn" id="motion" aria-label="Pause animation"><span class="pause">${icon('Pause', 15)}</span><span class="play" hidden>${icon('Play', 15)}</span></button></div></div>
  </div></section>
- <section class="wrap highlights"><div class="sectionhead"><div><div class="eyebrow">From the gallery</div><h2>Featured plots</h2></div><a class="text-btn" href="#gallery?show=live">All live examples ${icon('ArrowRight')}</a></div>
- <div class="grid">${featured.map(card).join('')}</div></section>
- <section class="wrap quickstart"><div><div class="eyebrow">Get started</div><h2>Start with a line.</h2><p>Keep the pyplot calls you know. VisPy2 translates the figure into a GPU scene. Drag to pan and scroll to zoom without running the script again.</p><a class="text-btn" href="#guide">Read the guide ${icon('ArrowRight')}</a></div>
- <div class="snippet"><div class="toolbar">${icon('CodeXml')} first_plot.py <a class="btn small primary" href="#playground?example=first">${icon('Play', 14)} Try it</a></div>
- <pre><b>import</b> matplotlib.pyplot <b>as</b> plt
+ <section class="wrap highlights"><div class="sectionhead"><div><div class="eyebrow">Native VisPy2</div><h2>From data to scenes</h2></div><a class="text-btn" href="#native">Native gallery ${icon('ArrowRight')}</a></div>
+ <div class="grid featured-scenes">${scenes
+   .filter((r) => r.live && r.showcase)
+   .slice(0, 4)
+   .map(nativeCard)
+   .join('')}</div></section>
+ <section class="wrap quickstart"><div><div class="eyebrow">Matplotlib on Vulkan</div><h2>Add two lines.</h2><p>Install VisPy2 and select its backend before importing pyplot. Keep your plotting code. Pan and zoom supported figures without rebuilding the plot in Python.</p><div class="actions"><a class="btn primary" href="#guide/installation">Install VisPy2</a><a class="text-btn" href="#guide/coverage">See coverage ${icon('ArrowRight')}</a></div></div>
+ <div class="snippet"><div class="toolbar">${icon('CodeXml')} first_plot.py ${button('copyPlot', 'Copy desktop script', 'Copy')}<a class="btn small primary" href="#playground?example=first">${icon('Play', 14)} Try on web</a></div>
+ <pre id="starter"><mark><b>import</b> vispy2
+vispy2.use_matplotlib_backend()</mark>
+
+<b>import</b> matplotlib.pyplot <b>as</b> plt
 <b>import</b> numpy <b>as</b> np
 
 x = np.linspace(<i>0</i>, <i>4</i> * np.pi, <i>10_000</i>)
 plt.plot(x, np.sin(x))
-plt.show()</pre></div></section>
+plt.show()</pre><small>The browser selects the backend for you.</small></div></section>
+ <section id="speed" class="wrap"></section>
+ <section class="wrap mechanism"><div><div class="eyebrow">Under the hood</div><h2>How it works</h2><p>Write Python with Matplotlib or use VisPy2 directly. VisPy2 translates the figure into a scene described by GSP, the Graphics Server Protocol.</p><p>Datoviz keeps the scene on the GPU. Moving the camera changes the view without sending all your points again.</p><a class="text-btn" href="#guide/vispy2">Explore the native API ${icon('ArrowRight')}</a></div>
+ <div class="pipeline"><div><a href="#gallery">Matplotlib</a><a href="#native">Native Python</a></div><span>↓</span><a href="#guide/api"><b>VisPy2</b> Python plotting</a><span>↓</span><a href="https://github.com/vispy/gsp"><b>GSP</b> Scene description</a><span>↓</span><a href="https://datoviz.org/"><b>Datoviz</b> GPU rendering</a><span>↓</span><div><a href="#guide/installation"><b>Vulkan</b> Desktop</a><a href="#playground"><b>WebGPU</b> Browser</a></div></div></section>
+ <section class="wrap highlights"><div class="sectionhead"><div><div class="eyebrow">Matplotlib gallery</div><h2>Familiar plots on the GPU</h2></div><a class="text-btn" href="#gallery?show=live">All live examples ${icon('ArrowRight')}</a></div>
+ <div class="grid">${featured.map(card).join('')}</div></section>
  <section class="wrap"><div class="sectionhead"><h2>Explore by topic</h2><a href="#gallery" class="text-btn">All categories ${icon('ArrowRight')}</a></div>
  <div class="topics">${[
    'lines_bars_and_markers',
@@ -135,6 +158,8 @@ plt.show()</pre></div></section>
      return `<a href="#gallery?category=${c}">${image(group[0])}<div><strong>${category(group[0])}</strong><small>${group.length} figures</small></div>${icon('ArrowUpRight')}</a>`;
    })
    .join('')}</div></section>`;
+  $('#copyPlot').onclick = () => copy($('#starter').textContent);
+  performancePage($('#speed'), true);
   dispose = orbit($('.art canvas'), $('#motion'));
 }
 function show() {
@@ -148,6 +173,7 @@ function show() {
   dispose = null;
   closeStudio();
   dialog.close();
+  if (view === 'native' && next === 'scene') savedY = scrollY;
   if (view === 'gallery' && next === 'figure') {
     savedY = scrollY;
     previousGallery = history.state?.gallery || previousGallery;
@@ -160,8 +186,24 @@ function show() {
   main.focus({ preventScroll: true });
   if (view === 'home') home();
   else if (view === 'gallery') gallery(main, rows, params);
-  else if (view === 'guide') guide(main, rows, rest[0]);
-  else if (view === 'playground' || view === 'figure') {
+  else if (view === 'performance') performancePage(main);
+  else if (view === 'native') nativeGallery(main, scenes, params);
+  else if (view === 'scene') {
+    const target = scenes.find((r) => r.id === rest[0]);
+    if (!target) {
+      main.innerHTML = notice('Scene unavailable', 'Choose a native example.');
+      return;
+    }
+    studio(main, {
+      row: target,
+      rows: scenes,
+      group: scenes,
+      params,
+      previousGallery: previousNative,
+    });
+  } else if (view === 'guide') {
+    guide(main, rows, rest[0]);
+  } else if (view === 'playground' || view === 'figure') {
     const target = rows.find((r) => !r.mode && r.script + '/' + r.index === rest.join('/'));
     if (!target && view === 'figure') {
       main.innerHTML = notice('Figure unavailable', 'Choose another example in the gallery.');
@@ -170,13 +212,18 @@ function show() {
     const group = results(rows, new URLSearchParams(previousGallery.split('?')[1]));
     studio(main, { row: target, rows, group, params, previousGallery });
   } else main.innerHTML = notice('Page not found', 'Use the navigation to return to the gallery.');
-  const restore = view === 'gallery' && location.hash === previousGallery ? savedY : 0;
+  const restore =
+    (view === 'native' && location.hash === previousNative) ||
+    (view === 'gallery' && location.hash === previousGallery)
+      ? savedY
+      : 0;
   scrollTo(0, restore);
 }
 history.scrollRestoration = 'manual';
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-save]');
   if (btn) toggleSaved(btn);
+  if (view === 'native' && e.target.closest('a')) previousNative = location.hash;
   if (view === 'gallery' && e.target.closest('a')) previousGallery = location.hash;
   if (e.target.closest('.skip')) {
     e.preventDefault();
@@ -196,10 +243,14 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '/') {
     e.preventDefault();
     quick();
-  } else if (view === 'figure' || view === 'playground') studioKey(e);
+  } else if (view === 'figure' || view === 'scene' || view === 'playground') studioKey(e);
 });
 async function start() {
-  const [db, live] = await Promise.all([resource('catalog.json'), resource('live.json')]);
+  const [db, live, native] = await Promise.all([
+    resource('catalog.json'),
+    resource('live.json'),
+    resource('native.json'),
+  ]);
   const ok = new Set(live.live);
   rows = db.figures.map((f) => ({
     ...db.scripts[f.script],
@@ -208,24 +259,8 @@ async function start() {
     reason: live.reasons[f.id],
     live: ok.has(f.id),
   }));
-  const names = {
-    vispy2: 'A sampled sine wave',
-    gsp: 'Color and position',
-    datoviz: 'Point cloud',
-  };
-  for (const mode of Object.keys(names))
-    rows.push({
-      id: mode,
-      mode,
-      script: mode,
-      category: 'native',
-      title: names[mode],
-      live: ok.has(mode),
-      features: [],
-      calls: [],
-      level: mode === 'vispy2' ? 1 : 3,
-    });
-  for (const r of rows)
+  scenes = collection(native);
+  for (const r of [...rows, ...scenes])
     r.search =
       [r.title, r.script, category(r), modes[r.mode || 'matplotlib'], ...r.features, ...r.calls]
         .join(' ')

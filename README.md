@@ -1,106 +1,180 @@
 # VisPy2
 
-For the first-alpha review, use the [local dark dashboard](docs/review-dashboard.md): compare captures and scripted videos, inspect source, launch desktop examples and save assessments.
+**Scientific plots in Python, drawn on your GPU.**
 
-VisPy2 is a high-level scientific plotting producer for GSP scenes.
+Keep your Matplotlib scripts and open them in a native window, or build 2D and 3D figures
+with a small Python API. VisPy2 runs on the desktop with Vulkan and in the browser with WebGPU.
 
-The [first alpha scope and six launch examples](docs/first-release.md) describe the coordinated GSP, VisPy2 and Datoviz v0.4 release target, supported output formats and current limits.
+> **Installation.** [Build local wheels](#install) until VisPy2 is available on PyPI.
+> The API and the range of supported plots are still growing.
 
-Figures and axes own semantic plotting state only. Backend selection, capabilities, native
-resources, windows, event loops, and displays belong to GSP sessions. VisPy2 depends on `gsp-core`
-and never imports a concrete backend adapter.
+[![Stars, terrain, traces, a vortex, an attractor, a shell, orbits and cells drawn in VisPy2](docs/native-gallery.webp)](examples/native/README.md)
 
-Each scene contains explicit full-target panel layout intent. Panels are scene-scoped identities,
-visual attachments own clipping scope, and `vispy2.EMISSION_FEATURES` reports only what this
-producer can construct—it never substitutes for renderer session capabilities.
+[Explore the native gallery](examples/native/README.md) · [Browse Matplotlib examples](docs/matplotlib-gallery.md) · [Run the benchmarks](benchmarks/README.md)
 
-```python
-import vispy2 as vp
+## Use it with Matplotlib
 
-figure, axes = vp.subplots()
-axes.scatter([0, 1], [1, 0])
-axes.autoscale(margin=1.5)
-figure.show()  # Datoviz
-```
-
-Install `vispy2[datoviz]` for the default window and `vispy2[matplotlib]` for the default
-`figure.savefig("figure.png")` export. Override either with `figure.show(backend="matplotlib")`
-or `figure.savefig("figure.png", backend="datoviz")`.
-
-For supported Matplotlib scripts, select the [native backend](docs/matplotlib-native.md)
-before importing pyplot. Solid lines, circular scatter and nearest images compile
-into GSP scenes; native navigation does not call Matplotlib.
+Add two lines before importing pyplot:
 
 ```python
 import vispy2
 vispy2.use_matplotlib_backend()
-import matplotlib.pyplot as plt
 
-plt.plot([0, 1, 2], [0, 1, 0])
+import matplotlib.pyplot as plt
+import numpy as np
+
+x = np.linspace(0, 4 * np.pi, 10_000)
+plt.plot(x, np.sin(x))
 plt.show()
 ```
 
-Create a grid, fit its data once, and link programmatic limits:
+`plt.show()` opens a desktop Vulkan window. Drag to pan and scroll to zoom. The window moves the
+GPU view without redrawing the Matplotlib figure.
+
+Many common plots work, including lines, scatters, bars, images, contours, colorbars and 3D
+surfaces. An unsupported figure raises a clear error instead of switching to a Matplotlib image.
+See the [native backend guide](docs/matplotlib-native.md) for what is supported.
+
+## Use the VisPy2 API
 
 ```python
-figure, grid = vp.subplots(2, 2, squeeze=False)
-grid[0, 0].hist([1, 2, 2, 3], bins=[0, 1, 2, 3, 4])
-grid[0, 1].bar([1, 2], [3, -1])
-grid[1, 0].fill_between([0, 1, 2], [0, 1, 0])
-for axes in grid.flat:
-    if axes.visuals:
-        axes.fit_data()
-figure.link_axes(grid[0, 0], grid[0, 1], x=True, y=False)
+import numpy as np
+import vispy2 as vp
+
+x = np.linspace(0, 10, 500)
+fig, ax = vp.subplots()
+ax.plot(x, np.sin(x), color=[40, 110, 220, 255], width=2)
+ax.scatter(x[::25], np.sin(x[::25]), size=9, color=[230, 80, 50, 255])
+ax.set_xlabel("Time (s)")
+ax.set_ylabel("Signal")
+ax.fit_data()
+fig.show()
 ```
 
-`subplots()` keeps its single-axes return. Larger grids return an object array, with singleton
-rows/columns squeezed by default; `squeeze=False` keeps two dimensions. Links apply to producer
-setters and fitting. Native mouse navigation across linked axes is deferred.
-
-For a static 3D scene, request an `Axes3D`, add a DATA-space mesh, and fit the semantic camera:
+Save the same figure as a PNG, SVG or PDF, or ask the GPU for a PNG:
 
 ```python
-figure, axes = vp.subplots(projection="3d")
-axes.mesh(
-    [[-1, -1, 0], [1, -1, 0], [0, 1, 0]],
-    [[0, 1, 2]],
+fig.savefig("figure.pdf")
+fig.savefig("figure.png", backend="datoviz")
+```
+
+The [user guide](docs/user-guide.md) covers subplots, histograms, images, colorbars and linked
+limits.
+
+## Plot in native 3D
+
+Positions stay in three dimensions on the GPU, so surfaces hide what is behind them.
+
+```python
+import vispy2 as vp
+
+fig, ax = vp.subplots(projection="3d")
+ax.mesh(
+    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],
+    [[0, 1, 2], [0, 2, 3]],
     color=[70, 130, 220, 255],
 )
-axes.fit_camera()
+ax.spheres([0], [0], [0.5], radius=0.5, color=[230, 57, 70, 255])
+ax.fit_camera()
+fig.show()
 ```
 
-For bounded DATA-space spheres, use `Axes3D.spheres()`. Camera fitting includes radii:
+Matplotlib figures made with `projection="3d"` use the same two-line setup as 2D figures.
+Mouse orbiting in desktop windows is experimental and
+[off by default](docs/first-release.md#limits-to-keep-visible).
 
-```python
-figure, axes = vp.subplots(projection="3d")
-axes.spheres(
-    [0.0, 1.0],
-    [0.0, 0.0],
-    [0.0, -0.5],
-    radius=[0.5, 0.25],
-    color=[[230, 57, 70, 255], [69, 123, 157, 255]],
-)
-axes.fit_camera()
+## Explore large datasets
+
+The [desktop benchmarks](benchmarks/README.md) measure QtAgg and Vulkan on the
+same seeded plots. They separate updating axis limits in Python from moving
+the view over data already on the GPU. The distinction matters when adapting
+an interactive application. Recompiling a large figure on every Python update
+can take longer than drawing it with Agg.
+
+## Work interactively
+
+In terminal IPython, call `vispy2.enable_ipython()` after selecting the backend. Windows stay
+responsive while you type, and edits to your artists appear in the open window. Jupyter can show
+static GPU images. See [terminal IPython](docs/matplotlib-native.md#interactive-terminal-ipython)
+and [notebooks](docs/matplotlib-native-notebook.md).
+
+## Run it in the browser
+
+The [website](website/README.md) includes a Matplotlib gallery and a Python playground. Python
+runs in the page through Pyodide, with no remote Python server. It is currently a local preview
+that you build from source.
+
+## Install
+
+You need Python 3.13 or newer, a working Vulkan driver, and [GSP](https://github.com/vispy/gsp)
+checked out next to this repository. In a clean virtual environment, run:
+
+```console
+python -m pip install "build>=1,<2"
+mkdir -p ../wheels
+python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-core
+python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-datoviz
+python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-matplotlib
+python -m build --wheel --outdir ../wheels .
 ```
 
-Use an explicit caller-owned session for non-blocking display, retained updates, or queries. See [Producer and backend boundary](docs/producer-and-backends.md).
+Add the matching Datoviz 0.4 development wheel to that fresh directory, then install the set:
 
-For an end-to-end introduction, see the [user guide](docs/user-guide.md), the
-[public API reference](docs/api-reference.md), the [installed-wheel gallery](docs/gallery.md),
-the exact [capability matrix](docs/capability-matrix.md), and the
-[interactive project review](docs/review.md).
+```console
+python -m pip install ../wheels/*.whl matplotlib==3.11.2
+```
 
-Local wheel commands are in [Installation](docs/installation.md). Contributors should read
-[Developing VisPy2](DEVELOPMENT.md), and user-visible changes are recorded in the
-[changelog](CHANGELOG.md).
+The [installation guide](docs/installation.md) explains Datoviz versions, smaller installs and how
+to check your setup.
 
-The first alpha targets both the `matplotlib` and `datoviz` rendering combinations. The Datoviz combination requires compatible adapter and runtime artifacts to pass installed-wheel qualification before publication. Source-checkout selection through `GSP_DATOVIZ_SOURCE` remains a development workflow; it does not establish wheel compatibility.
+## How it works
 
-This repository has a fresh history curated from the experimental `gsp_vispy2` producer in
-`vispy/GSP_API`. Its source repository is [vispy/vispy2](https://github.com/vispy/vispy2); the
-package is not yet published.
+VisPy2 describes a plot. GSP carries that description to a renderer. Datoviz draws it.
 
-During this experimental phase, refactor growing implementation modules early. Preserve the
-public producer API, its tests, and the authoritative GSP contracts while separating figure/layout,
-2D axes, 3D axes, conversion, fitting, and scientific geometry. Internal file locations are not
-compatibility promises; VisPy2 continues to import no concrete adapters.
+~~~mermaid
+flowchart TD
+    M[Matplotlib script] --> V[VisPy2]
+    A[VisPy2 API] --> V
+    V -->|scene| G[GSP session]
+    G --> D[Datoviz]
+    G --> R[Matplotlib adapter]
+    D --> W[Desktop window · Vulkan]
+    D --> B[Browser · WebGPU]
+    R --> F[PNG · SVG · PDF]
+~~~
+
+- **VisPy2** is the plotting library: figures, axes, visuals and cameras.
+- **[GSP](https://github.com/vispy/gsp)** defines the scene format, rendering sessions and feature checks.
+- **[Datoviz](https://datoviz.org/)** is the GPU rendering engine.
+
+Figures hold no windows or GPU data, so you can build a plot without a renderer and choose one
+later. [Producers and backends](docs/producer-and-backends.md) explains this boundary.
+
+## Know the limits
+
+- Matplotlib support is a tested subset. Fonts, ticks and spacing can differ.
+- Matplotlib mouse and key callbacks and `FuncAnimation` are not available.
+- Linked VisPy2 axes follow limits set from Python, not mouse navigation.
+- Interactive figures inside Jupyter are not available.
+
+The [capability matrix](docs/capability-matrix.md) and
+[release scope](docs/first-release.md) give the full picture.
+
+## Find your way
+
+| I want to… | Go to |
+| --- | --- |
+| Learn the API | [User guide](docs/user-guide.md) |
+| Look up a method | [API reference](docs/api-reference.md) |
+| Run example scripts | [Examples](examples/README.md) |
+| Compare Matplotlib figures | [Matplotlib gallery](docs/matplotlib-gallery.md) |
+| Follow the release | [Release readiness](docs/release-readiness.md) and [changelog](CHANGELOG.md) |
+| Contribute | [Development guide](DEVELOPMENT.md) |
+| Review a candidate | [Review dashboard](docs/review-dashboard.md) and [project review](docs/review.md) |
+
+Found a problem? [Open an issue](https://github.com/vispy/vispy2/issues) with a short script and
+the full error.
+
+VisPy2 grew out of the experimental `gsp_vispy2` package in `vispy/GSP_API`.
+[Provenance](PROVENANCE.md) records its history. It is available under the
+[BSD 3-Clause license](LICENSE).

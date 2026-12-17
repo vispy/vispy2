@@ -1,3 +1,4 @@
+import { nativeCard } from './native.js';
 import {
   $,
   $$,
@@ -76,10 +77,10 @@ const canvas = document.createElement('canvas');
 canvas.setAttribute('aria-label', 'Live WebGPU plot');
 let engine, current;
 const pic = (row, kind) =>
-  `<img class="plot-img" src="plots/${row[kind]}" alt="${kind === 'reference' ? 'Matplotlib' : 'VisPy2'} · ${html(row.title)}">`;
+  `<img class="plot-img" src="${row.collection ? 'samples' : 'plots'}/${row[kind]}" alt="${row.collection ? 'WebGPU' : kind === 'reference' ? 'Matplotlib' : 'VisPy2'} · ${html(row.title)}">`;
 export function closeStudio() {
   if (!current) return;
-  if (current.busy) engine?.stop();
+  if (current.busy || current.input) engine?.stop();
   current.editor?.destroy();
   current = null;
   canvas.remove();
@@ -91,6 +92,7 @@ export function studioKey(e) {
     arrowleft: '#prev',
     arrowright: '#next',
     c: '[data-tab=compare]',
+    s: '[data-tab=pair]',
     v: '[data-tab=native]',
     m: '[data-tab=reference]',
     l: '[data-tab=live]',
@@ -135,7 +137,17 @@ function wiped(row) {
 function compareMode(row, mode) {
   const stage = $('#screen');
   stage.replaceChildren();
-  if (mode === 'compare') {
+  if (mode === 'pair') {
+    stage.innerHTML =
+      '<div class="pair">' +
+      ['reference', 'native']
+        .map(
+          (kind) =>
+            `<figure>${pic(row, kind)}<figcaption>${kind === 'reference' ? 'Matplotlib' : 'VisPy2'}</figcaption></figure>`,
+        )
+        .join('') +
+      '</div>';
+  } else if (mode === 'compare') {
     stage.innerHTML = wiped(row);
     $('.wipe input').oninput = (e) => $('.wipe').style.setProperty('--pos', e.target.value + '%');
   } else if (row[mode]) stage.innerHTML = pic(row, mode);
@@ -148,6 +160,7 @@ function compareMode(row, mode) {
     );
 }
 async function sourceFor(row, key) {
+  if (row?.collection) return row.code;
   if (row) return resource(filename(row), 'text');
   const templates = {
     signal,
@@ -170,7 +183,7 @@ function updateButtons() {
   $('#run').disabled = s.busy || !s.editor;
   $('#stop').hidden = !s.busy || s.input;
   $('#resetView').disabled = !s.rendered || s.busy;
-  $('#png').disabled = s.busy || (!s.rendered && !s.row?.[s.tab]);
+  $('#png').disabled = s.busy || (!s.rendered && (s.row?.collection || !s.row?.[s.tab]));
   $$('.figure-tabs button').forEach((b) => (b.disabled = s.busy));
   $('#sample')?.toggleAttribute('disabled', s.busy);
 }
@@ -195,14 +208,25 @@ const handlers = {
   onBusy(value) {
     const s = current;
     if (!s) return;
-    s.input = value && s.rendered;
+    // A navigation frame is not a Python run. Preserve all control states.
+    if (value && s.rendered) {
+      s.input = true;
+      return;
+    }
+    const pending = s.pending;
+    s.pending = null;
+    s.input = false;
     s.busy = value;
     updateButtons();
+    if (!value && pending)
+      queueMicrotask(() => {
+        if (current === s && s.rendered) pending();
+      });
   },
   onStatus(message) {
     const s = current;
     if (!s) return;
-    $('#status').textContent = message;
+    if (!s.input || !message.startsWith('WebGPU')) $('#status').textContent = message;
     if (message.startsWith('Failed') || message === 'Stopped') {
       s.rendered = false;
       stageMessage(
@@ -222,7 +246,6 @@ const handlers = {
     const s = current;
     if (!s) return;
     s.rendered = true;
-    s.input = true;
     s.index = info.index;
     if (canvas.parentElement !== $('#screen')) $('#screen').replaceChildren(canvas);
     $('#stats').textContent = `${info.width} × ${info.height}  ·  ${Math.round(info.total)} ms`;
@@ -239,12 +262,15 @@ const handlers = {
           : '';
       if (info.kind === 'run') s.lastSource = s.runningSource;
     }
-    updateButtons();
   },
 };
 async function execute(original = false, index) {
   const s = current;
   if (!s || s.busy || !s.editor) return;
+  if (s.input) {
+    s.pending = () => execute(original, index);
+    return;
+  }
   s.busy = true;
   s.input = false;
   s.rendered = false;
@@ -277,7 +303,8 @@ async function execute(original = false, index) {
 function switchTab(tab) {
   const s = current;
   if (!s || s.tab === tab) return;
-  if (s.busy) {
+  if (s.busy || s.input) {
+    s.pending = null;
     s.ticket++;
     engine?.stop();
     s.busy = s.input = false;
@@ -307,7 +334,7 @@ function switchTab(tab) {
 }
 export async function studio(main, { row, rows, group, params, previousGallery }) {
   const key = Object.hasOwn(examples, params.get('example')) ? params.get('example') : 'signal';
-  const mode = row ? 'matplotlib' : Object.hasOwn(modes, key) ? key : 'matplotlib';
+  const mode = row ? row.mode || 'matplotlib' : Object.hasOwn(modes, key) ? key : 'matplotlib';
   const draft = 'code:' + (row?.script || key);
   const s = (current = {
     row,
@@ -322,7 +349,7 @@ export async function studio(main, { row, rows, group, params, previousGallery }
   const title = row?.title || 'Playground';
   document.title = title + ' · VisPy2';
   if (row && !group.includes(row)) group = rows;
-  group = group.filter((r) => !r.mode);
+  group = group.filter((r) => r.collection || !r.mode);
   const at = group.indexOf(row);
   const pager = (i, code, label, mark) =>
     group[i]
@@ -332,8 +359,13 @@ export async function studio(main, { row, rows, group, params, previousGallery }
     ? [
         ...(row.live ? [['live', 'Live', 'Zap']] : []),
         ...(row.native ? [['native', 'VisPy2', 'Box']] : []),
-        ['reference', 'Matplotlib', 'ChartNoAxesCombined'],
-        ...(row.native ? [['compare', 'Compare', 'ChevronsLeftRight']] : []),
+        ['reference', row.collection ? 'Preview' : 'Matplotlib', 'ChartNoAxesCombined'],
+        ...(row.native
+          ? [
+              ['pair', 'Side by side', 'Columns2'],
+              ['compare', 'Wipe', 'ChevronsLeftRight'],
+            ]
+          : []),
         ...(!row.blocked ? [['edit', 'Edit code', 'CodeXml']] : []),
       ]
     : [];
@@ -346,7 +378,7 @@ export async function studio(main, { row, rows, group, params, previousGallery }
   main.innerHTML = `<section class="wrap studio ${row ? '' : 'sandbox'}">
  ${
    row
-     ? `<div class="crumb"><a href="${html(previousGallery)}">Gallery</a>${icon('ChevronRight', 13)}<a href="#gallery?category=${row.category}">${html(category(row))}</a>
+     ? `<div class="crumb"><a href="${html(previousGallery)}">Gallery</a>${icon('ChevronRight', 13)}<a href="${row.collection ? '#native?filter=' + row.dimension : '#gallery?category=' + row.category}">${html(category(row))}</a>
  <div class="pager">${pager(at - 1, 'prev', 'Previous', 'ChevronLeft')}${pager(at + 1, 'next', 'Next', 'ChevronRight')}</div></div>
  <div class="titlebar"><h1>${html(title)}</h1>${heart(row)}${badge(row)}</div>
  ${siblings.length > 1 ? `<div class="sibling">${siblings.map((r) => `<a class="${r === row ? 'current' : ''}" href="${route(r)}">Fig. ${r.index + 1}</a>`).join('')}</div>` : ''}`
@@ -372,10 +404,11 @@ export async function studio(main, { row, rows, group, params, previousGallery }
  <div class="splitter y" tabindex="0" role="separator" aria-label="Adjust console height" aria-valuenow="73"></div>
  <div class="output"><div class="toolbar">${icon('Terminal', 15)} Console <span id="status" role="status">Ready</span>${button('clearLog', 'Clear console', 'X')}</div><div id="log" tabindex="0" role="log"></div></div>
  </div></div>
- <div class="below"><span>${row ? 'Matplotlib 3.11.2 · Figure ' + (row.index + 1) + ' of ' + row.count : 'Python 3.14 · Pyodide · WebGPU'}</span>
- ${row ? `<a href="${html(row.source)}" target="_blank" rel="noopener">Source ${icon('ArrowUpRight', 14)}</a><a href="${html(row.url)}" target="_blank" rel="noopener">Original example ${icon('ArrowUpRight', 14)}</a>` : '<span>Only run code you trust.</span>'}</div>
+ <div class="below"><span>${row?.collection ? 'VisPy2 · ' + row.dimension + ' · WebGPU preview' : row ? 'Matplotlib 3.11.2 · Figure ' + (row.index + 1) + ' of ' + row.count : 'Python 3.14 · Pyodide · WebGPU'}</span>
+ ${row?.collection ? `<a download="${row.id}.py" href="data:text/plain;charset=utf-8,${encodeURIComponent(row.code + '\nplot.show()\n')}">Desktop Python ${icon('Download', 14)}</a>` : row ? `<a href="${html(row.source)}" target="_blank" rel="noopener">Source ${icon('ArrowUpRight', 14)}</a><a href="${html(row.url)}" target="_blank" rel="noopener">Original example ${icon('ArrowUpRight', 14)}</a>` : '<span>Only run code you trust.</span>'}</div>
  ${row && !row.live ? `<p class="limitation">${icon('BookOpen', 16)}<span>${html(row.reason || (row.blocked ? 'This source was excluded from browser execution.' : 'This figure has no verified live render yet.'))} <a href="#guide/coverage">See coverage</a></span></p>` : ''}
- ${related.length ? `<div class="sectionhead"><h2>More in ${html(category(row))}</h2></div><div class="grid">${related.map(card).join('')}</div>` : ''}
+ ${row?.collection ? `<div class="scene-note"><p>${html(row.description)}</p><span>${row.calls.map((m) => `<a href="#guide/api?method=${row.dimension === '3D' ? 'Axes3D' : 'Axes'}-${m}">${html(m)}()</a>`).join(' ')}</span><p>The browser displays <code>plot</code> automatically. Use the desktop download for a script with <code>plot.show()</code>.</p></div>` : ''}
+ ${related.length ? `<div class="sectionhead"><h2>More in ${html(category(row))}</h2></div><div class="grid">${related.map(row.collection ? nativeCard : card).join('')}</div>` : ''}
  </section>`;
   if (!row) $('#sample').onchange = (e) => (location.hash = 'playground?example=' + e.target.value);
   $('#full').onclick = async () => {
@@ -400,11 +433,19 @@ export async function studio(main, { row, rows, group, params, previousGallery }
   $('.figure-tabs').onclick = (e) => {
     const b = e.target.closest('button');
     if (!b || s.busy || !engine || (s.rendered && Number(b.dataset.index) === s.index)) return;
+    if (s.input) {
+      s.pending = () => b.click();
+      return;
+    }
     s.rendered = false;
     s.input = false;
     engine.select(Number(b.dataset.index));
   };
   $('#png').onclick = async () => {
+    if (s.input) {
+      s.pending = () => $('#png').click();
+      return;
+    }
     try {
       const blob = s.rendered
         ? await engine.capture()

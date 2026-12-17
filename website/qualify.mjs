@@ -7,12 +7,16 @@ import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
 const [site, results, ...args] = process.argv.slice(2);
-const url = 'http://127.0.0.1:18320/';
+const native = args[0] === '--native';
+if (native) args.shift();
+const url = 'http://127.0.0.1:' + (process.env.PORT || 18320) + '/';
 const read = (p) => readFileSync(resolve(site, p));
 const catalog = JSON.parse(read('catalog.json'));
-const steps = catalog.figures.filter((r) => r.native && !catalog.scripts[r.script].blocked);
+const steps = native
+  ? JSON.parse(read('native.json')).map((r) => ({ ...r, mode: 'vispy2', index: 0 }))
+  : catalog.figures.filter((r) => r.native && !catalog.scripts[r.script].blocked);
 const templates = JSON.parse(read('engine/templates.json'));
-const modes = ['vispy2', 'gsp', 'datoviz'];
+const modes = native ? [] : ['vispy2', 'gsp', 'datoviz'];
 const checks = steps.concat(modes.map((mode) => ({ id: mode, mode, index: 0 })));
 mkdirSync(results, { recursive: true });
 const log = resolve(results, 'scan.jsonl');
@@ -100,7 +104,7 @@ try {
       });
     }
     const script = row.mode
-      ? Buffer.from(templates[row.mode])
+      ? Buffer.from(row.code ?? templates[row.mode])
       : read('scripts/' + row.script.replace('/', '--') + '.py');
     if (!row.mode)
       assert.equal(
@@ -112,10 +116,7 @@ try {
       [script.toString(), row.index, row.mode],
     );
     if (result.thumbnail) {
-      writeFileSync(
-        resolve(results, 'samples/' + row.mode + '.webp'),
-        Buffer.from(result.thumbnail),
-      );
+      writeFileSync(resolve(results, 'samples/' + row.id + '.webp'), Buffer.from(result.thumbnail));
       delete result.thumbnail;
     }
     appendFileSync(log, JSON.stringify({ id: row.id, ...result }) + '\n');
@@ -131,6 +132,10 @@ try {
   const live = records.filter((r) => r.frame && r.visible).map((r) => r.id);
   assert.deepEqual(errors, []);
   assert(modes.every((m) => live.includes(m)));
+  if (native) {
+    const cards = JSON.parse(read('native.json')).map((r) => ({ ...r, live: live.includes(r.id) }));
+    writeFileSync(resolve(results, 'native.json'), JSON.stringify(cards));
+  }
   writeFileSync(resolve(results, 'live.json'), JSON.stringify(live));
   console.log(live.length - modes.length, 'confirmed targets of', steps.length);
 } finally {

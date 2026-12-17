@@ -14,7 +14,7 @@ await build({
   legalComments: 'eof',
   external: ['./engine/runtime.js'],
 });
-for (const name of ['index.html', 'style.css', 'editor.css', 'mark.svg'])
+for (const name of ['index.html', 'style.css', 'editor.css', 'extra.css', 'mark.svg'])
   await copyFile(name, out + '/' + name);
 for (const font of ['manrope', 'inter', 'jetbrains-mono']) {
   const variable = font !== 'jetbrains-mono';

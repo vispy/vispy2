@@ -12,7 +12,7 @@ def assets(site):
     names = set(
         (
             "index.html app.js style.css mark.svg editor.css manrope.woff2 "
-            "inter.woff2 jetbrains-mono.woff2 LICENSE-matplotlib.txt notices.txt catalog.json live.json "
+            "inter.woff2 jetbrains-mono.woff2 LICENSE-matplotlib.txt notices.txt catalog.json live.json native.json api.json performance.json benchmarks.zip extra.css "
             "engine/index.html engine/style.css engine/editor.js engine/worker.js engine/runtime.js "
             "engine/libdatoviz.so engine/packages.zip engine/templates.json "
             "engine/pyodide/pyodide-lock.json engine/pyodide/python_stdlib.zip "
@@ -24,6 +24,11 @@ def assets(site):
         for f in ("command_metadata", "context", "device", "packet", "webgpu")
     )
     names.update("samples/" + mode + ".webp" for mode in ("gsp", "vispy2", "datoviz"))
+    if (site / "native.json").exists():
+        names.update(
+            "samples/" + item["id"] + ".webp"
+            for item in json.loads((site / "native.json").read_text())
+        )
     db = json.loads((site / "catalog.json").read_text())
     for key in db["scripts"]:
         names.add("scripts/" + key.replace("/", "--") + ".py")

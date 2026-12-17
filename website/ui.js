@@ -12,6 +12,7 @@ import {
   ChevronRight,
   ChevronsLeftRight,
   CodeXml,
+  Columns2,
   Copy,
   Download,
   Expand,
@@ -58,6 +59,7 @@ const icons = {
   ChevronRight,
   ChevronsLeftRight,
   CodeXml,
+  Columns2,
   Copy,
   Download,
   Expand,
@@ -197,9 +199,21 @@ export function status(row) {
 }
 export const filename = (r) => 'scripts/' + r.script.replace('/', '--') + '.py';
 export const route = (r) =>
-  r.mode ? '#playground?example=' + r.mode : '#figure/' + r.script + '/' + r.index;
+  r.collection
+    ? '#scene/' + r.id
+    : r.mode
+      ? '#playground?example=' + r.mode
+      : '#figure/' + r.script + '/' + r.index;
 export const thumb = (r) =>
-  r.mode ? 'samples/' + r.mode + '.webp' : r.reference ? 'thumbs/' + r.reference + '.webp' : null;
+  r.collection
+    ? r.live
+      ? 'samples/' + r.id + '.webp'
+      : null
+    : r.mode
+      ? 'samples/' + r.mode + '.webp'
+      : r.reference
+        ? 'thumbs/' + r.reference + '.webp'
+        : null;
 export function image(r) {
   return thumb(r)
     ? `<img loading="lazy" src="${thumb(r)}" alt="${html(r.title)}">`

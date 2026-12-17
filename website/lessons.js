@@ -1,0 +1,401 @@
+import { html, icon } from './ui.js';
+
+const docs = 'https://github.com/vispy/vispy2/blob/main/docs/';
+const code = (source) => `<pre>${html(source.trim())}</pre>`;
+// Python blocks are extracted and checked by tests/test_website_lessons.py.
+const py = code;
+const sh = code;
+
+/** Practical guide pages: route → [label, body]. */
+export const lessons = {
+  start: [
+    'Getting started',
+    `<p>VisPy2 draws Python plots on the GPU. Keep your Matplotlib code and change the backend, or build figures directly with the VisPy2 API. Both work on the desktop, and this site runs them in your browser.</p>
+  <h2>Try it in the browser</h2><p>There is nothing to install. Open the playground, press <kbd>Shift</kbd> + <kbd>Enter</kbd>, then drag inside the axes to pan. Scroll to zoom. Reset view returns to the original limits.</p>
+  ${py(`
+import matplotlib.pyplot as plt
+import numpy as np
+
+x = np.linspace(0, 4 * np.pi, 10_000)
+plt.plot(x, np.sin(x))
+plt.show()
+`)}
+  <a class="btn primary" href="#playground?example=first">Run this example ${icon('ArrowRight')}</a>
+  <h2>Open a desktop window</h2><p>On the desktop, add two lines before you import pyplot. The same script then opens a native Vulkan window.</p>
+  ${py(`
+import vispy2
+vispy2.use_matplotlib_backend()
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+x = np.linspace(0, 4 * np.pi, 10_000)
+plt.plot(x, np.sin(x))
+plt.show()
+`)}
+  <p>You need a <a href="#guide/installation">local installation</a> for this step. The packages are not on PyPI yet.</p>
+  <h2>Choose your path</h2>
+  <p><b>You have Matplotlib scripts.</b> Read <a href="#guide/matplotlib">Matplotlib scripts</a>, then look for a similar figure in the <a href="#gallery">gallery</a>.</p>
+  <p><b>You are writing something new.</b> The <a href="#guide/vispy2">VisPy2 API</a> gives you explicit figures, axes and visuals. The <a href="#native">native examples</a> show what it can draw.</p>
+  <p><b>You work in three dimensions.</b> Go to <a href="#guide/native3d">Native 3D</a> for surfaces, meshes, spheres and cameras.</p>
+  <p><b>You are building a plotting tool.</b> <a href="#guide/architecture">How it fits together</a> explains what VisPy2, GSP and Datoviz each do.</p>
+  <h2>Using the gallery</h2><p>Start with <a href="#gallery?show=live">live figures</a>. Select Compare and drag the divider to see Matplotlib on the left and VisPy2 on the right. Live runs the original example. Edit code opens your own copy.</p>
+  <p>Press <kbd>/</kbd> to search. On a figure page, use the arrow keys to browse. <kbd>M</kbd>, <kbd>V</kbd>, <kbd>C</kbd>, <kbd>L</kbd> and <kbd>E</kbd> open the available views. Save a favorite with the heart button.</p>`,
+  ],
+  installation: [
+    'Installation',
+    `<p>Install VisPy2 and GSP from matching local builds until the packages are available on PyPI. Use the <a href="#playground">browser playground</a> for a first look, or build local wheels for desktop windows.</p>
+  <h2>Before you start</h2><p>You need Python 3.13 or newer, a working Vulkan driver, and VisPy2 and GSP checkouts side by side.</p>
+  <h2>Build and install</h2><p>Run these commands from the VisPy2 checkout, in a clean virtual environment.</p>
+  ${sh(`
+python -m pip install "build>=1,<2"
+mkdir -p ../wheels
+python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-core
+python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-datoviz
+python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-matplotlib
+python -m build --wheel --outdir ../wheels .
+`)}
+  <p>Add the matching Datoviz 0.4 development wheel to the same fresh directory, then install everything together.</p>
+  ${sh(`python -m pip install ../wheels/*.whl matplotlib==3.11.2`)}
+  <p>Datoviz 0.4.0rc3 on PyPI is the compatibility baseline. Some newer features need a later development wheel. VisPy2 checks the installed runtime and reports what is missing.</p>
+  <h2>Check the result</h2>
+  ${py(`
+import gsp
+
+for backend in gsp.discover_backends(probe=True):
+    print(backend.name, backend.available, backend.diagnostics)
+`)}
+  <p><code>datoviz</code> opens GPU windows. <code>matplotlib</code> handles the default VisPy2 file export. The <a href="${docs}installation.md">full installation guide</a> covers smaller environments, exact-wheel checks and source development.</p>`,
+  ],
+  playground: [
+    'Playground',
+    `<p>The playground runs Python on your own computer, inside the browser. The first Run loads approximately 43 MiB of Python packages and graphics code. Later runs reuse the interpreter until you press Stop or reload.</p>
+  <h2>Writing Python</h2><p>Use a current WebGPU browser on localhost or HTTPS. Run only code you trust. Python can access browser APIs on this origin. There is no remote Python execution server.</p>
+  <p>Press <kbd>Shift</kbd> + <kbd>Enter</kbd> or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run an edit. The console displays prints and exceptions. Stop terminates the worker. Use Tab to indent, or Escape then Tab to leave the editor. Edits and favorites stay in this browser.</p>
+  <p>Each run uses fresh script globals. Imported modules and their state can persist. Use <code>plt.show()</code> for each plot or leave figures open at the end. Use the figure tabs to switch between results. Switching recompiles the selected figure and resets its camera.</p>
+  <h2>Choose an entry point</h2>
+  <p><a href="#playground?example=multiple">Matplotlib</a> uses ordinary pyplot calls. You do not need to select a backend here. Some artists, transforms and desktop callbacks are unavailable.</p>
+  <p><a href="#playground?example=vispy2">VisPy2</a> creates plots directly. Assign the figure to <code>plot</code>.</p>
+  ${py(`
+import numpy as np
+import vispy2 as vp
+
+plot, axes = vp.subplots()
+x = np.linspace(0, 4 * np.pi, 1_000)
+axes.plot(x, np.sin(x))
+axes.fit_data()
+`)}
+  <p><a href="#playground?example=gsp">GSP</a> accepts a scene in <code>plot</code>. Both GSP and VisPy2 also accept lists of outputs.</p>
+  <p><a href="#playground?example=datoviz">Datoviz</a> accepts a single raw figure in <code>plot</code> and the owning <code>scene</code>. Leave an optional <code>router</code> for input. The host manages their lifetimes.</p>
+  <h2>Interaction and diagnostics</h2><p>Drag 2D panels to pan or supported 3D scenes to orbit. Polar and other specialized plots may be static. Hover over the frame timing to inspect Python, encoding and GPU submission times. These figures describe individual frames, not sustained FPS. See <a href="#performance">performance</a> for how to read timings.</p>`,
+  ],
+  matplotlib: [
+    'Matplotlib scripts',
+    `<p>The native backend reads your finished Matplotlib figure and turns it into a GPU scene. You keep pyplot, your axes and your styling.</p>
+  <h2>Select the backend first</h2><p>Call <code>use_matplotlib_backend()</code> before importing pyplot or creating a figure. A late call raises an error instead of closing figures you already have.</p>
+  ${py(`
+import vispy2
+vispy2.use_matplotlib_backend()
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+rng = np.random.default_rng(7)
+x = np.linspace(0, 10, 200)
+
+fig, (left, right) = plt.subplots(1, 2, figsize=(9, 4))
+left.plot(x, np.exp(-x / 4) * np.cos(3 * x), label="response")
+left.set(title="Damped response", xlabel="Time (s)", ylabel="Amplitude")
+right.scatter(rng.normal(size=500), rng.normal(size=500), s=12, edgecolors="none")
+right.set(title="Samples", xlabel="x", ylabel="y")
+plt.show()
+`)}
+  <p>Drag to pan and scroll to zoom. The window moves the GPU view directly, without redrawing the Matplotlib figure.</p>
+  <h2>What carries over</h2><p>The backend supports common lines, scatters, bars, histograms, filled bands, images, contours, meshes, colorbars, legends and subplot grids, within documented limits. Many 3D figures work too. The <a href="#gallery">gallery</a> shows individual results, and <a href="#guide/coverage">coverage</a> breaks them down by topic.</p>
+  <h2>When a figure is not supported</h2><p>VisPy2 raises an error that names the unsupported feature. It never quietly substitutes a Matplotlib image. Simplify that artist, or use an ordinary Matplotlib backend for the script.</p>
+  <h2>Change data in a script</h2><p>Edit the artists, then let the window process events with <code>plt.pause()</code>. This works when the number of points and the figure structure stay the same.</p>
+  ${py(`
+import vispy2
+vispy2.use_matplotlib_backend()
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+x = np.linspace(0, 2 * np.pi, 500)
+fig, ax = plt.subplots()
+(line,) = ax.plot(x, np.sin(x))
+ax.set_ylim(-1.2, 1.2)
+
+for phase in np.linspace(0, 4 * np.pi, 120):
+    line.set_ydata(np.sin(x + phase))
+    plt.pause(0.02)
+
+plt.show()
+`)}
+  <p><code>FuncAnimation</code> and Matplotlib mouse or key callbacks are not available. See the <a href="${docs}matplotlib-native.md">native backend reference</a> for the exact contract.</p>`,
+  ],
+  vispy2: [
+    'VisPy2 API',
+    `<p>The VisPy2 API is a small, explicit way to describe scientific plots. Create a figure, add visuals to its axes, fit the view, then show or save it.</p>
+  <h2>Lines and points</h2>
+  ${py(`
+import numpy as np
+import vispy2 as vp
+
+x = np.linspace(0, 10, 500)
+fig, ax = vp.subplots()
+ax.plot(x, np.sin(x), color=[40, 110, 220, 255], width=2)
+ax.scatter(x[::25], np.sin(x[::25]), size=9, color=[230, 80, 50, 255])
+ax.set_xlabel("Time (s)")
+ax.set_ylabel("Signal")
+ax.grid()
+ax.fit_data()
+fig.show()
+`)}
+  <p>Colors are RGBA integers from 0 to 255. Marker sizes and line widths are in canvas pixels. <code>fit_data()</code> fits the limits once, so call it after adding your data.</p>
+  <h2>Several panels</h2><p><code>subplots()</code> returns one axes or an array. Linked axes share limits that you set or fit from Python.</p>
+  ${py(`
+import numpy as np
+import vispy2 as vp
+
+rng = np.random.default_rng(7)
+x = np.linspace(0, 10, 200)
+
+fig, axes = vp.subplots(2, 2)
+axes[0, 0].plot(x, np.sin(x))
+axes[0, 1].plot(x, np.cos(x))
+axes[1, 0].hist(rng.normal(size=1_000), bins=30)
+axes[1, 1].fill_between(x, np.sin(x) - 0.2, np.sin(x) + 0.2)
+for ax in axes.flat:
+    ax.fit_data()
+fig.link_axes(axes[0, 0], axes[0, 1])
+fig.show()
+`)}
+  <p>Mouse navigation stays in the panel under the pointer. It does not move linked panels yet.</p>
+  <h2>Images and color</h2><p>Share one color scale between an image and its colorbar. <code>clim</code> sets the values at both ends.</p>
+  ${py(`
+import numpy as np
+import vispy2 as vp
+
+y, x = np.mgrid[-2:2:200j, -3:3:300j]
+fig, ax = vp.subplots()
+scale = ax.color_scale(cmap="viridis", clim=(0, 1))
+image = ax.imshow(
+    np.exp(-(x**2) - y**2),
+    extent=(-3, 3, -2, 2),
+    origin="lower",
+    color_scale=scale,
+)
+ax.colorbar(scale, label="Intensity", linked_visual_ids=[image.id])
+ax.fit_data()
+fig.show()
+`)}
+  <h2>Error bars</h2><p>Add the intervals and the measurements separately.</p>
+  ${py(`
+import vispy2 as vp
+
+x, y = [1, 2, 3, 4], [2.1, 3.9, 6.2, 7.8]
+fig, ax = vp.subplots()
+ax.errorbar(x, y, yerr=0.4, capsize=4)
+ax.scatter(x, y, size=10)
+ax.fit_data(margin=1.3)
+fig.show()
+`)}
+  <p>Browse the <a href="#native">native examples</a> for more, or look up a method in the <a href="#guide/api">API reference</a>.</p>`,
+  ],
+  native3d: [
+    'Native 3D',
+    `<p>In a native 3D scene, positions stay in three dimensions all the way to the GPU. Surfaces hide what is behind them, including where they intersect.</p>
+  <h2>Start from Matplotlib</h2><p>Figures made with <code>projection="3d"</code> use the same two-line setup.</p>
+  ${py(`
+import vispy2
+vispy2.use_matplotlib_backend()
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+y, x = np.mgrid[-3:3:60j, -3:3:60j]
+z = np.sin(np.hypot(x, y))
+
+fig, ax = plt.subplots(subplot_kw={"projection": "3d"})
+ax.plot_surface(x, y, z, cmap="viridis")
+ax.set(xlabel="x", ylabel="y", zlabel="z")
+plt.show()
+`)}
+  <p>Lines, scatters, surfaces, wireframes and unfilled contours are supported within limits. <code>bar3d</code>, <code>voxels</code>, 3D text and 3D quiver are not supported through Matplotlib.</p>
+  <h2>Build a scene with VisPy2</h2><p>The VisPy2 API adds meshes, spheres, vectors and labels in data coordinates. <code>fit_camera()</code> frames everything, including sphere radii.</p>
+  ${py(`
+import vispy2 as vp
+
+fig, ax = vp.subplots(projection="3d")
+ax.mesh(
+    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],
+    [[0, 1, 2], [0, 2, 3]],
+    color=[70, 130, 220, 255],
+)
+ax.spheres(
+    [-0.4, 0.5],
+    [0.0, 0.2],
+    [0.4, 0.25],
+    radius=[0.4, 0.25],
+    color=[[230, 57, 70, 255], [244, 162, 97, 255]],
+)
+ax.vectors([0], [0], [0], [0], [0], [1.2], width=3)
+ax.text([0], [0], [1.3], ["z"])
+ax.fit_camera(margin=1.2)
+fig.show()
+`)}
+  <h2>Control the camera</h2><p>Set a viewpoint yourself, then orbit or zoom from Python. Orbit angles use radians. The perspective field of view uses degrees.</p>
+  ${py(`
+import vispy2 as vp
+
+fig, ax = vp.subplots(projection="3d")
+ax.spheres([0, 1], [0, 0], [0, 0.5], radius=0.4, color=[69, 123, 157, 255])
+ax.set_camera(eye=(4, -4, 3), target=(0.5, 0, 0.25), up=(0, 0, 1))
+ax.set_perspective(fov_y_degrees=35)
+ax.fit_camera()
+ax.orbit(yaw_radians=0.4, pitch_radians=0.1)
+fig.savefig("view.png", backend="datoviz")
+`)}
+  <h2>Orbit with the mouse</h2><p>The browser supports orbiting. Desktop mouse navigation in 3D is still experimental and off by default. Set this variable before starting Python to try it.</p>
+  ${sh(`GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV=1 python my_scene.py`)}
+  <p>Matplotlib exports of a VisPy2 3D scene approximate depth. Use <code>backend="datoviz"</code> when surfaces must hide each other correctly. See the <a href="#native">native examples</a> for complete scenes.</p>`,
+  ],
+  interaction: [
+    'Interaction & IPython',
+    `<p>Native windows pan and zoom 2D plots without running your script again. From a terminal IPython session, you can also change a plot while its window stays open.</p>
+  <h2>Windows in a script</h2><p>For a VisPy2 figure, <code>fig.show()</code> blocks by default. In a Matplotlib script, use <code>plt.show()</code> to run the event loop until the windows close. With Matplotlib, <code>plt.show(block=False)</code> returns at once, but you must call <code>plt.pause()</code> regularly to keep the window responsive.</p>
+  <h2>Live plots in IPython</h2><p>Enable the prompt hook once, right after choosing the backend.</p>
+  ${py(`
+import vispy2
+vispy2.use_matplotlib_backend()
+vispy2.enable_ipython()
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+x = np.linspace(0, 10, 1_000)
+fig, ax = plt.subplots()
+(line,) = ax.plot(x, np.sin(x))
+plt.show()
+`)}
+  <p>The prompt returns immediately. Pan or zoom the window, then enter another command. The plot updates and keeps your view.</p>
+  ${py(`line.set_ydata(np.cos(x))`)}
+  <p>For ordinary 2D figures, you can also add a line or edit a title. VisPy2 may open a replacement window when the structure changes. Figures with 3D or polar axes must be created again. <code>vispy2.disable_ipython()</code> turns the hook off.</p>
+  <h2>Update VisPy2 points</h2><p>A session owns the window and its GPU data. Keep it open to replace point values in place. The number of points must not change.</p>
+  ${py(`
+from dataclasses import replace
+
+import numpy as np
+import vispy2 as vp
+
+fig, ax = vp.subplots()
+points = ax.scatter([0.2, 0.8], [0.2, 0.8], size=40)
+
+with vp.open_session("datoviz") as session:
+    fig.show(session=session, block=False)
+    moved = np.array([[0.2, 0.8], [0.8, 0.2]], dtype=points.positions.dtype)
+    fig.update_point(session, replace(points, positions=moved))
+    session.run()
+`)}
+  <h2>Jupyter notebooks</h2><p>Notebooks show static PNG images drawn by the GPU. Select the inline backend before creating figures.</p>
+  ${py(`
+import matplotlib
+matplotlib.use("module://vispy2.mpl_native_inline")
+
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots()
+ax.plot([0, 1, 2], [0, 1, 0])
+`)}
+  <p>Interactive notebook figures are not available. The <a href="${docs}matplotlib-native-notebook.md">notebook guide</a> covers image resolution and display rules.</p>`,
+  ],
+  export: [
+    'Save & export',
+    `<p>Choose vector output for a paper, or a PNG drawn by the GPU when you want the native rendering.</p>
+  <h2>From VisPy2</h2>
+  ${py(`
+import vispy2 as vp
+
+fig, ax = vp.subplots()
+ax.plot([0, 1, 2], [0, 1, 0], width=2)
+ax.fit_data()
+fig.savefig("figure.pdf")
+fig.savefig("figure.svg")
+fig.savefig("figure.png")
+fig.savefig("figure-gpu.png", backend="datoviz")
+`)}
+  <p>The default writer uses Matplotlib and supports PNG, SVG and PDF. Datoviz writes PNG only. Fonts, antialiasing and spacing can differ between the two.</p>
+  <h2>From Matplotlib figures</h2><p><code>fig.savefig()</code> still uses Matplotlib's own writers. Capture the canvas to save the native rendering.</p>
+  ${py(`
+from pathlib import Path
+
+import vispy2
+vispy2.use_matplotlib_backend()
+
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots()
+ax.plot([0, 1, 2], [0, 1, 0])
+fig.savefig("figure.pdf")
+Path("figure-gpu.png").write_bytes(fig.canvas.capture_png_bytes())
+`)}
+  <p>Matplotlib exports use the limits set in Python. After panning a linear 2D window, call <code>fig.canvas.sync_native_limits()</code> first if you want to export the current view.</p>
+  <h2>From the browser</h2><p>Use Download PNG above the plot, or Download Python to keep the script.</p>
+  <h2>On a server</h2><p>GPU export needs a working Vulkan driver even when no window opens. Some systems also need a virtual display. Default VisPy2 export needs neither.</p>`,
+  ],
+  architecture: [
+    'How it fits together',
+    `<p>Three projects share the work. Most people only use VisPy2.</p>
+  <pre>Matplotlib script  or  VisPy2 API
+               ↓
+       GSP scene and session
+               ↓
+Datoviz (GPU)  or  Matplotlib (files)</pre>
+  <p><b>VisPy2</b> is the plotting library. It turns your figures into a description of points, lines, images, axes and cameras.</p>
+  <p><b>GSP</b>, the Graphics Server Protocol, defines that description. It also opens rendering sessions and checks what each renderer supports.</p>
+  <p><b><a href="https://datoviz.org/">Datoviz</a></b> is the GPU engine. It uses Vulkan for desktop windows and WebGPU in the browser. A separate Matplotlib adapter produces reference images and vector files.</p>
+  <h2>Use the layers yourself</h2><p>A scene is an immutable snapshot. You can inspect it without a renderer, or pass it to a session that you control.</p>
+  ${py(`
+import gsp
+import vispy2 as vp
+
+fig, ax = vp.subplots()
+ax.scatter([0, 1, 2], [0, 1, 0])
+ax.fit_data()
+scene = fig.to_scene()
+
+with gsp.open_session("matplotlib", require={"output.file"}) as session:
+    session.render(scene, target="scene.png")
+`)}
+  <p>Change the name to <code>"datoviz"</code> to draw the same scene on the GPU. The <code>require</code> set stops early if a feature is missing.</p>
+  <h2>In the browser</h2><p>Python, NumPy and Matplotlib run in a worker using Pyodide. VisPy2 converts each supported plot into a GSP scene. Datoviz runs in WebAssembly and emits drawing commands that the browser executes with WebGPU.</p>
+  <p>Read <a href="${docs}producer-and-backends.md">producers and backends</a> for session ownership, or visit the <a href="https://github.com/vispy/gsp">GSP repository</a> for the protocol.</p>`,
+  ],
+  troubleshooting: [
+    'Troubleshooting',
+    `<p>Start with the error message. VisPy2 names unsupported features and missing packages.</p>
+  <h2>The backend must be selected first</h2><p>Move <code>vispy2.use_matplotlib_backend()</code> above every pyplot import, including imports made by other libraries. In IPython, restart the session if pyplot is already loaded.</p>
+  <h2>The Datoviz backend is unavailable</h2><p>Run the probe from <a href="#guide/installation">Installation</a> and read its diagnostics. Check your Vulkan driver, and install all local wheels together so their versions match. Remove old <code>PYTHONPATH</code> or <code>DATOVIZ_LIBRARY</code> settings that could select another build.</p>
+  <h2>My VisPy2 data is out of view</h2><p>Call <code>ax.fit_data()</code> after adding 2D data, or <code>ax.fit_camera()</code> in 3D. Limits do not follow data added later.</p>
+  <h2>My Matplotlib figure is refused</h2><p>The error identifies the artist or setting. Look for a related <a href="#gallery">gallery figure</a> that works, and remove one feature at a time. Choose an ordinary Matplotlib backend if you need that feature unchanged.</p>
+  <h2>An update is refused</h2><p>In a script, keep the same number of points, artists and axes. Close and create the figure again to change its structure. The <a href="#guide/interaction">IPython hook</a> accepts more edits for 2D figures.</p>
+  <h2>The window stops responding</h2><p>A non-blocking window needs regular calls to <code>plt.pause()</code> or <code>fig.canvas.flush_events()</code>. The IPython hook runs only while the prompt is idle.</p>
+  <h2>IPython reports another GUI hook</h2><p>Run <code>%gui</code> with no argument, then call <code>vispy2.enable_ipython()</code> again. The hook needs terminal IPython. It does not support Jupyter or the plain Python prompt.</p>
+  <h2>The 3D window does not rotate</h2><p>Desktop 3D mouse navigation is opt-in. See <a href="#guide/native3d">Native 3D</a>.</p>
+  <h2>I see a dense line warning</h2><p>Very dense lines can use a lighter drawing mode. Try <code>use_matplotlib_backend(line_rendering="auto")</code>. See <a href="#performance">performance</a> and the <a href="${docs}matplotlib-native.md#dense-lines-and-opt-in-representations">dense line reference</a> for the tradeoffs.</p>
+  <h2>The playground does not draw</h2><p>Update your browser, enable GPU acceleration and use localhost or HTTPS. Read the console below the plot. If a script never ends, press Stop and run again.</p>
+  <p>If you are still stuck, <a href="https://github.com/vispy/vispy2/issues">open an issue</a> with a short script, the full error and the probe output.</p>`,
+  ],
+  limitations: [
+    'Current limitations',
+    `<p>These limits are the ones you are most likely to meet.</p>
+  <h2>Matplotlib compatibility</h2><p>The backend supports a tested subset of Matplotlib. Unsupported figures raise an error. Colors and data positions are preserved where supported, but fonts, tick density, spacing and antialiasing can differ.</p>
+  <p>Mouse, key, draw and resize callbacks, toolbar history, canvas timers and <code>FuncAnimation</code> are unavailable.</p>
+  <h2>Interaction</h2><p>Linked VisPy2 axes follow limits set from Python, not mouse navigation. Polar panels do not pan or zoom. Desktop 3D mouse navigation is experimental.</p>
+  <h2>3D</h2><p>The Matplotlib route does not support <code>bar3d</code>, <code>voxels</code>, 3D text, 3D quiver, nonlinear scales or reversed limits. Translucent lines and markers are refused. After a 3D Matplotlib figure is shown, changes to it require a new figure.</p>
+  <h2>VisPy2 API</h2><p>There are no automatic legends. Retained updates cover point values with a fixed count. Panel titles need a recent Datoviz runtime. General picking and data streaming are outside the first preview.</p>
+  <h2>Notebooks and browser</h2><p>Jupyter output is static. The browser needs WebGPU and uses the packages bundled with the site. Live gallery status comes from our Linux checks and does not guarantee the same result on every device.</p>
+  <p>The <a href="${docs}capability-matrix.md">capability matrix</a> lists each feature, and <a href="${docs}first-release.md">release scope</a> describes the planned release. See <a href="#guide/coverage">gallery coverage</a> for Matplotlib examples.</p>`,
+  ],
+};

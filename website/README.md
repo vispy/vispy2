@@ -42,6 +42,7 @@ python vispy2/examples/browser/build.py --datoviz datoviz --gsp gsp \
 cd vispy2/website
 npm ci --ignore-scripts
 node build.mjs "$site"
+python examples.py "$site"
 python catalog.py "$CANDIDATE" "$site"
 python helpers.py "$CANDIDATE" "$site"
 printf '%s' '{"live":[],"reasons":{}}' > "$site/live.json"
@@ -67,6 +68,10 @@ export CHROME="$(command -v google-chrome)"
 cp qualify.mjs check.mjs bench.cjs "$out/"
 node "$out/qualify.mjs" "$site" "$out/results"
 python qualify_results.py "$out/results" "$site"
+# Qualify the native gallery below before running the interaction checks.
+node "$out/qualify.mjs" "$site" "$out/native" --native
+cp "$out/native/native.json" "$site/"
+cp "$out/native/samples/"*.webp "$site/samples/"
 node "$out/check.mjs"
 node "$out/bench.cjs" > "$out/benchmark.jsonl"
 kill "$preview"
@@ -100,3 +105,34 @@ packages, C module and DRP2 scripts together on a dedicated origin.
 This build is for local evaluation. Distribution requires a separate review
 of runtime and gallery licenses, hosting isolation, package provenance,
 caching, browser support and accessibility.
+
+## Native gallery and API index
+
+The build above indexes the standalone scripts under `examples/native` before
+the server starts. The server uses this inventory to allow only named previews.
+The native qualification step runs each script without the final desktop window
+call and reads back WebGPU pixels. Keep the results directory private.
+
+Run `node test_arcball.mjs` to check the header camera controls.
+
+Rebuild when the examples or renderer change. Verify the count and review each
+image before using the gallery. The header illustration runs separately in
+WebGL. Its title links to a native snapshot of the same mathematical knot.
+The native example supports Datoviz camera interaction and has static particles.
+
+## Performance page
+
+Generate the site input from the [desktop suite](../benchmarks/README.md).
+Use the same machine, environment and settings for all input documents. Select
+`window-authored window-resident` for the scenarios. Include a million-point
+scatter case for the homepage. Each workload and size must occur once.
+The export creates a summary and a source archive for the download link.
+
+```sh
+python performance.py "$site" "$out/scatter/results.json" "$out/other/results.json"
+```
+
+A document with outstanding checks fails by default. For local visual review
+only, `--draft` allows the image-review flag and labels the result. It cannot
+override failed runs, missing frame counts or insufficient repetitions.
+Without benchmark files, the home page omits this chart.

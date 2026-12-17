@@ -2,6 +2,7 @@ import { $, $$, icon, html, get, save, toast, categories, badge, route, image } 
 
 const labels = ['Introductory', 'Intermediate', 'Advanced'];
 const likes = new Set(JSON.parse(get('saved', '[]')));
+export const saved = (id) => likes.has(id);
 const featured = [
   'mplot3d/surface3d_radial',
   'statistics/hexbin_demo',
@@ -21,7 +22,11 @@ const featured = [
   'lines_bars_and_markers/fill_between_demo',
 ];
 export const category = (r) =>
-  r.mode ? 'Native examples' : categories[r.category] || r.category.replaceAll('_', ' ');
+  r.collection
+    ? 'Native · ' + r.dimension
+    : r.mode
+      ? 'Native examples'
+      : categories[r.category] || r.category.replaceAll('_', ' ');
 export function prepare(rows) {
   const rank = (r) => {
     const i = featured.indexOf(r.script);
@@ -82,6 +87,7 @@ export function results(rows, q) {
     const state = q.get('show');
     return (
       (!state || state === 'all' || (state === 'saved' ? likes.has(r.id) : state === type)) &&
+      (!q.get('call') || r.calls.includes(q.get('call'))) &&
       (!q.get('category') || q.get('category') === r.category) &&
       (!q.get('source') || q.get('source') === (r.mode || 'matplotlib')) &&
       (!q.get('feature') || r.features.includes(q.get('feature'))) &&
@@ -104,10 +110,10 @@ export function gallery(main, rows, q) {
         .filter(([id]) => all.some((r) => r.category === id))
         .map(([id, name]) => [id, name + ' (' + all.filter((r) => r.category === id).length + ')']),
     );
-  const advanced = ['feature', 'level', 'dim', 'source'].some((k) => q.get(k));
+  const advanced = ['feature', 'level', 'dim'].some((k) => q.get(k));
   main.innerHTML = `<section class="wrap library">
- <div class="librarytop"><div><div class="eyebrow">Explore the collection</div><h1>Gallery</h1>
- <p>${all.length} Matplotlib figures and ${rows.length - all.length} native examples. Compare the renders or try a live plot.</p></div>
+ <div class="librarytop"><div><div class="eyebrow">Matplotlib 3.11.2</div><h1>Matplotlib gallery</h1>
+ <p>${all.length} figures · Compare renders or try a live plot. <a class="text-btn" href="#native">Visit the native gallery →</a></p></div>
  <a href="#guide/coverage" class="coverage"><strong>${all.filter((r) => r.live).length} <span>/ ${all.length}</span></strong><div><i class="dot"></i> Live in WebGPU ${icon('ArrowUpRight', 15)}</div></a></div>
  <div class="filters"><label class="search">${icon('Search', 19)}<input id="query" type="search" placeholder="Search examples, functions or tags…" value="${html(q.get('q'))}" aria-label="Search gallery"><kbd>/</kbd></label>
  ${select('category', 'All categories', choices(), q)}
@@ -115,7 +121,7 @@ export function gallery(main, rows, q) {
  <div class="filters more" ${advanced ? '' : 'hidden'}>
  ${select('feature', 'All features', features, q)}${select('level', 'Any difficulty', Object.fromEntries(labels.map((label, i) => [i + 1, label])), q)}
  ${select('dim', '2D & 3D', { 2: '2D', 3: '3D' }, q)}
- ${select('source', 'All sources', { matplotlib: 'Matplotlib', vispy2: 'VisPy2', gsp: 'GSP', datoviz: 'Datoviz' }, q)}
+
  </div>
  <div class="states">${Object.entries(states)
    .map(
@@ -132,7 +138,11 @@ export function gallery(main, rows, q) {
       size = 36,
       pages = Math.ceil(out.length / size),
       page = Math.max(1, Math.min(pages, parseInt(q.get('page')) || 1));
-    $('#found').textContent = out.length + ' result' + (out.length === 1 ? '' : 's');
+    $('#found').textContent =
+      out.length +
+      ' result' +
+      (out.length === 1 ? '' : 's') +
+      (q.get('call') ? ' · ' + q.get('call') + '()' : '');
     $('#clear').hidden = ![...q.keys()].some((k) => k !== 'page');
     $$('[data-state]').forEach((b) =>
       b.setAttribute('aria-pressed', String((q.get('show') || 'all') === b.dataset.state)),

@@ -1,0 +1,1 @@
+# Deliberately empty: both backends use Matplotlib defaults, not the user's style.

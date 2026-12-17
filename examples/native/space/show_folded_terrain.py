@@ -1,0 +1,107 @@
+"""Folded Strata Beneath an Eroded Terrain
+
+A geological block model is one scalar field seen twice. Each rock layer is a level set of
+height minus fold, so the same coloring function paints the eroded surface and the cut walls.
+Layers therefore meet exactly at the edges. Light is baked into smooth vertex colors.
+"""
+
+import numpy as np
+import numpy.typing as npt
+import vispy2 as vp
+
+Array = npt.NDArray[np.float64]
+
+LAYERS = np.array(
+    [
+        [0.13, 0.15, 0.39],
+        [0.10, 0.42, 0.46],
+        [0.31, 0.68, 0.56],
+        [0.96, 0.80, 0.47],
+        [0.95, 0.51, 0.38],
+        [0.62, 0.22, 0.38],
+    ]
+)
+LIGHT = np.array([-0.35, -0.55, 0.76])
+
+
+def fold(x: Array, y: Array) -> Array:
+    bend = 0.36 * np.sin(1.9 * x + 0.7 * y + 0.6 * np.sin(1.3 * y))
+    return np.asarray(bend + 0.13 * np.sin(3.6 * x - 1.2 * y + 0.5))
+
+
+def terrain(x: Array, y: Array) -> Array:
+    height = 0.45 * fold(x, y)
+    for frequency, weight, angle in ((1.1, 0.42, 0.4), (2.3, 0.20, 1.7), (4.7, 0.08, 2.8)):
+        u = frequency * (x * np.cos(angle) + y * np.sin(angle))
+        v = frequency * (y * np.cos(angle) - x * np.sin(angle))
+        height = height + weight * (1 - 1.6 * np.abs(np.sin(u + 0.7 * np.sin(v))))
+    return np.asarray(height)
+
+
+def strata(points: Array, light: Array) -> Array:
+    depth = 4.5 * (points[..., 2] - fold(points[..., 0], points[..., 1])) + 60.0
+    layer = np.floor(depth).astype(int)
+    blend = np.clip((depth - layer - 0.75) / 0.25, 0, 1)[..., None]
+    rgb = LAYERS[layer % 6] * (1 - blend) + LAYERS[(layer + 1) % 6] * blend
+    rgb = np.clip(rgb * light[..., None], 0, 1)
+    return np.concatenate([rgb, np.ones_like(light)[..., None]], axis=-1)
+
+
+def grid_faces(rows: int, columns: int) -> npt.NDArray[np.int64]:
+    index = np.arange(rows * columns).reshape(rows, columns)
+    a, b, c, d = index[:-1, :-1], index[:-1, 1:], index[1:, 1:], index[1:, :-1]
+    return np.stack([a, b, c, a, c, d], axis=-1).reshape(-1, 3)
+
+
+plot, ax = vp.subplots(projection="3d")
+ax.mesh(
+    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],
+    [[0, 1, 2], [0, 2, 3]],
+    color=[[8, 12, 30, 255], [8, 12, 30, 255], [28, 34, 72, 255], [28, 34, 72, 255]],
+    coordinate_space="ndc",
+    color_mode="vertex",
+    order=-1,
+)
+
+# The eroded top, with normals from the height gradient.
+side = np.linspace(-2.0, 2.0, 201)
+x, y = np.meshgrid(side, side)
+z = terrain(x, y)
+slope_y, slope_x = np.gradient(z, side, side)
+normal = np.stack([-slope_x, -slope_y, np.ones_like(z)], axis=-1)
+normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
+light = 0.38 + 0.80 * np.clip(normal @ LIGHT, 0, 1)
+top = np.stack([x, y, z], axis=-1)
+ax.mesh(
+    top.reshape(-1, 3),
+    grid_faces(201, 201),
+    color=strata(top, light).reshape(-1, 4),
+    color_mode="vertex",
+)
+
+# Four vertical cuts through the same field.
+level = np.linspace(0.0, 1.0, 81)[:, None]
+edge = np.full_like(side, 2.0)
+for wall_x, wall_y, brightness in (
+    (side, -edge, 0.94),
+    (edge, side, 0.72),
+    (side, edge, 0.60),
+    (-edge, side, 0.80),
+):
+    wall_z = -1.5 + level * (terrain(wall_x, wall_y) + 1.5)
+    wall = np.stack(
+        [np.broadcast_to(wall_x, wall_z.shape), np.broadcast_to(wall_y, wall_z.shape), wall_z],
+        axis=-1,
+    )
+    shade = brightness * (0.72 + 0.28 * np.broadcast_to(level, wall_z.shape))
+    ax.mesh(
+        wall.reshape(-1, 3),
+        grid_faces(81, 201),
+        color=strata(wall, shade).reshape(-1, 4),
+        color_mode="vertex",
+    )
+
+ax.set_camera(eye=(5.2, -7.6, 5.0), target=(0.0, 0.0, -0.75), up=(0.0, 0.0, 1.0))
+ax.set_perspective(fov_y_degrees=34.0, near=1.0, far=40.0)
+
+plot.show()

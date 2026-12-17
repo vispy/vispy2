@@ -1,3 +1,4 @@
+import { project, turn } from './arcball.js';
 // A small independent cover illustration. A twisted ribbon samples the Frenet-like
 // normal planes of a trefoil. It starts without loading the Python environment.
 export function orbit(canvas, toggle) {
@@ -51,6 +52,8 @@ export function orbit(canvas, toggle) {
     `
   uniform vec2 size;
   uniform vec3 spin;
+  uniform vec4 view;
+  uniform float zoom;
   out vec4 tint;
   vec3 curve(float t){return vec3(sin(t)+2.*sin(2.*t),cos(t)-2.*cos(2.*t),-sin(3.*t));}
   float rand(float x) {return fract(sin(x*42.13)*43758.5);}
@@ -69,6 +72,7 @@ export function orbit(canvas, toggle) {
     p.yz=rot(spin.x)*p.yz;
     p.xz=rot(spin.y)*p.xz;
     p.xy=rot(.29)*p.xy;
+    p+=2.*cross(view.xyz,cross(view.xyz,p)+view.w*p);
     float depth=clamp(.53+.17*p.z,.0,1.);
     float amp=pow(.5+.5*cos(t*4.-spin.z*1.6+q*.5),5.);
     vec3 c=mix(vec3(.16,.42,1.),vec3(.18,1.,.79),smoothstep(-2.,1.4,p.x+p.y*.55));
@@ -78,7 +82,7 @@ export function orbit(canvas, toggle) {
     float a=(.24+.32*depth+.4*amp)*(.5+q*.65);
     if (strand>72.) a*=.68;
     tint=vec4(c,a);
-    float w=min(size.x/8.2,size.y/7.85);
+    float w=zoom*min(size.x/8.2,size.y/7.85);
     gl_Position=vec4((p.xy+vec2(0.,.20))*w*2./size,0.,1.);
     gl_PointSize=clamp(w*(.015+.01*depth+.013*amp+.005*rand(i)),1.,7.);
   }`,
@@ -100,14 +104,18 @@ export function orbit(canvas, toggle) {
   gl.useProgram(program);
   gl.enable(gl.BLEND);
   const size = gl.getUniformLocation(program, 'size'),
+    view = gl.getUniformLocation(program, 'view'),
+    zoom = gl.getUniformLocation(program, 'zoom'),
     spin = gl.getUniformLocation(program, 'spin'),
     light = gl.getUniformLocation(program, 'light');
   let paused = matchMedia('(prefers-reduced-motion: reduce)').matches,
     visible = true;
   let time = 0,
-    pitch = -0.36,
-    yaw = -0.22,
-    pressed = false,
+    drift = 0,
+    rotation = [0, 0, 0, 1],
+    magnification = 1,
+    drag,
+    resume = 0,
     raf,
     last = 0;
   function paint(now) {
@@ -123,13 +131,19 @@ export function orbit(canvas, toggle) {
     }
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.blendFunc(gl.ONE, dark ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
-    if (!paused && visible && !pressed) time += Math.min(0.045, (now - last) / 1000);
+    if (!paused && visible) {
+      const dt = Math.min(0.045, Math.max(0, (now - last) / 1000));
+      time += dt;
+      if (!drag) drift += dt * Math.min(1, Math.max(0, (now - resume) / 1200));
+    }
+    gl.uniform4fv(view, rotation);
+    gl.uniform1f(zoom, magnification);
     gl.uniform2f(size, w, h);
     gl.uniform1f(light, dark ? 0 : 1);
     gl.uniform3f(
       spin,
-      pitch + 0.13 * Math.cos(time * 0.28),
-      yaw + Math.sin(time * 0.23) * 0.38,
+      -0.36 + 0.13 * Math.cos(drift * 0.28),
+      -0.22 + Math.sin(drift * 0.23) * 0.38,
       time * 0.7,
     );
     gl.drawArrays(gl.POINTS, 0, 100000);
@@ -156,19 +170,44 @@ export function orbit(canvas, toggle) {
   observer.observe(canvas);
   const theme = new MutationObserver(refresh);
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  function point(e) {
+    const r = canvas.getBoundingClientRect();
+    const radius = Math.min(r.width, r.height) * 0.43;
+    return project(
+      (e.clientX - r.left - r.width / 2) / radius,
+      (r.top + r.height / 2 - e.clientY) / radius,
+    );
+  }
   canvas.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button) return;
     canvas.setPointerCapture(e.pointerId);
-    pressed = true;
+    drag = { from: point(e), rotation };
   };
   canvas.onpointermove = (e) => {
-    if (pressed) {
-      pitch -= e.movementY * 0.009;
-      yaw += e.movementX * 0.009;
-      paint(performance.now());
-    }
+    if (!drag || !canvas.hasPointerCapture(e.pointerId)) return;
+    rotation = turn(drag.from, point(e), drag.rotation);
+    paint(performance.now());
   };
   canvas.onlostpointercapture = () => {
-    pressed = false;
+    drag = null;
+    resume = performance.now() + 800;
+  };
+  canvas.onwheel = (e) => {
+    if (e.ctrlKey || e.metaKey) return;
+    const value = Math.max(
+      0.56,
+      Math.min(2.2, magnification * Math.exp(-e.deltaY * (e.deltaMode ? 0.04 : 0.001))),
+    );
+    if (value === magnification) return;
+    e.preventDefault();
+    magnification = value;
+    paint(performance.now());
+  };
+  canvas.ondblclick = () => {
+    rotation = [0, 0, 0, 1];
+    magnification = 1;
+    drift = 0;
+    refresh();
   };
   toggle.onclick = () => {
     paused = !paused;

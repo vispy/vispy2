@@ -34,6 +34,20 @@ export function orbitParticles(device, runtime, motion) {
   if (sources.length !== 1) throw Error('Animation requires one matching 3D position buffer.');
   const source = sources[0];
   const target = runtime.state.buffers.get(source.buffer_id);
+  // Only an explicitly opted-in additive cloud may adjust its own RGBA stream.
+  let rgba, adjusted, colorTarget, gain = 1;
+  if (motion.colorEnds) {
+    const colors = new Set(runtime.frameCommands
+      .filter(c => c.cmd === 'SetVertexBuffer' && c.slot === 1 && !c.offset)
+      .map(c => c.buffer_id));
+    const matches = runtime.stream.commands.filter(c =>
+      c.cmd === 'WriteBuffer' && colors.has(c.buffer_id) && !c.offset && c.size === motion.count * 4 &&
+      motion.colorEnds.every((v, i) => c.data[i < 4 ? i : c.size - 8 + i] === v));
+    if (matches.length !== 1) throw Error('Expected one matching particle color buffer.');
+    rgba = matches[0].data;
+    adjusted = new Uint8Array(rgba);
+    colorTarget = runtime.state.buffers.get(matches[0].buffer_id);
+  }
   const pipeline = device.createComputePipeline({
     layout: 'auto', compute: { module: device.createShaderModule({ code: shader }), entryPoint: 'main' },
   });
@@ -52,6 +66,18 @@ export function orbitParticles(device, runtime, motion) {
   });
   const time = new Float32Array(1);
   return {
+    setLightScale(scale) {
+      if (!rgba || gain === scale) return false;
+      gain = scale;
+      // Use the original alphas at every zoom. Deterministic rounding preserves
+      // light from faint stars even when the expected alpha falls below one.
+      for (let i = 3; i < rgba.length; i += 4) {
+        const dither = (Math.imul(i, 0x9e3779b1) >>> 0) / 4294967296;
+        adjusted[i] = Math.floor(rgba[i] * gain + dither);
+      }
+      device.queue.writeBuffer(colorTarget, 0, adjusted);
+      return true;
+    },
     step(seconds) {
       time[0] = seconds;
       device.queue.writeBuffer(buffers[3], 0, time);

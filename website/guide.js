@@ -15,9 +15,9 @@ export function guide(main, rows, page) {
     credits: ['Credits & licenses', credits],
   };
   const groups = [
-    ['Start here', ['start', 'installation', 'playground', 'agents']],
-    ['Plotting', ['matplotlib', 'vispy2', 'native3d', 'interaction']],
-    ['Sharing', ['outputs', 'export']],
+    ['Start here', ['start', 'installation', 'migration', 'playground', 'agents']],
+    ['Plotting', ['matplotlib', 'vispy2', 'native3d', 'scale', 'interaction']],
+    ['Sharing', ['notebooks', 'outputs', 'export', 'accuracy']],
     ['Reference', ['api', 'architecture', 'coverage', 'limitations', 'troubleshooting', 'credits']],
   ];
   const ids = groups.flatMap(([, keys]) => keys);

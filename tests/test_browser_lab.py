@@ -85,6 +85,8 @@ def _emit(figure: Any, capabilities: dict[str, Any], *, pixel_ratio: float) -> d
 
 @pytest.fixture
 def lab(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    # Match the scene-only host configuration in worker.js.
+    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
     monkeypatch.setenv("DATOVIZ_LIBRARY", "")
     monkeypatch.setenv("MPLBACKEND", "")
     previous = matplotlib.get_backend()
@@ -385,3 +387,31 @@ def test_right_drag_zooms_axes_independently(lab: Any, dx: float, dy: float) -> 
             assert after[1] - after[0] < before[1] - before[0]
         else:
             assert after == pytest.approx(before)
+
+
+def test_soft_highlights_are_opt_in_and_reset_between_runs(lab: Any) -> None:
+    script = TEMPLATES["vispy2"]
+    lab.execute(script + "\nsoft_highlights = True", "vispy2")
+    assert lab.frame(CAPABILITIES, 1.0)["softHighlights"] is True
+    lab.execute(script, "vispy2")
+    assert "softHighlights" not in lab.frame(CAPABILITIES, 1.0)
+
+
+def test_additive_light_follows_actual_camera_distance(lab: Any) -> None:
+    lab.execute(
+        """
+import vispy2 as vp
+plot, axes = vp.subplots(projection="3d")
+points = axes.scatter([[0, 0, 0], [1, 1, 1]], color=[44, 99, 123, 80], blend="additive")
+axes.set_camera(eye=(0.0, 0.0, 4.0), target=(0, 0, 0), up=(0, 1, 0))
+axes.set_perspective(fov_y_degrees=34.0, near=0.1, far=12.0)
+particle_orbits = points, [0, 0, 0], [0, 0, 1]
+soft_highlights = True
+""",
+        "vispy2",
+    )
+    assert lab.frame(CAPABILITIES, 1.0)["lightScale"] == 1
+    lab.navigate('{"kind": "zoom", "steps": -100}')
+    assert lab.frame(CAPABILITIES, 1.0)["lightScale"] == pytest.approx(5**-1.8)
+    lab.navigate('{"kind": "reset"}')
+    assert lab.frame(CAPABILITIES, 1.0)["lightScale"] == 1

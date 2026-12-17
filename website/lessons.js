@@ -382,6 +382,97 @@ Path("figure-gpu.png").write_bytes(fig.canvas.capture_png_bytes())
   <h2>From the browser</h2><p>Use Download PNG above the plot, or Download Python to keep the script.</p>
   <h2>On a server</h2><p>GPU export needs a working Vulkan driver even when no window opens. Some systems also need a virtual display. Default VisPy2 export needs neither.</p>`,
   ],
+  migration: [
+    'Coming from VisPy 1',
+    `<p>Start with one view from your existing application. Keep the NumPy arrays that describe your data. Rebuild the view around a figure, an axes and the marks you want to draw.</p>
+    <h2>Move a marker cloud</h2><p>If your old application called <code>Markers.set_data(pos)</code>, use the same positions as the input to <code>scatter</code>. This example draws a helix with 2,048 samples.</p>
+    ${py(`
+import numpy as np
+import vispy2 as vp
+
+t = np.linspace(0, 6 * np.pi, 2048)
+xyz = np.column_stack((np.cos(t), np.sin(t), t / 6))
+fig, ax = vp.subplots(projection="3d")
+points = ax.scatter(xyz, size=6, color=[43, 177, 154, 255])
+ax.fit_camera(margin=1.2)
+fig.show()
+`)}
+    <p>Each row of <code>xyz</code> holds one position. The size is a diameter in pixels. The fourth color channel controls opacity. Set it to 255 for opaque markers.</p>
+    <h2>What happens to my canvas?</h2>
+    <p>A figure groups the views. Each axes describes a 2D or 3D view, including its camera. A session owns the running window and the GPU resources. For a script that ends with a plot, <code>fig.show()</code> manages that session for you.</p>
+    <p>If you used a timer to push new data into a visual, try the <a href="#guide/interaction">point update example</a>. Keep the object returned by <code>scatter</code> and the session alive.</p>
+    <h2>Before moving a whole application</h2><p>Check any custom shaders, canvas subclasses, Qt embedding and scene graph transforms individually. VisPy2 has a new API. An import change alone cannot port a VisPy 1 application. For an application that relies on custom rendering, keep a working VisPy 1 environment while you compare the results.</p>`,
+  ],
+  scale: [
+    'A million samples',
+    `<p>Use a single scatter call for a large array. This example samples a correlated distribution, then highlights a smaller population. The fixed random seed makes visual comparisons repeatable.</p>
+    ${py(`
+import numpy as np
+import vispy2 as vp
+
+rng = np.random.default_rng(42)
+x, noise = rng.standard_normal((2, 1_000_000), dtype=np.float32)
+y = 0.65 * x + 0.5 * noise
+y[:10_000] += 2.5
+fig, ax = vp.subplots()
+ax.scatter(x, y, size=2, color=[44, 104, 190, 18])
+ax.set_xlabel("Input")
+ax.set_ylabel("Response")
+ax.fit_data()
+fig.show()
+`)}
+    <h2>Read the dense regions</h2><p>Look above the main diagonal band for the smaller population. A low alpha helps reveal sparse structure. Once many points overlap, the color saturates. If you need a quantity you can compare between regions, bin the observations and plot counts instead.</p>
+    <h2>Measure the operation you care about</h2>
+    <p><strong>Opening a figure.</strong> Time the first visible frame separately. Device initialization, array conversion and uploads all happen before you can interact.</p>
+    <p><strong>Exploring a figure.</strong> Pan and zoom without changing the arrays. The renderer can reuse the positions already on the GPU. Measure how often a new view reaches the screen.</p>
+    <p><strong>Receiving new data.</strong> Keep the point count fixed and <a href="#guide/interaction">replace the positions</a>. Include data preparation and upload when timing this path.</p>
+    <h2>Budget memory</h2><p>Two million 32-bit coordinates take 8 MB before colors, temporary arrays and GPU storage. Pass contiguous arrays when practical. Keep only the history you need and close old figures before comparing peak memory.</p>`,
+  ],
+  notebooks: [
+    'Jupyter, cell by cell',
+    `<p>Use the inline backend to put a GPU-rendered image in the notebook output. The kernel machine needs a working Datoviz installation and graphics device. A reader can view the saved output without access to either.</p>
+    <h2>1. Choose the backend</h2><p>Start in a fresh kernel. Run this cell before importing pyplot. Keep the figure open because the next cell will edit it.</p>
+    ${py(`
+import matplotlib
+matplotlib.use("module://vispy2.mpl_native_inline")
+from vispy2 import mpl_native_inline
+mpl_native_inline.configure(close_figures=False, device_scale=1)
+
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+line, = ax.plot([0, 1, 2], [0, 1, 0])
+`)}
+    <h2>2. Change the data</h2><p>Run the next line in a separate cell. A second PNG shows the inverted line. The first output stays in place. A cell that leaves the figure unchanged should produce no new plot.</p>
+    ${py(`line.set_ydata([1, 0, 1])`)}
+    <h2>3. Save and close</h2>
+    ${py(`
+fig.savefig("response.svg")
+plt.close(fig)
+`)}
+    <p>For a sharper inline image, set <code>device_scale=2</code> before creating the figure. Doubling each dimension gives four times as many pixels to render and transfer. Return to <code>close_figures=True</code> for independent plots in each cell.</p>
+    <h2>Which kind of interaction do you need?</h2><p>For an editable prompt and a separate desktop window, follow <a href="#guide/interaction">terminal IPython</a>. For a plot that responds to dragging directly in your browser, open the <a href="#playground">playground</a>. Its Python process runs in the tab and has no access to your notebook variables. The inline backend produces still images.</p>`,
+  ],
+  accuracy: [
+    'Check a converted plot',
+    `<p>Pick a small, representative dataset. Render it once with your usual Matplotlib backend and once with VisPy2 in a fresh process. Keep the figure size, data and axis limits fixed.</p>
+    <h2>Save the two renderings</h2>
+    ${py(`
+from pathlib import Path
+import vispy2
+vispy2.use_matplotlib_backend()
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots(figsize=(6, 4), dpi=100)
+ax.errorbar([1, 2, 3], [3, 5, 4], yerr=[0.2, 0.6, 0.3], fmt="o")
+ax.set(xlim=(0, 4), ylim=(2, 6), xlabel="Trial", ylabel="Response")
+fig.savefig("reference.png")
+Path("gpu.png").write_bytes(fig.canvas.capture_png_bytes())
+plt.close(fig)
+`)}
+    <p>Matplotlib writes the reference. The second file captures the GPU canvas. In this example the top of the middle error bar should land at 5.6. Check data positions, limits, labels and uncertainty first. Then inspect clipping, marker edges, transparency and text.</p>
+    <h2>Report a difference</h2><p>Reduce the script until removing any remaining line would hide the issue. Include the two images, package versions, operating system, GPU and expected result. Replace private data with a small synthetic example. For a navigation issue, include the gesture that triggers it.</p>
+    <p>Use the <a href="#guide/coverage">coverage report</a> to see which gallery figures have been reviewed. Passing a related example cannot guarantee that every option in your own script works.</p>`,
+  ],
   architecture: [
     'How it fits together',
     `<p>Three projects share the work. Most people only use VisPy2.</p>

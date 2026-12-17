@@ -64,6 +64,8 @@ class ScenePlot:
     """A VisPy2 figure or GSP scene, with its own session while it is selected."""
 
     def __init__(self, source: Figure | Scene | None) -> None:
+        self.soft_highlights = False
+        self.home_distance: float | None = None
         self.motion: dict[str, Any] | None = None
         self._source = source
         self._session: Any = None
@@ -86,6 +88,19 @@ class ScenePlot:
 
     def figure(self) -> Any:
         return self._session.scene_figure(interactive=True)
+
+    def light_scale(self) -> float:
+        """Compensate for projected density when a perspective cloud recedes."""
+        from math import dist
+
+        views = self._session.view3d_snapshot()
+        if len(views) != 1 or not hasattr(views[0].projection, "fov_y_degrees"):
+            return 1.0
+        camera = views[0].camera
+        distance = dist(camera.eye, camera.target)
+        if self.home_distance is None:
+            self.home_distance = distance
+        return min(1.0, (self.home_distance / max(distance, 1e-12)) ** 1.8)
 
     def dispatch(self, event: Any | None) -> None:
         self._session.dispatch_scene_pointer(event)
@@ -153,6 +168,14 @@ def _run_scene(code: Any, namespace: dict[str, Any], kind: type[Figure] | type[S
         if len(plots) != 1:
             raise ValueError("Particle motion requires one figure.")
         plots[0].motion = _particle_motion(*namespace["particle_orbits"])
+    if namespace.get("soft_highlights") is True:
+        for plot in plots:
+            plot.soft_highlights = True
+    if plots[0].soft_highlights and plots[0].motion is not None:
+        points = namespace["particle_orbits"][0]
+        if points.blend != "additive" or points.colors is None:
+            raise ValueError("Motion with soft highlights requires colored additive points.")
+        plots[0].motion["colorEnds"] = points.colors[[0, -1]].tobytes()
     _plots.extend(plots)
 
 
@@ -220,6 +243,10 @@ def frame(capabilities: str, scale: float) -> Any:
     result = emit_frame(plot.figure(), json.loads(capabilities), pixel_ratio=scale)
     if not _streaming and isinstance(plot, ScenePlot) and plot.motion is not None:
         result["motion"] = plot.motion
+    if isinstance(plot, ScenePlot) and plot.soft_highlights:
+        result["softHighlights"] = True
+        if plot.motion is not None:
+            result["lightScale"] = plot.light_scale()
     _streaming = True
     return result
 

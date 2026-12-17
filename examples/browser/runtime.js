@@ -120,6 +120,7 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
         canvas.style.setProperty('--aspect', String(width / height));
         context.configure({ device, format, alphaMode: 'opaque' });
         runtime = new Drp2WebGpuRuntime(device, context, format, {
+          softHighlights: data.frame.softHighlights === true,
           canvas, capabilities, browserPresentFormat: 'rgba16float', transparentOutput: false,
         });
       }
@@ -132,6 +133,10 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
       if (reset && data.frame.motion) {
         motion = orbitParticles(gpu.device, runtime, data.frame.motion);
         play(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+      }
+      if (motion && motion.setLightScale(data.frame.lightScale ?? 1)) {
+        await runtime.renderFrame();
+        if (owner !== worker) return;
       }
       active = true;
       busy = false;

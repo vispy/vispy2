@@ -25,6 +25,8 @@ class TerminalInteractiveShell:
 
     def __init__(self, registered):
         self.registered = registered
+        # pyplot toggles the display hook when entering and leaving ioff().
+        self.events = SimpleNamespace(register=lambda *_: None, unregister=lambda *_: None)
         self.active_eventloop = self._inputhook = None
 
     def enable_gui(self, gui=None):

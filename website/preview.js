@@ -1,3 +1,4 @@
+import { plotProgress } from './progress.js';
 import { first } from './first.mjs';
 
 // DRP2 updates are relative to the preceding resource version. Rewind from
@@ -120,8 +121,18 @@ export function preview(root) {
   observer.observe(root);
   const launch = root.querySelector('#livePlot');
   const message = root.querySelector('.live-row span');
-  let session, interactive;
+  let session, interactive, progress;
+  const bar = document.createElement('progress');
+  bar.className = 'boot';
+  bar.max = 100;
+  bar.value = 0;
+  bar.hidden = true;
+  bar.setAttribute('aria-label', 'Estimated plot progress');
+  launch?.before(bar);
   function endLive(text) {
+    progress?.stop();
+    progress = null;
+    bar.hidden = true;
     const active = session;
     session = null;
     interactive?.remove();
@@ -143,6 +154,9 @@ export function preview(root) {
         'Live spiral. Drag to pan, scroll to zoom, double click to reset.',
       );
       interactive = target;
+      bar.hidden = false;
+      bar.value = 0;
+      progress = plotProgress(bar);
       root.querySelector('.plot-frame').append(target);
       root.querySelector('.zoom-row').hidden = true;
       launch.textContent = 'Cancel';
@@ -157,10 +171,16 @@ export function preview(root) {
           onStatus(text) {
             if (closed || target !== interactive) return;
             if (text.startsWith('Failed')) endLive('Live view unavailable');
-            else if (target.hidden) message.textContent = text;
+            else if (target.hidden) {
+              message.textContent = text;
+              progress?.status(text);
+            }
           },
           onFrame() {
             if (closed || target !== interactive) return;
+            progress?.stop(true);
+            progress = null;
+            bar.hidden = true;
             target.hidden = false;
             launch.textContent = 'Exit live';
             message.textContent = 'Drag to pan · Scroll to zoom · Double-click to reset';

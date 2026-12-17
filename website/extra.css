@@ -812,3 +812,48 @@ progress::-moz-progress-bar {
 .zoom-row[hidden] {
   display: none;
 }
+.studio-actions .tabs {
+  gap: 10px;
+}
+.tabs .segment {
+  display: inline-flex;
+  align-items: stretch;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 3px;
+  gap: 2px;
+}
+.tabs .segment button {
+  padding: 6px 10px;
+  gap: 6px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+.tabs .segment button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 29%, var(--line));
+  color: var(--accent);
+}
+@media (max-width: 700px) {
+  .studio-actions .tabs {
+    gap: 6px;
+  }
+  .tabs .segment button {
+    font-size: 12px;
+    padding: 7px 6px;
+  }
+}
+.live-row .boot {
+  min-width: 36px;
+  width: 25%;
+  flex: 1;
+}
+@media (min-width: 701px) and (max-width: 950px) {
+  .tabs .segment button svg {
+    display: none;
+  }
+  .tabs .segment button {
+    padding-inline: 7px;
+  }
+}

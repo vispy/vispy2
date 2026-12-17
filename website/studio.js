@@ -1,3 +1,4 @@
+import { plotProgress } from './progress.js';
 import { nativeCard } from './native.js';
 import {
   $,
@@ -76,6 +77,7 @@ const pic = (row, kind) =>
 export function closeStudio() {
   if (!current) return;
   if (current.busy || current.input) engine?.stop();
+  current.progress?.stop();
   current.editor?.destroy();
   current = null;
   canvas.remove();
@@ -231,6 +233,8 @@ const handlers = {
     if (!s) return;
     if (!s.input || !message.startsWith('WebGPU')) $('#status').textContent = message;
     if (message.startsWith('Failed') || message === 'Stopped') {
+      s.progress?.stop();
+      s.progress = null;
       s.rendered = false;
       stageMessage(
         message === 'Stopped' ? 'Execution stopped' : 'Could not render this figure',
@@ -240,27 +244,27 @@ const handlers = {
       );
       $('.viewer').classList.add('show-log');
       updateButtons();
-    } else if (s.busy && !s.input && !s.rendered) {
-      const phases = [
-        'Starting WebGPU',
-        'Loading Python',
-        'Loading NumPy',
-        'Preparing Datoviz',
-        'Running Python',
-        'Rendering',
-      ];
-      const phase = phases.findIndex((prefix) => message.startsWith(prefix));
-      if (phase < 0) return;
-      if (phase === 1) s.cold = true;
-      const steps = s.cold || phase === 0 ? phases.length : 3;
-      const step = s.cold ? phase + 1 : phase === 0 ? 1 : phase - 2;
-      $('#screen').innerHTML =
-        `<div class="missing"><strong>${html(message)}</strong><progress class="boot" aria-label="Plot setup" value="${step}" max="${steps}"></progress><span>Step ${step} of ${steps}</span></div>`;
+    } else if (
+      s.busy &&
+      !s.input &&
+      !s.rendered &&
+      !message.startsWith('WebGPU') &&
+      !message.startsWith('Ready')
+    ) {
+      if (!s.progress) {
+        $('#screen').innerHTML =
+          '<div class="missing"><strong></strong><progress class="boot" aria-label="Estimated plot progress" value="0" max="100"></progress></div>';
+        s.progress = plotProgress($('#screen .boot'));
+      }
+      $('#screen .missing strong').textContent = message;
+      s.progress.status(message);
     }
   },
   onFrame(info) {
     const s = current;
     if (!s) return;
+    s.progress?.stop(true);
+    s.progress = null;
     s.rendered = true;
     s.index = info.index;
     if (canvas.parentElement !== $('#screen')) $('#screen').replaceChildren(canvas);
@@ -295,7 +299,8 @@ async function execute(original = false, index) {
   $('.figure-tabs').replaceChildren();
   s.editor.clearError();
   updateButtons();
-  s.cold = false;
+  s.progress?.stop();
+  s.progress = null;
   s.runningSource = original ? s.source : s.editor.getValue();
   const ticket = ++s.ticket;
   try {
@@ -377,25 +382,39 @@ export async function studio(main, { row, rows, group, params, previousGallery }
     group[i]
       ? `<a id="${code}" class="icon-btn" title="${label} · ${html(group[i].title)}" aria-label="${label}" href="${route(group[i])}">${icon(mark)}</a>`
       : '';
+  const segment = (name, actions) => {
+    const buttons = actions.filter(Boolean);
+    if (!buttons.length) return '';
+    return `<div class="segment" role="group" aria-label="${name}">
+      ${buttons.map(([id, label, mark, description]) => `<button data-tab="${id}" disabled title="${description}" aria-label="${description}">${mark ? icon(mark, 15) : ''}${label}</button>`).join('')}
+    </div>`;
+  };
   const tabs = row
     ? [
-        ...(row.live && !previewOnly ? [['live', 'Live · WebGPU', 'Zap']] : []),
-        ...(row.native ? [['native', 'VisPy2 screenshot', 'Box']] : []),
-        [
-          'reference',
-          row.collection ? 'Screenshot' : 'Matplotlib screenshot',
-          'ChartNoAxesCombined',
-        ],
-        ...(row.native
-          ? [
-              ['pair', 'Side by side', 'Columns2'],
-              ['compare', 'Wipe', 'ChevronsLeftRight'],
-            ]
-          : []),
-        ['code', 'See code', 'CodeXml'],
-        ...(!row.blocked ? [['edit', 'Edit code', 'CodeXml']] : []),
-      ]
-    : [];
+        row.live && !previewOnly
+          ? segment('Interactive', [['live', 'Live · WebGPU', 'Zap', 'Live · WebGPU']])
+          : '',
+        segment('Screenshots', [
+          row.native && ['native', 'VisPy2', 'Box', 'VisPy2 screenshot'],
+          [
+            'reference',
+            row.collection ? 'Screenshot' : 'Matplotlib',
+            row.native ? 'ChartNoAxesCombined' : 'Eye',
+            row.collection ? 'Screenshot' : 'Matplotlib screenshot',
+          ],
+        ]),
+        row.native
+          ? segment('Compare screenshots', [
+              ['pair', 'Side by side', 'Columns2', 'Side by side'],
+              ['compare', 'Wipe', 'ChevronsLeftRight', 'Wipe'],
+            ])
+          : '',
+        segment('Code', [
+          ['code', 'See code', 'CodeXml', 'See code (read only)'],
+          !row.blocked && ['edit', 'Edit', null, 'Edit code'],
+        ]),
+      ].join('')
+    : '';
   const siblings = row
     ? rows.filter((r) => r.script === row.script).sort((a, b) => a.index - b.index)
     : [];
@@ -417,7 +436,7 @@ export async function studio(main, { row, rows, group, params, previousGallery }
            '',
          )}</select>${icon('ChevronDown')}</label><a href="#guide/playground" class="text-btn">${icon('BookOpen')} Guide</a></div>`
  }
- <div class="studio-actions"><div class="tabs">${tabs.map(([v, l, i]) => `<button data-tab="${v}" disabled>${icon(i, 16)}${l}</button>`).join('')}</div>
+ <div class="studio-actions"><div class="tabs">${tabs}</div>
  <div id="actions"><button id="stop" class="btn small" hidden>${icon('Square', 13)} Stop</button>
  <button id="run" class="btn primary" disabled>${icon('Play', 15)} Run <kbd>⇧ ↵</kbd></button></div></div>
  <div class="work"><div class="codepane"><div class="toolbar">${icon('CodeXml')} <b>${modes[mode]}</b><span id="sync"></span>

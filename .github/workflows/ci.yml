@@ -66,6 +66,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install "mypy>=1.15,<3" "pytest>=8,<10" "ruff==0.16.1" "uv>=0.7,<1"
+          python -m pip install "anywidget>=0.9,<1" "ipython>=8" "av>=14"
           python -m pip install -e _gsp/packages/gsp-core -e _gsp/packages/gsp-matplotlib -e .
       - name: Test
         run: python -m pytest -q

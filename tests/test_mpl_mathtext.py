@@ -753,6 +753,7 @@ def test_provider_messages_map_generically_and_others_pass_through():
 
 @pytest.fixture
 def native_without_formulas(monkeypatch):
+    pytest.importorskip("datoviz")
     from gsp_datoviz import _text_markup
 
     # The installed native runtime may now qualify; explicitly exercise the refusal gate.

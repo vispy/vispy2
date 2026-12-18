@@ -23,7 +23,9 @@ from tools.upstream_gallery.manifest import (
 )
 
 PY = Path(sys.executable)
-HAS_NATIVE = importlib.util.find_spec("gsp_datoviz") is not None
+HAS_NATIVE = all(
+    importlib.util.find_spec(module) is not None for module in ("gsp_datoviz", "datoviz")
+)
 
 
 def write_corpus(root: Path, scripts: dict[str, str], *, blocked: bool = False) -> dict:

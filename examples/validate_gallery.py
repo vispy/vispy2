@@ -88,7 +88,7 @@ EXPECTED_CAPTURE_NAMES: Final = tuple(
     for suffix in CAPTURE_SUFFIXES
 )
 TERMINATION_TIMEOUT_SECONDS: Final = 2.0
-DATOVIZ_RUNTIME_VERSION_RANGE: Final = ">=0.4.0rc3,<0.5"
+DATOVIZ_RUNTIME_VERSION_RANGE: Final = ">=0.4.0rc4,<0.5"
 _VERSION_PATTERN: Final = re.compile(
     r"^(?P<release>[0-9]+(?:\.[0-9]+)*)"
     r"(?:(?P<pre>a|b|rc)(?P<pre_number>[0-9]+))?"
@@ -418,8 +418,8 @@ def _is_compatible_datoviz_runtime_version(version: str) -> bool:
         return match.group("dev") is None
     return (
         pre.lower() == "rc"
-        and int(match.group("pre_number")) >= 3
-        and not (int(match.group("pre_number")) == 3 and match.group("dev") is not None)
+        and int(match.group("pre_number")) >= 4
+        and not (int(match.group("pre_number")) == 4 and match.group("dev") is not None)
     )
 
 

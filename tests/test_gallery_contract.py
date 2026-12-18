@@ -502,11 +502,11 @@ def test_gallery_validator_requires_four_exact_named_unique_wheels(
     assert all(len(item["sha256"]) == 64 for item in evidence.values())
     assert not any(str(tmp_path) in str(item) for item in evidence.values())
 
-    runtime = tmp_path / "datoviz-0.4.0rc3-py3-none-any.whl"
-    _write_wheel(runtime, "datoviz", version="0.4.0rc3")
+    runtime = tmp_path / "datoviz-0.4.0rc4-py3-none-any.whl"
+    _write_wheel(runtime, "datoviz", version="0.4.0rc4")
     runtime_evidence = validate_wheels(wheels, runtime)
     assert set(runtime_evidence) == {*projects, "datoviz"}
-    assert runtime_evidence["datoviz"]["version"] == "0.4.0rc3"
+    assert runtime_evidence["datoviz"]["version"] == "0.4.0rc4"
     assert len(runtime_evidence["datoviz"]["sha256"]) == 64
 
     missing = dict(wheels)
@@ -538,7 +538,7 @@ def test_gallery_validator_requires_four_exact_named_unique_wheels(
 
 @pytest.mark.parametrize(
     "version",
-    ["0.4.0rc2", "0.4.0.0rc2", "0.4.0rc3.dev1", "0.3.99", "0.5.0"],
+    ["0.4.0rc2", "0.4.0.0rc2", "0.4.0rc3", "0.4.0.0rc3", "0.4.0rc4.dev1", "0.3.99", "0.5.0"],
 )
 def test_gallery_validator_rejects_incompatible_datoviz_runtime_metadata(
     tmp_path: Path,
@@ -554,14 +554,14 @@ def test_gallery_validator_rejects_incompatible_datoviz_runtime_metadata(
         path = tmp_path / f"{project}-0.2.0-py3-none-any.whl"
         _write_wheel(path, project)
         wheels[project] = path
-    runtime = tmp_path / "datoviz-0.4.0rc3-py3-none-any.whl"
+    runtime = tmp_path / "datoviz-0.4.0rc4-py3-none-any.whl"
     _write_wheel(runtime, "datoviz", version=version)
 
-    with pytest.raises(RuntimeError, match=r">=0\.4\.0rc3,<0\.5"):
+    with pytest.raises(RuntimeError, match=r">=0\.4\.0rc4,<0\.5"):
         validate_wheels(wheels, runtime)
 
 
-@pytest.mark.parametrize("version", ["0.4.0rc3", "0.4.0.0rc3", "0.4.0rc4", "0.4.0", "0.4.9"])
+@pytest.mark.parametrize("version", ["0.4.0rc4", "0.4.0.0rc4", "0.4.0", "0.4.9"])
 def test_gallery_validator_accepts_compatible_datoviz_runtime_versions(version: str) -> None:
     validator = _load("validate_gallery.py")
     compatible = cast(
@@ -590,7 +590,7 @@ def test_pre_rc3_mode_accepts_only_explicitly_qualified_rc1_or_rc2_wheels(
     runtime = tmp_path / f"datoviz-{version}-py3-none-any.whl"
     _write_wheel(runtime, "datoviz", version=version)
 
-    with pytest.raises(RuntimeError, match=r">=0\.4\.0rc3,<0\.5"):
+    with pytest.raises(RuntimeError, match=r">=0\.4\.0rc4,<0\.5"):
         validate_wheels(wheels, runtime)
     assert (
         validate_wheels(wheels, runtime, allow_pre_rc3_runtime=True)["datoviz"]["version"]
@@ -663,7 +663,7 @@ def test_gallery_validator_rejects_invalid_datoviz_runtime_version_metadata(
         Callable[[Path], dict[str, str]],
         validator["_validate_datoviz_runtime_wheel"],
     )
-    runtime = tmp_path / "datoviz-0.4.0rc3-py3-none-any.whl"
+    runtime = tmp_path / "datoviz-0.4.0rc4-py3-none-any.whl"
     _write_wheel(runtime, "datoviz", version="not-a-version")
 
     with pytest.raises(RuntimeError, match="invalid version metadata"):

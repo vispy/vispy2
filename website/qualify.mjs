@@ -80,7 +80,7 @@ try {
                   const image = await createImageBitmap(await engine.capture());
                   if (mode) {
                     const preview = new OffscreenCanvas(image.width, image.height);
-                    preview.getContext('2d').drawImage(image, 0, 0);
+                    preview.getContext('2d', { willReadFrequently: true }).drawImage(image, 0, 0);
                     thumbnail = Array.from(
                       new Uint8Array(
                         await (
@@ -89,7 +89,7 @@ try {
                       ),
                     );
                   }
-                  const ctx = new OffscreenCanvas(160, 120).getContext('2d');
+                  const ctx = new OffscreenCanvas(160, 120).getContext('2d', { willReadFrequently: true });
                   ctx.drawImage(image, 0, 0, 160, 120);
                   image.close();
                   const a = ctx.getImageData(0, 0, 160, 120).data;

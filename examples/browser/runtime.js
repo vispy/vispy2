@@ -41,37 +41,55 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
   let busy = false;
   let scale = 1;
   let started;
-  let motion, animation, drawing;
-  let playing = false, elapsed = 0, last;
+  let motion, animation, drawing, update;
+  let playing = false, capturing = false, elapsed = 0, last;
   function clearMotion() {
     cancelAnimationFrame(animation);
+    update?.resolve();
     motion?.destroy();
-    motion = drawing = last = null;
-    playing = false;
+    motion = animation = drawing = update = last = null;
+    playing = capturing = false;
     elapsed = 0;
+  }
+  function schedule() {
+    if (animation == null && !capturing && (update || playing))
+      animation = requestAnimationFrame(tick);
   }
   function play(value) {
     playing = Boolean(value && motion);
-    cancelAnimationFrame(animation);
     last = null;
-    if (playing) animation = requestAnimationFrame(tick);
+    schedule();
   }
+  // busy tracks the Python round trip. Only an in-flight GPU operation
+  // excludes animation. A packet set already draws the frame, so advance
+  // particles before submitting it instead of drawing a second time.
   function tick(now) {
-    if (!playing || !canvas.isConnected) return;
-    animation = requestAnimationFrame(tick);
-    if (busy || drawing || !active) return;
-    elapsed += Math.min(0.05, last === null ? 0 : (now - last) / 1000);
-    last = now;
+    animation = null;
+    if (capturing || !active) return;
+    if (drawing) return schedule();
+    const camera = update;
+    update = null;
     const owner = runtime;
+    if (!camera && (!playing || !canvas.isConnected)) return;
     try {
-      motion.step(elapsed);
-      drawing = owner.renderFrame().catch(error => {
-        if (runtime === owner) fail(error);
-      }).finally(() => {
-        if (runtime === owner) drawing = null;
-      });
+      if (playing) {
+        // Match Datoviz's 100 ms real-time cap after interruption.
+        if (last != null) elapsed += Math.min(0.1, Math.max(0, now - last) / 1000);
+        last = now;
+        motion.step(elapsed);
+      }
+      if (camera) motion.setLightScale(camera.lightScale);
+      const frame = camera
+        ? owner.executePacketSet(camera.packets, { reset: false })
+        : owner.renderFrame();
+      drawing = frame.then(
+        () => camera?.resolve(),
+        error => { if (camera) camera.reject(error); else if (runtime === owner) fail(error); }
+      ).finally(() => { if (runtime === owner) drawing = null; });
+      schedule();
     } catch (error) {
-      fail(error);
+      if (camera) camera.reject(error);
+      else fail(error);
     }
   }
 
@@ -125,18 +143,21 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
         });
       }
       const submitted = performance.now();
-      // Camera changes and animation reuse one retained frame. Never submit them concurrently.
-      if (drawing) await drawing;
-      if (owner !== worker) return;
-      await runtime.executePacketSet(packets, { reset });
+      if (motion && !reset) {
+        // One request is outstanding until the corresponding frame completes.
+        await new Promise((resolve, reject) => {
+          update = { packets, lightScale: data.frame.lightScale ?? 1, resolve, reject };
+          schedule();
+        });
+      } else {
+        await runtime.executePacketSet(packets, { reset });
+      }
       if (owner !== worker) return;
       if (reset && data.frame.motion) {
         motion = orbitParticles(gpu.device, runtime, data.frame.motion);
-        play(!matchMedia('(prefers-reduced-motion: reduce)').matches);
-      }
-      if (motion && motion.setLightScale(data.frame.lightScale ?? 1)) {
-        await runtime.renderFrame();
+        if (motion.setLightScale(data.frame.lightScale ?? 1)) await runtime.renderFrame();
         if (owner !== worker) return;
+        play(!matchMedia('(prefers-reduced-motion: reduce)').matches);
       }
       active = true;
       busy = false;
@@ -153,7 +174,7 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
 
   function input(action) {
     if (!active) return;
-    if (!busy) return send({ kind: 'input', events: [action] });
+    if (!busy && !capturing) return send({ kind: 'input', events: [action] });
     const last = pending.at(-1);
     // Keep press/release boundaries and the latest absolute pointer position.
     if (action.kind === 'move' && last?.kind === 'move') pending.pop();
@@ -172,11 +193,14 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
   }
 
   async function run(source, { mode = 'matplotlib', index = 0, nativeOnly = false } = {}) {
-    if (busy) return;
+    if (busy || capturing) return;
     busy = true;
     onBusy(true);
     active = false;
     drag = null;
+    const previous = runtime;
+    if (drawing) await drawing;
+    if (runtime !== previous) return;
     clearMotion();
     runtime?.destroy();
     runtime = null;
@@ -255,9 +279,13 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
     input({ kind: 'zoom', ...point(event), steps: -delta / 100 });
   }, { passive: false });
   onStatus('Ready · run to load Python');
-  function select(index) {
-    if (busy || !worker) return;
+  async function select(index) {
+    if (busy || capturing || !worker) return;
+    busy = true;
     active = false;
+    const previous = runtime;
+    if (drawing) await drawing;
+    if (runtime !== previous) return;
     drag = null;
     clearMotion();
     runtime?.destroy();
@@ -267,21 +295,33 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
 
   return { run, stop, select, play,
     async capture() {
-      if (!active || busy) throw Error('Wait for a complete frame');
+      if (!active || busy || capturing) throw Error('Wait for a complete frame');
       const owner = runtime;
-      const resume = playing;
-      play(false);
+      capturing = true;
       let imageData;
       try {
         if (drawing) await drawing;
         if (owner !== runtime) throw Error('Scene closed');
         imageData = await owner.captureRgba();
+        if (owner !== runtime) throw Error('Scene closed');
       } finally {
-        if (owner === runtime) play(resume);
+        if (owner === runtime) {
+          capturing = false;
+          last = null;
+          schedule();
+          if (pending.length) send({ kind: 'input', events: pending.splice(0) });
+        }
       }
-      const { width, height, data } = imageData;
+      const { width, height, data } = imageData ?? {};
+      if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
+          width <= 0 || height <= 0 || data?.length !== width * height * 4)
+        throw Error('Invalid capture dimensions or buffer length');
+      // The presentation target is opaque. Even a black scene has nonzero alpha.
+      let pixel = 3;
+      while (pixel < data.length && !data[pixel]) pixel += 4;
+      if (pixel >= data.length) throw Error('Empty GPU readback');
       const image = new OffscreenCanvas(width, height);
-      image.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0);
+      image.getContext('2d', { willReadFrequently: true }).putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0);
       return image.convertToBlob({ type: 'image/png' });
     },
     resetView() { input({ kind: 'reset' }); } };

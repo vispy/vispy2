@@ -1,3 +1,5 @@
+// Snapshot of qualification/alpha-20261218/native-study/summary.json; method in REPORT.md.
+import study from './native-study.json';
 import { html, icon, resource } from './ui.js';
 const workloads = {
   scatter: 'Scatter',
@@ -14,13 +16,13 @@ const metrics = {
 };
 const fmt = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
 const series = ['Matplotlib · QtAgg', 'VisPy2 · Python limits', 'VisPy2 · Navigation'];
-function frameCards(fps, compact) {
+function frameCards(fps) {
   if (!fps) return '';
   const spec = [
     ['navigation', 'Retained zoom', '1,000,000 fixed points'],
     ['positions', 'Data update', '100,000 colored points'],
+    ['million', 'Data update', '1,000,000 points'],
   ];
-  if (!compact) spec.splice(2, 0, ['million', 'Data update', '1,000,000 points']);
   const rate = (n) => n.toFixed(1);
   return `<div class="framecards">${spec
     .map(([key, title, label]) => {
@@ -32,7 +34,7 @@ function frameCards(fps, compact) {
  ]
    .map(
      ([id, name]) =>
-       `<div class="rate"><span>${name}${key === 'navigation' ? (id === 'native' ? ' · GPU camera' : ' · axis limits') : ''}</span><b>${rate(r[id].median)} <small>FPS</small></b></div><progress aria-label="${name} frames per second" max="${Math.max(r.native.median, r.qtagg.median)}" value="${r[id].median}"></progress>${compact ? '' : `<small>Range ${rate(r[id].low)}–${rate(r[id].high)} FPS</small>`}`,
+       `<div class="rate"><span>${name}${key === 'navigation' ? (id === 'native' ? ' · GPU camera' : ' · axis limits') : ''}</span><b>${rate(r[id].median)} <small>FPS</small></b></div><progress aria-label="${name} frames per second" max="${Math.max(r.native.median, r.qtagg.median)}" value="${r[id].median}"></progress><small>Range ${rate(r[id].low)}–${rate(r[id].high)} FPS</small>`,
    )
    .join('')}</article>`;
     })
@@ -50,7 +52,7 @@ function diagnostics({ authored, offscreen, fps }) {
   return `<h2>What if my script changes the limits?</h2>
   <p>Calling <code>set_xlim</code> and <code>set_ylim</code> on both sides gives
   ${fmt(limits('qtagg').completed_per_second)} FPS in QtAgg and
-  ${fmt(limits('native').completed_per_second)} FPS in VisPy2. This rebuilds the figure.
+  ${fmt(limits('native').completed_per_second)} FPS in VisPy2. This redraw recompiles the Matplotlib scene.
   We checked the limits over five runs of 60 frames after six warmups. Browser GPU tests overlapped part of this run. Image pairs still need review.</p>
   <h2>Offscreen rendering</h2>
   <p>One million points at 900 × 600, without the window or timed pixel readback. Each frame waits for completion.
@@ -63,20 +65,66 @@ function diagnostics({ authored, offscreen, fps }) {
   See the <a href="performance.json">run records and build hashes</a>.</p>`;
 }
 
+const studyNames = { QtAgg: 'Matplotlib · QtAgg', VisPy2: 'Matplotlib + VisPy2', Native: 'Native VisPy2' };
+function studyCards() {
+  return `<div class="framecards study-cards">${[
+    ['window', 'VisPy2', 'Navigation · zoom', 'Matplotlib + VisPy2'],
+    ['update', 'Native', 'Data update · move every point', 'Native VisPy2'],
+  ].map(([operation, renderer, title, name]) => {
+    const result = study[operation][renderer];
+    return `<article><h3>${title}</h3><small>1,000,000 points · per-point color and size</small>
+    <div class="factor"><strong>${Math.round(result.multiple)}×</strong><span>the QtAgg rate</span></div>
+    <p>${name}</p><div class="rate"><span>${fmt(result.median)} ${operation === 'window' ? 'FPS' : 'updates/s'}</span><small>QtAgg: ${study[operation].QtAgg.median.toFixed(3)}/s</small></div></article>`;
+  }).join('')}</div>`;
+}
+function studySection(compact) {
+  return `<section class="${compact ? 'frame-summary' : 'native-study'}">
+  ${compact ? '<h2>A million points. Measured.</h2>' : '<h1>Performance</h1><h2>One million points, three Python workflows</h2>'}
+  <p>Keep a Matplotlib scene on the GPU for retained zoom, or update every point with native VisPy2. These desktop measurements compare each workflow with Matplotlib QtAgg.</p>
+  ${studyCards()}
+  <div class="runmeta"><small>18 December 2026 · i9-14900K · RTX 5090 · Linux Xvfb · 900 × 600</small></div>
+  <p class="study-scope">Median scripted visible window changes per second. The Clifford scatter has no axes or marker outlines. These results exclude mouse latency and monitor refresh and do not measure browser performance.</p>
+  ${compact ? `<a class="text-btn" href="#performance">Compare workflows and methods ${icon('ArrowRight')}</a>` : `
+  <div class="bench-chart study-comparison"><div class="bench-tools">
+  <label>Operation <select id="studyOperation"><option value="window">Retained zoom</option><option value="update">Move all positions</option></select></label>
+  <label>Measurement <select id="studyMetric"><option value="rate">Updates per second</option><option value="ratio">Relative to QtAgg</option></select></label></div>
+  <div id="studyBars" aria-live="polite"></div></div>
+  <details class="study-method"><summary>Workload, method and limits</summary>
+  <p>All three paths use the same seeded million-point Clifford scatter, with per-point RGBA and diameter. GPU inputs match after converting Matplotlib marker area to pixel diameter at 100 dpi. Matplotlib 3.11.2, local VisPy2/GSP candidate wheels, Datoviz 0.4.0rc4.</p>
+  <p><b>Zoom:</b> the two GPU paths use the public GSP retained view operation after plot creation. QtAgg changes x/y limits and redraws. Five processes, five warmups and 48 measured views each. QtAgg uses the existing flagship runs with the same unchanged workload and environment; GPU paths were rerun with the current wheels. These are different view operations, not identical setter calls.</p>
+  <p><b>Position updates:</b> NumPy translates every XY position each frame; coordinate generation and event processing are included. Colors and sizes stay fixed. Both Matplotlib paths use <code>set_offsets()</code> and <code>draw_idle()</code>. Native VisPy2 uses <code>Figure.update_point</code>, replacing the point visual with a fresh coordinate array. Three fresh processes per path, five warmups and 16 measured changes each.</p>
+  <p>Each step waits for a changed 700 × 140 window patch. All corresponding GPU patch checksums matched; decoded first and last JPEGs matched in the first pair for each operation. QtAgg and Vulkan rasterization differ. One aborted QtAgg update run was repeated; its first completed run overlapped a short native diagnostic. QtAgg update rates differed by less than 0.05%.</p>
+  <p>The bridge recompiles the figure during position updates. Separate protocol traces show native position, color and size writes on each step; these are not measured PCIe traffic. Results apply to this fixed-count points workload, not images, paths or every native visual. Ranges below are process minima and maxima, not confidence intervals.</p>
+  </details>`}</section>`;
+}
+function bindStudy(target) {
+  const operation = target.querySelector('#studyOperation');
+  if (!operation) return;
+  const metric = target.querySelector('#studyMetric');
+  function paint() {
+    const rows = study[operation.value];
+    const key = metric.value === 'ratio' ? 'multiple' : 'median';
+    const maximum = Math.max(...Object.values(rows).map(r => r[key]));
+    target.querySelector('#studyBars').innerHTML = `<div class="bench-heading"><strong>${key === 'median' ? 'Visible window changes per second' : 'Update rate relative to QtAgg'}</strong><span>Higher is better</span></div>` + Object.entries(rows).map(([name, row]) =>
+      `<div class="result-bar"><div>${studyNames[name]}<strong>${key === 'median' ? row.median.toFixed(3) + (operation.value === 'window' ? ' FPS' : '/s') : fmt(row.multiple) + '×'}</strong></div><div class="track"><i style="width:${100 * row[key] / maximum}%"></i></div><small>Observed range ${Math.min(...row.fps).toFixed(3)}–${Math.max(...row.fps).toFixed(3)} updates/s · ${row.fps.length} runs</small></div>`).join('');
+  }
+  operation.onchange = metric.onchange = paint;
+  paint();
+}
+
 export async function performancePage(target, compact = false) {
-  if (!compact)
-    target.innerHTML =
-      '<section class="wrap library"><h1>Performance</h1><p>Loading local results…</p></section>';
+  target.innerHTML = compact ? studySection(true) : `<section class="wrap library perf">${studySection(false)}<div id="archive">Loading earlier benchmarks…</div></section>`;
+  bindStudy(target);
+  if (compact) return;
+  const archive = target.querySelector('#archive');
   let data;
   try {
     data = await resource('performance.json');
   } catch {
-    if (!compact)
-      target.innerHTML =
-        '<section class="wrap library"><h1>Performance</h1><p>Run the desktop suite to include measurements in this build.</p></section>';
+    archive.textContent = 'Earlier benchmark data is unavailable in this build.';
     return;
   }
-  if (!target.isConnected || (!compact && document.body.dataset.view !== 'performance')) return;
+  if (!archive.isConnected) return;
   // Keep the older multi-workload matrix separate from the current wheel run.
   const { cases, environment, settings, issues } = data.archive ?? data;
   const run = data.authored;
@@ -85,18 +133,14 @@ export async function performancePage(target, compact = false) {
   const groups = [...new Set(cases.map((c) => c.workload))];
   let current = cases.find((c) => c.workload === 'scatter' && c.size === 1000000) ?? cases[0];
   const host = html(summary.host_label.replace(/^,/, environment.cpu + ','));
-  const detail = `${compact ? '<h2>Desktop performance</h2>' : '<h1>Performance</h1>'}
+  const detail = `<h2>Earlier desktop measurements</h2>
   ${draft ? '<small>Local draft</small>' : ''}
   <p>During zoom, VisPy2 reuses the scene on the GPU. For data updates, both libraries move every point from Python. These are early results. We regularly profile rendering, optimize the slowest steps and rerun the benchmarks.</p>
-  ${frameCards(data.fps, compact)}
+  ${frameCards(data.fps)}
   <div class="runmeta"><small>${host} · ${summary.pixels.join(' × ')} px · Median window FPS${run ? ' · ' + html(data.date) : ''}</small>
   <small>We count changes in a sampled window patch on a virtual display. Mouse input and monitor refresh are excluded.</small>
-  ${compact ? `<a class="text-btn" href="#performance">All results and methods ${icon('ArrowRight')}</a>` : ''}</div>`;
-  if (compact) {
-    target.innerHTML = data.fps ? `<section class="frame-summary">${detail}</section>` : '';
-    return;
-  }
-  target.innerHTML = `<section class="wrap library perf">
+  </div>`;
+  archive.innerHTML = ` <details class="earlier-benchmarks"><summary>Earlier desktop benchmarks</summary>
  <div class="bench-intro">${detail}
  ${
    data.fps
@@ -138,7 +182,7 @@ vispy2.enable_matplotlib()</pre>
    .map(([k, v]) => html(k + ' ' + v))
    .join(' · ')}</p>
  <p><a href="performance.json" download>Download summaries and limitations</a> · <a href="benchmarks.zip" download>Download Python suite</a></p></article>
- </section>`;
+ </details>`;
   const find = (id) => target.querySelector('#' + id);
   const size = find('size'),
     work = find('workload'),

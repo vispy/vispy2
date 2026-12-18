@@ -33,6 +33,7 @@ let view,
   params,
   rows,
   scenes,
+  previews,
   dispose,
   previousGallery = '#gallery',
   previousNative = '#native',
@@ -248,7 +249,7 @@ function show() {
   else if (view === 'native') nativeGallery(main, scenes, params);
   else if (view === 'scene') {
     const sceneId = rest[0] === 'candidate_galaxy' ? 'show_spiral_galaxy' : rest[0];
-    const target = scenes.find((r) => r.id === sceneId);
+    const target = scenes.find((r) => r.id === sceneId) || previews.find((r) => r.id === sceneId);
     if (!target) {
       main.innerHTML = notice('Scene unavailable', 'Choose a native example.');
       return;
@@ -256,7 +257,7 @@ function show() {
     studio(main, {
       row: target,
       rows: scenes,
-      group: scenes,
+      group: target.unlisted ? [target] : scenes,
       params,
       previousGallery: previousNative,
     });
@@ -318,7 +319,8 @@ async function start() {
     reason: live.reasons[f.id],
     live: ok.has(f.id),
   }));
-  scenes = collection(native);
+  scenes = collection(native.filter(row => !row.unlisted));
+  previews = collection(native.filter(row => row.unlisted));
   for (const r of [...rows, ...scenes])
     r.search =
       [r.title, r.script, category(r), modes[r.mode || 'matplotlib'], ...r.features, ...r.calls]

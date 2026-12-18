@@ -76,3 +76,60 @@ export const recipes = {
     'Inspect how the mesh follows the streamlines. Reduce the number of paths while keeping the samples per path fixed. This changes visual density without changing how accurately each curve is traced.',
     'The DNA illustration follows a different constraint. The two strands must stay in register around the spool. Use a frame attached to the curve to place paired features consistently along it.'],
 };
+
+export const recipeSnippets = {
+  "curves": [
+    "axes.plot([0, 10], [0, 0], color=[60, 66, 96, 70], width=1)",
+    "for damping, color in [(0.08, indigo), (0.25, jade), (0.7, coral)]:\n    axes.plot(time, np.exp(-damping * time) * np.cos(3 * time), color=color, width=3)"
+  ],
+  "uncertainty": [
+    "axes.fill_between(x, fit + 2 * error, fit - 2 * error, color=[82, 88, 214, 60])",
+    "axes.plot(x, fit, color=[82, 88, 214, 255], width=3)"
+  ],
+  "distributions": [
+    "axes.hist(control, bins=bins, density=True, color=[255, 116, 92, 165])",
+    "axes.hist(trained, bins=bins, density=True, color=[48, 211, 163, 165])"
+  ],
+  "encoding": [
+    "axes.scatter(temperature, growth, c=humidity, color_scale=scale, size=age, alpha=0.85)"
+  ],
+  "rasters": [
+    "axes.imshow(\n    temperature,\n    extent=(0, 24, 0, 365),\n    origin=\"lower\",\n    interpolation=\"linear\",\n    color_scale=scale,\n)"
+  ],
+  "panels": [
+    "left.scatter(points, color=palette[group], size=5)",
+    "right.scatter(points, c=neighbors, cmap=\"viridis\", clim=(0, 70), size=5)"
+  ],
+  "fields": [
+    "axes.quiver(x, y, u, v, color=color, width=2, anchor=\"center\")",
+    "axes.scatter([-1.6, 1.6], [0, 0], color=[255, 116, 92, 255], size=12)"
+  ],
+  "events": [
+    "axes.fill_between(time, curve, 254, color=[96, 78, 54, 255])",
+    "axes.plot(time, curve, color=[250, 200, 92, 255], width=2)"
+  ],
+  "perspective": [
+    "    ax.mesh(\n        [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n        [[0, 1, 2], [0, 2, 3]],\n        color=[[8, 14, 32, 255], [8, 14, 32, 255], [24, 36, 72, 255], [24, 36, 72, 255]],\n        coordinate_space=\"ndc\",\n        color_mode=\"vertex\",\n        order=-1,\n    )",
+    "    ax.spheres(x, y, z, radius=0.19, color=color, shading=\"lambert\")"
+  ],
+  "topology": [
+    "ax.mesh(\n    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n    [[0, 1, 2], [0, 2, 3]],\n    color=[[8, 12, 32, 255], [8, 12, 32, 255], [30, 30, 74, 255], [30, 30, 74, 255]],\n    coordinate_space=\"ndc\",\n    color_mode=\"vertex\",\n    order=-1,\n)",
+    "ax.mesh(\n    0.62 * points,\n    faces,\n    color=[44, 164, 140, 255],\n    shading=\"flat_lambert\",\n    normal_mode=\"face\",\n    normal_generation=\"face_flat\",\n)"
+  ],
+  "lighting": [
+    "ax.mesh(\n    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n    [[0, 1, 2], [0, 2, 3]],\n    color=[[10, 14, 34, 255], [10, 14, 34, 255], [30, 38, 78, 255], [30, 38, 78, 255]],\n    coordinate_space=\"ndc\",\n    color_mode=\"vertex\",\n    order=-1,\n)",
+    "ax.mesh(\n    torus - [1.6, 0, 0],\n    faces,\n    color=[*coral, 1.0],\n    shading=\"flat_lambert\",\n    normal_mode=\"face\",\n    normal_generation=\"face_flat\",\n)"
+  ],
+  "frames": [
+    "ax.mesh(\n    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n    [[0, 1, 2], [0, 2, 3]],\n    color=[[234, 227, 214, 255], [234, 227, 214, 255], [252, 249, 242, 255], [252, 249, 242, 255]],\n    coordinate_space=\"ndc\",\n    color_mode=\"vertex\",\n    order=-1,\n)"
+  ],
+  "surfaces": [
+    "ax.mesh(\n    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n    [[0, 1, 2], [0, 2, 3]],\n    color=[[8, 12, 22, 255], [8, 12, 22, 255], [28, 39, 66, 255], [28, 39, 66, 255]],\n    coordinate_space=\"ndc\",\n    color_mode=\"vertex\",\n    order=-1,\n)"
+  ],
+  "particles": [
+    "ax.mesh(\n    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n    [[0, 1, 2], [0, 2, 3]],\n    color=[[4, 6, 18, 255], [10, 10, 32, 255], [22, 20, 54, 255], [8, 14, 36, 255]],\n    coordinate_space=\"ndc\",\n    color_mode=\"vertex\",\n    order=-1,\n)"
+  ],
+  "flow": [
+    "ax.mesh(\n    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n    [[0, 1, 2], [0, 2, 3]],\n    color=[[6, 12, 30, 255], [6, 12, 30, 255], [16, 34, 62, 255], [16, 34, 62, 255]],\n    coordinate_space=\"ndc\",\n    color_mode=\"vertex\",\n    order=-1,\n)"
+  ]
+};

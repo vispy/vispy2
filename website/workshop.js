@@ -1,4 +1,4 @@
-import { recipes } from './recipes.mjs';
+import { recipes, recipeSnippets } from './recipes.mjs';
 import { html, poster, route } from './ui.js';
 import { pythonCode } from './editor.js';
 
@@ -16,6 +16,9 @@ export function workshop(scenes, active) {
     section[id] = [title, active === id ? `
       <p>${html(lead)}</p>${figure(a)}
       <h2>Read the plot</h2><p>${html(notes)}</p>
+      <div class="cookbook-snippets">${(recipeSnippets[id] || [])
+        .filter(code => a.code.includes(code))
+        .map(code => `<pre class="vz-editor">${pythonCode(code)}</pre>`).join('')}</div>
       <details class="lab-source"><summary>Complete desktop Python · ${a.code.split('\n').length} lines</summary>
       <pre class="vz-editor">${pythonCode(a.code + 'plot.show()')}</pre></details>
       <h2>Try a change</h2><p>${html(exercise)}</p>

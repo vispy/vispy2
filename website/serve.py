@@ -40,10 +40,13 @@ def assets(site):
         if (site / asset).is_file():
             names.add(asset)
     if (site / "native.json").exists():
-        names.update(
-            "samples/" + item["id"] + ".webp"
-            for item in json.loads((site / "native.json").read_text())
-        )
+        for item in json.loads((site / "native.json").read_text()):
+            key = item["id"]
+            if not key.isascii() or not key.isidentifier():
+                raise ValueError(f"Invalid native scene ID {key!r}")
+            names.add(f"samples/{key}.webp")
+            if item.get("dataset") == "npz":
+                names.add(f"data/{key}.npz")
     names.update(
         name.removesuffix(".webp") + "-light.webp"
         for name in list(names)

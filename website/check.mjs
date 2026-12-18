@@ -72,13 +72,19 @@ try {
     await page.waitForSelector('.framecards article');
     assert.equal(await page.locator('.framecards article').count(), 2);
     assert.deepEqual(await page.locator('.framecards h3').allTextContents(), [
-      'Retained zoom',
-      'Data update',
+      'Navigation · zoom',
+      'Data update · move every point',
     ]);
     await go('performance');
-    await page.waitForSelector('.framecards article');
-    assert.equal(await page.locator('.framecards article').count(), 3);
-    assert.equal(await page.locator('.framecards .rate').count(), 6);
+    await page.waitForSelector('#studyBars .result-bar');
+    assert.equal(await page.locator('#studyBars .result-bar').count(), 3);
+    assert.deepEqual(await page.locator('.study-cards .factor strong').allTextContents(), ['330×', '91×']);
+    await page.selectOption('#studyOperation', 'update');
+    await page.selectOption('#studyMetric', 'ratio');
+    assert.match(await text('#studyBars'), /91/);
+    await click('.earlier-benchmarks > summary');
+    assert.equal(await page.locator('.earlier-benchmarks .framecards article').count(), 3);
+    assert.equal(await page.locator('.earlier-benchmarks .framecards .rate').count(), 6);
   }
   await go('gallery');
   await page.fill('#query', 'hexbin');

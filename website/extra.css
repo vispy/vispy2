@@ -1188,3 +1188,16 @@ progress::-moz-progress-bar {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Matched million-point desktop study. */
+.study-cards .factor strong { font-size: clamp(58px, 6vw, 88px); }
+.study-cards article p { margin: 0; color: var(--text); font-weight: 600; }
+.study-scope { max-width: 80ch; color: var(--muted); font-size: 14px; line-height: 1.65; }
+.study-comparison { margin-block: 28px; }
+.study-comparison label { display: grid; gap: 6px; color: var(--muted); font-size: 14px; }
+.study-method, .earlier-benchmarks { margin-block: 28px; border-top: 1px solid var(--line); padding-top: 20px; }
+.study-method summary, .earlier-benchmarks > summary { cursor: pointer; font-weight: 650; }
+.study-method p { max-width: 85ch; line-height: 1.75; }
+.docs .cookbook-snippets { margin-block: 1.25rem; min-width: 0; }
+.docs .cookbook-snippets pre { overflow-x: auto; max-width: 100%; padding: 1rem; border: 1px solid var(--line); border-radius: 8px; }
+@media (max-width: 720px) { .docs .cookbook-snippets pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; } }

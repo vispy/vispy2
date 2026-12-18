@@ -16,7 +16,9 @@ matplotlib = pytest.importorskip("matplotlib")
 pytest.importorskip("IPython")
 
 BACKEND = "module://vispy2.mpl_native_inline"
-HAS_NATIVE = importlib.util.find_spec("gsp_datoviz") is not None
+HAS_NATIVE = all(
+    importlib.util.find_spec(module) is not None for module in ("gsp_datoviz", "datoviz")
+)
 
 
 def png(width, height, value=0):

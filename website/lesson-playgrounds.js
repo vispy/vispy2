@@ -5,6 +5,8 @@ const labels = {
   'lesson-panels': 'Several panels',
   'lesson-image': 'Images and color',
   'lesson-errors': 'Error bars',
+  'lesson-scene3d': 'Build a scene with VisPy2',
+  'lesson-camera': 'Control the camera',
 };
 export const lessonExamples = Object.create(null);
 

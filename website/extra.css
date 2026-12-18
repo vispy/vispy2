@@ -201,7 +201,8 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .scene-card .paper {
-  aspect-ratio: 1.55;
+  aspect-ratio: 4 / 3;
+  background: var(--surface);
   overflow: hidden;
 }
 .scene-card .paper img {
@@ -452,9 +453,7 @@
   .showroom {
     grid-template-columns: 1fr;
   }
-  .scene-card .paper {
-    aspect-ratio: 1.5;
-  }
+
 }
 .bench-summary {
   display: grid;
@@ -570,7 +569,7 @@
 :is(.showroom, .featured-scenes)
   .scene-card[data-dim='2D']:not([data-scene='show_wave_dashboard'])
   img {
-  transform-origin: 75% 50%;
+  transform-origin: 75% 43%;
 }
 @media (prefers-reduced-motion: reduce) {
   .scene-card .paper img {

@@ -11,14 +11,21 @@ import vispy2 as vp
 
 Array = npt.NDArray[np.float64]
 
+# Shale, oxidized sandstone and limestone in stratigraphic order.
 LAYERS = np.array(
     [
-        [0.13, 0.15, 0.39],
-        [0.10, 0.42, 0.46],
-        [0.31, 0.68, 0.56],
-        [0.96, 0.80, 0.47],
-        [0.95, 0.51, 0.38],
-        [0.62, 0.22, 0.38],
+        [0.14, 0.26, 0.32],
+        [0.23, 0.43, 0.45],
+        [0.65, 0.75, 0.68],
+        [0.97, 0.86, 0.64],
+        [0.95, 0.60, 0.34],
+        [0.73, 0.32, 0.21],
+        [0.50, 0.22, 0.20],
+        [0.82, 0.47, 0.31],
+        [0.98, 0.78, 0.52],
+        [0.99, 0.91, 0.73],
+        [0.46, 0.63, 0.60],
+        [0.24, 0.38, 0.42],
     ]
 )
 LIGHT = np.array([-0.35, -0.55, 0.76])
@@ -30,20 +37,27 @@ def fold(x: Array, y: Array) -> Array:
 
 
 def terrain(x: Array, y: Array) -> Array:
-    height = 0.45 * fold(x, y)
-    for frequency, weight, angle in ((1.1, 0.42, 0.4), (2.3, 0.20, 1.7), (4.7, 0.08, 2.8)):
+    # A sinuous incision cuts across progressively finer ridges.
+    channel = y - 0.39 * np.sin(2.5 * x) - 0.13 * np.cos(5 * x + y)
+    height = 0.25 + 0.4 * fold(x, y) - 0.77 * np.exp(-((channel / 0.32) ** 2))
+    for i in range(6):
+        angle = i * 2.4
+        frequency = 1.8 * 2**i
         u = frequency * (x * np.cos(angle) + y * np.sin(angle))
         v = frequency * (y * np.cos(angle) - x * np.sin(angle))
-        height = height + weight * (1 - 1.6 * np.abs(np.sin(u + 0.7 * np.sin(v))))
+        ridge = np.abs(np.sin(u + 0.8 * np.sin(v + 0.4 * np.sin(u))))
+        height = height + 0.43 * 0.52**i * (0.65 - ridge)
     return np.asarray(height)
 
 
 def strata(points: Array, light: Array) -> Array:
-    depth = 4.5 * (points[..., 2] - fold(points[..., 0], points[..., 1])) + 60.0
+    depth = (points[..., 2] - fold(points[..., 0], points[..., 1])) / 0.12
     layer = np.floor(depth).astype(int)
-    blend = np.clip((depth - layer - 0.75) / 0.25, 0, 1)[..., None]
-    rgb = LAYERS[layer % 6] * (1 - blend) + LAYERS[(layer + 1) % 6] * blend
-    rgb = np.clip(rgb * light[..., None], 0, 1)
+    fraction = depth - layer
+    blend = np.clip((fraction - 0.78) / 0.22, 0, 1)[..., None]
+    rgb = LAYERS[layer % len(LAYERS)] * (1 - blend) + LAYERS[(layer + 1) % len(LAYERS)] * blend
+    contact = 1 - 0.18 * np.exp(-(((fraction - 0.8) / 0.11) ** 2))
+    rgb = np.clip(rgb * (light * contact)[..., None], 0, 1)
     return np.concatenate([rgb, np.ones_like(light)[..., None]], axis=-1)
 
 
@@ -64,17 +78,17 @@ ax.mesh(
 )
 
 # The eroded top, with normals from the height gradient.
-side = np.linspace(-2.0, 2.0, 201)
+side = np.linspace(-2.0, 2.0, 301)
 x, y = np.meshgrid(side, side)
 z = terrain(x, y)
 slope_y, slope_x = np.gradient(z, side, side)
 normal = np.stack([-slope_x, -slope_y, np.ones_like(z)], axis=-1)
 normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
-light = 0.38 + 0.80 * np.clip(normal @ LIGHT, 0, 1)
+light = 0.37 + 0.86 * np.clip(normal @ LIGHT, 0, 1)
 top = np.stack([x, y, z], axis=-1)
 ax.mesh(
     top.reshape(-1, 3),
-    grid_faces(201, 201),
+    grid_faces(301, 301),
     color=strata(top, light).reshape(-1, 4),
     color_mode="vertex",
 )
@@ -88,20 +102,20 @@ for wall_x, wall_y, brightness in (
     (side, edge, 0.60),
     (-edge, side, 0.80),
 ):
-    wall_z = -1.5 + level * (terrain(wall_x, wall_y) + 1.5)
+    wall_z = -1.08 + level * (terrain(wall_x, wall_y) + 1.08)
     wall = np.stack(
         [np.broadcast_to(wall_x, wall_z.shape), np.broadcast_to(wall_y, wall_z.shape), wall_z],
         axis=-1,
     )
-    shade = brightness * (0.72 + 0.28 * np.broadcast_to(level, wall_z.shape))
+    shade = brightness * (0.48 + 0.52 * np.broadcast_to(level, wall_z.shape))
     ax.mesh(
         wall.reshape(-1, 3),
-        grid_faces(81, 201),
+        grid_faces(81, 301),
         color=strata(wall, shade).reshape(-1, 4),
         color_mode="vertex",
     )
 
-ax.set_camera(eye=(5.2, -7.6, 5.0), target=(0.0, 0.0, -0.75), up=(0.0, 0.0, 1.0))
+ax.set_camera(eye=(5.2, -7.6, 5.0), target=(0.0, 0.0, -0.42), up=(0.0, 0.0, 1.0))
 ax.set_perspective(fov_y_degrees=34.0, near=1.0, far=40.0)
 
 plot.show()

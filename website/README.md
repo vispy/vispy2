@@ -89,6 +89,7 @@ cp "$out/native/samples/"*.webp "$site/samples/"
 node "$out/qualify.mjs" "$site" "$out/light" --light
 cp "$out/light/"{native.json,first-light.webp} "$site/"
 cp "$out/light/samples/"*.webp "$site/samples/"
+python native_thumbnails.py "$site"
 node "$out/check.mjs"
 node "$out/bench.cjs" > "$out/benchmark.jsonl"
 kill "$preview"

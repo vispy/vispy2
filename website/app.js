@@ -59,7 +59,10 @@ function header() {
     const t = theme() === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = t;
     save('theme', t);
-    for (const img of $$('img[data-dark]')) img.src = img.dataset[t];
+    for (const img of $$('img[data-dark]')) {
+      if (img.dataset.darkSet) img.srcset = img.dataset[t + 'Set'];
+      img.src = img.dataset[t];
+    }
     window.dispatchEvent(new Event('vispy-theme'));
     $('#theme').innerHTML = icon(t === 'light' ? 'Moon' : 'Sun');
   };

@@ -9,7 +9,7 @@ const py = (source, example) => {
   const code = `<pre class="vz-editor">${pythonCode(source.trim())}</pre>`;
   if (!example) return code;
   const id = registerLesson(source, example);
-  return `<section class="lesson-playground" data-lesson="${id}"><div class="lesson-code">${code}</div><div class="lesson-preview"><img src="lessons/${id}.png" alt="WebGPU plot" loading="lazy" width="800" height="600"><a class="btn primary" href="#playground?example=${id}">${icon('CodeXml', 18)} Edit and run ${icon('ArrowUpRight', 16)}</a>${example.mode === 'vispy2' ? `<a download="${id}.py" href="data:text/plain;charset=utf-8,${encodeURIComponent(source.trim() + '\nplot.show()\n')}">Desktop Python ${icon('Download', 14)}</a>` : ''}</div></section>`;
+  return `<section class="lesson-playground" data-lesson="${id}"><div class="lesson-code">${code}</div><div class="lesson-preview"><img src="lessons/${id}.png" alt="${html(lessonExamples[id].label)}" loading="lazy" width="800" height="600"><a class="btn primary" href="#playground?example=${id}">${icon('CodeXml', 18)} Edit and run ${icon('ArrowUpRight', 16)}</a>${example.mode === 'vispy2' ? `<a download="${id}.py" href="data:text/plain;charset=utf-8,${encodeURIComponent(source.trim() + (/(?:plot|fig)\.show\(\)/.test(source) ? '\n' : '\nplot.show()\n'))}">Desktop Python ${icon('Download', 14)}</a>` : ''}</div></section>`;
 };
 
 /** Practical guide pages: route → [label, body]. */
@@ -270,7 +270,7 @@ plt.show()
   ${py(`
 import vispy2 as vp
 
-fig, ax = vp.subplots(projection="3d")
+plot, ax = vp.subplots(projection="3d")
 ax.mesh(
     [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],
     [[0, 1, 2], [0, 2, 3]],
@@ -286,24 +286,21 @@ ax.spheres(
 ax.vectors([0], [0], [0], [0], [0], [1.2], width=3)
 ax.text([0], [0], [1.3], ["z"])
 ax.fit_camera(margin=1.2)
-fig.show()
-`)}
-  <h2>Make dense clouds glow</h2>
+`, { id: 'lesson-scene3d', mode: 'vispy2' })}  <h2>Make dense clouds glow</h2>
   <p>On a dark background, use <code>ax.scatter(xyz, color=rgba, size=2, blend="additive")</code> on 3D axes. Each point adds light in proportion to its alpha. Keep alpha low where many points overlap or the colors will saturate. Try it for stars or particles. A bright crossing shows overlap, not which point is closer.</p>
   <p>Use the default <code>blend="source_over"</code> for Matplotlib output. Additive points require the Datoviz backend.</p>
   <h2>Control the camera</h2><p>Set a viewpoint yourself, then orbit or zoom from Python. Orbit angles use radians. The perspective field of view uses degrees.</p>
   ${py(`
 import vispy2 as vp
 
-fig, ax = vp.subplots(projection="3d")
+plot, ax = vp.subplots(projection="3d")
 ax.spheres([0, 1], [0, 0], [0, 0.5], radius=0.4, color=[69, 123, 157, 255])
 ax.set_camera(eye=(4, -4, 3), target=(0.5, 0, 0.25), up=(0, 0, 1))
 ax.set_perspective(fov_y_degrees=35)
 ax.fit_camera()
 ax.orbit(yaw_radians=0.4, pitch_radians=0.1)
-fig.savefig("view.png", backend="datoviz")
-`)}
-  <h2>Orbit with the mouse</h2><p>Drag to orbit, right-drag to pan, scroll to zoom and double-click to reset. Try the same gestures in a desktop window and in the live browser example.</p>
+
+`, { id: 'lesson-camera', mode: 'vispy2' })}  <h2>Orbit with the mouse</h2><p>Drag to orbit, right-drag to pan, scroll to zoom and double-click to reset. Try the same gestures in a desktop window and in the live browser example.</p>
   <p>Matplotlib exports of a VisPy2 3D scene approximate depth. Use <code>backend="datoviz"</code> when surfaces must hide each other correctly. See the <a href="#native">native examples</a> for complete scenes.</p>`,
   ],
   interaction: [

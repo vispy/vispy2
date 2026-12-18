@@ -220,6 +220,14 @@ export function poster(src, themed = true) {
   return `src="${theme() === 'light' ? light : src}" data-light="${light}" data-dark="${src}"`;
 }
 export function image(r) {
+  if (r.collection && r.live && r.thumbnails) {
+    const file = r.id + '.webp';
+    const src = 'native-thumbs/480/' + file;
+    const set = (name) => [480, 960].map(w => `native-thumbs/${w}/${name} ${w}w`).join(', ');
+    const dark = set(file);
+    const light = r.lightPoster ? set(r.id + '-light.webp') : dark;
+    return `<img loading="lazy" decoding="async" sizes="auto, (max-width:560px) 94vw, (max-width:940px) 46vw, 400px" srcset="${theme() === 'light' ? light : dark}" data-dark-set="${dark}" data-light-set="${light}" ${poster(src, r.lightPoster)} alt="${html(r.title)}">`;
+  }
   return thumb(r)
     ? `<img loading="lazy" ${poster(thumb(r), r.lightPoster === true)} alt="${html(r.title)}">`
     : `<div class="missing">${icon('Eye', 24)}<span>No verified preview</span></div>`;

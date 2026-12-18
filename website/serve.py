@@ -26,7 +26,7 @@ def assets(site):
         "engine/drp2/" + f + ".js"
         for f in ("command_metadata", "context", "device", "packet", "webgpu")
     )
-    names.update("lessons/lesson-" + name + ".png" for name in ("first", "lines", "panels", "image", "errors"))
+    names.update("lessons/lesson-" + name + ".png" for name in ("first", "lines", "panels", "image", "errors", "scene3d", "camera"))
     names.update("samples/" + mode + ".webp" for mode in ("gsp", "vispy2", "datoviz"))
     for asset in (
         "plotting-workflows.md",
@@ -48,6 +48,12 @@ def assets(site):
         name.removesuffix(".webp") + "-light.webp"
         for name in list(names)
         if name.startswith("samples/") and name.endswith(".webp")
+    )
+    names.update(
+        f"native-thumbs/{width}/" + name.removeprefix("samples/")
+        for name in list(names)
+        if name.startswith("samples/") and name.endswith(".webp")
+        for width in (480, 960)
     )
     db = json.loads((site / "catalog.json").read_text())
     for key in db["scripts"]:

@@ -13,7 +13,8 @@ const examples = [];
 for (const match of source.matchAll(/\$\{py\(`(.*?)`(?:, \{ id: '([^']+)', mode: '([^']+)' \})?\)\}/gs)) {
   if (match[2]) examples.push({id: match[2], mode: match[3], code: match[1].trim()});
 }
-assert.equal(examples.length, 5);
+assert(examples.length >= 7, 'Expected progressive 2D and 3D lessons');
+assert.equal(new Set(examples.map(row => row.id)).size, examples.length);
 mkdirSync(root+'lessons',{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.CHROME,headless:false,args});
 try {
@@ -29,7 +30,7 @@ try {
    frame=null;output='';const timeout=setTimeout(()=>{done=null;engine.stop();resolve({error:'timeout',output})},90000);
    done=async()=>{done=null;clearTimeout(timeout);try{const blob=await engine.capture();
     const image=await createImageBitmap(blob);
-    const ctx=new OffscreenCanvas(160,120).getContext('2d');
+    const ctx=new OffscreenCanvas(160,120).getContext('2d', { willReadFrequently: true });
     ctx.drawImage(image,0,0,160,120);
     image.close();
     const pixels=ctx.getImageData(0,0,160,120).data;

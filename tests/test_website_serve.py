@@ -142,6 +142,7 @@ def test_lesson_assets_are_bounded(tmp_path):
     names = serve["assets"](tmp_path)
     assert "lesson-playgrounds.css" in names
     assert {name for name in names if name.startswith("lessons/")} == {
-        f"lessons/lesson-{key}.png" for key in ("first", "lines", "panels", "image", "errors")
+        f"lessons/lesson-{key}.png"
+        for key in ("first", "lines", "panels", "image", "errors", "camera", "scene3d")
     }
     assert "lessons/arbitrary.py" not in names

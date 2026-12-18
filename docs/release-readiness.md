@@ -24,7 +24,7 @@ From a clean combined wheel environment on Linux, install Pillow and the X11
 tools Xvfb, xauth, xprop, xwininfo and libXtst. Run these commands from the
 VisPy2 checkout. Keep the results with the wheel hashes and record skipped tests.
 
-```sh
+```console
 python -I tools/check_desktop_3d.py
 xvfb-run -a python -I examples/check_live_input.py
 VISPY2_TEST_LAUNCH_BACKENDS=matplotlib,datoviz REVIEW_NATIVE_LAYOUT_TESTS=1 \

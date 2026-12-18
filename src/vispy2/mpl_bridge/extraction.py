@@ -530,7 +530,12 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     # Matplotlib cycles shorter (and truncates longer) property sequences.
     # A single size applies to every marker. Keep it compact through validation.
     raw_sizes = np.asarray(sizes.data, dtype=np.float64).ravel()
-    extents = np.sqrt(raw_sizes if sizes.size == 1 else cycled(raw_sizes, count, valid))
+    # Already aligned arrays can be read in place. The snapshot boundary below
+    # still freezes them, so later in-place artist edits cannot change the scene.
+    complete = bool(valid.all())
+    if sizes.size != 1 and not (complete and sizes.size == count):
+        raw_sizes = cycled(raw_sizes, count, valid)
+    extents = np.sqrt(raw_sizes)
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
         areas = _marker_areas(extents * factor, float(ax.figure.dpi))
     if isinstance(areas, str):
@@ -538,7 +543,7 @@ def _scatter(artist: Any, ax: Axes) -> tuple[list[str], dict[str, Any]]:
     # Broadcast immutable singletons only at the snapshot boundary. Avoid expanding
     # a uniform style into several full-length float64 temporaries.
     uniform_face = faces.shape == (1, 4)
-    if not uniform_face:
+    if not uniform_face and not (complete and faces.shape == (count, 4)):
         faces = cycled(faces, (count, 4), valid)
     # GSP-SCENE-031: translucent faces composite in source order, marker by marker.
     translucent = bool(np.any(faces[:, 3] != 1.0))

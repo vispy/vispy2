@@ -558,3 +558,31 @@ def test_pixel_marker_ignores_point_size_and_stroke(dpi):
     (visual,) = compiled.scene.visuals
     assert visual.shape.value == "square" and visual.stroke_width == 0
     np.testing.assert_allclose(visual.sizes, [1, 1])
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_color_packing_matches_rounding_and_leaves_snapshot_untouched(dtype):
+    from vispy2.mpl_bridge.visual_compiler import _pack_marker_colors
+
+    colors = np.random.default_rng(42).uniform(-0.2, 1.2, (32771, 4)).astype(dtype)[::-1]
+    colors[-1] = [0.5, 1.5 / 255, 2.5 / 255, 1]
+    colors.flags.writeable = False
+    expected = np.rint(np.clip(colors, 0, 1) * 255).astype(np.uint8)
+    np.testing.assert_array_equal(_pack_marker_colors(colors), expected)
+
+
+def test_scatter_aligned_styles_detach_and_refresh():
+    from matplotlib.figure import Figure
+    from vispy2.mpl_bridge import compile_figure
+
+    fig = Figure(dpi=72)
+    dots = fig.subplots().scatter([0, 1], [1, 0], c=["red", "blue"], s=[9, 16], linewidths=0)
+    (first,) = compile_figure(fig).scene.visuals
+    dots.set_facecolors(["green", "red"])
+    dots.get_sizes()[0] = 25
+    dots.set_offsets([[1, 0], [0, 1]])
+    (second,) = compile_figure(fig).scene.visuals
+    np.testing.assert_array_equal(first.colors[:, 0], [255, 0])
+    np.testing.assert_array_equal(second.colors[:, 0], [0, 255])
+    np.testing.assert_array_equal(first.sizes, [3, 4])
+    np.testing.assert_array_equal(second.sizes, [5, 4])

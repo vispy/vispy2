@@ -305,7 +305,9 @@ def test_refuse_before_callbacks(case, monkeypatch):
         _get_unit = poison
 
     if case == "converter":
-        monkeypatch.setattr(axis.get_converter(), "convert", poison)
+        # The registry shares this converter. Restore the absence of an instance
+        # override instead of leaving a bound copy of the class method behind.
+        monkeypatch.setitem(vars(axis.get_converter()), "convert", poison)
     elif case == "formatter":
         fmt = CustomDateFormatter("%Y")
     elif case == "scaled":

@@ -62,6 +62,8 @@ def test_category_override_rejected_before_capture(override, monkeypatch):
     elif override == "units":
         monkeypatch.setattr(axis.get_units(), "update", unexpected)
     else:
-        monkeypatch.setattr(axis.get_converter(), "convert", unexpected)
+        # The registry shares this converter. Restore the absence of an instance
+        # override instead of leaving a bound copy of the class method behind.
+        monkeypatch.setitem(vars(axis.get_converter()), "convert", unexpected)
     with pytest.raises(SemanticImportError, match="unit converters|instance-overridden"):
         compile_figure(figure)

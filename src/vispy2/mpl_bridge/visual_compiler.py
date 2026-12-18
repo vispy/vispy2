@@ -365,6 +365,22 @@ def _compile_stock(
     )
 
 
+def _pack_marker_colors(source: np.ndarray) -> np.ndarray:
+    """Clip and round RGBA without multiple full-size floating point temporaries."""
+    packed = np.empty(source.shape, dtype=np.uint8)
+    # Bound scratch space even for million-point scatters. Never mutate the snapshot.
+    block = 16384
+    scratch = np.empty_like(source[:block])
+    for start in range(0, len(source), block):
+        colors = source[start : start + block]
+        work = scratch[: len(colors)]
+        np.clip(colors, 0, 1, out=work)
+        np.multiply(work, 255, out=work)
+        np.rint(work, out=work)
+        packed[start : start + block] = work
+    return packed
+
+
 def _compile_markers(
     snapshot: Any,
     visual_id: str,
@@ -387,7 +403,7 @@ def _compile_markers(
     if encoding is None:
         uniform = colors.ndim == 2 and colors.strides[0] == 0
         source = colors[:1] if uniform else colors
-        packed = np.rint(np.clip(source, 0, 1) * 255).astype(np.uint8)
+        packed = _pack_marker_colors(source)
         rgba = _frozen(np.broadcast_to(packed, colors.shape) if uniform else packed, np.uint8)
     uniform_size = sizes.ndim == 1 and sizes.strides[0] == 0
     extent = np.sqrt(sizes[:1] if uniform_size else sizes) * snapshot.dpi / 72.0

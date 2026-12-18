@@ -86,8 +86,8 @@ if (atlas) {
   const metadata = JSON.parse(await readFile(resolve(atlas, atlasFiles[1]), 'utf8'));
   const csv = await readFile(resolve(atlas, atlasFiles[0]));
   const hash = data => createHash('sha256').update(data).digest('hex');
-  if (metadata.rows !== 100000 || metadata.classes !== 34 || hash(csv) !== metadata.sha256)
-    throw new Error('Regenerate the 100,000-cell sample with first-atlas.py');
+  if (metadata.rows !== 250000 || metadata.classes !== 34 || hash(csv) !== metadata.sha256)
+    throw new Error('Regenerate the 250,000-cell sample with first-atlas.py');
   try {
     datasetChanged = hash(await readFile(resolve(out, atlasFiles[0]))) !== metadata.sha256;
   } catch (error) {

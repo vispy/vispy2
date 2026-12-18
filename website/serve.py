@@ -130,6 +130,14 @@ def snapshot_engine(site, names):
             target = f"_asset/{key}/{name}"
             frozen[target] = frozen.pop(prefix + name)
             redirects[prefix + name] = "/" + target
+    # The optional private dataset has its own version. Changing it must not
+    # invalidate Pyodide, and its unversioned URL must always revalidate.
+    atlas = site / "first-atlas.csv"
+    if atlas.name in names and atlas.is_file() and atlas.resolve() == atlas:
+        data = atlas.read_bytes()
+        target = f"_asset/{hashlib.sha256(data).hexdigest()}/{atlas.name}"
+        frozen[target] = data, gzip.compress(data, compresslevel=5, mtime=0)
+        redirects[atlas.name] = "/" + target
     return frozen, redirects
 
 
@@ -162,7 +170,7 @@ class Preview(SimpleHTTPRequestHandler):
         if hasattr(self.server, "snapshot"):
             files, redirects = self.server.snapshot
             if name in redirects:
-                if name != "engine/worker.js":
+                if name not in {"engine/worker.js", "first-atlas.csv"}:
                     self.cache_control = "private, max-age=31536000, immutable"
                 self.send_response(307)
                 self.send_header("Location", redirects[name])

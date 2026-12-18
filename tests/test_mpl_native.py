@@ -831,3 +831,72 @@ def test_host_must_have_requested_text_family(native):
     host.capabilities.supports_extension = lambda name: name != "textvisual.font.monospace.v1"
     with pytest.raises(SemanticImportError, match="monospace"):
         native.backend._layout_for_host(host, fig.canvas._compiled)
+
+
+def test_scatter_zoom_is_opt_in_linear_and_independent_of_line_markers(native):
+    from gsp.protocol import MarkerVisual, PointVisual
+
+    native.backend.configure(session_factory=Session, zoom_scale=0.5)
+    fig, axes, points = author(native.plt)
+    axes.plot([0, 1], [1, 0], marker="o")
+    fig.canvas.draw()
+    scene = fig.canvas._session.scene
+    rules = [v.zoom_scale for v in scene.visuals if isinstance(v, (PointVisual, MarkerVisual))]
+    assert sorted(rule.zoom_scale for rule in rules) == [0, 0.5]
+    rule = next(rule for rule in rules if rule.zoom_scale)
+    assert rule.home_spans == (4, 3)
+    assert rule.evaluate((1, 0.75)) == 2
+    assert rule.evaluate((0.001, 0.001)) == 4
+    fig.canvas.close()
+    native.backend.configure(session_factory=Session)
+    fig, axes, points = author(native.plt)
+    fig.canvas.draw()
+    assert all(
+        v.zoom_scale.zoom_scale == 0
+        for v in fig.canvas._session.scene.visuals
+        if isinstance(v, (PointVisual, MarkerVisual))
+    )
+
+
+def test_scatter_zoom_does_not_change_log_axes(native):
+    from gsp.protocol import PointVisual
+
+    native.backend.configure(session_factory=Session, zoom_scale=0.5)
+    fig, ax = native.plt.subplots()
+    ax.set_xscale("log")
+    ax.scatter([1, 10], [0, 1], linewidths=0)
+    fig.canvas.draw()
+    points = [v for v in fig.canvas._session.scene.visuals if isinstance(v, PointVisual)]
+    assert points and all(v.zoom_scale.zoom_scale == 0 for v in points)
+
+
+def test_scatter_zoom_host_activation_resets(native):
+    import vispy2
+    from vispy2._matplotlib import _host_setup
+
+    calls = []
+    token = _host_setup.set(lambda scale, warn: calls.append((scale, warn)))
+    try:
+        for value in (True, "1", None, float("nan"), float("inf")):
+            with pytest.raises((TypeError, ValueError)):
+                vispy2.enable_matplotlib(zoom_scale=value)
+        vispy2.enable_matplotlib(zoom_scale=0.5)
+        vispy2.enable_matplotlib()
+        assert calls == [(0.5, True), (0, True)]
+    finally:
+        _host_setup.reset(token)
+    with pytest.raises(RuntimeError, match="pyplot"):
+        vispy2.enable_matplotlib()
+
+
+@pytest.mark.parametrize("adjustable,expected", [("box", 0), ("datalim", 0.5)])
+def test_scatter_zoom_aspect_selection(native, adjustable, expected):
+    from gsp.protocol import PointVisual
+
+    native.backend.configure(session_factory=Session, zoom_scale=0.5)
+    fig, axes, points = author(native.plt)
+    axes.set_aspect("equal", adjustable=adjustable)
+    fig.canvas.draw()
+    scene = fig.canvas._session.scene
+    (rule,) = (v.zoom_scale for v in scene.visuals if isinstance(v, PointVisual))
+    assert rule.zoom_scale == expected

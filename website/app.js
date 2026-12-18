@@ -165,13 +165,13 @@ plot.show()`)}</pre>
  <div class="quick-title"><h2>Matplotlib on the GPU in two lines</h2><p><a class="installation" href="#guide/installation">Install VisPy2</a>, then add the two highlighted lines before importing pyplot. Your desktop uses Vulkan. Try the same plot here in your browser with WebGPU.</p></div>
  <div class="snippet"><div class="toolbar">${icon('CodeXml')} first_plot.py ${button('resetPlot', 'Restore original code', 'RotateCcw')}${button('copyPlot', 'Copy desktop script', 'Copy')}</div>
  <div id="home-editor" class="vz-editor"></div>
- <small>${previewOnly ? 'Desktop example' : 'Edit the code and press Shift+Enter to run it. The browser handles the two setup lines for you.'}</small></div>
+ <small>${previewOnly ? 'Desktop example' : 'Edit the code and press Shift+Enter to run it. Try changing zoom_scale to 0.'}</small></div>
  <div class="plot-demo"><div class="plot-frame"><img ${poster('first.webp')} loading="lazy" alt="${firstCaption}"></div>
  ${previewOnly ? '' : '<div class="live-row"><span role="status">First run loads Python in about 10 seconds.</span><progress class="boot" max="100" value="0" hidden aria-label="Estimated plot progress"></progress><button class="btn small" id="exitPlot" hidden>Exit live</button><button class="btn small" id="livePlot">Go live</button></div>'}</div>
  <p class="first-provenance">${firstCaption}. ${firstAtlas ? '<a href="first-atlas-provenance.json">Provenance and bytes</a> · <a href="first-atlas.csv" download>Download data</a> · Allen Institute · Yao et al. (2023) · CC BY-NC 4.0 · seed 42. Visualization palette adapted for VisPy2.' : 'Seed 42 · permissive original example; no atlas data in this build.'} <a href="#playground?example=first">Open in playground</a></p>
  <pre id="home-output" hidden></pre>
  <details class="browser-path backend-note"><summary>How do the two lines work? ${icon('ChevronDown')}</summary>
- <p><code>import vispy2</code> loads the library. <code>vispy2.enable_matplotlib()</code> tells Matplotlib to use VisPy2 to draw your figures.</p>
+ <p><code>import vispy2</code> loads the library. <code>vispy2.enable_matplotlib()</code> tells Matplotlib to use VisPy2 to draw your figures. This example adds <code>zoom_scale=0.5</code> so points grow as you zoom in. Leave it out to keep the usual fixed size.</p>
  <p>Matplotlib still builds the plot. When you call <code>plt.show()</code>, VisPy2 translates supported elements like points, lines and axes into a scene that Datoviz draws on your GPU. As you pan and zoom, the points can stay in GPU memory. Datoviz updates the view without uploading all the points again.</p>
  <a class="text-btn" href="#guide/matplotlib">Using Matplotlib with VisPy2 ${icon('ArrowRight', 16)}</a></details></section>
  <section id="speed" class="wrap"></section>

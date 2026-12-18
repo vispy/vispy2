@@ -166,8 +166,9 @@ The homepage uses only `first.webp` from the bake step. The compressed
 packet sets remain available for export experiments. **Go live** loads
 Python on demand. **Exit live** restores the poster and keeps the worker
 and WebGPU device ready. Cancelling a run or leaving the page releases both.
-The desktop setup lines are included when copying the script. Only the
-editable Matplotlib code runs in the browser.
+The editor runs the same setup lines it copies for the desktop. The browser
+host keeps its own session and applies rendering options to each new script.
+The scatter example uses `zoom_scale=0.5`. Omit it for fixed-size points.
 
 ### Measure browser startup
 

@@ -10,7 +10,7 @@ export function preview(root) {
     message = get('.live-row span'),
     bar = get('progress'),
     output = get('#home-output');
-  const setup = 'import vispy2\nvispy2.enable_matplotlib()';
+  const setup = 'import vispy2\nvispy2.enable_matplotlib(zoom_scale=0.5)';
   const example = () => setup + '\n\n' + firstPlot(theme() === 'light').trim();
   let original = example();
   const editor = createEditor(get('#home-editor'), {
@@ -79,15 +79,13 @@ export function preview(root) {
     launch.textContent = 'Cancel';
     exit.hidden = true;
     message.textContent = session ? 'Running…' : 'Starting Python…';
-    // The browser already chose the backend. Preserve traceback line numbers.
-    const code = editor.getValue();
-    const source = code.startsWith(setup + '\n') ? '\n' + code.slice(setup.length) : code;
+    const source = editor.getValue();
     if (!canvas) {
       canvas = document.createElement('canvas');
       canvas.hidden = true;
       canvas.setAttribute(
         'aria-label',
-        'Live plot. Drag to pan, scroll to zoom, double click to reset.',
+        'Live plot. Drag to pan, scroll or Shift-drag to zoom, double click to reset.',
       );
       get('.plot-frame').append(canvas);
     }
@@ -119,7 +117,7 @@ export function preview(root) {
           onFrame() {
             if (canvas !== target || !progress) return;
             finish(true);
-            message.textContent = 'Drag to pan · Scroll or Shift-drag to zoom';
+            message.textContent = 'Drag to pan · Scroll or Shift-drag to zoom · Double-click to reset';
           },
         });
       }

@@ -92,12 +92,25 @@ def run(code: Any, namespace: dict[str, Any]) -> None:
     import matplotlib.pyplot as plt
 
     plt.switch_backend("module://lab_pyplot")
-    mpl_native.configure(session_factory=_open_session)
+    from vispy2._matplotlib import _host_setup
+
+    def setup(zoom_scale: float, warn: bool) -> None:
+        if Gcf.get_all_fig_managers():
+            raise RuntimeError("select rendering options before creating figures")
+        mpl_native.configure(
+            session_factory=_open_session, zoom_scale=zoom_scale, warn_dense_lines=warn
+        )
+
+    setup(0.0, True)
     with matplotlib.rc_context():
         plt.ioff()
         before = set(matplotlib.colormaps)
         try:
-            exec(code, namespace)
+            token = _host_setup.set(setup)
+            try:
+                exec(code, namespace)
+            finally:
+                _host_setup.reset(token)
             show(block=True)
         finally:
             for name in set(matplotlib.colormaps) - before:

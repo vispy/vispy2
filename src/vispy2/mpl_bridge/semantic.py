@@ -1018,7 +1018,7 @@ def _static_paint_order(
     return [(v, clip) for _, v, clip in sorted(entries, key=lambda e: e[0])]
 
 
-def compile_figure(source: Any) -> CompiledFigure:
+def compile_figure(source: Any, *, zoom_scale: float = 0.0) -> CompiledFigure:
     """Compile one stock linear line/scatter/image figure without retaining its source.
 
     Supports nonoverlapping grids (regular, GridSpec spans, subplot_mosaic) within layout budgets,
@@ -1314,6 +1314,38 @@ def compile_figure(source: Any) -> CompiledFigure:
                     )
                 else:
                     produced = _compile_visuals(snapshot, axis, group[0])
+                    if (
+                        zoom_scale
+                        and group[0].kind == "scatter"
+                        and len(snapshot.axes) == 1
+                        and views[0].box_aspect is None
+                        and (
+                            not views[0].fixed_aspect
+                            or views[0].aspect_adjustable is AspectAdjustable.DATALIM
+                        )
+                        and axis.x_scale.linear
+                        and axis.y_scale.linear
+                        and axis.polar is None
+                        and axis.static is None
+                        and twin is None
+                    ):
+                        from gsp.zoom_scale import ZoomScale
+
+                        rule = ZoomScale(
+                            zoom_scale,
+                            home_spans=(
+                                abs(axis.xlim[1] - axis.xlim[0]),
+                                abs(axis.ylim[1] - axis.ylim[0]),
+                            ),
+                        )
+                        produced = tuple(
+                            replace(v, zoom_scale=rule)
+                            if isinstance(v, (PointVisual, MarkerVisual))
+                            and v.coordinate_space is CoordinateSpace.DATA
+                            and v.transform is None
+                            else v
+                            for v in produced
+                        )
                     compiled.extend(produced)
                     draw_spans.extend([_draw_span(group)] * len(produced))
                     if axis.polar is not None:

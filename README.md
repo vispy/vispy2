@@ -84,11 +84,10 @@ You need:
 - a working Vulkan driver
 - [GSP](https://github.com/vispy/gsp) checked out next to this repository
 
-In a clean virtual environment, run:
+Start in the VisPy2 checkout with a clean virtual environment and an empty or new `../wheels` directory.
 
 ```console
 python -m pip install "build>=1,<2"
-mkdir -p ../wheels
 python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-core
 python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-datoviz
 python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-matplotlib
@@ -99,7 +98,8 @@ Copy the Datoviz 0.4.0rc4 wheel for your platform into the same new directory, t
 wheels:
 
 ```console
-python -m pip install ../wheels/*.whl matplotlib==3.11.2
+python -m pip install --find-links ../wheels "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4" "matplotlib==3.11.2"
+python -m pip check
 ```
 
 The [installation guide](docs/installation.md) explains which Datoviz versions to use, how to do a

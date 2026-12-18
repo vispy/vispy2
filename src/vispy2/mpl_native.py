@@ -39,12 +39,14 @@ _session_factory: Callable[[], Any] | None = None
 _live: set[FigureCanvasNative] = set()
 _path_rendering: PathRenderingOptions | None = None
 _warn_dense_lines = True
+_zoom_scale = 0.0
 
 
 def configure(
     backend: str = "datoviz",
     session_factory: Callable[[], Any] | None = None,
     *,
+    zoom_scale: float = 0.0,
     path_rendering: PathRenderingOptions | None = None,
     warn_dense_lines: bool = True,
 ) -> None:
@@ -55,7 +57,10 @@ def configure(
     """
     from gsp import PathRenderingOptions
 
-    global _backend, _session_factory, _path_rendering, _warn_dense_lines
+    global _backend, _session_factory, _path_rendering, _warn_dense_lines, _zoom_scale
+    from gsp.zoom_scale import ZoomScale
+
+    ZoomScale(zoom_scale)
     if path_rendering is not None and not isinstance(path_rendering, PathRenderingOptions):
         raise TypeError("path_rendering must be PathRenderingOptions")
     if type(warn_dense_lines) is not bool:
@@ -68,6 +73,7 @@ def configure(
         raise TypeError("session_factory must be callable")
     if _live:
         raise RuntimeError("close all native figures before configuring the backend")
+    _zoom_scale = zoom_scale
     _backend, _session_factory = backend, session_factory
     _path_rendering, _warn_dense_lines = path_rendering, warn_dense_lines
 
@@ -112,6 +118,7 @@ class FigureCanvasNative(FigureCanvasBase):
         self._source_registries: tuple[Any, ...] = ()
         self._limit_connections: dict[tuple[int, str], int] = {}
         self._range_requests: set[tuple[int, str]] = set()
+        self._zoom_scale = _zoom_scale
         self._warn_dense_lines = _warn_dense_lines
         self._dense_warning_emitted = False
         self._dense_warning_pending = False
@@ -155,7 +162,7 @@ class FigureCanvasNative(FigureCanvasBase):
             with _authoring(self.figure):
                 self._validate_axes_callbacks()
                 start = time.perf_counter()
-                compiled = compile_figure(self.figure)
+                compiled = compile_figure(self.figure, zoom_scale=self._zoom_scale)
                 self.compile_seconds += time.perf_counter() - start
                 self.compile_count += 1
                 if self._compiled is None:

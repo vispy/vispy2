@@ -17,7 +17,7 @@ const series = ['Matplotlib · QtAgg', 'VisPy2 · Python limits', 'VisPy2 · Nav
 function frameCards(fps, compact) {
   if (!fps) return '';
   const spec = [
-    ['navigation', 'Pan and zoom', '1,000,000 points'],
+    ['navigation', 'Pan and zoom', '1,000,000 points · Retained zoom test'],
     ['positions', 'Data update', '100,000 colored points'],
   ];
   if (!compact) spec.splice(2, 0, ['million', 'Data update', '1,000,000 points']);
@@ -38,6 +38,31 @@ function frameCards(fps, compact) {
     })
     .join('')}</div>`;
 }
+function diagnostics({ authored, offscreen, fps }) {
+  const limits = (name) => authored.summary.find((row) => row.backend === name);
+  const versions = fps.environment.versions;
+  const rows = [
+    ['Matplotlib Agg', offscreen.agg],
+    ['VisPy2 · converted Matplotlib scene', offscreen.mpl],
+    ['Native points · GSP', offscreen.native],
+    ['Direct Datoviz points', offscreen.direct],
+  ];
+  return `<h2>What if my script changes the limits?</h2>
+  <p>Calling <code>set_xlim</code> and <code>set_ylim</code> on both sides gives
+  ${fmt(limits('qtagg').completed_per_second)} FPS in QtAgg and
+  ${fmt(limits('native').completed_per_second)} FPS in VisPy2. This rebuilds the figure.
+  We checked the limits over five runs of 60 frames after six warmups. Browser GPU tests overlapped part of this run. Image pairs still need review.</p>
+  <h2>Offscreen rendering</h2>
+  <p>One million points at 900 × 600, without the window or timed pixel readback. Each frame waits for completion.
+  These are separate workloads. The points-only controls omit figure work.</p>
+  <div class="bench-chart">${rows.map(([name, row]) =>
+    `<div class="result-bar"><div>${name}<strong>${fmt(row.fps.median)} FPS</strong></div>
+    <small>Range ${fmt(row.fps.low)}–${fmt(row.fps.high)}</small></div>`).join('')}</div>
+  <p>Median of three processes, each with five warmups and 96 measured updates.
+  VisPy2 ${html(versions.vispy2)} · Datoviz ${html(versions.datoviz)} · Matplotlib ${html(versions.matplotlib)}.
+  See the <a href="performance.json">run records and build hashes</a>.</p>`;
+}
+
 export async function performancePage(target, compact = false) {
   if (!compact)
     target.innerHTML =
@@ -52,16 +77,19 @@ export async function performancePage(target, compact = false) {
     return;
   }
   if (!target.isConnected || (!compact && document.body.dataset.view !== 'performance')) return;
-  const { cases, environment, settings, issues } = data;
+  // Keep the older multi-workload matrix separate from the current wheel run.
+  const { cases, environment, settings, issues } = data.archive ?? data;
+  const run = data.authored;
+  const summary = run?.settings ?? settings;
   const draft = issues.length > 0;
   const groups = [...new Set(cases.map((c) => c.workload))];
   let current = cases.find((c) => c.workload === 'scatter' && c.size === 1000000) ?? cases[0];
-  const host = html(settings.host_label.replace(/^,/, environment.cpu + ','));
+  const host = html(summary.host_label.replace(/^,/, environment.cpu + ','));
   const detail = `${compact ? '<h2>Desktop performance</h2>' : '<h1>Performance</h1>'}
   ${draft ? '<small>Local draft</small>' : ''}
-  <p>Pan and zoom through a million points, or move each point from Python. These are early results. We regularly profile rendering, optimize the slowest steps and rerun the benchmarks.</p>
+  <p>Zoom keeps the points on the GPU. Data updates move every point from Python. These are early results. We regularly profile rendering, optimize the slowest steps and rerun the benchmarks.</p>
   ${frameCards(data.fps, compact)}
-  <div class="runmeta"><small>${host} · ${settings.pixels.join(' × ')} px · Median window FPS</small>
+  <div class="runmeta"><small>${host} · ${summary.pixels.join(' × ')} px · Median window FPS${run ? ' · ' + html(data.date) : ''}</small>
   ${compact ? `<a class="text-btn" href="#performance">All results and methods ${icon('ArrowRight')}</a>` : ''}</div>`;
   if (compact) {
     target.innerHTML = data.fps ? `<section class="frame-summary">${detail}</section>` : '';
@@ -77,7 +105,9 @@ export async function performancePage(target, compact = false) {
  <p>Each test runs in ${data.fps.repeats} fresh processes. After ${data.fps.warmup} warmup frames we count ${data.fps.frames} changed window frames over elapsed time. Each frame waits for a new pixel sample on an isolated Linux virtual display. This includes the cost of checking the window and does not measure monitor refresh.</p>`
      : ''
  }
- <h2>Redraw FPS, startup and memory</h2>
+ ${run ? diagnostics(data) : ''}
+ <h2>${run ? 'Earlier build · ' : ''}Redraw FPS, startup and memory</h2>
+ ${run ? `<p>This separate matrix uses Datoviz ${html(environment.versions.datoviz)}. It predates the RC4 wheel results above.</p>` : ''}
  <p>Compare how many frames each renderer completes per second as the view changes. These tests check axis limits instead of sampling window pixels, so the FPS differs from the window measurements above.</p></div>
  <div class="bench-chart">
  <div class="bench-tools"><select aria-label="Workload" id="workload">${groups.map((w) => `<option value="${w}">${workloads[w]}</option>`).join('')}</select>

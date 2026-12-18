@@ -16,11 +16,9 @@ a.out.mkdir(parents=True, exist_ok=True)
 xy = np.load(a.atlas)
 cls = np.load(a.classes)["cls"]
 assert len(cls) == len(xy["x"]) == 4042976
-ix = np.random.default_rng(42).choice(len(cls), 24000, replace=False)
-# Preserve very rare classes absent from the random draw without inflating the payload.
-missing = sorted(set(range(1, 35)) - set(cls[ix]))
-for j, label in enumerate(missing):
-    ix[-1 - j] = np.flatnonzero(cls == label)[0]
+# Use a prefix of the same sample used for the 50k / 100k / 250k comparison.
+ix = np.random.default_rng(42).choice(len(cls), 250000, replace=False)[:100000]
+assert set(np.unique(cls[ix])) == set(range(1, 35))
 palette = json.loads(a.palette.read_text())
 assert len(palette) == 34
 rgb = np.array([list(bytes.fromhex(c.removeprefix("#"))) for c in palette])
@@ -34,8 +32,8 @@ metadata = dict(
     license_url="https://creativecommons.org/licenses/by-nc/4.0/",
     source="https://alleninstitute.github.io/abc_atlas_access/descriptions/WMB-neighborhoods.html",
     taxonomy="https://alleninstitute.github.io/abc_atlas_access/descriptions/WMB-taxonomy.html",
-    selection="NumPy default_rng(42).choice(4042976, 24000, replace=False); replace final rows with first source row of any missing class",
-    rows=24000,
+    selection="NumPy default_rng(42).choice(4042976, 250000, replace=False)[:100000]",
+    rows=len(ix),
     original_rows=len(cls),
     classes=int(len(np.unique(cls[ix]))),
     columns=["published UMAP x", "published UMAP y", "red", "green", "blue"],

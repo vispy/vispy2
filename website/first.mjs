@@ -2,7 +2,7 @@
 export const firstAtlas = typeof FIRST_ATLAS !== 'undefined' ? FIRST_ATLAS :
   typeof process !== 'undefined' && Boolean(process.env.VISPY_FIRST_ATLAS);
 export const firstCaption = firstAtlas
-  ? 'Allen Brain Cell Atlas · 24,000 sampled cells · published UMAP · 34 classes'
+  ? 'Allen Brain Cell Atlas · 100,000 sampled cells · published UMAP · 34 classes'
   : 'Procedural islands · 24,000 points · original NumPy example';
 export function firstPlot(light) {
   const style = light ? 'plt.style.use("default")' : `plt.style.use("dark_background")\nplt.rc(("figure", "axes"), facecolor="#121a2c")`;
@@ -24,8 +24,8 @@ ${style}
 ${data}
 ${light ? "colors = colors[:, :3] * .8  # Contrast on white" : ""}
 fig, ax = plt.subplots(figsize=(6, 4))
-ax.scatter(x, y, c=colors, s=2, linewidths=0)
-ax.set_aspect("equal")
+ax.scatter(x, y, c=colors, s=${firstAtlas ? ".45" : "2"}, linewidths=0)
+ax.set_aspect("equal", adjustable="datalim")
 ax.set_axis_off()
 fig.tight_layout(pad=.4)
 plt.show()

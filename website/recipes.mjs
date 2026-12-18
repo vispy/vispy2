@@ -141,3 +141,56 @@ export const recipeSnippets = {
     "ax.vectors(\n    distance * np.cos(angle),\n    distance * np.sin(angle),\n    zero,\n    zero,\n    zero,\n    speed,\n    anchor=\"center\",\n    width=3.0,\n    color=[255, 214, 130, 255],\n)"
   ]
 };
+
+// The same gallery program can illustrate several recipes. Keep one excerpt per program.
+export const companionSnippets = {
+  "show_neural_traces": [
+    "vertices = np.column_stack((np.tile(time, channels), (signal + depth).ravel()))",
+    "axes.path(vertices, [samples] * channels, color=color, width=1.1, join=\"bevel\")"
+  ],
+  "learn_bar_chart": [
+    "axes.bar(range(5), species, width=0.68, color=colors)",
+    "axes.errorbar(range(5), species, uncertainty, capsize=6, width=2, color=[34, 38, 66, 255])"
+  ],
+  "show_clifford_attractor": [
+    "axes.imshow(image.reshape(height, width, 4), extent=extent, origin=\"lower\", interpolation=\"linear\")"
+  ],
+  "show_rain_shadow": [
+    "axes.imshow(image, extent=(0, 400, 0, 300), origin=\"lower\", interpolation=\"linear\")",
+    "axes.pixels(\n    22 + 62 * wet.ravel()[sample],\n    22 + 62 * warm.ravel()[sample],\n    color=[12, 14, 40, 190],\n    size=2,\n)"
+  ],
+  "show_cell_microscopy": [
+    "axes.imshow(image, extent=(0, 180, 0, 135), origin=\"lower\", interpolation=\"linear\")"
+  ],
+  "show_wave_dashboard": [
+    "height.imshow(field, extent=(-6, 6, -4, 4), origin=\"lower\", cmap=\"magma\", clim=(-1.6, 1.6))",
+    "height.segments([[-6, 0], [-6, 2]], [[6, 0], [6, 2]], color=[jade, gold], width=2)"
+  ],
+  "show_vortex_street": [
+    "vertices = np.concatenate(\n    [\n        trail[length * piece : length * (piece + 1) + 1].transpose(1, 0, 2).reshape(-1, 2)\n        for piece in range(pieces)\n    ]\n)",
+    "axes.path(vertices, [length + 1] * len(color), color=color, width=width, join=\"bevel\")"
+  ],
+  "show_molecular_lattice": [
+    "octahedra = (centers[:, None, None] + 0.50 * triangles).reshape(-1, 3)",
+    "ax.mesh(\n    octahedra,\n    np.arange(len(octahedra)).reshape(-1, 3),\n    color=np.column_stack([face_rgb, np.ones_like(fade)]),\n    color_mode=\"face\",\n    shading=\"flat_lambert\",\n    normal_mode=\"face\",\n    normal_generation=\"face_flat\",\n)",
+    "ax.spheres(*corners.T, radius=0.20, color=GOLD, shading=\"lambert\")"
+  ],
+  "show_folded_terrain": [
+    "ax.mesh(\n    top.reshape(-1, 3),\n    grid_faces(301, 301),\n    color=strata(top, light).reshape(-1, 4),\n    color_mode=\"vertex\",\n)"
+  ],
+  "show_harmonic_sculpture": [
+    "ax.mesh(surface.reshape(-1, 3), faces, color=rgba.reshape(-1, 4), color_mode=\"vertex\")"
+  ],
+  "show_trefoil": [
+    "xyz = curve(t) + radius[:, None] * (np.cos(u)[:, None] * normal + np.sin(u)[:, None] * binormal)",
+    "ax.pixels(xyz, color=color, size=1 + glint)"
+  ],
+  "show_spiral_galaxy": [
+    "xyz = np.column_stack((u, v, h))",
+    "points = ax.scatter(xyz, blend=\"additive\", color=color, size=size * 1.1)"
+  ],
+  "show_nucleosome": [
+    "    ax.mesh(surface.reshape(-1, 3), faces, color=rgba.reshape(-1, 4), color_mode=\"vertex\")",
+    "ax.spheres(\n    *beads.T,\n    radius=0.36,\n    color=np.column_stack([rgb, np.ones(len(rgb))]),\n    shading=\"lambert\",\n)"
+  ]
+};

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { firstPlot } from './first.mjs';
 import { embedGsp } from './gsp-docs.mjs';
 import { build } from 'esbuild';
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises';
@@ -51,14 +53,16 @@ for (const key of Object.keys(lock.packages).filter((k) => k && !k.includes('esb
 await writeFile(out + '/notices.txt', notices.join('\n\n'));
 
 // Publish plain, complete examples alongside the interactive chapters.
-import { recipes, recipeSnippets } from './recipes.mjs';
+import { recipes, recipeSnippets, companionSnippets } from './recipes.mjs';
 const cookbook = ['# VisPy2 cookbook', 'Run each script separately in a Python environment with the coordinated VisPy2 and Datoviz wheels. The browser versions display the figure automatically.'];
 for (const [key, [title, first, second, lead, notes, exercise, more]] of Object.entries(recipes)) {
   cookbook.push('## ' + title, lead, notes, '### Try a change', exercise, more);
   for (const id of [first, second]) {
     const source = await readFile('../examples/native/' + (await findDimension(id)) + '/' + id + '.py', 'utf8');
-    if (id === first && (!recipeSnippets[key]?.length || recipeSnippets[key].some(code => !source.includes(code)))) {
-      throw new Error('Cookbook excerpts out of sync with ' + first);
+    const excerpts = id === first ? recipeSnippets[key] : companionSnippets[id];
+    if (!excerpts?.length || excerpts.some(code => !code.trim() || !source.includes(code)) ||
+        new Set(excerpts).size !== excerpts.length) {
+      throw new Error('Cookbook excerpts out of sync with ' + id);
     }
     cookbook.push('### ' + id, '```python\n' + source.trim() + '\n```');
   }
@@ -75,23 +79,35 @@ async function findDimension(id) {
   }
 }
 
+const { rm } = await import('node:fs/promises');
+const atlasFiles = ['first-atlas.csv', 'first-atlas-provenance.json'];
+let datasetChanged = false;
 if (atlas) {
-  for (const name of ['first-atlas.csv', 'first-atlas-provenance.json'])
-    await copyFile(resolve(atlas, name), out + '/' + name);
+  const metadata = JSON.parse(await readFile(resolve(atlas, atlasFiles[1]), 'utf8'));
+  const csv = await readFile(resolve(atlas, atlasFiles[0]));
+  const hash = data => createHash('sha256').update(data).digest('hex');
+  if (metadata.rows !== 100000 || metadata.classes !== 34 || hash(csv) !== metadata.sha256)
+    throw new Error('Regenerate the 100,000-cell sample with first-atlas.py');
+  try {
+    datasetChanged = hash(await readFile(resolve(out, atlasFiles[0]))) !== metadata.sha256;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    datasetChanged = true;
+  }
+  for (const name of atlasFiles) await copyFile(resolve(atlas, name), out + '/' + name);
 } else {
-  // Reusing a private output directory must never carry NC inputs into a public build.
-  const { rm } = await import('node:fs/promises');
-  for (const name of ['first-atlas.csv', 'first-atlas-provenance.json'])
-    await rm(out + '/' + name, { force: true });
+  for (const name of atlasFiles) await rm(out + '/' + name, { force: true });
 }
 
-// Baked GPU packets and posters also encode data. Never retain them across modes.
-try {
-  const baked = JSON.parse(await readFile(out + '/first.json', 'utf8'));
-  if (baked.source.includes('first-atlas.csv') !== Boolean(atlas)) {
-    const { rm } = await import('node:fs/promises');
-    for (const stem of ['first', 'first-light'])
-      for (const ext of ['webp', 'bin.br', 'bin.gz', 'json'])
-        await rm(`${out}/${stem}.${ext}`, { force: true });
+// A packet or poster can contain private data even when the CSV is gone.
+for (const light of [false, true]) {
+  const stem = out + (light ? '/first-light' : '/first');
+  try {
+    const baked = JSON.parse(await readFile(stem + '.json', 'utf8'));
+    if (!datasetChanged && baked.source === firstPlot(light)) continue;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
   }
-} catch (error) { if (error.code !== 'ENOENT') throw error; }
+  for (const ext of ['webp', 'bin.br', 'bin.gz', 'json'])
+    await rm(stem + '.' + ext, { force: true });
+}

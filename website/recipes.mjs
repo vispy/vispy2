@@ -84,52 +84,60 @@ export const recipeSnippets = {
   ],
   "uncertainty": [
     "axes.fill_between(x, fit + 2 * error, fit - 2 * error, color=[82, 88, 214, 60])",
-    "axes.plot(x, fit, color=[82, 88, 214, 255], width=3)"
+    "axes.plot(x, fit, color=[82, 88, 214, 255], width=3)",
+    "axes.markers(\n    dose,\n    response,\n    shape=\"diamond\",\n    color=[242, 102, 80, 255],\n    size=12,\n    stroke_color=[252, 248, 238, 255],\n    stroke_width=1.5,\n)"
   ],
   "distributions": [
     "axes.hist(control, bins=bins, density=True, color=[255, 116, 92, 165])",
     "axes.hist(trained, bins=bins, density=True, color=[48, 211, 163, 165])"
   ],
   "encoding": [
-    "axes.scatter(temperature, growth, c=humidity, color_scale=scale, size=age, alpha=0.85)"
+    "scale = axes.color_scale(cmap=\"plasma\", clim=(0, 100))\naxes.scatter(temperature, growth, c=humidity, color_scale=scale, size=age, alpha=0.85)\naxes.colorbar(scale, label=\"Humidity (%)\", ticks=[0, 25, 50, 75, 100])"
   ],
   "rasters": [
-    "axes.imshow(\n    temperature,\n    extent=(0, 24, 0, 365),\n    origin=\"lower\",\n    interpolation=\"linear\",\n    color_scale=scale,\n)"
+    "scale = axes.color_scale(cmap=\"inferno\", clim=(-5, 30))\naxes.imshow(\n    temperature,\n    extent=(0, 24, 0, 365),\n    origin=\"lower\",\n    interpolation=\"linear\",\n    color_scale=scale,\n)\naxes.colorbar(scale, label=\"Temperature (°C)\", ticks=[0, 10, 20, 30])"
   ],
   "panels": [
     "left.scatter(points, color=palette[group], size=5)",
-    "right.scatter(points, c=neighbors, cmap=\"viridis\", clim=(0, 70), size=5)"
+    "right.scatter(points, c=neighbors, cmap=\"viridis\", clim=(0, 70), size=5)",
+    "plot.link_axes(left, right)\nleft.set_xlim(-3.5, 3.5)\nleft.set_ylim(-3, 3.8)"
   ],
   "fields": [
     "axes.quiver(x, y, u, v, color=color, width=2, anchor=\"center\")",
     "axes.scatter([-1.6, 1.6], [0, 0], color=[255, 116, 92, 255], size=12)"
   ],
   "events": [
-    "axes.fill_between(time, curve, 254, color=[96, 78, 54, 255])",
-    "axes.plot(time, curve, color=[250, 200, 92, 255], width=2)"
+    "axes.segments(start, end, color=palette[row], width=1.25)\naxes.fill_between(\n    time, curve, 254, color=[255, 229, 174, 255] if LIGHT_THEME else [96, 78, 54, 255]\n)\naxes.plot(time, curve, color=[159, 78, 0, 255] if LIGHT_THEME else [250, 200, 92, 255], width=2)"
   ],
   "perspective": [
-    "    ax.mesh(\n        [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n        [[0, 1, 2], [0, 2, 3]],\n        color=[[8, 14, 32, 255], [8, 14, 32, 255], [24, 36, 72, 255], [24, 36, 72, 255]],\n        coordinate_space=\"ndc\",\n        color_mode=\"vertex\",\n        order=-1,\n    )",
-    "    ax.spheres(x, y, z, radius=0.19, color=color, shading=\"lambert\")"
+    "    ax.spheres(x, y, z, radius=0.19, color=color, shading=\"lambert\")\n    ax.set_lighting(\n        ambient_light_intensity=0.35,\n        direction_to_light=(-0.4, -0.7, 0.8),\n        directional_light_intensity=0.75,\n    )",
+    "    ax.set_camera(eye=(1.2, -3.0, 0.8), target=(0.0, 0.0, 0.0), up=(0.0, 0.0, 1.0))\n    ax.set_perspective(fov_y_degrees=field_of_view)\n    ax.fit_camera(margin=1.0)"
   ],
   "topology": [
-    "ax.mesh(\n    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n    [[0, 1, 2], [0, 2, 3]],\n    color=[[8, 12, 32, 255], [8, 12, 32, 255], [30, 30, 74, 255], [30, 30, 74, 255]],\n    coordinate_space=\"ndc\",\n    color_mode=\"vertex\",\n    order=-1,\n)",
-    "ax.mesh(\n    0.62 * points,\n    faces,\n    color=[44, 164, 140, 255],\n    shading=\"flat_lambert\",\n    normal_mode=\"face\",\n    normal_generation=\"face_flat\",\n)"
+    "ax.primitives(points, topology=\"line_list\", indices=edges.ravel(), color=[250, 204, 120, 255])",
+    "ax.mesh(\n    0.62 * points,\n    faces,\n    color=[44, 164, 140, 255],\n    shading=\"flat_lambert\",\n    normal_mode=\"face\",\n    normal_generation=\"face_flat\",\n)",
+    "ax.set_lighting(\n    ambient_light_intensity=0.32,\n    direction_to_light=(0.2, -0.7, 0.8),\n    directional_light_intensity=0.75,\n)"
   ],
   "lighting": [
-    "ax.mesh(\n    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n    [[0, 1, 2], [0, 2, 3]],\n    color=[[10, 14, 34, 255], [10, 14, 34, 255], [30, 38, 78, 255], [30, 38, 78, 255]],\n    coordinate_space=\"ndc\",\n    color_mode=\"vertex\",\n    order=-1,\n)",
-    "ax.mesh(\n    torus - [1.6, 0, 0],\n    faces,\n    color=[*coral, 1.0],\n    shading=\"flat_lambert\",\n    normal_mode=\"face\",\n    normal_generation=\"face_flat\",\n)"
+    "light = np.array([0.0, -0.6, 0.8])",
+    "ax.mesh(\n    torus - [1.6, 0, 0],\n    faces,\n    color=[*coral, 1.0],\n    shading=\"flat_lambert\",\n    normal_mode=\"face\",\n    normal_generation=\"face_flat\",\n)",
+    "ax.set_lighting(\n    ambient_light_intensity=0.35, direction_to_light=light, directional_light_intensity=0.65\n)",
+    "brightness = 0.35 + 0.65 * np.clip(normal.reshape(-1, 3) @ light, 0, 1)\nsmooth = np.column_stack([brightness[:, None] * jade, np.ones(len(torus))])\nax.mesh(torus + [1.6, 0, 0], faces, color=smooth, color_mode=\"vertex\")"
   ],
   "frames": [
-    "ax.mesh(\n    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n    [[0, 1, 2], [0, 2, 3]],\n    color=[[234, 227, 214, 255], [234, 227, 214, 255], [252, 249, 242, 255], [252, 249, 242, 255]],\n    coordinate_space=\"ndc\",\n    color_mode=\"vertex\",\n    order=-1,\n)"
+    "ax.spheres(*curve[:-1].T, radius=0.075, color=[54, 56, 112, 255], shading=\"lambert\")\nax.set_lighting(\n    ambient_light_intensity=0.45,\n    direction_to_light=(0.3, -0.5, 1.0),\n    directional_light_intensity=0.65,\n)",
+    "for direction, color in (\n    (tangent, [226, 88, 74, 255]),\n    (normal, [22, 140, 118, 255]),\n    (binormal, [214, 150, 36, 255]),\n):\n    ax.vectors(*curve[sample].T, *direction[sample].T, scale=0.62, width=3.5, color=color)"
   ],
   "surfaces": [
-    "ax.mesh(\n    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n    [[0, 1, 2], [0, 2, 3]],\n    color=[[8, 12, 22, 255], [8, 12, 22, 255], [28, 39, 66, 255], [28, 39, 66, 255]],\n    coordinate_space=\"ndc\",\n    color_mode=\"vertex\",\n    order=-1,\n)"
+    "    ax.mesh(shell.reshape(-1, 3), faces, color=rgba.reshape(-1, 4), color_mode=\"vertex\")",
+    "ax.set_camera(eye=(1.6, -11.0, 2.0), target=(0.0, 0.0, -1.75), up=(0.0, 0.0, 1.0))\nax.set_perspective(fov_y_degrees=21.5, near=1.0, far=40.0)"
   ],
   "particles": [
-    "ax.mesh(\n    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n    [[0, 1, 2], [0, 2, 3]],\n    color=[[4, 6, 18, 255], [10, 10, 32, 255], [22, 20, 54, 255], [8, 14, 36, 255]],\n    coordinate_space=\"ndc\",\n    color_mode=\"vertex\",\n    order=-1,\n)"
+    "ax.pixels(\n    stars,\n    color=np.column_stack([rgb, np.full(count, 255)]).astype(np.uint8),\n    size=1.0 + 2.2 * brightness,\n)",
+    "    ax.primitives(path, topology=\"line_strip\", color=trail)\n    ax.spheres(*path[-1:].T, radius=0.06, color=[*color, 255], shading=\"unlit_rgba\")"
   ],
   "flow": [
-    "ax.mesh(\n    [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],\n    [[0, 1, 2], [0, 2, 3]],\n    color=[[6, 12, 30, 255], [6, 12, 30, 255], [16, 34, 62, 255], [16, 34, 62, 255]],\n    coordinate_space=\"ndc\",\n    color_mode=\"vertex\",\n    order=-1,\n)"
+    "    ax.mesh(tube.reshape(-1, 3), faces, color=rgba.reshape(-1, 4), color_mode=\"vertex\")",
+    "ax.vectors(\n    distance * np.cos(angle),\n    distance * np.sin(angle),\n    zero,\n    zero,\n    zero,\n    speed,\n    anchor=\"center\",\n    width=3.0,\n    color=[255, 214, 130, 255],\n)"
   ]
 };

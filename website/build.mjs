@@ -3,11 +3,12 @@ import { build } from 'esbuild';
 import { mkdir, copyFile, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+const atlas = process.env.VISPY_FIRST_ATLAS;
 const out = resolve(process.argv[2] || 'dist');
 await mkdir(out, { recursive: true });
 if (process.argv[3]) await embedGsp(resolve(process.argv[3]), out + '/gsp');
 await build({
-  define: { GSP_DOCS: JSON.stringify(Boolean(process.argv[3])) },
+  define: { FIRST_ATLAS: JSON.stringify(Boolean(atlas)), GSP_DOCS: JSON.stringify(Boolean(process.argv[3])) },
   entryPoints: ['app.js'],
   bundle: true,
   format: 'esm',
@@ -50,12 +51,15 @@ for (const key of Object.keys(lock.packages).filter((k) => k && !k.includes('esb
 await writeFile(out + '/notices.txt', notices.join('\n\n'));
 
 // Publish plain, complete examples alongside the interactive chapters.
-import { recipes } from './recipes.mjs';
+import { recipes, recipeSnippets } from './recipes.mjs';
 const cookbook = ['# VisPy2 cookbook', 'Run each script separately in a Python environment with the coordinated VisPy2 and Datoviz wheels. The browser versions display the figure automatically.'];
-for (const [title, first, second, lead, notes, exercise, more] of Object.values(recipes)) {
+for (const [key, [title, first, second, lead, notes, exercise, more]] of Object.entries(recipes)) {
   cookbook.push('## ' + title, lead, notes, '### Try a change', exercise, more);
   for (const id of [first, second]) {
     const source = await readFile('../examples/native/' + (await findDimension(id)) + '/' + id + '.py', 'utf8');
+    if (id === first && (!recipeSnippets[key]?.length || recipeSnippets[key].some(code => !source.includes(code)))) {
+      throw new Error('Cookbook excerpts out of sync with ' + first);
+    }
     cookbook.push('### ' + id, '```python\n' + source.trim() + '\n```');
   }
 }
@@ -70,3 +74,24 @@ async function findDimension(id) {
     return 'space';
   }
 }
+
+if (atlas) {
+  for (const name of ['first-atlas.csv', 'first-atlas-provenance.json'])
+    await copyFile(resolve(atlas, name), out + '/' + name);
+} else {
+  // Reusing a private output directory must never carry NC inputs into a public build.
+  const { rm } = await import('node:fs/promises');
+  for (const name of ['first-atlas.csv', 'first-atlas-provenance.json'])
+    await rm(out + '/' + name, { force: true });
+}
+
+// Baked GPU packets and posters also encode data. Never retain them across modes.
+try {
+  const baked = JSON.parse(await readFile(out + '/first.json', 'utf8'));
+  if (baked.source.includes('first-atlas.csv') !== Boolean(atlas)) {
+    const { rm } = await import('node:fs/promises');
+    for (const stem of ['first', 'first-light'])
+      for (const ext of ['webp', 'bin.br', 'bin.gz', 'json'])
+        await rm(`${out}/${stem}.${ext}`, { force: true });
+  }
+} catch (error) { if (error.code !== 'ENOENT') throw error; }

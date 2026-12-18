@@ -1842,3 +1842,9 @@ td a:hover {
 .brand span {
   color: var(--other);
 }
+.quickstart .first-provenance { grid-column: 1 / -1; max-width: none; font-size: .8125rem; line-height: 1.7; color: var(--muted); }
+
+[data-theme="light"] .quickstart .plot-frame { background: white; }
+
+.quickstart #home-editor .cm-editor { max-height: 460px; }
+.quickstart .first-provenance a { text-decoration: underline; text-underline-offset: 3px; }

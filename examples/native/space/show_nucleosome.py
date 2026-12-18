@@ -15,6 +15,7 @@ EYE = np.array([7.0, -21.0, 17.0])
 LIGHT = np.array([0.10, -0.50, 0.86])
 HALF = LIGHT + EYE / np.linalg.norm(EYE)
 HALF /= np.linalg.norm(HALF)
+VIEW = EYE / np.linalg.norm(EYE)
 INDIGO, TEAL = [0.42, 0.43, 0.98], [0.14, 0.80, 0.68]
 GOLD, CORAL = [1.00, 0.79, 0.38], [1.00, 0.44, 0.36]
 
@@ -23,6 +24,15 @@ def fade(points: Array) -> Array:
     """Darken distant parts so that the near side stands out."""
     depth = points @ EYE / np.linalg.norm(EYE)
     return np.asarray(np.clip(0.80 + 0.055 * depth, 0.38, 1.0)[..., None])
+
+
+def shade(normal: Array, color: Array) -> Array:
+    """Bake the glint and rim light into the tube colors for the initial view."""
+    diffuse = np.clip(normal @ LIGHT, 0, 1)[..., None]
+    facing = np.clip(normal @ HALF, 0, 1)[..., None]
+    rim = (1 - np.abs(normal @ VIEW))[..., None] ** 3
+    rgb = color * (0.30 + 0.76 * diffuse) + 0.50 * facing**40 + 0.08 * facing**8 + 0.10 * rim
+    return np.asarray(rgb)
 
 
 def tubes(ax: vp.Axes3D, centers: Array, radius: float, color: Array, sides: int) -> None:
@@ -42,13 +52,10 @@ def tubes(ax: vp.Axes3D, centers: Array, radius: float, color: Array, sides: int
     around = around + np.sin(angle) * np.cross(tangent, normal)[:, :, None]
     surface = centers[:, :, None] + radius * around
 
-    diffuse = np.clip(around @ LIGHT, 0, 1)[..., None]
-    shine = np.clip(around @ HALF, 0, 1)[..., None] ** 40
-    rgb = color[:, :, None] * (0.34 + 0.74 * diffuse) + 0.45 * shine
-    rgb = np.clip(rgb * fade(surface), 0, 1)
-    rgba = np.concatenate([rgb, np.ones_like(diffuse)], axis=-1)
+    rgb = np.clip(shade(around, color[:, :, None]) * fade(surface), 0, 1)
+    rgba = np.concatenate([rgb, np.ones_like(rgb[..., :1])], axis=-1)
 
-    index = np.arange(diffuse.size).reshape(diffuse.shape[:3])
+    index = np.arange(surface[..., 0].size).reshape(surface.shape[:3])
     a, b = index[:, :-1, :-1], index[:, :-1, 1:]
     c, d = index[:, 1:, 1:], index[:, 1:, :-1]
     faces = np.stack([a, b, c, a, c, d], axis=-1).reshape(-1, 3)
@@ -118,9 +125,9 @@ ax.spheres(
 )
 
 ax.set_lighting(
-    ambient_light_intensity=0.36,
+    ambient_light_intensity=0.24,
     direction_to_light=(0.10, -0.50, 0.86),
-    directional_light_intensity=0.78,
+    directional_light_intensity=0.92,
 )
 ax.set_camera(eye=(7.0, -21.0, 17.0), target=(0.0, 0.9, 0.0), up=(0.0, 0.0, 1.0))
 ax.set_perspective(fov_y_degrees=27.5, near=5.0, far=60.0)

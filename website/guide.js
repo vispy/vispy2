@@ -23,11 +23,11 @@ const tutorialPages = Object.fromEntries(tutorialSteps.map(([key, chapter, title
   return [key, [title, body]];
 }));
 
-export function guide(main, rows, page, scenes) {
+export function guide(main, rows, page, scenes, previews = []) {
   const mpl = rows.filter((r) => !r.mode);
   const sections = {
     ...lessons,
-    ...workshop(scenes, page),
+    ...workshop([...scenes, ...previews], page),
     ...tutorialPages,
     api: ['API reference', api()],
     coverage: ['Gallery coverage', page === 'coverage' ? coverage(mpl) : ''],

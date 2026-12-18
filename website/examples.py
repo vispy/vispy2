@@ -74,8 +74,20 @@ def light_preview(source: str) -> str | None:
         stop = offsets[node.end_lineno - 1] + node.end_col_offset
         edits.append((start, stop, repr(value).encode()))
 
-    changed = False
-    for call in calls:
+    # An explicit palette switch lets the example own all foreground colors.
+    for node in tree.body:
+        if (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id == "LIGHT_THEME"
+            and isinstance(node.value, ast.Constant)
+            and node.value.value is False
+        ):
+            replace(node.value, True)
+            break
+    changed = bool(edits)
+    for call in () if changed else calls:
         if not isinstance(call.func, ast.Attribute):
             continue
         if call.func.attr == "set_facecolor" and call.args:

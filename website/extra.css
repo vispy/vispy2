@@ -1201,3 +1201,32 @@ progress::-moz-progress-bar {
 .docs .cookbook-snippets { margin-block: 1.25rem; min-width: 0; }
 .docs .cookbook-snippets pre { overflow-x: auto; max-width: 100%; padding: 1rem; border: 1px solid var(--line); border-radius: 8px; }
 @media (max-width: 720px) { .docs .cookbook-snippets pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; } }
+
+.frame-summary > .text-btn { margin-top: 1.25rem; }
+.compact-comparison .track i {
+  display: block;
+  background: var(--accent);
+}
+.compact-comparison .result-bar:first-child .track i {
+  background: var(--muted);
+}
+.compact-comparison .result-bar strong {
+  white-space: nowrap;
+  font-size: clamp(13px, 1.1vw, 16px);
+}
+.compact-comparison .result-bar:last-child { margin-bottom: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes reveal-rate { from { transform: scaleX(0); } }
+  .compact-comparison .track i {
+    transform-origin: left center;
+    animation: reveal-rate .55s ease-out;
+  }
+  @supports (animation-timeline: view()) {
+    .compact-comparison article { view-timeline-name: --card; }
+    .compact-comparison .track i {
+      animation-timeline: --card;
+      animation-range: entry 0% entry 75%;
+      animation-fill-mode: both;
+    }
+  }
+}

@@ -34,7 +34,13 @@ spikes = rng.random(rate.shape) < rate * duration / bins
 # Leave at least two milliseconds between successive spikes from one cell.
 spikes[:, 1:] &= ~spikes[:, :-1]
 row, column = np.nonzero(spikes)
-palette = np.linspace([142, 142, 255, 228], [68, 224, 193, 230], neurons).astype(np.uint8)
+LIGHT_THEME = False
+low, high = (
+    ([67, 45, 154, 255], [0, 94, 107, 255])
+    if LIGHT_THEME
+    else ([142, 142, 255, 255], [68, 224, 193, 255])
+)
+palette = np.linspace(low, high, neurons).astype(np.uint8)
 start = np.column_stack((time[column], row + 0.05))
 end = np.column_stack((time[column], row + 0.95))
 
@@ -45,10 +51,12 @@ curve = 254 + 50 * population / population.max()
 time, curve = time[::10], curve[::10]  # The smooth curve needs fewer vertices.
 
 plot, axes = vp.subplots()
-axes.set_facecolor([8, 12, 32, 255])
-axes.segments(start, end, color=palette[row], width=1.0)
-axes.fill_between(time, curve, 254, color=[96, 78, 54, 255])
-axes.plot(time, curve, color=[250, 200, 92, 255], width=2)
+axes.set_facecolor([255, 255, 255, 255] if LIGHT_THEME else [8, 12, 32, 255])
+axes.segments(start, end, color=palette[row], width=1.25)
+axes.fill_between(
+    time, curve, 254, color=[255, 229, 174, 255] if LIGHT_THEME else [96, 78, 54, 255]
+)
+axes.plot(time, curve, color=[159, 78, 0, 255] if LIGHT_THEME else [250, 200, 92, 255], width=2)
 axes.set_xlim(0, duration)
 axes.set_ylim(-4, 312)
 axes.set_yticks([0, 80, 160, 239, 279], ["1", "81", "161", "240", "Rate"])

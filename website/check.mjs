@@ -72,9 +72,16 @@ try {
     await page.waitForSelector('.framecards article');
     assert.equal(await page.locator('.framecards article').count(), 2);
     assert.deepEqual(await page.locator('.framecards h3').allTextContents(), [
-      'Navigation · zoom',
-      'Data update · move every point',
+      'Interactive navigation',
+      'Dynamic data updates',
     ]);
+    const cards = page.locator('.compact-comparison');
+    assert.doesNotMatch(await cards.innerText(), /QtAgg/);
+    assert.deepEqual(await cards.locator('.factor strong').allTextContents(), ['330×', '91×']);
+    const widths = await cards.locator('.track i').evaluateAll(nodes => nodes.map(n => parseFloat(n.style.width)));
+    assert.equal(widths.length, 4);
+    assert.equal(Math.round(widths[1] / widths[0]), 330);
+    assert.equal(Math.round(widths[3] / widths[2]), 91);
     await go('performance');
     await page.waitForSelector('#studyBars .result-bar');
     assert.equal(await page.locator('#studyBars .result-bar').count(), 3);

@@ -1,3 +1,4 @@
+import { firstCaption, firstAtlas } from './first.mjs';
 import { pythonCode } from './editor.js';
 import { preview } from './preview.js';
 import { collection, nativeCard, nativeGallery } from './native.js';
@@ -165,8 +166,9 @@ plot.show()`)}</pre>
  <div class="snippet"><div class="toolbar">${icon('CodeXml')} first_plot.py ${button('resetPlot', 'Restore original code', 'RotateCcw')}${button('copyPlot', 'Copy desktop script', 'Copy')}</div>
  <div id="home-editor" class="vz-editor"></div>
  <small>${previewOnly ? 'Desktop example' : 'Edit the code and press Shift+Enter to run it. The browser handles the two setup lines for you.'}</small></div>
- <div class="plot-demo"><div class="plot-frame"><img ${poster('first.webp')} loading="lazy" alt="30,000 points forming a spiral, colored from purple to gold"></div>
+ <div class="plot-demo"><div class="plot-frame"><img ${poster('first.webp')} loading="lazy" alt="${firstCaption}"></div>
  ${previewOnly ? '' : '<div class="live-row"><span role="status">First run loads Python in about 10 seconds.</span><progress class="boot" max="100" value="0" hidden aria-label="Estimated plot progress"></progress><button class="btn small" id="exitPlot" hidden>Exit live</button><button class="btn small" id="livePlot">Go live</button></div>'}</div>
+ <p class="first-provenance">${firstCaption}. ${firstAtlas ? '<a href="first-atlas-provenance.json">Provenance and bytes</a> · <a href="first-atlas.csv" download>Download data</a> · Allen Institute · Yao et al. (2023) · CC BY-NC 4.0 · seed 42. Visualization palette adapted for VisPy2.' : 'Seed 42 · permissive original example; no atlas data in this build.'} <a href="#playground?example=first">Open in playground</a></p>
  <pre id="home-output" hidden></pre>
  <details class="browser-path backend-note"><summary>How do the two lines work? ${icon('ChevronDown')}</summary>
  <p><code>import vispy2</code> loads the library. <code>vispy2.enable_matplotlib()</code> tells Matplotlib to use VisPy2 to draw your figures.</p>
@@ -262,7 +264,8 @@ function show() {
       previousGallery: previousNative,
     });
   } else if (view === 'guide') {
-    guide(main, rows, rest[0], scenes);
+    // Tutorial links can outlive a showcase card. Keep these out of the gallery and search.
+    guide(main, rows, rest[0], scenes, previews);
   } else if (view === 'playground' || view === 'figure') {
     const target = rows.find((r) => !r.mode && r.script + '/' + r.index === rest.join('/'));
     if (!target && view === 'figure') {

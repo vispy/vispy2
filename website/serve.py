@@ -31,6 +31,11 @@ def assets(site):
     for asset in (
         "plotting-workflows.md",
         "cookbook.md",
+        "first-atlas.csv",
+        "first-atlas-provenance.json",
+        "first-light.bin.gz",
+        "first-light.bin.br",
+        "first-light.json",
         "first.webp",
         "first-light.webp",
         "first.bin.gz",

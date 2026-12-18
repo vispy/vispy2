@@ -77,13 +77,29 @@ function studyCards() {
     <p>${name}</p><div class="rate"><span>${fmt(result.median)} ${operation === 'window' ? 'FPS' : 'updates/s'}</span><small>QtAgg: ${study[operation].QtAgg.median.toFixed(3)}/s</small></div></article>`;
   }).join('')}</div>`;
 }
+function compactCards() {
+  const rate = (n) => (n >= 10 ? fmt(n) : n.toFixed(3));
+  return `<div class="framecards study-cards compact-comparison">${[
+    ['window', 'VisPy2', 'Interactive navigation', 'Matplotlib + VisPy2', 'FPS'],
+    ['update', 'Native', 'Dynamic data updates', 'Native VisPy2', 'updates/s'],
+  ].map(([operation, renderer, title, name, unit]) => {
+    const result = study[operation][renderer];
+    const base = study[operation].QtAgg.median;
+    const factor = Math.round(result.multiple);
+    const bars = [['Matplotlib', base], [name, result.median]];
+    return `<article><h3>${title}</h3>
+    <div class="factor"><strong>${factor}×</strong><span>faster than Matplotlib</span></div>
+    <div role="img" aria-label="${title}: ${name} ${rate(result.median)} ${unit}, Matplotlib ${rate(base)} ${unit}, ${factor} times faster">${bars.map(([label, value]) => `<div class="result-bar" aria-hidden="true"><div>${label}<strong>${rate(value)} ${unit}</strong></div><div class="track"><i style="width:${(100 * value) / result.median}%"></i></div></div>`).join('')}</div></article>`;
+  }).join('')}</div>`;
+}
 function studySection(compact) {
   return `<section class="${compact ? 'frame-summary' : 'native-study'}">
-  ${compact ? '<h2>A million points. Measured.</h2>' : '<h1>Performance</h1><h2>One million points, three Python workflows</h2>'}
+  ${compact ? `<h2>A million points. Measured.</h2>
+  ${compactCards()}` : `<h1>Performance</h1><h2>One million points, three Python workflows</h2>
   <p>Keep a Matplotlib scene on the GPU for retained zoom, or update every point with native VisPy2. These desktop measurements compare each workflow with Matplotlib QtAgg.</p>
   ${studyCards()}
   <div class="runmeta"><small>18 December 2026 · i9-14900K · RTX 5090 · Linux Xvfb · 900 × 600</small></div>
-  <p class="study-scope">Median scripted visible window changes per second. The Clifford scatter has no axes or marker outlines. These results exclude mouse latency and monitor refresh and do not measure browser performance.</p>
+  <p class="study-scope">Median scripted visible window changes per second. The Clifford scatter has no axes or marker outlines. These results exclude mouse latency and monitor refresh and do not measure browser performance.</p>`}
   ${compact ? `<a class="text-btn" href="#performance">Compare workflows and methods ${icon('ArrowRight')}</a>` : `
   <div class="bench-chart study-comparison"><div class="bench-tools">
   <label>Operation <select id="studyOperation"><option value="window">Retained zoom</option><option value="update">Move all positions</option></select></label>

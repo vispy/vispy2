@@ -56,3 +56,9 @@ def test_thumbnail_sizes_and_themes(tmp_path):
             with Image.open(tmp_path / "native-thumbs" / str(width) / path.name) as image:
                 assert image.size == (width, width * 3 // 4)
                 assert (image.getpixel((0, 0))[0] > 128) == ("light" in path.name)
+
+
+def test_explicit_palette_takes_precedence():
+    source = "LIGHT_THEME = False\nax.set_facecolor(paper if LIGHT_THEME else ink)\n"
+    assert light_preview(source) == source.replace("False", "True")
+    assert light_preview(source + "ax.scatter(x, y, blend='additive')") is None

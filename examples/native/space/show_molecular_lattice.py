@@ -12,6 +12,23 @@ GOLD = [244, 190, 92, 255]
 CORAL = [246, 112, 96, 255]
 JADE = np.array([0.24, 0.80, 0.68])
 
+EYE = np.array([4.6, -10.0, 4.4])
+VIEW = EYE / np.linalg.norm(EYE)
+LIGHT = np.array([0.35, -0.90, 0.80])
+LIGHT /= np.linalg.norm(LIGHT)
+HALF = LIGHT + VIEW
+HALF /= np.linalg.norm(HALF)
+
+
+def shade(normal: np.ndarray, color: np.ndarray) -> np.ndarray:
+    """Bake a soft highlight into the color of each facet for the initial view."""
+    diffuse = np.clip(normal @ LIGHT, 0, 1)[..., None]
+    facing = np.clip(normal @ HALF, 0, 1)[..., None]
+    rim = (1 - np.abs(normal @ VIEW))[..., None] ** 3
+    rgb = color * (0.78 + 0.22 * diffuse) + 0.50 * facing**36 + 0.08 * facing**8 + 0.10 * rim
+    return np.clip(rgb, 0, 1)
+
+
 plot, ax = vp.subplots(projection="3d")
 ax.mesh(
     [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],
@@ -42,10 +59,13 @@ octahedra = (centers[:, None, None] + 0.50 * triangles).reshape(-1, 3)
 
 # Cells farther from the middle of the crystal are slightly darker.
 fade = 1.0 - 0.35 * np.repeat(np.linalg.norm(centers, axis=1), 8) / np.sqrt(3)
+# Each face is lit with its own outward normal, including a specular glint.
+face_normal = np.tile(signs / np.sqrt(3), (len(centers), 1))
+face_rgb = shade(face_normal, fade[:, None] * JADE)
 ax.mesh(
     octahedra,
     np.arange(len(octahedra)).reshape(-1, 3),
-    color=np.column_stack([fade[:, None] * JADE, np.ones_like(fade)]),
+    color=np.column_stack([face_rgb, np.ones_like(fade)]),
     color_mode="face",
     shading="flat_lambert",
     normal_mode="face",
@@ -56,9 +76,9 @@ ax.spheres(*corners.T, radius=0.20, color=GOLD, shading="lambert")
 ax.spheres(*oxygen.T, radius=0.09, color=CORAL, shading="lambert")
 
 ax.set_lighting(
-    ambient_light_intensity=0.34,
+    ambient_light_intensity=0.24,
     direction_to_light=(0.35, -0.90, 0.80),
-    directional_light_intensity=0.75,
+    directional_light_intensity=0.94,
 )
 ax.set_camera(eye=(4.6, -10.0, 4.4), target=(0.0, 0.0, 0.0), up=(0.0, 0.0, 1.0))
 ax.set_perspective(fov_y_degrees=30.0, near=1.0, far=40.0)

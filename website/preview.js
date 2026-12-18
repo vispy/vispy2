@@ -1,5 +1,5 @@
 import { plotProgress } from './progress.js';
-import { firstPlot } from './first.mjs';
+import { firstPlot, firstRunSource } from './first.mjs';
 import { createEditor } from './editor.js';
 import { copy, theme } from './ui.js';
 
@@ -123,7 +123,7 @@ export function preview(root) {
           },
         });
       }
-      await session.run(source);
+      await session.run(firstRunSource(source));
     } catch (error) {
       if (canvas !== target) return;
       finish(false);

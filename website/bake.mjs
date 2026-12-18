@@ -3,7 +3,7 @@ import { chromium } from 'playwright-core';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gzipSync, brotliCompressSync } from 'node:zlib';
-import { first } from './first.mjs';
+import { firstPlot, firstRunSource } from './first.mjs';
 const out = resolve(process.argv[2]);
 const browser = await chromium.launch({
   executablePath: process.env.CHROME,
@@ -13,6 +13,8 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage();
   await page.goto('http://127.0.0.1:' + (process.env.PORT || 18320) + '/#guide');
+  for (const light of [false, true]) {
+  const source = firstRunSource(firstPlot(light), page.url());
   const result = await page.evaluate(async (source) => {
     const { acquireWebGPU } = await import('./engine/drp2/context.js');
     const { Drp2WebGpuRuntime } = await import('./engine/drp2/webgpu.js');
@@ -83,17 +85,18 @@ try {
     engine.destroy();
     device.destroy();
     return { frames, payload, poster };
-  }, first);
+  }, source);
   const raw = Buffer.from(result.payload, 'base64');
   const data = gzipSync(raw);
-  writeFileSync(out + '/first.bin.br', brotliCompressSync(raw));
-  writeFileSync(out + '/first.bin.gz', data);
+  writeFileSync(out + (light ? '/first-light' : '/first') + '.bin.br', brotliCompressSync(raw));
+  writeFileSync(out + (light ? '/first-light' : '/first') + '.bin.gz', data);
   writeFileSync(
-    out + '/first.json',
-    JSON.stringify({ source: first, brotli: true, frames: result.frames }),
+    out + (light ? '/first-light' : '/first') + '.json',
+    JSON.stringify({ source: firstPlot(light), brotli: true, frames: result.frames }),
   );
-  writeFileSync(out + '/first.webp', Buffer.from(result.poster, 'base64'));
+  writeFileSync(out + (light ? '/first-light' : '/first') + '.webp', Buffer.from(result.poster, 'base64'));
   console.log('Prepared', result.frames.length, 'frames in', data.length, 'bytes');
+  }
 } finally {
   await browser.close();
 }

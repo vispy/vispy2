@@ -26,7 +26,7 @@ import {
 import { card, category, heart } from './gallery.js';
 import { createEditor, pythonCode } from './editor.js';
 
-import { firstPlot } from './first.mjs';
+import { firstPlot, firstRunSource } from './first.mjs';
 const signal = `import numpy as np
 import matplotlib.pyplot as plt
 
@@ -344,7 +344,7 @@ async function execute(original = false, index) {
     const { start } = await import('./engine/runtime.js');
     if (current !== s || ticket !== s.ticket) return;
     engine ??= start(handlers);
-    await engine.run(s.runningSource, {
+    await engine.run(firstRunSource(s.runningSource), {
       mode: s.mode,
       // Only bundled native scenes have been checked without Matplotlib.
       nativeOnly: s.mode === 'vispy2' && !!s.row?.collection && s.runningSource === s.source,

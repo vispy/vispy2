@@ -1,8 +1,8 @@
-"""Streamlines of a Swirling Vortex Ring
+"""Curves around a vortex ring
 
-A smoke ring carries fluid around its core while swirl drives it along the ring. Combining both
-motions winds every streamline around a torus. Tube color follows the angle around the core.
-The gold arrows sketch the jet through the opening, which is fastest near the axis.
+Trace a family of curves that wind around a torus. Color tracks the angle around
+the core. The gold arrows illustrate a jet through the center. The curves and
+arrows are drawn independently from simple formulas.
 """
 
 import numpy as np

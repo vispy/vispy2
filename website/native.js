@@ -45,7 +45,7 @@ export const nativeCard = (
   .join(' · ')}</span></div></a>${heart(r)}</article>`;
 export function nativeGallery(main, items, q) {
   main.innerHTML = `<section class="wrap library native"><div class="librarytop"><div><div class="eyebrow">VisPy2 · Native API</div><h1>Native gallery</h1>
- <p>From a million stars to a single line. Explore 2D and 3D scenes built directly with NumPy and VisPy2.</p></div>
+ <p>From a million points to a single line. Explore 2D and 3D scenes built directly with NumPy and VisPy2.</p></div>
  <a class="text-btn" href="#gallery">Matplotlib gallery ${icon('ArrowRight')}</a></div>
  <div class="native-tools"><div class="states">${['All', 'Showcase', 'Learn', '2D', '3D', 'Saved'].map((label) => `<button data-filter="${label}">${label}</button>`).join('')}</div>
  <label class="search">${icon('Search')}<input type="search" id="query" aria-label="Search native gallery" value="${html(q.get('q') || '')}" placeholder="Search examples or methods…"><kbd>/</kbd></label></div>

@@ -68,12 +68,12 @@ export const recipes = {
   particles: ['Dense point clouds', 'show_star_cluster', 'show_spiral_galaxy',
     'Choose a representation by asking what matters at the current scale. A few nearby objects can justify shaded spheres. A distant population may need only a pixel per sample.',
     'The star cluster combines several kinds of geometry. Compare a dense central region with the outskirts. Projected density rises when you zoom out, although the number of simulated stars stays constant.',
-    'Temporarily hide the orbit lines. Check whether the point cloud still conveys the structure. When you need counts rather than brightness, bin the samples in a grid and display a calibrated density scale.',
+    'Temporarily hide the rosettes. Check whether the point cloud still conveys the structure. When you need counts rather than brightness, bin the samples in a grid and display a calibrated density scale.',
     'Small bright groups in spiral arms show a different distribution from the diffuse disk. This is a synthetic illustration. Its colors and intensities should not be read as calibrated astronomical measurements.'],
   flow: ['3D flow and ribbons', 'show_vortex_ring', 'show_nucleosome',
     'Curves can represent a sampled field or a physical structure. Decide which properties of the line have a scientific meaning before choosing the thickness and color.',
-    'The ring combines motion around a core with motion along it. Projecting the result onto a plane can make distinct paths appear to intersect. Orbit the scene and compare two viewpoints before interpreting a crossing.',
-    'Inspect how the mesh follows the streamlines. Reduce the number of paths while keeping the samples per path fixed. This changes visual density without changing how accurately each curve is traced.',
+    'The curves wrap around a torus at different angles. Projecting the result onto a plane can make distinct paths appear to intersect. Orbit the scene and compare two viewpoints before interpreting a crossing.',
+    'Inspect how the mesh follows the curves. Reduce the number of paths while keeping the samples per path fixed. This changes visual density without changing how accurately each curve is traced.',
     'The DNA illustration follows a different constraint. The two strands must stay in register around the spool. Use a frame attached to the curve to place paired features consistently along it.'],
 };
 

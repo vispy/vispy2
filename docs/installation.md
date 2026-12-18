@@ -64,8 +64,16 @@ figures can explicitly select
 
 ## Datoviz installation
 
-Use the matching Datoviz 0.4 development wheel for your platform. Place it in
-the clean wheels directory above. The native window uses Vulkan. To run existing
+Place the matching Datoviz 0.4 RC4 candidate wheel for your platform in the
+clean wheels directory above. Check that the filename includes your platform.
+A wheel ending in `py3-none-any.whl` lacks the native Datoviz library.
+
+If you build Datoviz yourself, first compile the native library and follow the
+[release wheel instructions](https://github.com/datoviz/datoviz/blob/main/docs/contributors/release-wheels.md).
+Pass `-Cdatoviz.release-wheel=true` to `uv build --wheel` and set
+`-Cdatoviz.native-build-dir=/absolute/path/to/build` to your CMake build directory.
+
+The native window uses Vulkan. To run existing
 pyplot code through the VisPy2 backend, install Matplotlib **3.11.2** alongside
 the native adapter. This version pin applies to the pyplot bridge. Pure VisPy2
 scripts with the Datoviz adapter can omit Matplotlib.

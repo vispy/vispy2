@@ -1,8 +1,8 @@
-"""Folded Strata Beneath an Eroded Terrain
+"""Folded strata beneath a synthetic landscape
 
-A geological block model is one scalar field seen twice. Each rock layer is a level set of
-height minus fold, so the same coloring function paints the eroded surface and the cut walls.
-Layers therefore meet exactly at the edges. Light is baked into smooth vertex colors.
+Cut through the hills to see how the rock layers line up. The same formula
+colors the surface and the exposed walls, so every layer meets at the edge.
+Vertex colors also carry the shading.
 """
 
 import numpy as np

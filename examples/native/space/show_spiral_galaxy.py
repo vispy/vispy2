@@ -1,7 +1,8 @@
-"""A million-star spiral galaxy
+"""A spiral galaxy in a million points
 
-Explore a million synthetic stars and dust particles. Additive blending reveals the densest regions.
-The density-wave model is adapted from Nicolas P. Rougier’s Glumpy example.
+Explore a synthetic galaxy with 400,000 stars, 80,000 dust particles and 520,000 points
+in bright clusters. Additive blending makes dense regions glow. The density-wave model
+is adapted from Nicolas P. Rougier’s Glumpy example.
 """
 
 # Copyright (c) 2014 Nicolas P. Rougier.

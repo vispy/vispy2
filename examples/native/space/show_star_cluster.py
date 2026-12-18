@@ -1,8 +1,8 @@
-"""Orbits Through a Globular Star Cluster
+"""Inside a globular star cluster
 
-Stars in a Plummer model crowd toward a dense core, with radii drawn by inverting the enclosed
-mass. Color suggests temperature, from coral giants to blue-white stars. The stylized rosettes
-show how orbits in an extended cluster precess instead of closing like planetary ellipses.
+Sample a Plummer density profile to see how stars crowd toward the center.
+The colors suggest stellar temperatures. The rosettes illustrate orbital
+precession without computing individual trajectories.
 """
 
 import numpy as np

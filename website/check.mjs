@@ -72,7 +72,7 @@ try {
     await page.waitForSelector('.framecards article');
     assert.equal(await page.locator('.framecards article').count(), 2);
     assert.deepEqual(await page.locator('.framecards h3').allTextContents(), [
-      'Pan and zoom',
+      'Retained zoom',
       'Data update',
     ]);
     await go('performance');

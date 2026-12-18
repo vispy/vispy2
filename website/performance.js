@@ -17,7 +17,7 @@ const series = ['Matplotlib · QtAgg', 'VisPy2 · Python limits', 'VisPy2 · Nav
 function frameCards(fps, compact) {
   if (!fps) return '';
   const spec = [
-    ['navigation', 'Pan and zoom', '1,000,000 points · Retained zoom test'],
+    ['navigation', 'Retained zoom', '1,000,000 fixed points'],
     ['positions', 'Data update', '100,000 colored points'],
   ];
   if (!compact) spec.splice(2, 0, ['million', 'Data update', '1,000,000 points']);
@@ -32,7 +32,7 @@ function frameCards(fps, compact) {
  ]
    .map(
      ([id, name]) =>
-       `<div class="rate"><span>${name}</span><b>${rate(r[id].median)} <small>FPS</small></b></div><progress aria-label="${name} frames per second" max="${Math.max(r.native.median, r.qtagg.median)}" value="${r[id].median}"></progress>${compact ? '' : `<small>Range ${rate(r[id].low)}–${rate(r[id].high)} FPS</small>`}`,
+       `<div class="rate"><span>${name}${key === 'navigation' ? (id === 'native' ? ' · GPU camera' : ' · axis limits') : ''}</span><b>${rate(r[id].median)} <small>FPS</small></b></div><progress aria-label="${name} frames per second" max="${Math.max(r.native.median, r.qtagg.median)}" value="${r[id].median}"></progress>${compact ? '' : `<small>Range ${rate(r[id].low)}–${rate(r[id].high)} FPS</small>`}`,
    )
    .join('')}</article>`;
     })
@@ -54,7 +54,7 @@ function diagnostics({ authored, offscreen, fps }) {
   We checked the limits over five runs of 60 frames after six warmups. Browser GPU tests overlapped part of this run. Image pairs still need review.</p>
   <h2>Offscreen rendering</h2>
   <p>One million points at 900 × 600, without the window or timed pixel readback. Each frame waits for completion.
-  These are separate workloads. The points-only controls omit figure work.</p>
+  These are separate workloads. The points-only controls omit figure work. Output can differ. These timings cannot isolate the cost of presentation.</p>
   <div class="bench-chart">${rows.map(([name, row]) =>
     `<div class="result-bar"><div>${name}<strong>${fmt(row.fps.median)} FPS</strong></div>
     <small>Range ${fmt(row.fps.low)}–${fmt(row.fps.high)}</small></div>`).join('')}</div>
@@ -87,9 +87,10 @@ export async function performancePage(target, compact = false) {
   const host = html(summary.host_label.replace(/^,/, environment.cpu + ','));
   const detail = `${compact ? '<h2>Desktop performance</h2>' : '<h1>Performance</h1>'}
   ${draft ? '<small>Local draft</small>' : ''}
-  <p>Zoom keeps the points on the GPU. Data updates move every point from Python. These are early results. We regularly profile rendering, optimize the slowest steps and rerun the benchmarks.</p>
+  <p>During zoom, VisPy2 reuses the scene on the GPU. For data updates, both libraries move every point from Python. These are early results. We regularly profile rendering, optimize the slowest steps and rerun the benchmarks.</p>
   ${frameCards(data.fps, compact)}
   <div class="runmeta"><small>${host} · ${summary.pixels.join(' × ')} px · Median window FPS${run ? ' · ' + html(data.date) : ''}</small>
+  <small>We count changes in a sampled window patch on a virtual display. Mouse input and monitor refresh are excluded.</small>
   ${compact ? `<a class="text-btn" href="#performance">All results and methods ${icon('ArrowRight')}</a>` : ''}</div>`;
   if (compact) {
     target.innerHTML = data.fps ? `<section class="frame-summary">${detail}</section>` : '';
@@ -108,7 +109,7 @@ export async function performancePage(target, compact = false) {
  ${run ? diagnostics(data) : ''}
  <h2>${run ? 'Earlier build · ' : ''}Redraw FPS, startup and memory</h2>
  ${run ? `<p>This separate matrix uses Datoviz ${html(environment.versions.datoviz)}. It predates the RC4 wheel results above.</p>` : ''}
- <p>Compare how many frames each renderer completes per second as the view changes. These tests check axis limits instead of sampling window pixels, so the FPS differs from the window measurements above.</p></div>
+ <p>Compare how many frames each renderer completes per second as the view changes. This suite checks axis limits instead of sampling window pixels.${run ? " The build and environment also differ, so the numbers cannot isolate the effect of any one change." : ""}</p></div>
  <div class="bench-chart">
  <div class="bench-tools"><select aria-label="Workload" id="workload">${groups.map((w) => `<option value="${w}">${workloads[w]}</option>`).join('')}</select>
  <select aria-label="Data size" id="size"></select>

@@ -70,7 +70,12 @@ export function start({ canvas, onStatus, onOutput, onBusy, onFrame = () => {} }
     const camera = update;
     update = null;
     const owner = runtime;
-    if (!camera && (!playing || !canvas.isConnected)) return;
+    if (!camera && !playing) return;
+    if (!camera && !canvas.isConnected) {
+      // The editor can temporarily move the canvas between containers.
+      last = null;
+      return schedule();
+    }
     try {
       if (playing) {
         // Match Datoviz's 100 ms real-time cap after interruption.

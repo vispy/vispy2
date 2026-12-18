@@ -54,7 +54,7 @@ function harness(bytes = [0,0,0,255]) {
   const api = start({canvas,onFrame(){canvas.isConnected=true;},onStatus(){},onBusy(){},
     onOutput(error){assert.fail(String(error));}});
   const flush = () => new Promise(resolve=>setImmediate(resolve));
-  return {api,steps,calls,frames,
+  return {api,steps,calls,frames,canvas,raf,
     async tick(t){const callbacks=[...raf.values()];raf.clear();for(const f of callbacks) f(t);await flush();},
     reply(){return worker.onmessage({data:{frame:{packets:{}, motion:{},kind:'input'}}});},
     wheel(){listeners.wheel({deltaY:-5,clientX:10,clientY:20,preventDefault(){}});},
@@ -109,4 +109,38 @@ test('bad readbacks never produce a PNG and release the frame lock', async()=>{
     await h.tick(16);
     assert.equal(h.steps.length,2);
   }
+});
+
+test('reattachment wakes the animation, with the desktop cap on long frames', async()=>{
+  const h=harness();
+  await h.api.run('a');await h.reply();await h.tick(0);
+  h.canvas.isConnected=false;
+  await h.tick(20);await h.tick(300);
+  assert.equal(h.steps.length,1);
+  h.canvas.isConnected=true;
+  await h.tick(700);
+  assert.equal(h.steps.at(-1),0);
+  for(let i=1;i<=10;i++) await h.tick(700+200*i);
+  assert(Math.abs(h.steps.at(-1)-1)<1e-6);
+  h.canvas.isConnected=false;h.api.play(false);
+  await h.tick(2800);assert.equal(h.raf.size,0);
+  h.api.play(true);await h.tick(2900);h.api.stop();
+  assert.equal(h.raf.size,0);
+});
+
+test('reject retiring readback and guard scene changes during GPU work', async()=>{
+  const h=harness();
+  await h.api.run('a');await h.reply();await h.tick(0);
+  h.wheel();h.wheel();
+  const release=h.hold(), frame=h.reply();await h.tick(16);
+  await h.api.run('b');await h.api.select(2);
+  assert.equal(h.calls.at(-1).kind,'input');
+  release();await frame;
+  const queued=h.reply();await h.tick(32);await queued;
+  const unlock=h.hold(), png=h.api.capture();
+  await h.api.run('c');await h.api.select(1);
+  assert.equal(h.calls.at(-1).kind,'input');
+  h.api.stop();unlock();await assert.rejects(png,/Scene closed/);
+  await h.api.run('d');await h.reply();await h.tick(100);
+  assert.equal(h.steps.at(-1),0);
 });

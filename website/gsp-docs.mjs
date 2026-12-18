@@ -26,7 +26,7 @@ export async function embedGsp(source, dest) {
       });
       for (const [file, code] of scripts) await emit(file, code);
       await emit(path, page);
-    } else if (/^(?:(?:assets|stylesheets)\/[\w./-]+\.(?:png|css|js|svg|woff2)|assets\/fonts\/[A-Z-]+-LICENSE\.txt|assets\/gsp-whitepaper\.pdf|search\/search_index\.json)$/.test(path)) {
+    } else if (path === 'sitemap.xml' || /^(?:(?:assets|stylesheets)\/[\w./-]+\.(?:png|css|js|svg|woff2)|assets\/fonts\/[A-Z-]+-LICENSE\.txt|assets\/gsp-whitepaper\.pdf|search\/search_index\.json)$/.test(path)) {
       await emit(path, await readFile(join(source, rel)));
     }
   }

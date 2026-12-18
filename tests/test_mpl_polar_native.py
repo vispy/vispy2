@@ -19,6 +19,7 @@ import pytest
 
 matplotlib = pytest.importorskip("matplotlib")
 pytest.importorskip("gsp_datoviz")
+pytest.importorskip("datoviz")
 
 from gsp.protocol import (  # noqa: E402
     LogicalPixelRect,

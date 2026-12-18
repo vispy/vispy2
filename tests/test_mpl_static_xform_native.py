@@ -20,6 +20,7 @@ import pytest
 
 matplotlib = pytest.importorskip("matplotlib")
 pytest.importorskip("gsp_datoviz")
+pytest.importorskip("datoviz")
 
 import gsp.protocol as protocol  # noqa: E402
 from gsp.protocol import InverseStatus  # noqa: E402

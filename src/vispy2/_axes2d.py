@@ -9,6 +9,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, cast
 
+from gsp.zoom_scale import ZoomScale
+
 import numpy as np
 import numpy.typing as npt
 from gsp.protocol import (
@@ -401,6 +403,19 @@ class Axes:
             self.colorbar_guides.append(guide)
             return guide
 
+    def reset_zoom_scale_home(self) -> None:
+        """Author the current ranges as the diameter rule's new home projection."""
+        spans = (
+            abs(self.view.x_range[1] - self.view.x_range[0]),
+            abs(self.view.y_range[1] - self.view.y_range[0]),
+        )
+        self.visuals[:] = [
+            replace(visual, zoom_scale=replace(visual.zoom_scale, home_spans=spans))
+            if isinstance(visual, (PointVisual, MarkerVisual)) and visual.zoom_scale.zoom_scale
+            else visual
+            for visual in self.visuals
+        ]
+
     def scatter(
         self,
         x: npt.ArrayLike,
@@ -415,6 +430,9 @@ class Axes:
         s: npt.ArrayLike | float = 36.0,
         size: npt.ArrayLike | float | None = None,
         transform: npt.ArrayLike | VisualTransformBinding | None = None,
+        zoom_scale: float = 0.0,
+        min_scale: float = 0.5,
+        max_scale: float = 4.0,
         id: str | None = None,
     ) -> PointVisual:
         """Create a protocol point visual from x/y or an ``(N, 2|3)`` array."""
@@ -438,6 +456,15 @@ class Axes:
             )
             sizes = _sizes(size if size is not None else s, positions.shape[0])
             visual = PointVisual(
+                zoom_scale=ZoomScale(
+                    zoom_scale,
+                    min_scale,
+                    max_scale,
+                    (
+                        abs(self.view.x_range[1] - self.view.x_range[0]),
+                        abs(self.view.y_range[1] - self.view.y_range[0]),
+                    ),
+                ),
                 id=id or _visual_id("points"),
                 positions=positions,
                 colors=colors,
@@ -662,6 +689,9 @@ class Axes:
         stroke_color: npt.ArrayLike | None = None,
         stroke_width: float = 0.0,
         transform: npt.ArrayLike | VisualTransformBinding | None = None,
+        zoom_scale: float = 0.0,
+        min_scale: float = 0.5,
+        max_scale: float = 4.0,
         id: str | None = None,
     ) -> MarkerVisual:
         """Create a protocol marker visual from x/y or an ``(N, 2|3)`` array."""
@@ -685,6 +715,15 @@ class Axes:
             )
             sizes = _sizes(size if size is not None else s, positions.shape[0])
             visual = MarkerVisual(
+                zoom_scale=ZoomScale(
+                    zoom_scale,
+                    min_scale,
+                    max_scale,
+                    (
+                        abs(self.view.x_range[1] - self.view.x_range[0]),
+                        abs(self.view.y_range[1] - self.view.y_range[0]),
+                    ),
+                ),
                 id=id or _visual_id("markers"),
                 positions=positions,
                 shape=_marker_shapes(shape, positions.shape[0]),

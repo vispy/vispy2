@@ -48,7 +48,7 @@ x, y = r * np.cos(t), r * np.sin(t)
 plt.scatter(x, y, c=t, s=4, cmap="plasma", linewidths=0)
 plt.show()
 `)}
-  <p>You need a <a href="#guide/installation">local installation</a> for this step. The packages are not on PyPI yet.</p>
+  <p>You need a <a href="#guide/installation">local installation</a> for this step. The alpha packages are available on PyPI.</p>
   <h2>Choose your path</h2>
   <nav class="guide-paths" aria-label="Choose your path">
     <a href="#guide/matplotlib">${icon('ChartNoAxesCombined')}<strong>Use a Matplotlib script</strong><span>Keep your pyplot code and see which plots VisPy2 can draw on the GPU.</span>${icon('ArrowRight', 18)}</a>
@@ -89,10 +89,10 @@ plt.show()
     'Installation',
     `<p>To try VisPy2 now, <a href="#playground?example=first">open the playground</a>. All you need is a browser with WebGPU.</p>
   <h2>Install on desktop</h2>
-  <p>VisPy2 isn’t on PyPI yet. If you have the project’s test wheels, put the five matching files in a folder named <code>wheels</code>. From its parent directory, run this command in a fresh Python 3.13 environment. Interactive windows need a Vulkan driver.</p>
-  <pre class="install-command">python -m pip install --find-links wheels "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4.dev0"</pre>
-  <details class="browser-path"><summary>Which wheels do I need? ${icon('ChevronDown')}</summary>
-  <p>Use VisPy2, gsp-core, gsp-datoviz, gsp-matplotlib and the Datoviz wheel for your platform. The command above targets the current RC4 development build. RC3 lacks features these examples use.</p>
+  <p>VisPy2 2.0.0a1, GSP 1.0.0a1 and Datoviz 0.4.0rc4 were published on PyPI on 19 December 2026. Run this command in a fresh Python 3.13 or newer environment. Interactive windows need a Vulkan driver.</p>
+  <pre class="install-command">python -m pip install "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4"</pre>
+  <details class="browser-path"><summary>Which packages do I need? ${icon('ChevronDown')}</summary>
+  <p>The extras install the matching GSP adapters. Pip selects a Datoviz wheel for your platform. The command above pins the published RC4 runtime; RC3 lacks features these examples use.</p>
   <p>Building from source? Follow the <a href="${docs}installation.md">developer installation guide</a>.</p></details>
   <h2>Check the result</h2>
   ${py(`
@@ -522,7 +522,7 @@ with gsp.open_session("matplotlib", require={"output.file"}) as session:
     'Troubleshooting',
     `<p>Start with the error message. VisPy2 names unsupported features and missing packages.</p>
   <h2>The backend must be selected first</h2><p>Move <code>vispy2.enable_matplotlib()</code> above every pyplot import, including imports made by other libraries. In IPython, restart the session if pyplot is already loaded.</p>
-  <h2>The Datoviz backend is unavailable</h2><p>Run the probe from <a href="#guide/installation">Installation</a> and read its diagnostics. Check your Vulkan driver, and install all local wheels together so their versions match. Remove old <code>PYTHONPATH</code> or <code>DATOVIZ_LIBRARY</code> settings that could select another build.</p>
+  <h2>The Datoviz backend is unavailable</h2><p>Run the probe from <a href="#guide/installation">Installation</a> and read its diagnostics. Check your Vulkan driver, and install the pinned packages from the installation command. Remove old <code>PYTHONPATH</code> or <code>DATOVIZ_LIBRARY</code> settings that could select another build.</p>
   <h2>My VisPy2 data is out of view</h2><p>Call <code>ax.fit_data()</code> after adding 2D data, or <code>ax.fit_camera()</code> in 3D. Limits do not follow data added later.</p>
   <h2>My Matplotlib figure is refused</h2><p>The error identifies the artist or setting. Look for a related <a href="#gallery">gallery figure</a> that works, and remove one feature at a time. Choose an ordinary Matplotlib backend if you need that feature unchanged.</p>
   <h2>An update is refused</h2><p>In a script, keep the same number of points, artists and axes. Close and create the figure again to change its structure. The <a href="#guide/interaction">IPython hook</a> accepts more edits for 2D figures.</p>

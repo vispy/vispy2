@@ -107,7 +107,7 @@ baseline commits. The four project wheel hashes identify the artifacts actually 
 Datoviz runtime wheel is used, both its binding and native library must load from the isolated wheel
 site, with source bootstrap disabled.
 
-The ordinary runtime-wheel gate accepts only `>=0.4.0rc3,<0.5`. Local Datoviz 0.4 `rc1`/`rc2`
+The ordinary runtime-wheel gate accepts only `>=0.4.0rc4,<0.5`. Local Datoviz 0.4 `rc1`/`rc2`
 candidate wheels require both `--pre-rc3-runtime` and a full
 `--datoviz-runtime-source-revision <sha>`; that revision is recorded as caller-declared and is not
 verified against the wheel contents. `--datoviz-source-revision <sha>` optionally checks the Git

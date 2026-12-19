@@ -4,7 +4,8 @@
 
 These programs use NumPy and VisPy2 directly. Each builds a figure named
 `plot`. The last line opens a desktop window with the Datoviz renderer.
-See [installation](../../docs/installation.md) for the matching packages.
+Install the published alpha with `python -m pip install "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4"`.
+See [installation](../../docs/installation.md) for requirements and smaller environments.
 Run from the VisPy2 checkout with a GPU and a working Vulkan driver.
 
 ```sh

@@ -1,9 +1,11 @@
 # Changelog
 
-This file records user-visible VisPy2 changes. The project is not yet published; the versions below
-describe experimental candidates rather than package-index releases.
+This file records user-visible VisPy2 changes. Versions marked unpublished below
+record historical development candidates.
 
-## Unreleased
+## 2.0.0a1 — 2026-12-19
+
+- Published the first public alpha on PyPI with GSP `1.0.0a1` and Datoviz `0.4.0rc4`.
 
 - Compatible Datoviz runtimes enable 3D orbit, pan, zoom and reset by default.
   Desktop windows, browser examples and notebook widgets use the same capability checks.

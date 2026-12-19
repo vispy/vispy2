@@ -2,9 +2,14 @@
 
 The [local review dashboard](review-dashboard.md) is ready for maintainer review, with twenty visual cases, three reading decisions, screenshots, scripted videos, source and desktop launch controls. Its additional unattended checks passed source-distribution installation, native teardown regressions and browser feedback/launch behavior. The newest qualification record retains the exact scope and hashes; it does not close the manual gates below.
 
-VisPy2 2.0.0a1 and GSP 1.0.0a1 target Datoviz 0.4.0rc4. The stable releases follow external feedback and separate qualification. The [approved feature scope](first-release.md) sets the limit for downstream preparation. Datoviz RC3 is published on PyPI and remains an integration target; final source and artifacts still need acceptance.
+VisPy2 `2.0.0a1`, GSP `1.0.0a1` and Datoviz `0.4.0rc4` were published on PyPI
+on 19 December 2026. See [installation](installation.md) for pinned index-only installs.
+Stable releases require external feedback and separate qualification. The
+[approved feature scope](first-release.md) records the first-alpha boundary.
 
-The shared checklist and exact RC3 wheel identity are in GSP's `docs/release-readiness.md`. Requested engine changes are recorded in GSP's `docs/datoviz-rc4-requests.md` for RC4 review. No Datoviz source changes are part of this preparation.
+The sections below preserve earlier candidate checks and outstanding gates as recorded
+during release preparation. They are historical evidence, not the current publication status.
+The [qualification history](../QUALIFICATION.md) records exact tested artifacts.
 
 ## Current candidate checks
 
@@ -78,13 +83,13 @@ The December 6 published-wheel gate passed 316 VisPy2 and 906 GSP installed-whee
 - `examples/check_live_input.py` exercises raw native gestures, horizontal and vertical mixed panels, hosted resize and callback teardown. This exercises the default settings with simulated events. Also run the desktop window check above.
 - Ordinary CI validates source, types, docs and installed wheels. Candidate CI accepts a full engine source SHA or an HTTPS runtime-wheel URL plus its required SHA256. Source-build evidence remains distinct from runtime-wheel evidence.
 
-## Gates before publication
+## Historical gates before publication
 
 Complete the manual paired-window review, supported-platform artifact checks and Datoviz's existing mandatory final profile. Verify live 3D controls without feature overrides. Published Datoviz RC3 has no retained title API. The approved RC4 title slice and optional GSP adaptation now have local implementation; exact-candidate evidence and maintainer acceptance govern release promotion.
 
 Rebuild and qualify the exact RC4 and alpha package versions. The published RC3 runtime resolves from
-PyPI with local downstream wheels; that is separate from finished RC4 qualification. GSP and
-VisPy2 remain unpublished, so fully index-only installation awaits coordinated publication.
+PyPI with local downstream wheels; that is separate from finished RC4 qualification. At the time of this preparation, GSP and
+VisPy2 were unpublished and index-only installation awaited coordinated publication.
 Local Linux checks do not establish macOS/Windows, monitor transitions or final acceptance.
 
 Before rebuilding, synchronize GSP sibling versions, VisPy2's core dependency and extras, the

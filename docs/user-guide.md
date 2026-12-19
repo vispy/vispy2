@@ -6,9 +6,9 @@ output, and queries.
 
 ## Onboarding
 
-Install the `vispy2` wheel with `gsp-core` and at least one adapter wheel. During the unpublished
-bootstrap, Datoviz also needs the compatible checkout selected by `GSP_DATOVIZ_SOURCE`. Confirm
-the environment before plotting:
+Install `vispy2[datoviz,matplotlib]==2.0.0a1` and `datoviz==0.4.0rc4` from PyPI
+(see [installation](installation.md) for smaller environments and source development).
+Confirm the environment before plotting:
 
 ```python
 import gsp

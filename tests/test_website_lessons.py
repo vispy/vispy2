@@ -63,8 +63,12 @@ def test_readme_examples_and_links(repository: str, tmp_path: Path) -> None:
     if not readme.exists():
         pytest.skip("sibling GSP checkout is unavailable")
     text = readme.read_text(encoding="utf-8")
-    for target in re.findall(r"\]\(([^)#:]+)(?:#[^)]*)?\)", text):
-        assert (readme.parent / target).exists(), target
+    for target in re.findall(r"\]\(([^)]+)\)", text):
+        if "://" in target or target.startswith("mailto:"):
+            continue
+        target = target.split("#", 1)[0]
+        if target:
+            assert (readme.parent / target).exists(), target
     blocks = re.findall(r"```python\n(.*?)```", text, re.DOTALL)
     source = "".join(block for block in blocks if "enable_matplotlib" not in block)
     source = re.sub(r'^.*"datoviz".*\n', "", source, flags=re.M)

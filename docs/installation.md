@@ -1,10 +1,25 @@
 # Installation
 
-VisPy2 declares Python 3.13 or newer; current qualification uses Python 3.13. It is an
-unpublished `2.0.0a1` preview that pins `gsp-core==1.0.0a1` and, through its extras,
-`gsp-matplotlib==1.0.0a1` or `gsp-datoviz==1.0.0a1`. Until ordinary
-package publication, install freshly built local wheels for VisPy2, `gsp-core`, and any selected
-adapter together. Do not mix source-tree imports with an environment intended to qualify wheels.
+VisPy2 `2.0.0a1` was published on PyPI on 19 December 2026 with GSP `1.0.0a1`
+and Datoviz `0.4.0rc4`. Python 3.13 or newer is required. The base package pins
+`gsp-core==1.0.0a1`; extras select the matching adapters.
+
+## Install from PyPI
+
+In a fresh Python environment, install both renderers:
+
+```console
+python -m pip install "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4"
+```
+
+For scene construction alone, install `vispy2==2.0.0a1`. For PNG, SVG and PDF export
+without a GPU, install `vispy2[matplotlib]==2.0.0a1`. Native windows and native PNG
+export need a Vulkan driver and a Datoviz wheel for your platform. The pyplot bridge
+uses Matplotlib **3.11.2**. The notebook widget additionally needs
+`vispy2[notebook]==2.0.0a1` in the kernel environment.
+
+The local-wheel instructions below are for source development and exact-artifact
+qualification. Do not mix source-tree imports with an environment intended to qualify wheels.
 
 ## Build the local wheels
 
@@ -23,7 +38,7 @@ python -m build --wheel --outdir ../wheels .
 
 Use a clean output directory when exact artifact identity matters. The checked-in qualification
 harness accepts explicit wheel paths and verifies hashes rather than selecting an arbitrary wheel
-from a directory. Build `gsp-datoviz` as well for the Datoviz combination below. The coordinated release targets both rendering combinations. The wheel names here reflect current development versions.
+from a directory. Build `gsp-datoviz` as well for the Datoviz combination below. Both rendering combinations are supported. The wheel names here match the published alpha versions.
 
 ## Producer-only installation
 
@@ -64,7 +79,7 @@ figures can explicitly select
 
 ## Datoviz installation
 
-Place the matching Datoviz 0.4 RC4 candidate wheel for your platform in the
+Place the matching Datoviz 0.4.0rc4 wheel for your platform in the
 clean wheels directory above. Check that the filename includes your platform.
 A wheel ending in `py3-none-any.whl` lacks the native Datoviz library.
 
@@ -92,8 +107,8 @@ GSP_DATOVIZ_SOURCE=none \
 ```
 
 Use `fig.savefig("scene.png", backend="datoviz")` for native PNG export.
-RC3 satisfies the declared dependency range but lacks some capabilities used
-here, including native Lambert shading and retained panel titles. Record the
+Use RC4 for the alpha; older RC3 installations lack capabilities used here, including
+native Lambert shading and retained panel titles. Record the
 exact runtime wheel hash for qualification. Disable source bootstrap with
 `GSP_DATOVIZ_SOURCE=none` and remove `PYTHONPATH`, `DATOVIZ_LIBRARY` and
 `DVZ_WHEEL_RUNTIME_DIRS` to avoid loading a different build.

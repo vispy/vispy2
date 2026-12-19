@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
+from itertools import count
 from pathlib import Path
 from typing import Any, Literal, cast, overload
 
@@ -45,6 +46,9 @@ from gsp.protocol import (
 from ._axes2d import Axes
 from ._axes3d import Axes3D
 from .session import require_session
+
+
+_window_numbers = count(1)
 
 
 @dataclass(slots=True)
@@ -308,6 +312,10 @@ class Figure:
 
     def display(self, session: BackendSession, **kwargs: Any) -> Any:
         """Display through a caller-owned session without retaining backend state."""
+        if "window_title" not in kwargs and callable(
+            getattr(session, "set_initial_window_title", None)
+        ):
+            kwargs["window_title"] = f"VisPy2 — Figure {next(_window_numbers)}"
         return session.display(self.to_scene(), **kwargs)
 
     def query(self, session: BackendSession, request: QueryRequest) -> QueryResult:
@@ -328,6 +336,7 @@ class Figure:
         A default show() in a kernel displays a PNG or, with the notebook extra,
         a navigable widget for supported views. An explicit backend bypasses this.
 
+        Pass window_title="My plot" to name a Datoviz desktop window.
         Pass backend="matplotlib" to use Matplotlib. For non-blocking display,
         supply a session instead of a backend and drive its event loop yourself, or
         enable the terminal IPython hook before showing a hosted session.
@@ -359,7 +368,7 @@ class Figure:
         with require_session(selected, extra=selected) as owned_session:
             # Datoviz's blocking display renders a bounded number of frames.
             # Drive the event loop once, for the full lifetime of the window.
-            result = owned_session.display(self.to_scene(), block=False, **kwargs)
+            result = self.display(owned_session, block=False, **kwargs)
             owned_session.run()
             return result
 

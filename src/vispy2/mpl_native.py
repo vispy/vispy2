@@ -333,7 +333,7 @@ class FigureCanvasNative(FigureCanvasBase):
                 if not isinstance(session, HostedSession):
                     raise RuntimeError("replacement requires a hosted backend session")
                 _require_static_navigation(compiled)
-                session.show(scene_id=compiled.scene.id)
+                self._show_scene(session, compiled.scene.id)
                 if not session.process_events() or self._close_requested:
                     raise RuntimeError("replacement window closed during startup")
         except BaseException:
@@ -500,6 +500,15 @@ class FigureCanvasNative(FigureCanvasBase):
     def _source_changed(self) -> bool:
         return bool(self._pending_draw or self.figure.stale or self._draw_rejected)
 
+    def _show_scene(self, session: Any, scene_id: str) -> None:
+        set_title = getattr(session, "set_initial_window_title", None)
+        if callable(set_title) and self.manager is not None:
+            title = self.manager.get_window_title()
+            if title == f"Figure {self.manager.num}":
+                title = f"VisPy2 — {title}"
+            set_title(title, scene_id=scene_id)
+        session.show(scene_id=scene_id)
+
     def _show(self) -> None:
         self._require_owner()
         if self._closed:
@@ -510,7 +519,7 @@ class FigureCanvasNative(FigureCanvasBase):
         if not self._shown and not self._closed:
             assert self._compiled is not None
             _require_static_navigation(self._compiled)
-            self._session.show(scene_id=self._compiled.scene.id)
+            self._show_scene(self._session, self._compiled.scene.id)
             self._shown = True
 
     def _pump(self) -> None:

@@ -28,6 +28,10 @@ class Session:
     def render(self, scene):
         self.scene = scene
 
+    def set_initial_window_title(self, title, *, scene_id):
+        assert self.scene.id == scene_id
+        self.title = title
+
     def show(self, **kw):
         self.shows += 1
 
@@ -84,6 +88,17 @@ def author(plt):
     points = axes.scatter([0, 1, 2], [1, 0, 1], edgecolors="none")
     axes.set(xlim=(-1, 3), ylim=(-1, 2), title="Points")
     return fig, axes, points
+
+
+def test_initial_titles_follow_pyplot_manager(native):
+    fig, _, _ = author(native.plt)
+    fig.show()
+    assert native.sessions[-1].title == f"VisPy2 — Figure {fig.number}"
+    other, _, _ = author(native.plt)
+    other.canvas.draw()
+    other.canvas.manager.set_window_title("Δ firing rate")
+    other.show()
+    assert native.sessions[-1].title == "Δ firing rate"
 
 
 def test_selection_helper_lazy_import_and_guard():

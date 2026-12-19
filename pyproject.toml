@@ -34,6 +34,7 @@ requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.sdist]
+exclude = ["/website/node_modules", "/website/dist"]
 core-metadata-version = "2.4"
 
 [tool.hatch.build.targets.wheel]

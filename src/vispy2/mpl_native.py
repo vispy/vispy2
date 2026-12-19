@@ -501,12 +501,12 @@ class FigureCanvasNative(FigureCanvasBase):
         return bool(self._pending_draw or self.figure.stale or self._draw_rejected)
 
     def _show_scene(self, session: Any, scene_id: str) -> None:
-        set_title = getattr(session, "set_initial_window_title", None)
+        set_title = getattr(type(session), "set_initial_window_title", None)
         if callable(set_title) and self.manager is not None:
             title = self.manager.get_window_title()
             if title == f"Figure {self.manager.num}":
                 title = f"VisPy2 — {title}"
-            set_title(title, scene_id=scene_id)
+            session.set_initial_window_title(title, scene_id=scene_id)
         session.show(scene_id=scene_id)
 
     def _show(self) -> None:

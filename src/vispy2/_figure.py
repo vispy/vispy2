@@ -313,7 +313,7 @@ class Figure:
     def display(self, session: BackendSession, **kwargs: Any) -> Any:
         """Display through a caller-owned session without retaining backend state."""
         if "window_title" not in kwargs and callable(
-            getattr(session, "set_initial_window_title", None)
+            getattr(type(session), "set_initial_window_title", None)
         ):
             kwargs["window_title"] = f"VisPy2 — Figure {next(_window_numbers)}"
         return session.display(self.to_scene(), **kwargs)

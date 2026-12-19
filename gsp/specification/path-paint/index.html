@@ -1,0 +1,2686 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+
+        <meta name="description" content="Backend-independent graphics session protocol for scientific visualization">
+
+
+
+
+        <link rel="prev" href="../text-markup/">
+
+
+        <link rel="next" href="../surface-quads/">
+
+
+
+
+
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+
+
+
+        <title>Rectangle paints - GSP</title>
+
+
+
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+
+
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+
+
+
+
+
+
+
+
+
+
+
+
+      <link rel="stylesheet" href="../../stylesheets/gsp.css">
+
+    <script src="../../assets/bootstrap-fe7866f29e74289c6fc1.js"></script>
+
+
+
+
+
+
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/manrope.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/inter.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/jetbrains-mono.woff2">
+
+
+  </head>
+
+
+
+
+
+
+
+
+
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+
+
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+
+
+        <a href="#rectangle-paths-with-one-paint-per-rectangle" class="md-skip">
+          Skip to content
+        </a>
+
+    </div>
+    <div data-md-component="announce">
+
+    </div>
+
+
+
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="GSP" class="md-header__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            GSP
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+
+              Rectangle paints
+
+          </span>
+        </div>
+      </div>
+    </div>
+
+
+        <form class="md-header__option" data-md-component="palette">
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+</form>
+
+
+
+      <script src="../../assets/bootstrap-0eb10c249dbdb0beef22.js"></script>
+
+
+
+
+
+        <label class="md-header__button md-icon" for="__search">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+      <div class="md-header__source">
+        <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+      </div>
+
+  </nav>
+
+</header>
+
+    <div class="md-container" data-md-component="container">
+
+
+
+
+
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+
+
+
+
+
+  Overview
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item">
+        <a href="../../architecture/" class="md-tabs__link">
+
+
+
+
+
+  Guides
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../../examples/" class="md-tabs__link">
+
+
+
+
+
+  Examples
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+
+
+
+
+
+  Specification
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="https://github.com/vispy/gsp" class="md-tabs__link">
+
+
+
+
+
+  GitHub
+
+      </a>
+    </li>
+
+
+
+    </ul>
+  </div>
+</nav>
+
+
+
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+
+
+
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+
+
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="GSP" class="md-nav__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    GSP
+  </label>
+
+    <div class="md-nav__source">
+      <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+    </div>
+
+  <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Overview
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+
+
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Guides
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Guides
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Architecture
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+
+
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Getting started
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Getting started
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../user-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    User guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../concepts/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Concepts
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../protocol-and-backends/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Choosing a backend
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+
+
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rendering
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Rendering
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../retained-2d-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Updating 2D scenes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../path-rendering/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing paths
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+
+
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Implementation
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Implementation
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../developer-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Developer guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../frame-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Frame updates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../reference/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Reference by role
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../examples/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Examples
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+
+
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Specification
+
+
+
+  </span>
+
+
+
+            </a>
+
+
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+
+          </div>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Specification
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+
+
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Core
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Core
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../protocol/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Protocol lifecycle
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../scene/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Scene model
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../resources/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Resources and data
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../visuals/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Visual semantics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+
+
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinates and layout
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Coordinates and layout
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../views-layout/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Views and transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../xform/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinate transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../mixed-coordinates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Mixed coordinates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes3d/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    3D axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes2/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Twin and secondary axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../polar-guides/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Polar guides
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../calendar/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Calendar axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" checked>
+
+
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Drawing
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../text-markup/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Text and MathText
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active">
+
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+
+
+
+
+
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rectangle paints
+
+
+
+  </span>
+
+
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+
+      <a href="./" class="md-nav__link md-nav__link--active">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rectangle paints
+
+
+
+  </span>
+
+
+
+      </a>
+
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#opting-in-on-pathvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Opting in on PathVisual
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#paint-ownership-geometry-and-style" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Paint ownership, geometry and style
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Paint ownership, geometry and style">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#which-visuals-can-opt-in" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Which visuals can opt in
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#one-operation-per-rectangle" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        One operation per rectangle
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#geometry" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Geometry
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#style" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Style
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#views-and-paint-order" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Views and paint order
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#serializing-one-visual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Serializing one visual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Serializing one visual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#effect-on-existing-scenes-and-fingerprints" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Effect on existing scenes and fingerprints
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#capabilities-and-replacement" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capabilities and replacement
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Capabilities and replacement">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#replacing-a-visual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Replacing a visual
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#rendering-and-native-conversion" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Rendering and native conversion
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#query-payload" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Query payload
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#what-still-blocks-support" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        What still blocks support
+
+    </span>
+  </a>
+
+</li>
+
+    </ul>
+
+</nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../surface-quads/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Atomic surface quads
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+
+
+          <label class="md-nav__link" for="__nav_4_5" id="__nav_4_5_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Interoperability
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Interoperability
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../capabilities/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Capabilities and diagnostics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../queries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Queries and readback
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../transports-extensions/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Transports and extensions
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../backend-profiles/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Backend profiles
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../registries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Normative registries
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="https://github.com/vispy/gsp" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    GitHub
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#opting-in-on-pathvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Opting in on PathVisual
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#paint-ownership-geometry-and-style" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Paint ownership, geometry and style
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Paint ownership, geometry and style">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#which-visuals-can-opt-in" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Which visuals can opt in
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#one-operation-per-rectangle" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        One operation per rectangle
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#geometry" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Geometry
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#style" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Style
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#views-and-paint-order" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Views and paint order
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#serializing-one-visual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Serializing one visual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Serializing one visual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#effect-on-existing-scenes-and-fingerprints" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Effect on existing scenes and fingerprints
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#capabilities-and-replacement" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capabilities and replacement
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Capabilities and replacement">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#replacing-a-visual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Replacing a visual
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#rendering-and-native-conversion" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Rendering and native conversion
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#query-payload" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Query payload
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#what-still-blocks-support" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        What still blocks support
+
+    </span>
+  </a>
+
+</li>
+
+    </ul>
+
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+            <div class="md-content" data-md-component="content">
+
+              <article class="md-content__inner md-typeset">
+
+
+
+<nav class="gsp-trail" aria-label="Section">
+
+  <span>Specification</span>
+
+  <span>Drawing</span>
+
+</nav>
+
+
+
+
+
+
+
+
+
+<p><span id="explicit-one-paint-rectangle-paths"></span></p>
+<h1 id="rectangle-paths-with-one-paint-per-rectangle">Rectangle paths with one paint per rectangle<a class="headerlink" href="#rectangle-paths-with-one-paint-per-rectangle" title="Permanent link">&para;</a></h1>
+<p>Say you draw a bar chart where each bar outline is a closed five-point path. When someone clicks an edge, you want to know which bar they clicked, even if two bars have the same color. <code>GSP-VIS-025</code> lets a <code>PathVisual</code> declare that each rectangle is its own paint with its own source ID. You must declare this ownership yourself. It is never guessed from repeated vertices, style, color or geometry.</p>
+<blockquote>
+<p><strong>Backend support.</strong> GSP can validate the rectangle records. Neither the Matplotlib nor the Datoviz adapter in 1.0.0a1 advertises this rendering feature. See <a href="#qualification-status">the rendering checks</a>.</p>
+</blockquote>
+<p><span id="record-fields"></span></p>
+<h2 id="opting-in-on-pathvisual">Opting in on <code>PathVisual</code><a class="headerlink" href="#opting-in-on-pathvisual" title="Permanent link">&para;</a></h2>
+<p><code>PathVisual</code> keeps every positional argument through <code>coordinate_mapping</code> and adds three keyword-only fields:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">coverage</span><span class="p">:</span> <span class="n">PathCoverage</span> <span class="o">=</span> <span class="n">PathCoverage</span><span class="o">.</span><span class="n">LEGACY</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">paint_operations</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">PathPaintOperation</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">()</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">paint_revision</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PathCoverage</code></td>
+<td>Exact enum members <code>LEGACY="legacy"</code> and <code>SINGLE_PAINT_RECTANGLE="single-paint-rectangle"</code>. Passing a string does not opt in.</td>
+</tr>
+<tr>
+<td><code>PathPaintOperation(first_run, run_count, source_id)</code></td>
+<td>Immutable, slotted record. All fields are plain Python integers; bool is not accepted.</td>
+</tr>
+<tr>
+<td><code>first_run</code></td>
+<td>In <code>[0,65535]</code></td>
+</tr>
+<tr>
+<td><code>run_count</code></td>
+<td>Exactly one</td>
+</tr>
+<tr>
+<td><code>source_id</code></td>
+<td>In <code>[0,2^63-1]</code> and unique within the visual</td>
+</tr>
+</tbody>
+</table>
+<p>Under the default <code>LEGACY</code> coverage, <code>paint_operations</code> must be an empty exact tuple and <code>paint_revision</code> must be the plain integer zero. All existing path behavior stays the same.</p>
+<p><span id="paint-ownership-and-geometry"></span></p>
+<h2 id="paint-ownership-geometry-and-style">Paint ownership, geometry and style<a class="headerlink" href="#paint-ownership-geometry-and-style" title="Permanent link">&para;</a></h2>
+<h3 id="which-visuals-can-opt-in">Which visuals can opt in<a class="headerlink" href="#which-visuals-can-opt-in" title="Permanent link">&para;</a></h3>
+<p>To use <code>SINGLE_PAINT_RECTANGLE</code>, the visual must be an instance of exactly <code>PathVisual</code> and have a plain string visual ID. Subclasses can only use <code>LEGACY</code> coverage. If an opted-in subclass appears, scene ingress and capability scans reject it rather than skipping it.</p>
+<h3 id="one-operation-per-rectangle">One operation per rectangle<a class="headerlink" href="#one-operation-per-rectangle" title="Permanent link">&para;</a></h3>
+<p>An opted-in visual has 1–65,536 operations in an exact tuple. The operation at ordinal i owns the half-open run range <code>[i,i+1)</code>, plus that run's style and its four authored edges. The following are refused: duplicates, gaps, reordering, overlaps, runs with no owner, and any operation spanning more than one run. Two identical strokes with different source IDs are still two independent paints, even when their RGBA matches. Combining several runs into one paint would need a separate future capability.</p>
+<h3 id="geometry">Geometry<a class="headerlink" href="#geometry" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>path_lengths</code> is an exact tuple of N plain integers, every one equal to five.</li>
+<li>Positions are an exact, finite float32/64 NumPy array of shape <code>(5*N,2)</code>. Every fifth point repeats the first point exactly.</li>
+<li>The four distinct corners alternate horizontal and vertical steps, and each step changes exactly one axis. Any winding direction and any starting edge is allowed.</li>
+<li>None of these is accepted: tolerance, implicit closure, an extra vertex, diagonals, skew, crossings, or a zero-area run.</li>
+<li>Degenerate bars that are still visible are kept. A producer may leave out a truly empty paint before building the profile. Core validation never removes an operation on its own, and that includes zero-alpha operations.</li>
+</ul>
+<h3 id="style">Style<a class="headerlink" href="#style" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Color</td>
+<td>Direct, straight (non-premultiplied) uint8 RGBA <code>(N,4)</code></td>
+</tr>
+<tr>
+<td>Width</td>
+<td>A scalar real full logical width, or a float32/64 width array <code>(N,)</code>. Every value must be finite and in <code>(0,4096]</code>. Scalar widths are converted to float.</td>
+</tr>
+<tr>
+<td>Accepted width scalar kinds</td>
+<td>Python <code>int</code> or <code>float</code>, or NumPy signed integer, unsigned integer or float. Booleans are invalid.</td>
+</tr>
+<tr>
+<td>Refused widths</td>
+<td>Boolean, complex, NumPy duration/date scalars and nonnumeric values. Zero-width strokes must be removed before the profile is built.</td>
+</tr>
+<tr>
+<td>Zero alpha</td>
+<td>Keeps its source identity, but draws nothing and cannot be hit</td>
+</tr>
+<tr>
+<td>Cap, join, miter</td>
+<td>BUTT cap, MITER join, real miter limit 4.0 (converted to float)</td>
+</tr>
+<tr>
+<td>Not allowed</td>
+<td>Dashes, scalar color encoding, extra transforms, mixed coordinate mapping</td>
+</tr>
+<tr>
+<td>Coordinates</td>
+<td>DATA required</td>
+</tr>
+</tbody>
+</table>
+<p>Input arrays are validated before they are copied into the existing immutable byte-backed storage.</p>
+<h3 id="views-and-paint-order">Views and paint order<a class="headerlink" href="#views-and-paint-order" title="Permanent link">&para;</a></h3>
+<p>Each attachment needs an exact primary Cartesian <code>View2D</code> with both scales LINEAR, no projection or domain overrides, CHORD interpolation and PLOT clipping. Descending ranges and signed rectangles keep their direction and source order.</p>
+<p>Paint order is z-order first, then attachment order, then operation order. A filled face is a separate visual that is painted before the outline. To interleave faces and outlines, put them in separate attachments at the right positions. A batch must never be moved across a face.</p>
+<p><span id="strict-standalone-encoding"></span></p>
+<h2 id="serializing-one-visual">Serializing one visual<a class="headerlink" href="#serializing-one-visual" title="Permanent link">&para;</a></h2>
+<p><code>path_rectangle_to_dict/from_dict</code> handle only opted-in visuals. They use schema <code>gsp.path_single_paint_rectangle.v1</code> with exactly these fields:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="nt">&quot;schema&quot;</span><span class="p">:</span><span class="s2">&quot;gsp.path_single_paint_rectangle.v1&quot;</span><span class="p">,</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="s2">&quot;bars&quot;</span><span class="p">,</span><span class="nt">&quot;coverage&quot;</span><span class="p">:</span><span class="s2">&quot;single-paint-rectangle&quot;</span><span class="p">,</span><span class="nt">&quot;paint_revision&quot;</span><span class="p">:</span><span class="s2">&quot;0&quot;</span><span class="p">,</span><span class="nt">&quot;paint_operations&quot;</span><span class="p">:[{</span><span class="nt">&quot;first_run&quot;</span><span class="p">:</span><span class="mi">0</span><span class="p">,</span><span class="nt">&quot;run_count&quot;</span><span class="p">:</span><span class="mi">1</span><span class="p">,</span><span class="nt">&quot;source_id&quot;</span><span class="p">:</span><span class="s2">&quot;18&quot;</span><span class="p">}],</span><span class="nt">&quot;positions_dtype&quot;</span><span class="p">:</span><span class="s2">&quot;float64&quot;</span><span class="p">,</span><span class="nt">&quot;positions&quot;</span><span class="p">:[[</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">],[</span><span class="mi">2</span><span class="p">,</span><span class="mi">0</span><span class="p">],[</span><span class="mi">2</span><span class="p">,</span><span class="mi">1</span><span class="p">],[</span><span class="mi">0</span><span class="p">,</span><span class="mi">1</span><span class="p">],[</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">]],</span><span class="nt">&quot;path_lengths&quot;</span><span class="p">:[</span><span class="mi">5</span><span class="p">],</span><span class="nt">&quot;colors&quot;</span><span class="p">:[[</span><span class="mi">0</span><span class="p">,</span><span class="mi">0</span><span class="p">,</span><span class="mi">255</span><span class="p">,</span><span class="mi">128</span><span class="p">]],</span><span class="nt">&quot;widths_dtype&quot;</span><span class="p">:</span><span class="s2">&quot;scalar&quot;</span><span class="p">,</span><span class="nt">&quot;widths&quot;</span><span class="p">:</span><span class="mf">3.0</span><span class="p">}</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Encoding</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed style and coordinate space</td>
+<td>Not written; implied by the schema</td>
+</tr>
+<tr>
+<td><code>positions_dtype</code></td>
+<td>float32 or float64</td>
+</tr>
+<tr>
+<td><code>widths_dtype</code></td>
+<td>scalar, float32 or float64. Scalar versus array storage and the dtypes are kept on round-trip.</td>
+</tr>
+<tr>
+<td>IDs and <code>paint_revision</code></td>
+<td>Canonical unsigned ASCII decimal strings with no redundant zeroes, at most <code>2^63-1</code></td>
+</tr>
+<tr>
+<td>Other counts and color bytes</td>
+<td>Plain integers</td>
+</tr>
+<tr>
+<td>Arrays</td>
+<td>Exact JSON lists of the required lengths, holding finite real values</td>
+</tr>
+<tr>
+<td>Refused</td>
+<td>Unknown keys at any level, strings or bools that would need coercion, oversized data</td>
+</tr>
+</tbody>
+</table>
+<p>Decoding checks values in a set order so that rounding cannot hide an invalid source:</p>
+<ol>
+<li>Metadata, ranges, shapes and the raw typed numeric geometry are checked before coordinates are converted. Binary64 rounding cannot fix a closure that is wrong in exact integers.</li>
+<li>Before arrays are allocated, the binary64 target geometry is checked again. Where float32 applies, the float32-rounded geometry and the survival of positive widths are also checked. If geometry collapses in float32, the source is never silently upgraded or degraded.</li>
+</ol>
+<p>The structural schema is <code>specs/schemas/path-single-paint-rectangle.schema.json</code>. Geometric validity, matching lengths, source identity and uint63 bounds need semantic checks in addition to the schema.</p>
+<h3 id="effect-on-existing-scenes-and-fingerprints">Effect on existing scenes and fingerprints<a class="headerlink" href="#effect-on-existing-scenes-and-fingerprints" title="Permanent link">&para;</a></h3>
+<p>No ordinary scene is upgraded. Paths with <code>LEGACY</code> coverage get no new standalone packet fields, and their semantic digest stays the same. The fingerprint skips the three new fields only for <code>LEGACY</code> PathVisual, and it still omits an absent mixed mapping as before. Fingerprints of opted-in visuals include all paint fields, dtypes, width storage and attachment identity. For a path that opts in, the encoder must reject the request if the reader, schema or required capability is missing. It must never silently discard the paint fields and emit a legacy packet.</p>
+<p><span id="capabilities-queries-and-replacement"></span></p>
+<h2 id="capabilities-and-replacement">Capabilities and replacement<a class="headerlink" href="#capabilities-and-replacement" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Required capabilities</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The profile appears in the scene, even as one rectangle</td>
+<td><code>pathvisual.single_paint.rectangle.v1</code> and <code>scene.paint_order_2d.v1</code></td>
+</tr>
+<tr>
+<td>Queries are also requested</td>
+<td>Also <code>query.pathvisual.single_paint.rectangle.v1</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>path_rectangle_required_capabilities(scene, query=False)</code> returns these names. <code>negotiate_path_rectangle_capabilities</code> returns the ones that are missing. When the profile is absent, both return empty tuples. Neither allocates renderer resources. Rendering successfully does not grant query support or a fallback.</p>
+<h3 id="replacing-a-visual">Replacing a visual<a class="headerlink" href="#replacing-a-visual" title="Permanent link">&para;</a></h3>
+<p><code>prepare_path_rectangle_replacement(scene, visual)</code> replaces the whole record. It requires an opted-in path that already exists with the same visual ID, and the new <code>paint_revision</code> must be strictly greater. All bindings are checked again. You may remove or insert operations explicitly, and surviving source IDs keep their relative order. Identity is never inferred by matching color, geometry or dense index.</p>
+<ul>
+<li>Generic retained path mutations are refused for changed rectangular paints.</li>
+<li>Paths that have not changed can take part in transactions that only change ranges.</li>
+<li>Partial color, width or geometry updates are not supported, and neither is going back to <code>LEGACY</code>.</li>
+<li>The renderer stages all visuals and query tables before committing. If anything fails or native capacity runs out, it keeps the previous frame.</li>
+</ul>
+<h2 id="rendering-and-native-conversion">Rendering and native conversion<a class="headerlink" href="#rendering-and-native-conversion" title="Permanent link">&para;</a></h2>
+<p>After the common view rebasing and a float32 recheck, each run becomes one CLOSEPOLY PathPatch or one native rectangle call that uses its first four pairs. Widths stay logical. Native path rectangles apply device scaling internally, unlike the surface quad custom framebuffer width attribute. A positive width that is lost during conversion must be refused. For opted-in visuals, <code>width_values()</code> refuses float32 underflow instead of returning a stroke that has disappeared. Native/WASM capacity and collapsed axes are checked before any allocation.</p>
+<h2 id="query-payload">Query payload<a class="headerlink" href="#query-payload" title="Permanent link">&para;</a></h2>
+<p>Once queries are verified, a hit on the frontmost rectangle returns the visual and attachment identity, the committed paint, view and layout revisions, the source ID, and a local edge 0–3 in authored order. On a tie, the earliest index wins. The dense segment ordinal is <code>4*first_run + local_edge</code>. An invisible paint or a stale frame must never produce a made-up hit.</p>
+<p>The hit is one <code>PathRectangleHit</code> stored in the <code>value</code> fields of both <code>QueryResult</code> and its only <code>QueryHit</code>. Both records agree on the visual ID, family <code>path</code>, the dense item ID and the original DATA position under the pointer. The caller supplies both committed snapshot IDs. The provider checks them again before returning the selected edge.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+<th>Range</th>
+<th>JSON encoding</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>attachment_index</code></td>
+<td>The original scene attachment, before sorting</td>
+<td>Plain integer, 0 through 2⁶³−1</td>
+<td>Unsigned decimal string with no leading zeros</td>
+</tr>
+<tr>
+<td><code>source_id</code></td>
+<td>The authored paint within its visual</td>
+<td>Plain integer, 0 through 2⁶³−1</td>
+<td>Unsigned decimal string with no leading zeros</td>
+</tr>
+<tr>
+<td><code>paint_revision</code></td>
+<td>The committed replacement</td>
+<td>Plain integer, 0 through 2⁶³−1</td>
+<td>Unsigned decimal string with no leading zeros</td>
+</tr>
+<tr>
+<td><code>run_index</code></td>
+<td>The rectangle's run</td>
+<td>0 through 65535</td>
+<td>JSON integer</td>
+</tr>
+<tr>
+<td><code>local_edge</code></td>
+<td>The edge within the run; the last edge closes the ring</td>
+<td>0 through 3</td>
+<td>JSON integer</td>
+</tr>
+</tbody>
+</table>
+<p><code>PathRectangleHit.to_dict()</code> and <code>PathRectangleHit.from_dict()</code> use schema <code>gsp.path_rectangle_hit.v1</code>. This codec only covers operation identity. Before reporting a hit, a provider must also check the request, the committed resources and the selection.</p>
+<p><span id="qualification-status"></span></p>
+<h2 id="what-still-blocks-support">What still blocks support<a class="headerlink" href="#what-still-blocks-support" title="Permanent link">&para;</a></h2>
+<p>Core checks for round-trip, ownership, ranges, geometry, digests, replacement and the CPU reference oracle are not enough to certify a runtime. A provider cannot claim support until these are verified in an integrated runtime: rendered alpha coverage, joins, replay, queries, DPI updates and WASM.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              </article>
+            </div>
+
+
+<script src="../../assets/bootstrap-ffcc0f7735fdab434d25.js"></script>
+        </div>
+
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+
+      </main>
+
+        <footer class="md-footer">
+
+
+
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+
+
+          <a href="../text-markup/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Text and MathText">
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Text and MathText
+              </div>
+            </div>
+          </a>
+
+
+
+          <a href="../surface-quads/" class="md-footer__link md-footer__link--next" aria-label="Next: Atomic surface quads">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Atomic surface quads
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+
+      </nav>
+
+
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+
+
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+
+</div>
+
+    </div>
+  </div>
+</footer>
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+
+
+
+
+
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.tabs", "navigation.tracking", "navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "search.highlight", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+
+
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+
+        <script src="../../assets/layout-demo.js"></script>
+
+
+  </body>
+</html>

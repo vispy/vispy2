@@ -1,0 +1,2799 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+
+        <meta name="description" content="Backend-independent graphics session protocol for scientific visualization">
+
+
+
+
+        <link rel="prev" href="../surface-quads/">
+
+
+        <link rel="next" href="../queries/">
+
+
+
+
+
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+
+
+
+        <title>Capabilities and diagnostics - GSP</title>
+
+
+
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+
+
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+
+
+
+
+
+
+
+
+
+
+
+
+      <link rel="stylesheet" href="../../stylesheets/gsp.css">
+
+    <script src="../../assets/bootstrap-fe7866f29e74289c6fc1.js"></script>
+
+
+
+
+
+
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/manrope.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/inter.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/jetbrains-mono.woff2">
+
+
+  </head>
+
+
+
+
+
+
+
+
+
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+
+
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+
+
+        <a href="#capabilities-and-diagnostics" class="md-skip">
+          Skip to content
+        </a>
+
+    </div>
+    <div data-md-component="announce">
+
+    </div>
+
+
+
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="GSP" class="md-header__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            GSP
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+
+              Capabilities and diagnostics
+
+          </span>
+        </div>
+      </div>
+    </div>
+
+
+        <form class="md-header__option" data-md-component="palette">
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+</form>
+
+
+
+      <script src="../../assets/bootstrap-0eb10c249dbdb0beef22.js"></script>
+
+
+
+
+
+        <label class="md-header__button md-icon" for="__search">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+      <div class="md-header__source">
+        <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+      </div>
+
+  </nav>
+
+</header>
+
+    <div class="md-container" data-md-component="container">
+
+
+
+
+
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+
+
+
+
+
+  Overview
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item">
+        <a href="../../architecture/" class="md-tabs__link">
+
+
+
+
+
+  Guides
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../../examples/" class="md-tabs__link">
+
+
+
+
+
+  Examples
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+
+
+
+
+
+  Specification
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="https://github.com/vispy/gsp" class="md-tabs__link">
+
+
+
+
+
+  GitHub
+
+      </a>
+    </li>
+
+
+
+    </ul>
+  </div>
+</nav>
+
+
+
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+
+
+
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+
+
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="GSP" class="md-nav__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    GSP
+  </label>
+
+    <div class="md-nav__source">
+      <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+    </div>
+
+  <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Overview
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+
+
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Guides
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Guides
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Architecture
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+
+
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Getting started
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Getting started
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../user-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    User guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../concepts/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Concepts
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../protocol-and-backends/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Choosing a backend
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+
+
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rendering
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Rendering
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../retained-2d-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Updating 2D scenes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../path-rendering/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing paths
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+
+
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Implementation
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Implementation
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../developer-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Developer guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../frame-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Frame updates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../reference/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Reference by role
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../examples/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Examples
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+
+
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Specification
+
+
+
+  </span>
+
+
+
+            </a>
+
+
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+
+          </div>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Specification
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+
+
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Core
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Core
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../protocol/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Protocol lifecycle
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../scene/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Scene model
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../resources/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Resources and data
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../visuals/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Visual semantics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+
+
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinates and layout
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Coordinates and layout
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../views-layout/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Views and transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../xform/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinate transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../mixed-coordinates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Mixed coordinates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes3d/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    3D axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes2/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Twin and secondary axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../polar-guides/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Polar guides
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../calendar/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Calendar axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" >
+
+
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Drawing
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../text-markup/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Text and MathText
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../path-paint/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rectangle paints
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../surface-quads/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Atomic surface quads
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" checked>
+
+
+          <label class="md-nav__link" for="__nav_4_5" id="__nav_4_5_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Interoperability
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Interoperability
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active">
+
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+
+
+
+
+
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Capabilities and diagnostics
+
+
+
+  </span>
+
+
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+
+      <a href="./" class="md-nav__link md-nav__link--active">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Capabilities and diagnostics
+
+
+
+  </span>
+
+
+
+      </a>
+
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#capability-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capability snapshot
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Capability snapshot">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#field-groups" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Field groups
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#rules-for-every-field-group" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Rules for every field group
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#python-snapshot-identity" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Python snapshot identity
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#deciding-a-request" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Deciding a request
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Deciding a request">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#profile-states" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Profile states
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#planning-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Planning rules
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#planning-record" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Planning record
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Diagnostics
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Diagnostics">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#diagnostic-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Diagnostic fields
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#diagnostic-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Diagnostic rules
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#checking-feature-combinations" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Checking feature combinations
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#scene-and-host-extension-capabilities" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Scene and host extension capabilities
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#related-chapters" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Related chapters
+
+    </span>
+  </a>
+
+</li>
+
+    </ul>
+
+</nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../queries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Queries and readback
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../transports-extensions/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Transports and extensions
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../backend-profiles/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Backend profiles
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../registries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Normative registries
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="https://github.com/vispy/gsp" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    GitHub
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#capability-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capability snapshot
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Capability snapshot">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#field-groups" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Field groups
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#rules-for-every-field-group" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Rules for every field group
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#python-snapshot-identity" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Python snapshot identity
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#deciding-a-request" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Deciding a request
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Deciding a request">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#profile-states" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Profile states
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#planning-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Planning rules
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#planning-record" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Planning record
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Diagnostics
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Diagnostics">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#diagnostic-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Diagnostic fields
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#diagnostic-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Diagnostic rules
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#checking-feature-combinations" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Checking feature combinations
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#scene-and-host-extension-capabilities" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Scene and host extension capabilities
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#related-chapters" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Related chapters
+
+    </span>
+  </a>
+
+</li>
+
+    </ul>
+
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+            <div class="md-content" data-md-component="content">
+
+              <article class="md-content__inner md-typeset">
+
+
+
+<nav class="gsp-trail" aria-label="Section">
+
+  <span>Specification</span>
+
+  <span>Interoperability</span>
+
+</nav>
+
+
+
+
+
+
+
+
+
+<h1 id="capabilities-and-diagnostics">Capabilities and diagnostics<a class="headerlink" href="#capabilities-and-diagnostics" title="Permanent link">&para;</a></h1>
+<p>Suppose a producer wants to show a scalar image with a colorbar, then let users pick values on it. Before sending anything, it needs to know whether this session will render that exactly, render an approximation, or refuse. The session's <code>CapabilitySnapshot</code> gives that answer. A producer must not infer support from a backend name, imported symbols, screenshots, or unrelated capabilities.</p>
+<p>This chapter covers the snapshot itself, how planning uses it to decide each request, and how sessions report problems through diagnostics. The snapshot's field groups and the <code>GSP-CAP-*</code> rules form the protocol contract. How a backend works out its support is an implementation detail.</p>
+<h2 id="capability-snapshot">Capability snapshot<a class="headerlink" href="#capability-snapshot" title="Permanent link">&para;</a></h2>
+<p>A snapshot is an immutable, identified record. It covers protocol versions, transports, resource formats, visual families, transform placements, query modes, output formats, extensions, and feature-specific limits. Think of it as a checklist the producer reads before anything runs: planning happens before execution. If support or limits change, the server issues a snapshot with a new ID (<code>GSP-CAP-001</code>).</p>
+<h3 id="field-groups">Field groups<span id="capabilitysnapshot"></span><a class="headerlink" href="#field-groups" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field group</th>
+<th>Required contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>identity</td>
+<td><code>snapshot_id</code>, <code>server_name</code>, negotiated protocol version</td>
+</tr>
+<tr>
+<td>transport</td>
+<td>active transport plus supported transport profiles</td>
+</tr>
+<tr>
+<td>data</td>
+<td>buffer dtypes, texture formats, localities, source kinds, limits</td>
+</tr>
+<tr>
+<td>rendering</td>
+<td>visual families plus feature-specific capability IDs</td>
+</tr>
+<tr>
+<td>views</td>
+<td>transform, layout, navigation, View2D/View3D capabilities</td>
+</tr>
+<tr>
+<td>queries</td>
+<td>scopes, hit policies, payload kinds, ordering guarantees</td>
+</tr>
+<tr>
+<td>output</td>
+<td>display/offscreen/publication formats and size policies</td>
+</tr>
+<tr>
+<td>extensions</td>
+<td>accepted extension IDs and versions</td>
+</tr>
+<tr>
+<td>security</td>
+<td>redaction and execution/fetch policies</td>
+</tr>
+<tr>
+<td>metadata</td>
+<td>backend/profile version and non-semantic evidence identifiers</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>queries</code> group is what the <a href="../queries/">Queries and readback</a> chapter relies on when planning panel queries. Query support is negotiated separately from rendering; a producer checks the scopes, hit policies, and payload kinds listed in <a href="../queries/#queryrequest">QueryRequest fields</a> against this group before sending a request.</p>
+<h3 id="rules-for-every-field-group">Rules for every field group<a class="headerlink" href="#rules-for-every-field-group" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GSP-CAP-001</code></td>
+<td>A capability snapshot is immutable and has a stable identity for its contents. Changed support or limits require a new snapshot ID.</td>
+</tr>
+<tr>
+<td><code>GSP-CAP-002</code></td>
+<td>Capability IDs are registered semantic strings. Backend function names and private implementation flags are not protocol capabilities.</td>
+</tr>
+<tr>
+<td><code>GSP-CAP-003</code></td>
+<td>A coarse family capability never implies optional fields, materials, queries, guides, layouts, outputs, or interaction capabilities.</td>
+</tr>
+<tr>
+<td><code>GSP-CAP-004</code></td>
+<td>Numeric limits are explicit and non-negative. Zero means unavailable only where the field contract says so; absence is not guessed as unlimited.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="python-snapshot-identity">Python snapshot identity<a class="headerlink" href="#python-snapshot-identity" title="Permanent link">&para;</a></h3>
+<p>In the Python reference implementation, generated IDs use the reserved prefix <code>capabilities:v1:</code>. The ID is a hash of every field except the ID itself, including nested limits and JSON metadata, with mapping keys sorted.</p>
+<ul>
+<li>Treat metadata as immutable. To change a field, construct a new record with <code>dataclasses.replace</code>; generated IDs are recomputed on replacement.</li>
+<li>A server that supplies its own ID outside this namespace is responsible for its uniqueness and must supply a fresh ID whenever support changes.</li>
+<li>Consumers should compare IDs as opaque strings.</li>
+</ul>
+<h2 id="deciding-a-request">Deciding a request<a class="headerlink" href="#deciding-a-request" title="Permanent link">&para;</a></h2>
+<p>Two things work together here. A profile summarizes the evidence for a whole feature. A planner decides what to do with one specific request. A renderer with partial support for a feature can therefore accept one request inside its supported subset and reject another request for the same feature.</p>
+<h3 id="profile-states">Profile states<a class="headerlink" href="#profile-states" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Profile state</th>
+<th>Required behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Strict</td>
+<td>Execute the stated semantics without a declared deviation and with current conformance evidence.</td>
+</tr>
+<tr>
+<td>Adapted</td>
+<td>Execute a documented approximation and expose the adaptation.</td>
+</tr>
+<tr>
+<td>Partial</td>
+<td>Accept only an enumerated subset and reject requests outside it.</td>
+</tr>
+<tr>
+<td>Unsupported</td>
+<td>Reject or omit the capability deterministically.</td>
+</tr>
+<tr>
+<td>Blocked</td>
+<td>Do not advertise the capability as supported, because required correctness or stability evidence is absent.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="planning-rules">Planning rules<a class="headerlink" href="#planning-rules" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Adaptation must never silently discard a requested semantic field. Deactivating or simplifying a feature requires a structured explanation; a fatal incompatibility rejects the operation.</li>
+<li>Planning evaluates the complete requested feature combination. Individually supported fields do not prove their combination. Under the default policy, an unsupported required feature is rejected before native execution. (<code>GSP-CAP-005</code>)</li>
+<li><code>blocked</code> and <code>not-assessed</code> are documentation/profile states, not executable success outcomes. A runtime snapshot omits or rejects those capabilities. (<code>GSP-CAP-006</code>)</li>
+</ul>
+<h3 id="planning-record">Planning record<a class="headerlink" href="#planning-record" title="Permanent link">&para;</a></h3>
+<p>The Python reference implementation records an individual choice in <code>AdaptationDecision</code>. Its <code>AdaptationOutcome</code> values are <code>accept</code>, <code>simplify</code>, <code>deactivate</code>, and <code>reject</code>; every choice except <code>accept</code> requires a diagnostic.</p>
+<p>Across the whole plan, beyond that single Python record, each decision needs the following information:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>feature_id</code></td>
+<td>capability/requirement ID</td>
+<td>Requested behavior.</td>
+</tr>
+<tr>
+<td><code>entity_id</code></td>
+<td>public entity ID or null</td>
+<td>Affected record.</td>
+</tr>
+<tr>
+<td><code>outcome</code></td>
+<td>strict/adapted/deactivated/unsupported</td>
+<td>Planned disposition.</td>
+</tr>
+<tr>
+<td><code>diagnostics</code></td>
+<td>tuple of <code>Diagnostic</code></td>
+<td>Required for every non-strict outcome.</td>
+</tr>
+<tr>
+<td><code>dependencies</code></td>
+<td>capability IDs</td>
+<td>Exact support intersection used.</td>
+</tr>
+</tbody>
+</table>
+<p>The plan-level <code>outcome</code> values and the Python <code>AdaptationOutcome</code> values are separate vocabularies. This chapter does not define a mapping between them.</p>
+<h2 id="diagnostics">Diagnostics<a class="headerlink" href="#diagnostics" title="Permanent link">&para;</a></h2>
+<p>When something cannot be done as requested, the session says so with a diagnostic: a stable code, a severity, the affected operation or entity, and an explanatory payload. Diagnostics distinguish validation failure, unsupported capability, declared adaptation, stale state, execution failure, and security rejection.</p>
+<p>Console logs may supplement diagnostics but do not replace them. A query miss is a valid result; it must not be used to represent unsupported behavior or an execution error.</p>
+<h3 id="diagnostic-fields">Diagnostic fields<span id="diagnostic"></span><a class="headerlink" href="#diagnostic-fields" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required/default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>code</code></td>
+<td>registered diagnostic code</td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>severity</code></td>
+<td>info/warning/error/fatal</td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>category</code></td>
+<td>validation/capability/adaptation/stale/execution/security</td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>message</code></td>
+<td>non-empty human-readable string</td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>operation_id</code></td>
+<td>command/query/frame ID or null</td>
+<td>default null</td>
+</tr>
+<tr>
+<td><code>entity_id</code></td>
+<td>public semantic ID or null</td>
+<td>default null</td>
+</tr>
+<tr>
+<td><code>feature_id</code></td>
+<td>capability/requirement ID or null</td>
+<td>default null</td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td>typed, redacted JSON-compatible payload</td>
+<td>default empty</td>
+</tr>
+</tbody>
+</table>
+<h3 id="diagnostic-rules">Diagnostic rules<a class="headerlink" href="#diagnostic-rules" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GSP-CAP-007</code></td>
+<td>Stable behavior is machine-readable through <code>code</code> and typed data; applications must not need to parse message text. Diagnostic codes are never reused for different conditions.</td>
+</tr>
+<tr>
+<td><code>GSP-CAP-008</code></td>
+<td>Backend exceptions, native signals, timeouts, and teardown failures are execution failures. They cannot be converted into an unsupported capability after execution began.</td>
+</tr>
+<tr>
+<td><code>GSP-CAP-009</code></td>
+<td>Diagnostic payloads comply with the negotiated redaction profile. Secrets, raw credentials, sensitive local paths, DNS results, and private native handles are excluded or replaced by stable redaction tokens.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="checking-feature-combinations">Checking feature combinations<span id="capability-dependency-examples"></span><a class="headerlink" href="#checking-feature-combinations" title="Permanent link">&para;</a></h2>
+<p>Because one family capability never implies the others (<code>GSP-CAP-003</code>), a single visible result usually depends on several independent checks. The scalar image with a colorbar from the opening needs all five listed below.</p>
+<table>
+<thead>
+<tr>
+<th>Requested operation</th>
+<th>Minimum independent checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>point display</td>
+<td>point geometry, coordinate space/view, color/size fields, presentation target</td>
+</tr>
+<tr>
+<td>scalar image colorbar</td>
+<td>scalar image, normalization, named colormap, colorbar guide, layout</td>
+</tr>
+<tr>
+<td>strict 3D mesh</td>
+<td>View3D projection, DATA/NDC placement, mesh material, opaque depth, culling</td>
+</tr>
+<tr>
+<td>guide query</td>
+<td>guide rendering, resolved guide layout, guide query scope/payload</td>
+</tr>
+<tr>
+<td>mesh triangle pick</td>
+<td>mesh render scope, query scope, identity payload, snapshot freshness; geometry/facing separately</td>
+</tr>
+</tbody>
+</table>
+<p>Support tables and backend profiles use the same separation as runtime planning. Protocol acceptance, producer coverage, rendering, query/readback, output, and evidence are distinct. (<code>GSP-CAP-010</code>)</p>
+<h2 id="scene-and-host-extension-capabilities">Scene and host extension capabilities<a class="headerlink" href="#scene-and-host-extension-capabilities" title="Permanent link">&para;</a></h2>
+<p>The table below gives the meaning of each optional identifier, which is the protocol contract. Which backends advertise them is listed separately afterward; that describes availability in the current alpha, not protocol requirements.</p>
+<table>
+<thead>
+<tr>
+<th>Identifier</th>
+<th>Identifies</th>
+<th>Requires</th>
+<th>Does not imply</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scene.figure_image_layers.v1</code></td>
+<td>The limited offscreen profile in the <a href="../scene/#optional-figure-image-layers">scene model</a></td>
+<td>—</td>
+<td>Coordinated navigation, resize, or layer-aware picking</td>
+</tr>
+<tr>
+<td><code>scene.frame_updates.v1</code></td>
+<td>Synchronous preparation and coordinated views/layers/resize</td>
+<td>—</td>
+<td>Layer-aware picking, asynchronous composition, or general Matplotlib artist extraction</td>
+</tr>
+<tr>
+<td><code>scene.frame_outcomes.v1</code></td>
+<td>Paired synchronous terminal notifications on coordinated frames</td>
+<td><code>scene.frame_updates.v1</code></td>
+<td>Physical presentation (neither does <code>scene.frame_updates.v1</code>)</td>
+</tr>
+<tr>
+<td><code>scene.frame_data_updates.v1</code></td>
+<td>Limited point and image replacements accepted together with a coordinated <code>SOURCE</code> frame</td>
+<td><code>scene.frame_updates.v1</code></td>
+<td>Topology changes, other visual families, or partial buffer uploads</td>
+</tr>
+<tr>
+<td><code>host.events.v1</code></td>
+<td>Owner-thread <code>show</code> of a rendered scene and a limited <code>process_events</code></td>
+<td>—</td>
+<td><code>output.capture.png.v1</code>, a timer or toolbar facility, or physical presentation</td>
+</tr>
+<tr>
+<td><code>output.capture.png.v1</code></td>
+<td>Completed PNG readback of an accepted scene</td>
+<td>—</td>
+<td><code>host.events.v1</code>, a timer or toolbar facility, or physical presentation</td>
+</tr>
+</tbody>
+</table>
+<p>Further constraints:</p>
+<ul>
+<li>Neither <code>scene.figure_image_layers.v1</code> nor <code>scene.frame_updates.v1</code> advertises layer-aware picking, asynchronous composition, or general Matplotlib artist extraction.</li>
+<li>With <code>scene.frame_updates.v1</code>, hosted display also requires a registered preparer and the backend's input/window path.</li>
+<li>With <code>scene.frame_data_updates.v1</code>, point count and dimension and RGBA8 image shape are retained: a replacement cannot change them.</li>
+<li>Frame sessions that do not use <code>scene.frame_outcomes.v1</code> may omit outcomes.</li>
+</ul>
+<p>Current alpha availability:</p>
+<ul>
+<li>Datoviz advertises <code>scene.figure_image_layers.v1</code> only when the required public image, field, attachment and render-suspension APIs are present.</li>
+<li>Matplotlib advertises its reference path for <code>scene.figure_image_layers.v1</code>.</li>
+</ul>
+<h2 id="related-chapters">Related chapters<a class="headerlink" href="#related-chapters" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../queries/">Queries and readback</a>: the panel-query model, negotiated separately from rendering.</li>
+<li><a href="../queries/#queryrequest">QueryRequest fields</a>: the scopes, hit policies, and payload kinds to check against this snapshot.</li>
+<li><a href="#capability-snapshot">Capability snapshot</a>: field groups and <code>GSP-CAP-*</code> rules in this chapter.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              </article>
+            </div>
+
+
+<script src="../../assets/bootstrap-ffcc0f7735fdab434d25.js"></script>
+        </div>
+
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+
+      </main>
+
+        <footer class="md-footer">
+
+
+
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+
+
+          <a href="../surface-quads/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Atomic surface quads">
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Atomic surface quads
+              </div>
+            </div>
+          </a>
+
+
+
+          <a href="../queries/" class="md-footer__link md-footer__link--next" aria-label="Next: Queries and readback">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Queries and readback
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+
+      </nav>
+
+
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+
+
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+
+</div>
+
+    </div>
+  </div>
+</footer>
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+
+
+
+
+
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.tabs", "navigation.tracking", "navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "search.highlight", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+
+
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+
+        <script src="../../assets/layout-demo.js"></script>
+
+
+  </body>
+</html>

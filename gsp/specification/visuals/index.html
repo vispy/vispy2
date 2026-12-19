@@ -1,0 +1,4642 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+
+        <meta name="description" content="Backend-independent graphics session protocol for scientific visualization">
+
+
+
+
+        <link rel="prev" href="../resources/">
+
+
+        <link rel="next" href="../views-layout/">
+
+
+
+
+
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+
+
+
+        <title>Visual semantics - GSP</title>
+
+
+
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+
+
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+
+
+
+
+
+
+
+
+
+
+
+
+      <link rel="stylesheet" href="../../stylesheets/gsp.css">
+
+    <script src="../../assets/bootstrap-fe7866f29e74289c6fc1.js"></script>
+
+
+
+
+
+
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/manrope.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/inter.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/jetbrains-mono.woff2">
+
+
+  </head>
+
+
+
+
+
+
+
+
+
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+
+
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+
+
+        <a href="#visual-semantics" class="md-skip">
+          Skip to content
+        </a>
+
+    </div>
+    <div data-md-component="announce">
+
+    </div>
+
+
+
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="GSP" class="md-header__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            GSP
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+
+              Visual semantics
+
+          </span>
+        </div>
+      </div>
+    </div>
+
+
+        <form class="md-header__option" data-md-component="palette">
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+</form>
+
+
+
+      <script src="../../assets/bootstrap-0eb10c249dbdb0beef22.js"></script>
+
+
+
+
+
+        <label class="md-header__button md-icon" for="__search">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+      <div class="md-header__source">
+        <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+      </div>
+
+  </nav>
+
+</header>
+
+    <div class="md-container" data-md-component="container">
+
+
+
+
+
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+
+
+
+
+
+  Overview
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item">
+        <a href="../../architecture/" class="md-tabs__link">
+
+
+
+
+
+  Guides
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../../examples/" class="md-tabs__link">
+
+
+
+
+
+  Examples
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+
+
+
+
+
+  Specification
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="https://github.com/vispy/gsp" class="md-tabs__link">
+
+
+
+
+
+  GitHub
+
+      </a>
+    </li>
+
+
+
+    </ul>
+  </div>
+</nav>
+
+
+
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+
+
+
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+
+
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="GSP" class="md-nav__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    GSP
+  </label>
+
+    <div class="md-nav__source">
+      <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+    </div>
+
+  <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Overview
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+
+
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Guides
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Guides
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Architecture
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+
+
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Getting started
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Getting started
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../user-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    User guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../concepts/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Concepts
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../protocol-and-backends/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Choosing a backend
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+
+
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rendering
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Rendering
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../retained-2d-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Updating 2D scenes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../path-rendering/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing paths
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+
+
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Implementation
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Implementation
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../developer-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Developer guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../frame-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Frame updates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../reference/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Reference by role
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../examples/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Examples
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+
+
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Specification
+
+
+
+  </span>
+
+
+
+            </a>
+
+
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+
+          </div>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Specification
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" checked>
+
+
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Core
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Core
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../protocol/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Protocol lifecycle
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../scene/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Scene model
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../resources/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Resources and data
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active">
+
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+
+
+
+
+
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Visual semantics
+
+
+
+  </span>
+
+
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+
+      <a href="./" class="md-nav__link md-nav__link--active">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Visual semantics
+
+
+
+  </span>
+
+
+
+      </a>
+
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#how-to-read-this-chapter" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        How to read this chapter
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#common-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Common rules
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Common rules">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#common-visual-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Common visual fields
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#rules-for-all-visuals" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Rules for all visuals
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#points-and-markers" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Points and markers
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Points and markers">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#pointvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        PointVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="PointVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#blending" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Blending
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#markervisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        MarkerVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="MarkerVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#thin-diamond-geometry" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Thin diamond geometry
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#stroke-placement" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Stroke placement
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#zoom-dependent-diameters" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Zoom-dependent diameters
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Zoom-dependent diameters">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#supported-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Supported configuration
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#pixelvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        PixelVisual
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#spherevisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        SphereVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="SphereVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#shading-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Shading modes
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#vectorvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        VectorVisual
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#primitivevisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        PrimitiveVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="PrimitiveVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#vertex-stream-and-topology-sizes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Vertex stream and topology sizes
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#scalar-vertex-colors" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Scalar vertex colors
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#segments-and-paths" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Segments and paths
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Segments and paths">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#segmentvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        SegmentVisual
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#pathvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        PathVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="PathVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#dashed-paths-gsp-vis-022" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Dashed paths (GSP-VIS-022)
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#images" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Images
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Images">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#imagevisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        ImageVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="ImageVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#hanning-interpolation-gsp-vis-021" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Hanning interpolation (GSP-VIS-021)
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#text" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Text
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Text">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#textvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        TextVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="TextVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#pixel-offsets-gsp-vis-020" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Pixel offsets (GSP-VIS-020)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#3d-billboard-text-gsp-vis-019" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        3D billboard text (GSP-VIS-019)
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#meshes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Meshes
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Meshes">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#meshvisual-geometry-and-color" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        MeshVisual geometry and color
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#flat-lambert-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Flat Lambert fields
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#texture2d-unlit-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Texture2D unlit fields
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#mesh-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Mesh rules
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#color-scales" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Color scales
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Color scales">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#palettes-and-normalizers" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Palettes and normalizers
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Palettes and normalizers">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#listedpalette" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        ListedPalette
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#normalizers" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Normalizers
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#invalid-values" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Invalid values
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#serialization-and-payload-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Serialization and payload versions
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#contour-bands-and-source-cells" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Contour bands and source cells
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#color-guides" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Color guides
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Color guides">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#guide-ends" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Guide ends
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#ticks-and-labels" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Ticks and labels
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#guide-hit-testing" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Guide hit testing
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#capabilities-and-color-scene-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capabilities and color scene updates
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#adapter-session-apis" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Adapter session APIs
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#datoviz-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Datoviz limits
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#related-chapters" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Related chapters
+
+    </span>
+  </a>
+
+</li>
+
+    </ul>
+
+</nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+
+
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinates and layout
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Coordinates and layout
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../views-layout/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Views and transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../xform/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinate transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../mixed-coordinates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Mixed coordinates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes3d/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    3D axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes2/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Twin and secondary axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../polar-guides/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Polar guides
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../calendar/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Calendar axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" >
+
+
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Drawing
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../text-markup/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Text and MathText
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../path-paint/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rectangle paints
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../surface-quads/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Atomic surface quads
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+
+
+          <label class="md-nav__link" for="__nav_4_5" id="__nav_4_5_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Interoperability
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Interoperability
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../capabilities/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Capabilities and diagnostics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../queries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Queries and readback
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../transports-extensions/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Transports and extensions
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../backend-profiles/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Backend profiles
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../registries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Normative registries
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="https://github.com/vispy/gsp" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    GitHub
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#how-to-read-this-chapter" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        How to read this chapter
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#common-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Common rules
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Common rules">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#common-visual-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Common visual fields
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#rules-for-all-visuals" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Rules for all visuals
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#points-and-markers" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Points and markers
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Points and markers">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#pointvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        PointVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="PointVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#blending" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Blending
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#markervisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        MarkerVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="MarkerVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#thin-diamond-geometry" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Thin diamond geometry
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#stroke-placement" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Stroke placement
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#zoom-dependent-diameters" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Zoom-dependent diameters
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Zoom-dependent diameters">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#supported-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Supported configuration
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#pixelvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        PixelVisual
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#spherevisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        SphereVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="SphereVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#shading-modes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Shading modes
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#vectorvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        VectorVisual
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#primitivevisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        PrimitiveVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="PrimitiveVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#vertex-stream-and-topology-sizes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Vertex stream and topology sizes
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#scalar-vertex-colors" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Scalar vertex colors
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#segments-and-paths" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Segments and paths
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Segments and paths">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#segmentvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        SegmentVisual
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#pathvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        PathVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="PathVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#dashed-paths-gsp-vis-022" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Dashed paths (GSP-VIS-022)
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#images" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Images
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Images">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#imagevisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        ImageVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="ImageVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#hanning-interpolation-gsp-vis-021" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Hanning interpolation (GSP-VIS-021)
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#text" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Text
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Text">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#textvisual" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        TextVisual
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="TextVisual">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#pixel-offsets-gsp-vis-020" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Pixel offsets (GSP-VIS-020)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#3d-billboard-text-gsp-vis-019" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        3D billboard text (GSP-VIS-019)
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#meshes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Meshes
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Meshes">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#meshvisual-geometry-and-color" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        MeshVisual geometry and color
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#flat-lambert-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Flat Lambert fields
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#texture2d-unlit-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Texture2D unlit fields
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#mesh-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Mesh rules
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#color-scales" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Color scales
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Color scales">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#palettes-and-normalizers" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Palettes and normalizers
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Palettes and normalizers">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#listedpalette" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        ListedPalette
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#normalizers" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Normalizers
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#invalid-values" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Invalid values
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#serialization-and-payload-versions" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Serialization and payload versions
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#contour-bands-and-source-cells" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Contour bands and source cells
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#color-guides" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Color guides
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Color guides">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#guide-ends" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Guide ends
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#ticks-and-labels" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Ticks and labels
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#guide-hit-testing" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Guide hit testing
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#capabilities-and-color-scene-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capabilities and color scene updates
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#adapter-session-apis" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Adapter session APIs
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#datoviz-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Datoviz limits
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#related-chapters" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Related chapters
+
+    </span>
+  </a>
+
+</li>
+
+    </ul>
+
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+            <div class="md-content" data-md-component="content">
+
+              <article class="md-content__inner md-typeset">
+
+
+
+<nav class="gsp-trail" aria-label="Section">
+
+  <span>Specification</span>
+
+  <span>Core</span>
+
+</nav>
+
+
+
+
+
+
+
+
+
+<h1 id="visual-semantics">Visual semantics<a class="headerlink" href="#visual-semantics" title="Permanent link">&para;</a></h1>
+<p>A visual describes what to draw. A point cloud specifies positions and diameters. A set of lit spheres needs centers, radii and a lighting model. Both share fields such as <code>id</code>, <code>coordinate_space</code>, <code>transform</code> and <code>visible</code>. Use the sections below to check the geometry and appearance rules for each kind of visual.</p>
+<p>This chapter is a protocol contract, not an implementation guide. A visual never carries shaders, pipelines, native artists, device buffers, windows or backend handles. Those belong to whichever implementation renders the scene.</p>
+<p>A visual is a validated data description:</p>
+<ul>
+<li>Its numeric arrays have a declared rank, cardinality, dtype and finite-value policy.</li>
+<li>Its colors are explicit RGBA.</li>
+<li>Its positions are in a declared <code>data</code> or <code>ndc</code> coordinate space. Screen-space widths and sizes are in logical pixels.</li>
+<li>Nothing is inferred from backend defaults.</li>
+</ul>
+<p><a href="../views-layout/">Views, transforms, and layout</a> defines how DATA and NDC positions are converted. Optional projected views, such as polar, are covered in <a href="../xform/">Coordinate transforms and projected views</a>.</p>
+<h3 id="how-to-read-this-chapter">How to read this chapter<a class="headerlink" href="#how-to-read-this-chapter" title="Permanent link">&para;</a></h3>
+<p>Start with <a href="#common-rules">Common rules</a>, which apply to every visual. The family sections follow, from point-like samples (points, markers, pixels, spheres, vectors and primitives) to segments and paths, images, text and meshes. The chapter ends with color scales, which several families share. Each family section has a short summary, a field table and numbered <code>GSP-VIS-*</code> rules.</p>
+<p>The chapter uses two kinds of identifier:</p>
+<table>
+<thead>
+<tr>
+<th>Identifier</th>
+<th>Example</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Numbered rule</td>
+<td><code>GSP-VIS-001</code></td>
+<td>The target contract that every conforming record and renderer must follow.</td>
+</tr>
+<tr>
+<td>Capability ID</td>
+<td><code>spherevisual.v1</code></td>
+<td>A behavior that an adapter (a backend integration) advertises because it actually provides it.</td>
+</tr>
+</tbody>
+</table>
+<p>If an adapter lacks a capability, it either rejects the request or reports an advertised adaptation (<code>GSP-VIS-005</code>). Rendering support never implies query or update support.</p>
+<h2 id="common-rules">Common rules<a class="headerlink" href="#common-rules" title="Permanent link">&para;</a></h2>
+<p>Every visual must have a valid identifier. Numeric arrays must match the declared rank, cardinality, dtype and finite-value policy. Colors use an explicit RGBA representation. Coordinate space and transforms are never inferred from backend defaults.</p>
+<p>Screen-space widths and sizes are logical pixels unless a specific contract states otherwise. Draw order has meaning only where the relevant visual and depth contract defines it.</p>
+<h3 id="common-visual-fields">Common visual fields<a class="headerlink" href="#common-visual-fields" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th style="text-align: right;">Required</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>identifier</td>
+<td style="text-align: right;">yes</td>
+<td>—</td>
+<td>Public visual identity.</td>
+</tr>
+<tr>
+<td><code>coordinate_space</code></td>
+<td><code>data</code> or <code>ndc</code></td>
+<td style="text-align: right;">no</td>
+<td>family-specific</td>
+<td>How positions are interpreted.</td>
+</tr>
+<tr>
+<td><code>transform</code></td>
+<td>transform binding or null</td>
+<td style="text-align: right;">no</td>
+<td>null</td>
+<td>Declarative transform applied before view mapping.</td>
+</tr>
+<tr>
+<td><code>visible</code></td>
+<td>boolean</td>
+<td style="text-align: right;">no</td>
+<td>true</td>
+<td>Whether the visual contributes to the scene.</td>
+</tr>
+<tr>
+<td><code>order</code></td>
+<td>finite number</td>
+<td style="text-align: right;">no</td>
+<td>0</td>
+<td>Family/attachment order where depth does not override it.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="rules-for-all-visuals">Rules for all visuals<a class="headerlink" href="#rules-for-all-visuals" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GSP-VIS-001</code></td>
+<td>Numeric position, size, angle, width, UV, normal and scalar arrays contain finite values, unless a family explicitly defines a sentinel encoding.</td>
+</tr>
+<tr>
+<td><code>GSP-VIS-002</code></td>
+<td>Array cardinalities are exact. Broadcasting applies only to fields explicitly documented as scalar-or-per-item.</td>
+</tr>
+<tr>
+<td><code>GSP-VIS-003</code></td>
+<td>RGBA8 uses four <code>uint8</code> channels in red, green, blue, alpha order. Floating colors, where accepted, are finite and within <code>[0,1]</code>. Implicit clipping is invalid.</td>
+</tr>
+<tr>
+<td><code>GSP-VIS-004</code></td>
+<td>Screen-space values are logical-pixel lengths or diameters, not backend area units or device pixels. Negative widths and sizes are invalid. Point and builtin marker diameters may opt into the <code>ZoomScale</code> multiplier (see <a href="#optional-diameter-zoom-rule">Zoom-dependent diameters</a>). A zero exponent keeps sizes fixed in logical pixels.</td>
+</tr>
+<tr>
+<td><code>GSP-VIS-005</code></td>
+<td>An unsupported field causes rejection or an advertised adaptation. Silently dropping it is forbidden.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="points-and-markers">Points and markers<a class="headerlink" href="#points-and-markers" title="Permanent link">&para;</a></h2>
+<p>These families draw one item per position:</p>
+<table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Draws</th>
+<th>3D requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PointVisual</code></td>
+<td>Circular point samples with per-item positions, sizes and colors.</td>
+<td><code>(N,3)</code> positions need an accepted 3D view/coordinate combination.</td>
+</tr>
+<tr>
+<td><code>MarkerVisual</code></td>
+<td>Points with a semantic marker shape, angle, fill and stroke.</td>
+<td>Accepted <code>(N,3)</code> positions only.</td>
+</tr>
+<tr>
+<td><code>PixelVisual</code></td>
+<td>Screen-aligned square samples.</td>
+<td>DATA-space <code>(N,3)</code> needs <code>View3D</code>.</td>
+</tr>
+<tr>
+<td><code>SphereVisual</code></td>
+<td>Analytic spheres in DATA space.</td>
+<td>Always needs <code>View3D</code>.</td>
+</tr>
+<tr>
+<td><code>VectorVisual</code></td>
+<td>Independent straight vectors.</td>
+<td>DATA-space <code>(N,3)</code> needs <code>View3D</code>.</td>
+</tr>
+<tr>
+<td><code>PrimitiveVisual</code></td>
+<td>Raw point, line or triangle topologies.</td>
+<td>See its section.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="pointvisual">PointVisual<a class="headerlink" href="#pointvisual" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Cardinality</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>positions</code></td>
+<td>float32/float64 array</td>
+<td><code>(N,2)</code> or <code>(N,3)</code></td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>colors</code></td>
+<td>RGBA array or null</td>
+<td><code>(N,4)</code></td>
+<td>null when scalar encoding is present</td>
+</tr>
+<tr>
+<td><code>sizes</code></td>
+<td>float scalar/array</td>
+<td>scalar or <code>(N,)</code> logical-pixel diameter</td>
+<td><code>1</code></td>
+</tr>
+<tr>
+<td><code>color_encoding</code></td>
+<td>scalar encoding or null</td>
+<td>values <code>(N,)</code></td>
+<td>null</td>
+</tr>
+</tbody>
+</table>
+<p>Exactly one source controls the point color slot: either direct colors or a scalar color encoding. <code>(N,3)</code> positions require an accepted 3D view/coordinate combination. (<code>GSP-VIS-006</code>)</p>
+<h4 id="blending">Blending<a class="headerlink" href="#blending" title="Permanent link">&para;</a></h4>
+<p>The optional keyword-only <code>blend</code> field defaults to <code>"source_over"</code>. For 3D points, <code>"additive"</code> requests RGB accumulation: the source color multiplied by source alpha, plus the destination color. Alpha coverage still follows source-over.</p>
+<p>Additive blending suits luminous particles. Overlapping particles can saturate the color target, and the result does not show which particle is nearer. Updating an existing rendered point visual keeps its blend mode. An adapter that cannot implement the requested mode must reject it. Ordered 2D panels keep the source-over rule in GSP-SCENE-031.</p>
+<h3 id="markervisual">MarkerVisual<a class="headerlink" href="#markervisual" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Cardinality/default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>positions</code></td>
+<td>float array</td>
+<td><code>(N,2)</code> or accepted <code>(N,3)</code></td>
+</tr>
+<tr>
+<td><code>shape</code></td>
+<td>marker enum or tuple</td>
+<td>scalar or <code>N</code>; disc, square, triangle, diamond, <code>thin_diamond</code>, cross</td>
+</tr>
+<tr>
+<td><code>fill_colors</code></td>
+<td>RGBA array or null</td>
+<td><code>(N,4)</code> or scalar encoding</td>
+</tr>
+<tr>
+<td><code>sizes</code></td>
+<td>non-negative float</td>
+<td>scalar or <code>(N,)</code> diameter</td>
+</tr>
+<tr>
+<td><code>angle</code></td>
+<td>finite radians</td>
+<td>scalar or <code>(N,)</code>; default <code>0</code></td>
+</tr>
+<tr>
+<td><code>stroke_color</code></td>
+<td>RGBA</td>
+<td>uniform or explicitly supported per-item form</td>
+</tr>
+<tr>
+<td><code>stroke_width</code></td>
+<td>non-negative logical pixels</td>
+<td>default <code>0</code></td>
+</tr>
+</tbody>
+</table>
+<p>Marker angle is in radians, measured according to the panel orientation contract. Substituting a different marker shape counts as adapted support and reports both the requested and the realized shape. In particular, a backend must not draw points in place of an unsupported marker shape without declaring that adaptation. (<code>GSP-VIS-007</code>)</p>
+<h4 id="thin-diamond-geometry">Thin diamond geometry<a class="headerlink" href="#thin-diamond-geometry" title="Permanent link">&para;</a></h4>
+<p>A <code>thin_diamond</code> is a centered rhombus. Before rotation, its vertical diagonal equals the item size <code>s</code> and its horizontal diagonal equals <code>0.6s</code>. Relative to the marker position, its vertices are <code>(0, ±0.5s)</code> and <code>(±0.3s, 0)</code>. The marker angle rotates these vertices about the marker position.</p>
+<h4 id="stroke-placement">Stroke placement<a class="headerlink" href="#stroke-placement" title="Permanent link">&para;</a></h4>
+<p>For disc, square, diamond and thin diamond markers, the stroke lies inside the marker outline. <code>sizes</code> is the outer painted extent (diameter, side or diagonal). The stroke covers the outermost <code>stroke_width</code> pixels, measured perpendicular to the outline. A fully transparent fill leaves a hollow outline. Stroke placement for triangle and cross markers is not yet specified. (<code>GSP-VIS-008</code>)</p>
+<p>The optional <code>markervisual.disc.opaque_inset.v1</code> extension identifies renderers that keep coverage opaque across the inner edge of a disc whose fill and stroke are both opaque. This holds for all positive widths, including subpixel widths. A stroke that reaches the radius covers the entire disc. The extension also applies to the same disc style in a legend. The Datoviz adapter checks the loaded library version, because earlier versions accepted the same style fields but clamped thin widths and left a visible seam.</p>
+<p><span id="optional-diameter-zoom-rule"></span></p>
+<h3 id="zoom-dependent-diameters">Zoom-dependent diameters<a class="headerlink" href="#zoom-dependent-diameters" title="Permanent link">&para;</a></h3>
+<p><code>PointVisual</code> and builtin <code>MarkerVisual</code> accept a keyword-only <code>zoom_scale: ZoomScale</code>. This immutable rule makes diameters grow or shrink as the view zooms.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Constraint</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>zoom_scale</code></td>
+<td>finite exponent</td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td><code>min_scale</code></td>
+<td>lower bound on the multiplier</td>
+<td><code>.5</code></td>
+</tr>
+<tr>
+<td><code>max_scale</code></td>
+<td>upper bound on the multiplier</td>
+<td><code>4</code></td>
+</tr>
+<tr>
+<td><code>home_spans</code></td>
+<td>positive finite</td>
+<td><code>(2, 2)</code></td>
+</tr>
+</tbody>
+</table>
+<p>The bounds must contain identity: <code>0 &lt; min &lt;= 1 &lt;= max</code>.</p>
+<p>To compute the multiplier:</p>
+<ol>
+<li>At the current positive spans <code>(cx, cy)</code>, magnification is the geometric mean of <code>(home_x/cx, home_y/cy)</code>.</li>
+<li>Raise magnification to the exponent.</li>
+<li>Clamp the result to the bounds.</li>
+</ol>
+<p>Implementations evaluate this in log space. An invalid span never silently falls back to identity. Marker stroke and antialias margins stay fixed. Device scaling applies once, after logical diameters are computed. Authored sizes stay unchanged, including zero diameters, and home spans survive scene snapshots.</p>
+<h4 id="supported-configuration">Supported configuration<a class="headerlink" href="#supported-configuration" title="Permanent link">&para;</a></h4>
+<p>A backend must expose <code>visual.diameter_zoom_scale.v1</code> or reject the opt-in. This version supports only:</p>
+<ul>
+<li>one unlinked linear 2D DATA view, with automatic aspect or a fixed data aspect adjusted through the limits (<code>DATALIM</code>);</li>
+<li>one panel;</li>
+<li>no extra visual transform;</li>
+<li>ordinary builtin marker shapes.</li>
+</ul>
+<p>When the rule is enabled, any other configuration fails before resources are created.</p>
+<p>These operations also fail explicitly and need a fresh supported path instead:</p>
+<ul>
+<li>scene queries, except for <a href="../../scaled-point-picking/">point IDs returned by Datoviz</a>;</li>
+<li>replacing values of an already-rendered visual;</li>
+<li>Matplotlib interactive display.</li>
+</ul>
+<p>In Datoviz, navigation that changes only the view ranges of an existing scene updates per-draw scalars. Static exports evaluate the rule once, from the snapshot's current view. Resetting to the authored home view requires rendering a fresh scene.</p>
+<h3 id="pixelvisual">PixelVisual<a class="headerlink" href="#pixelvisual" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Cardinality</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>positions</td>
+<td>finite float array</td>
+<td><code>(N,2)</code> or <code>(N,3)</code></td>
+</tr>
+<tr>
+<td>colors</td>
+<td>RGBA</td>
+<td>uniform <code>(4,)</code> or per-item <code>(N,4)</code></td>
+</tr>
+<tr>
+<td><code>pixel_size_px</code></td>
+<td>finite, strictly positive float</td>
+<td>scalar or <code>(N,)</code> logical-pixel width</td>
+</tr>
+</tbody>
+</table>
+<p>DATA-space <code>(N,3)</code> pixels require <code>View3D</code>. Per-item state and backend handles are not protocol fields.</p>
+<h3 id="spherevisual">SphereVisual<a class="headerlink" href="#spherevisual" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Cardinality/default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>positions</code></td>
+<td>finite float array</td>
+<td><code>(N,3)</code> DATA coordinates</td>
+</tr>
+<tr>
+<td><code>radii</code></td>
+<td>positive finite float</td>
+<td>scalar or <code>(N,)</code> DATA-unit radius</td>
+</tr>
+<tr>
+<td><code>colors</code></td>
+<td>RGBA</td>
+<td>uniform <code>(4,)</code> or per-item <code>(N,4)</code></td>
+</tr>
+<tr>
+<td><code>coordinate_space</code></td>
+<td>coordinate-space enum</td>
+<td>fixed <code>data</code></td>
+</tr>
+<tr>
+<td><code>shading</code></td>
+<td><code>SphereShading</code></td>
+<td><code>legacy</code> (default), <code>unlit_rgba</code>, or <code>lambert</code></td>
+</tr>
+</tbody>
+</table>
+<p>A sphere scene requires <code>View3D</code>. Backend handles and the choice between tessellation and impostors are not protocol fields.</p>
+<p><code>spherevisual.v1</code> preserves sphere centers, DATA-unit radii and RGBA association. Analytic per-fragment surface depth is a separate capability, <code>spherevisual.analytic_surface_depth.v1</code>. Painter ordering by center depth, or approximating each sphere as a projected circle in the view plane, must be advertised as adapted behavior and does not satisfy the analytic-depth capability. (<code>GSP-VIS-016</code>)</p>
+<h4 id="shading-modes">Shading modes<a class="headerlink" href="#shading-modes" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th><code>shading</code></th>
+<th>Capability</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>legacy</code></td>
+<td>— (default)</td>
+<td>Keeps the existing v1 backend appearance. No material parity is promised.</td>
+</tr>
+<tr>
+<td><code>unlit_rgba</code></td>
+<td><code>spherevisual.shading.unlit_rgba.v1</code></td>
+<td>Explicit unlit RGBA.</td>
+</tr>
+<tr>
+<td><code>lambert</code></td>
+<td><code>spherevisual.shading.lambert.v1</code></td>
+<td>Diffuse lighting, defined below.</td>
+</tr>
+</tbody>
+</table>
+<p>Lambert normalizes the analytic outward DATA-space normal <code>n</code> and the world-fixed direction to the light <code>l</code>, then computes <code>L = clamp(ambient + intensity * max(0, dot(n,l)), 0, 1)</code> and multiplies normalized protocol RGB by <code>L</code>. Alpha is unchanged. An absent directional light contributes zero. This is arithmetic on protocol channels and makes no color-space conversion claim. See repository ADR-0038 (<code>adrs/ADR-0038-sphere-shading-v1.md</code>) for compatibility and backend limits.</p>
+<h3 id="vectorvisual">VectorVisual<a class="headerlink" href="#vectorvisual" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Cardinality/default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>positions</code>, <code>vectors</code></td>
+<td>finite float arrays</td>
+<td>matching <code>(N,2)</code> or <code>(N,3)</code>; every vector nonzero</td>
+</tr>
+<tr>
+<td><code>colors</code></td>
+<td>RGBA</td>
+<td>uniform <code>(4,)</code> or per-item <code>(N,4)</code></td>
+</tr>
+<tr>
+<td><code>widths_px</code></td>
+<td>positive finite float</td>
+<td>scalar or <code>(N,)</code> logical-pixel width</td>
+</tr>
+<tr>
+<td><code>scale</code></td>
+<td>positive finite float</td>
+<td>scalar; default <code>1</code></td>
+</tr>
+<tr>
+<td><code>anchor</code></td>
+<td><code>tail</code>, <code>center</code>, <code>head</code></td>
+<td>default <code>tail</code></td>
+</tr>
+<tr>
+<td><code>start_cap</code>, <code>end_cap</code></td>
+<td><code>none</code>, <code>butt</code>, <code>round</code>, <code>triangle_in</code>, <code>triangle_out</code>, <code>square</code></td>
+<td><code>butt</code>, <code>triangle_out</code></td>
+</tr>
+</tbody>
+</table>
+<p>The caps use the registered six-value cap vocabulary shown above.</p>
+<p>Canonical tail/head endpoints are resolved from the position, the scaled vector and the anchor before backend lowering. Adapters must not apply scale or anchor a second time. (<code>GSP-VIS-017</code>)</p>
+<table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vectorvisual.straight.v1</code></td>
+<td>Endpoints, colors, widths and cap association.</td>
+</tr>
+<tr>
+<td><code>vectorvisual.positions3d.data.view3d.v1</code></td>
+<td>DATA-space 3D vectors (requires <code>View3D</code>).</td>
+</tr>
+<tr>
+<td><code>vectorvisual.triangle_head.v1</code></td>
+<td>Triangle caps.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="primitivevisual">PrimitiveVisual<a class="headerlink" href="#primitivevisual" title="Permanent link">&para;</a></h3>
+<p><code>PrimitiveVisual</code> is a deliberately limited low-level type for geometry that no other family describes: point lists, line lists, line strips, triangle lists and triangle strips. It contains positions, colors and an optional flat public vertex-index stream. It has no shader, pipeline, material, depth, culling, instancing, restart, adjacency, normals, textures or native-handle fields.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Cardinality/default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>topology</code></td>
+<td>topology enum (the five above)</td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>positions</code></td>
+<td>finite float array</td>
+<td><code>(N,2)</code> or <code>(N,3)</code></td>
+</tr>
+<tr>
+<td><code>colors</code></td>
+<td>RGBA or null</td>
+<td>uniform <code>(4,)</code> or per-vertex <code>(N,4)</code> when no encoding is present</td>
+</tr>
+<tr>
+<td><code>indices</code></td>
+<td>non-negative integer array or null</td>
+<td>flat public vertex indices; default null</td>
+</tr>
+<tr>
+<td><code>coordinate_space</code></td>
+<td><code>data</code> or <code>ndc</code></td>
+<td>default <code>data</code></td>
+</tr>
+<tr>
+<td><code>transform</code></td>
+<td>transform binding or null</td>
+<td>default null; 2D only</td>
+</tr>
+<tr>
+<td><code>color_encoding</code></td>
+<td><code>ScalarColorEncoding</code> or null</td>
+<td>optional vertex scalars for 2D triangle lists and strips</td>
+</tr>
+</tbody>
+</table>
+<h4 id="vertex-stream-and-topology-sizes">Vertex stream and topology sizes<a class="headerlink" href="#vertex-stream-and-topology-sizes" title="Permanent link">&para;</a></h4>
+<p>Read vertices in position order if <code>indices</code> is null. Otherwise follow the indices exactly (<code>GSP-VIS-018</code>). Indices are finite integers, non-negative and strictly less than the position count <code>N</code>. Topology cardinality is validated against this effective stream:</p>
+<table>
+<thead>
+<tr>
+<th>Topology</th>
+<th>Effective stream length</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Point list</td>
+<td>at least one</td>
+</tr>
+<tr>
+<td>Line list</td>
+<td>even, at least two</td>
+</tr>
+<tr>
+<td>Line strip</td>
+<td>at least two</td>
+</tr>
+<tr>
+<td>Triangle list</td>
+<td>multiple of three</td>
+</tr>
+<tr>
+<td>Triangle strip</td>
+<td>at least three</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>primitivevisual.v1</code></td>
+<td>The five unindexed topologies, with their topology-specific capability IDs.</td>
+</tr>
+<tr>
+<td><code>primitivevisual.indexed.v1</code></td>
+<td>Indexed realization, in addition to <code>primitivevisual.v1</code>.</td>
+</tr>
+<tr>
+<td><code>primitivevisual.scalar_color.v1</code></td>
+<td>Scalar vertex colors; looked up the same way as <code>primitivevisual.v1</code>.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="scalar-vertex-colors">Scalar vertex colors<a class="headerlink" href="#scalar-vertex-colors" title="Permanent link">&para;</a></h4>
+<p>To color a primitive from scalars:</p>
+<ul>
+<li>set <code>colors=None</code>;</li>
+<li>supply a <code>ScalarColorEncoding</code> with slot <code>COLOR</code>, explicit domain <code>VERTEX</code> and exactly one finite scalar for each of the N public vertices;</li>
+<li>supply exactly one matching color scale in the scene.</li>
+</ul>
+<p>Direct RGBA and scalar encoding are mutually exclusive. Any colorbar linked to this primitive must use the same scale and panel.</p>
+<p>Matplotlib and Datoviz map scalars through the canonical color scale, with the encoding alpha, before applying indices. For a flat triangle, repeat the scalar at all three vertices. Otherwise the renderer interpolates the mapped vertex colors across the triangle (Gouraud shading). The Matplotlib adapter requires an affine transform for Gouraud shading. Rasterization and color interpolation can differ between backends.</p>
+<p>This capability does not cover scalar queries, 3D geometry, points or lines. Updating the positions of an already-rendered primitive keeps the encoding. Changing the encoding, its values or the shared scale requires a new scene.</p>
+<h2 id="segments-and-paths">Segments and paths<a class="headerlink" href="#segments-and-paths" title="Permanent link">&para;</a></h2>
+<p>There are two line families, and they differ in how they connect:</p>
+<ul>
+<li><code>SegmentVisual</code> draws independent line segments. Each segment has its own start, end, color and width.</li>
+<li><code>PathVisual</code> draws connected polylines, split into one or more subpaths. Neighboring vertices in a subpath are joined.</li>
+</ul>
+<p>Both families state width, cap and join semantics explicitly. Connectivity must not be guessed from NaN separators unless the contract explicitly accepts that encoding.</p>
+<p>Independent segments and connected paths have different rules for joins and end caps (<code>GSP-VIS-008</code>). Converting one to the other is an adaptation unless topology and cap/join behavior remain exactly equivalent. (The marker-stroke rule under MarkerVisual also uses this ID. The two rules are distinct, and both are normative.)</p>
+<h3 id="segmentvisual">SegmentVisual<a class="headerlink" href="#segmentvisual" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Cardinality/default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>starts</code>, <code>ends</code></td>
+<td>float arrays</td>
+<td>matching <code>(N,2)</code>, or <code>(N,3)</code> where accepted</td>
+</tr>
+<tr>
+<td><code>colors</code></td>
+<td>RGBA</td>
+<td><code>(N,4)</code></td>
+</tr>
+<tr>
+<td><code>widths</code></td>
+<td>non-negative float</td>
+<td>scalar or <code>(N,)</code> logical pixels</td>
+</tr>
+<tr>
+<td><code>cap</code></td>
+<td><code>butt</code>, <code>round</code>, <code>square</code></td>
+<td>default <code>butt</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="pathvisual">PathVisual<a class="headerlink" href="#pathvisual" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Cardinality/default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>positions</code></td>
+<td>float array</td>
+<td><code>(N,2)</code>, or <code>(N,3)</code> where accepted</td>
+</tr>
+<tr>
+<td><code>path_lengths</code></td>
+<td>positive integer tuple</td>
+<td>sum equals <code>N</code>; each accepted subpath has at least 2 vertices</td>
+</tr>
+<tr>
+<td><code>colors</code></td>
+<td>RGBA or null</td>
+<td>family-defined uniform or per-subpath association; null only with <code>color_encoding</code></td>
+</tr>
+<tr>
+<td><code>width</code></td>
+<td>non-negative float</td>
+<td>logical pixels</td>
+</tr>
+<tr>
+<td><code>cap</code></td>
+<td>cap enum</td>
+<td>default <code>butt</code></td>
+</tr>
+<tr>
+<td><code>join</code></td>
+<td><code>miter</code>, <code>round</code>, <code>bevel</code></td>
+<td>default <code>miter</code></td>
+</tr>
+<tr>
+<td><code>miter_limit</code></td>
+<td>positive finite float</td>
+<td>required for miter behavior; default contract value</td>
+</tr>
+<tr>
+<td><code>color_encoding</code></td>
+<td>scalar encoding or null</td>
+<td>one value per subpath <code>(len(path_lengths),)</code>, slot <code>color</code>, domain <code>item</code>; mutually exclusive with <code>colors</code>; default null</td>
+</tr>
+<tr>
+<td><code>dash</code></td>
+<td><code>StrokeDash</code> or null</td>
+<td>one pattern for every subpath; default null (solid)</td>
+</tr>
+</tbody>
+</table>
+<h4 id="dashed-paths-gsp-vis-022">Dashed paths (<code>GSP-VIS-022</code>)<a class="headerlink" href="#dashed-paths-gsp-vis-022" title="Permanent link">&para;</a></h4>
+<p><code>PathVisual.dash</code> dashes the stroke with a <code>StrokeDash</code>. One pattern applies to every subpath.</p>
+<p><strong>Pattern and units.</strong> <code>pattern</code> alternates on and off lengths, starting with on. <code>offset</code> advances the pattern. Both are in logical pixels; physical pixels are logical pixels times the device-pixel ratio. These lengths are neither data units nor multiples of the stroke width, so navigation, resizing and width changes never change them.</p>
+<p><strong>Normalization.</strong> An odd-length pattern is repeated once. <code>offset</code> is reduced modulo the period <code>sum(pattern)</code>. The record stores these normalized values.</p>
+<p><strong>Rejected patterns.</strong> A pattern is rejected when it is empty, has more than 16 entries after repetition, contains negative or non-finite values, or has a zero period. Use null for a solid stroke.</p>
+<p><strong>Where dashes fall.</strong> Arc length <code>s</code> is measured in screen space for the current view, starting at the first vertex of each subpath. The stroke is on when <code>(s + offset) mod period</code> lies in an on interval. Arc length runs continuously across vertices and joins, and restarts at the first vertex of every subpath. It never restarts at clip, view or storage boundaries, so panning does not slide dashes along the stroke.</p>
+<p><strong>Caps and joins.</strong> <code>cap</code> applies to both ends of every dash, including subpath ends, as SVG <code>stroke-linecap</code> does. A zero on length paints only its caps. <code>join</code> and <code>miter_limit</code> apply where a dash spans a vertex. When a subpath's last vertex repeats its first, the pattern starts and ends there and no join is drawn at that seam.</p>
+<p><strong>Queries and picking.</strong> Dashing changes coverage, not identity or footprint. Queries and picking report the same result as for the solid stroke, including pixels in the gaps, as Matplotlib's <code>Line2D.contains</code> does.</p>
+<p><strong>Rendering and support.</strong> Dashed paths are always stroked (path rendering reason <code>ineligible_dashed</code>). Adapters that support dashing advertise <code>pathvisual.dash.logical_px.v1</code>; any other adapter refuses dashes. Drawing a requested dash as a solid line is not an acceptable adaptation.</p>
+<p><strong>Matplotlib reference.</strong> The reference adapter uses unscaled Agg dashes and inherits one Agg deviation: Agg restarts the pattern where a stroke enters the canvas from outside. Conformance scenes therefore keep dashed subpaths inside the canvas.</p>
+<h2 id="images">Images<a class="headerlink" href="#images" title="Permanent link">&para;</a></h2>
+<p><code>ImageVisual</code> draws a sampled field, either RGBA or scalar. Origin, interpolation and coordinate placement are explicit, and a scalar image can use a color scale. Scalar values are normalized before the canonical colormap is applied. Supporting image rendering does not imply supporting image-texel queries; those are separate capabilities.</p>
+<h3 id="imagevisual">ImageVisual<a class="headerlink" href="#imagevisual" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required/default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>image</code></td>
+<td>contiguous array</td>
+<td>required; <code>(H,W,4)</code> RGBA or <code>(H,W)</code> scalar</td>
+</tr>
+<tr>
+<td><code>extent</code></td>
+<td>four finite values</td>
+<td>required for DATA placement; panel-NDC default may be full panel</td>
+</tr>
+<tr>
+<td><code>origin</code></td>
+<td><code>upper</code> or <code>lower</code></td>
+<td>required; no backend default</td>
+</tr>
+<tr>
+<td><code>interpolation</code></td>
+<td><code>nearest</code>, <code>linear</code> or <code>hanning</code></td>
+<td>default <code>nearest</code></td>
+</tr>
+<tr>
+<td><code>color_encoding</code></td>
+<td>scalar encoding</td>
+<td>required for non-RGBA scalar mapping beyond the fixed gray shorthand</td>
+</tr>
+</tbody>
+</table>
+<p>Image row orientation is defined before view transforms. Interpolation describes sampling, not color normalization. Scalar normalization follows the color-scale contract. Where NaN, under and over handling is supported, it must be explicit. (<code>GSP-VIS-009</code>)</p>
+<h4 id="hanning-interpolation-gsp-vis-021">Hanning interpolation (<code>GSP-VIS-021</code>)<a class="headerlink" href="#hanning-interpolation-gsp-vis-021" title="Permanent link">&para;</a></h4>
+<p><code>ImageInterpolation.HANNING</code> resamples the colour-mapped RGBA image, that is, after scalar colour mapping.</p>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Definition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kernel</td>
+<td>separable Hanning, w(d) = 0.5 + 0.5·cos(π·d/r), evaluated at texel centres</td>
+</tr>
+<tr>
+<td>Radius r (per image axis)</td>
+<td>max(1, source texels per display pixel)</td>
+</tr>
+<tr>
+<td>Edges</td>
+<td>clamped</td>
+</tr>
+<tr>
+<td>Averaging</td>
+<td>premultiplied alpha</td>
+</tr>
+</tbody>
+</table>
+<p>When upsampling, this gives cosine interpolation between the two nearest texels. When downsampling, it averages the footprint of each display pixel. This matches Agg's <code>image_filter_hanning</code> as Matplotlib draws <code>interpolation="hanning"</code> at the <code>rgba</code> stage. Adapters advertise <code>imagevisual.interpolation.hanning.v1</code>, and refuse the mode if they do not support it.</p>
+<h2 id="text">Text<a class="headerlink" href="#text" title="Permanent link">&para;</a></h2>
+<p><code>TextVisual</code> holds strings, positions, a size in logical pixels, anchors, rotation, color and a generic font role. Guide labels and titles stay guides; they are not ordinary text visuals. Which view a text visual needs depends on its dimension and coordinate space:</p>
+<table>
+<thead>
+<tr>
+<th>Positions</th>
+<th>Coordinate space</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2D</td>
+<td>DATA</td>
+<td><code>View2D</code></td>
+</tr>
+<tr>
+<td>2D</td>
+<td>NDC</td>
+<td>no view (viewless)</td>
+</tr>
+<tr>
+<td>3D</td>
+<td>DATA only</td>
+<td><code>View3D</code>; drawn as screen-facing overlay text; no 2D visual transform</td>
+</tr>
+</tbody>
+</table>
+<h3 id="textvisual">TextVisual<a class="headerlink" href="#textvisual" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Cardinality/default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>text</code></td>
+<td>tuple of Unicode strings</td>
+<td><code>N</code></td>
+</tr>
+<tr>
+<td><code>positions</code></td>
+<td>float array</td>
+<td><code>(N,2)</code>, or <code>(N,3)</code> where accepted</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td>positive logical pixels</td>
+<td>scalar or <code>(N,)</code></td>
+</tr>
+<tr>
+<td><code>anchor_x</code></td>
+<td>left/center/right</td>
+<td>scalar or <code>N</code></td>
+</tr>
+<tr>
+<td><code>anchor_y</code></td>
+<td>baseline/top/center/bottom</td>
+<td>scalar or <code>N</code></td>
+</tr>
+<tr>
+<td><code>rotation</code></td>
+<td>finite radians</td>
+<td>scalar or <code>(N,)</code>; default <code>0</code></td>
+</tr>
+<tr>
+<td><code>colors</code></td>
+<td>RGBA</td>
+<td><code>(N,4)</code></td>
+</tr>
+<tr>
+<td><code>font_role</code></td>
+<td>default/sans/serif/monospace</td>
+<td>generic role, not a font handle</td>
+</tr>
+<tr>
+<td><code>offset_px</code></td>
+<td>finite float logical pixels, +x right, +y up</td>
+<td><code>(N,2)</code> or absent (zero); 2D positions only</td>
+</tr>
+</tbody>
+</table>
+<p>Anchors refer to the resolved text layout box. A backend that cannot shape or measure the requested text may adapt only if it advertises a font/text capability, and it reports the deviation. Guide text keeps its guide identity. (<code>GSP-VIS-010</code>)</p>
+<h4 id="pixel-offsets-gsp-vis-020">Pixel offsets (<code>GSP-VIS-020</code>)<a class="headerlink" href="#pixel-offsets-gsp-vis-020" title="Permanent link">&para;</a></h4>
+<p>With <code>textvisual.pixel_offset.v1</code>, each resolved 2D anchor is shifted by its display-plane logical-pixel offset before the layout-box anchor is applied. The offset does not rotate with the text and does not scale with navigation. DATA text therefore stays a fixed on-screen distance from its DATA point, like Matplotlib <code>annotate(..., textcoords="offset points")</code>. Backends without this capability fail explicitly.</p>
+<h4 id="3d-billboard-text-gsp-vis-019">3D billboard text (<code>GSP-VIS-019</code>)<a class="headerlink" href="#3d-billboard-text-gsp-vis-019" title="Permanent link">&para;</a></h4>
+<p>With <code>textvisual.billboard3d.v1</code>, retained camera updates preserve the projected DATA anchor, logical-pixel font size, RGBA, layout-box anchor, display-plane rotation, item order and visual overlay order. Billboard text is a logical overlay; it does not imply that scene geometry hides it through fragment depth.</p>
+<p>The capability <code>textvisual.billboard3d.depth_occlusion.v1</code> is registered but no adapter advertises it yet. It stays unadvertised until an implementation is shown to meet the depth behavior exactly.</p>
+<p>Not yet specified for text: multiline layout, rich text, exact font files, shaping guarantees, glyph identity, atlas access, and text/glyph queries.</p>
+<h2 id="meshes">Meshes<a class="headerlink" href="#meshes" title="Permanent link">&para;</a></h2>
+<p><code>MeshVisual</code> draws triangles, either indexed or with an accepted unindexed topology. This contract covers:</p>
+<ul>
+<li>uniform or per-face RGBA;</li>
+<li>opaque depth;</li>
+<li>flat Lambert shading from face normals;</li>
+<li>face culling based on the projected triangle;</li>
+<li>unlit Texture2D records.</li>
+</ul>
+<p>Vertex-normal shading, general material graphs, arbitrary transparency, instancing and volume rendering are outside this contract.</p>
+<p>Rendering a mesh does not imply that its triangles can be picked. Identity, geometry, barycentric, depth and facing query payloads each require their own capability.</p>
+<h3 id="meshvisual-geometry-and-color">MeshVisual geometry and color<a class="headerlink" href="#meshvisual-geometry-and-color" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Required/default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>positions</code></td>
+<td>finite float <code>(N,2)</code> or <code>(N,3)</code></td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>faces</code></td>
+<td>integer <code>(M,3)</code></td>
+<td>required for indexed topology; indices in <code>[0,N)</code></td>
+</tr>
+<tr>
+<td><code>color</code></td>
+<td>RGBA <code>(4,)</code>, <code>(M,4)</code>, or accepted <code>(N,4)</code></td>
+<td>required unless material supplies the slot</td>
+</tr>
+<tr>
+<td><code>color_mode</code></td>
+<td>uniform/face/vertex</td>
+<td>inferred only when cardinality is unambiguous</td>
+</tr>
+<tr>
+<td><code>depth_mode</code></td>
+<td>auto/disabled/enabled</td>
+<td>limited by view/material capability</td>
+</tr>
+<tr>
+<td><code>face_culling</code></td>
+<td>none/back/front</td>
+<td>default none</td>
+</tr>
+<tr>
+<td><code>shading</code></td>
+<td>unlit_rgba/flat_lambert/texture2d_unlit</td>
+<td>default unlit_rgba</td>
+</tr>
+</tbody>
+</table>
+<h3 id="flat-lambert-fields">Flat Lambert fields<a class="headerlink" href="#flat-lambert-fields" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>normal_mode</code></td>
+<td>none/face/vertex</td>
+<td>this contract accepts face normals only</td>
+</tr>
+<tr>
+<td><code>normals</code></td>
+<td>finite float <code>(M,3)</code></td>
+<td>normalized or normalized by the specified deterministic rule</td>
+</tr>
+<tr>
+<td><code>normal_generation</code></td>
+<td>none/face_flat</td>
+<td>generated face normals use declared winding</td>
+</tr>
+<tr>
+<td>directional light</td>
+<td>direction, color, intensity</td>
+<td>finite, typed View3D lighting state</td>
+</tr>
+</tbody>
+</table>
+<h3 id="texture2d-unlit-fields">Texture2D unlit fields<a class="headerlink" href="#texture2d-unlit-fields" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>texture2d_id</code></td>
+<td>Texture2D resource ID</td>
+<td>required</td>
+</tr>
+<tr>
+<td><code>uv_mode</code></td>
+<td>vertex</td>
+<td>the only supported mode</td>
+</tr>
+<tr>
+<td><code>uvs</code></td>
+<td>finite float <code>(N,2)</code></td>
+<td>one UV per mesh vertex</td>
+</tr>
+<tr>
+<td><code>texture_filter</code></td>
+<td>nearest/linear</td>
+<td>visual-owned; default nearest; one value controls min and mag</td>
+</tr>
+<tr>
+<td>base color</td>
+<td>uniform RGBA</td>
+<td>multiplicative color under the accepted equation</td>
+</tr>
+</tbody>
+</table>
+<h3 id="mesh-rules">Mesh rules<a class="headerlink" href="#mesh-rules" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GSP-VIS-011</code></td>
+<td>Mesh topology is triangles. Support for degenerate triangles, projected clipping, depth, culling and transparency each depends on an advertised capability. A mesh that rasterizes successfully has not thereby shown that it meets these semantics exactly.</td>
+</tr>
+<tr>
+<td><code>GSP-VIS-012</code></td>
+<td>Flat Lambert uses deterministic face normals and accepted light/color arithmetic. Smooth/Phong shading is outside GSP 0.2. Validating the texture protocol is independent of whether a renderer supports the material.</td>
+</tr>
+<tr>
+<td><code>GSP-VIS-013</code></td>
+<td>Conformant opaque 3D depth requires per-fragment ordering for the advertised view and mesh combination. CPU average-face sorting is adapted reference behavior, not conformant GPU depth.</td>
+</tr>
+<tr>
+<td><code>GSP-VIS-014</code></td>
+<td>Face culling is evaluated from projected NDC winding under the accepted front-face convention. Query picking excludes culled and projected-degenerate triangles under the same snapshot.</td>
+</tr>
+</tbody>
+</table>
+<p><span id="palettes-normalizers-guides-and-color-updates"></span></p>
+<h2 id="color-scales">Color scales<a class="headerlink" href="#color-scales" title="Permanent link">&para;</a></h2>
+<p>A <code>ColorScale</code> names a canonical colormap and a finite normalization domain, with <code>vmin &lt; vmax</code>. Linear normalization computes <code>(value-vmin)/(vmax-vmin)</code>, then applies clamping or an explicit under/over policy.</p>
+<p>A named colormap is protocol vocabulary, not a lookup in a backend registry. Displayed RGBA, normalized scalar and source scalar query payloads are requested separately, and each requires its own capability. (<code>GSP-VIS-015</code>)</p>
+<p><a id="additive-scalar-color-resource-revision"></a></p>
+<h3 id="palettes-and-normalizers">Palettes and normalizers<a class="headerlink" href="#palettes-and-normalizers" title="Permanent link">&para;</a></h3>
+<h4 id="listedpalette">ListedPalette<a class="headerlink" href="#listedpalette" title="Permanent link">&para;</a></h4>
+<p><code>ListedPalette(rgba8, label=None)</code> holds 1–65,536 straight (non-premultiplied) RGBA8 rows. A normalized coordinate <code>u</code> selects row <code>min(N-1, floor(N * clamp(u, 0, 1)))</code>; rows are never interpolated.</p>
+<ul>
+<li>The label is descriptive only. Identity and equality depend on the array shape and every byte.</li>
+<li>Mapping cache keys also include the normalization and extreme colors.</li>
+<li>The rows are immutable: callers cannot change them through memory they still hold or by re-enabling NumPy writes.</li>
+</ul>
+<h4 id="normalizers">Normalizers<a class="headerlink" href="#normalizers" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Normalizer</th>
+<th>Domain</th>
+<th>Default clipping</th>
+<th>Out-of-range behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LinearNormalize</code></td>
+<td>finite <code>vmin &lt; vmax</code></td>
+<td><code>clip=True</code> (boolean only)</td>
+<td>With <code>clip=False</code>, values below/above select <code>ExtremeColors.under/over</code>, or the first/last palette row when those colors are absent.</td>
+</tr>
+<tr>
+<td><code>BoundaryNormalize(edges, indices, clip=False, extend=NEITHER)</code></td>
+<td>finite, increasing edges; one resolved palette index per ordinary half-open bin</td>
+<td><code>clip=False</code></td>
+<td>See below.</td>
+</tr>
+<tr>
+<td><code>LogNormalize(vmin, vmax, clip=False)</code></td>
+<td>binary64 log10 coordinates; strictly positive limits that stay distinct after the transform</td>
+<td><code>clip=False</code></td>
+<td>See below.</td>
+</tr>
+</tbody>
+</table>
+<p>Rules shared by all normalizers:</p>
+<ul>
+<li>Scalar-encoding alpha is applied once, after the row or special color is selected.</li>
+<li>When values are clipped, the raw range classification (under, in range, over) is still recorded.</li>
+<li>Finite-only mapping explicitly rejects nonfinite inputs and coordinates that binary64 cannot represent.</li>
+</ul>
+<p><strong>LinearNormalize.</strong> Exact endpoints map to ordinary rows, not to under/over.</p>
+<p><strong>BoundaryNormalize.</strong></p>
+<ul>
+<li>A value equal to an interior edge selects the upper bin. A value equal to the final edge selects over.</li>
+<li>With clipping, under values use the first bin's index. Values at or above the final edge use the final palette row, even when a single ordinary bin uses the middle row.</li>
+<li>Normalizer extension regions reserve palette rows independently of the guide's end geometry.</li>
+<li>Clipping and normalizer extensions cannot be combined.</li>
+<li>Indexed queries have no continuous raw or clipped coordinate.</li>
+</ul>
+<p><strong>LogNormalize.</strong></p>
+<ul>
+<li>Positive values outside the domain keep the range classification from comparing source values.</li>
+<li>Without clipping, nonpositive values are bad, with the nonpositive reason. With clipping, they select the first row, are classified as under and have no raw logarithmic coordinate.</li>
+<li>Explicit masks are applied before either policy.</li>
+<li>Exact endpoints snap to zero and one.</li>
+<li>A source LogNorm can round an adjacent out-of-range value onto an endpoint, whereas authored GSP keeps the declared under/over color. A source importer must explicitly report that color or precision mismatch.</li>
+</ul>
+<h3 id="invalid-values">Invalid values<a class="headerlink" href="#invalid-values" title="Permanent link">&para;</a></h3>
+<p>Scalar encodings and linked scalar images may add an owned boolean <code>valid</code> array and a uint8 <code>invalid_reasons</code> array, each with exactly the scalar shape.</p>
+<table>
+<thead>
+<tr>
+<th>Reason code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>valid=0</td>
+<td>value is valid</td>
+</tr>
+<tr>
+<td>masked=1</td>
+<td>explicitly masked</td>
+</tr>
+<tr>
+<td>nonfinite=2</td>
+<td>source value was nonfinite</td>
+</tr>
+<tr>
+<td>nonpositive=3</td>
+<td>value is not positive (logarithmic normalization)</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Reasons must agree with the mask.</li>
+<li>Stored scalar payloads are always finite. A nonfinite source is stored as a finite placeholder value, and queries report no source value.</li>
+<li>An explicitly masked value keeps its finite source value and resolves to the bad color before clipping.</li>
+<li>Mapping and source-address inspection apply the bad color's alpha exactly once.</li>
+<li>Flat contour triangles need the same validity at all three vertices.</li>
+</ul>
+<h3 id="serialization-and-payload-versions">Serialization and payload versions<a class="headerlink" href="#serialization-and-payload-versions" title="Permanent link">&para;</a></h3>
+<p><code>ColorScale.to_dict/from_dict</code> is a strict, standalone JSON codec. An old reader must never silently drop new fields.</p>
+<table>
+<thead>
+<tr>
+<th>Format ID</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>gsp.color-scale@0.1</code></td>
+<td>Keeps the original defaults and fields.</td>
+</tr>
+<tr>
+<td><code>@0.2</code></td>
+<td>Requires <code>gsp.color-plan@0.2</code>.</td>
+</tr>
+<tr>
+<td><code>gsp.scalar-color-query@0.2</code></td>
+<td><code>ScalarColorQueryV2</code>: index bounds follow the palette size; a special color gets no invented ordinary index; records semantic RGBA and a scene revision.</td>
+</tr>
+<tr>
+<td><code>gsp.colorbar-query@0.2</code></td>
+<td>Guide hit results, with semantic provenance and revision.</td>
+</tr>
+</tbody>
+</table>
+<p><code>requires_color_plan</code> reports which scales need the color-plan capability, before any adapter resources are allocated. Existing scenes with named, clipped linear scales, and query payload <code>@0.1</code>, remain compatible.</p>
+<h3 id="contour-bands-and-source-cells">Contour bands and source cells<a class="headerlink" href="#contour-bands-and-source-cells" title="Permanent link">&para;</a></h3>
+<p><code>ContourBands</code> is its own scene resource. It stores the original edges, a representative value per band and optional typed end representatives. Empty intervals stay in the list.</p>
+<ul>
+<li>Triangle encodings refer to the resource by ID and give one band ordinal per emitted triangle.</li>
+<li>All three vertices of a triangle must repeat the band's original representative, and an indexed vertex cannot be shared by two bands.</li>
+</ul>
+<p>Expanded flat triangle encodings may keep owned <code>source_cell_ids</code>, one nonnegative integer per triangle. An explicit source-address query then returns the original cell as the item ID and the emitted triangle as the face index, including two triangles that share one cell. This metadata forces scalar query revision 2, even if the linked palette and normalizer use the original defaults.</p>
+<h3 id="color-guides">Color guides<a class="headerlink" href="#color-guides" title="Permanent link">&para;</a></h3>
+<p>A guide body selects continuous, bins or a shared bands resource explicitly. A contour guide may span different bounds than its scale. Guide spacing and the guide-axis transform are independent of scalar normalization; inversion is applied once, after the canonical fractions are computed.</p>
+<p><code>guide_plan</code> returns immutable flat colors and cell fractions, deterministic ticks and labels. Source-address inspection keeps point/path ordinals, (row, column) texels and original flat triangles. It does no pointer picking and never interpolates inside a contour face.</p>
+<h4 id="guide-ends">Guide ends<a class="headerlink" href="#guide-ends" title="Permanent link">&para;</a></h4>
+<p><code>GuideEnds</code> sets the side, a triangle or rectangle shape, positive low/high body fractions and a stored length policy: fixed, auto_uniform, auto_data or auto_guide. Keeping the source's automatic end-length convention separate from the guide-axis transform lets, for example, a logarithmic contour axis draw proportional logarithmic bodies with data-proportional automatic ends.</p>
+<ul>
+<li>Band ends map their original representatives through the shared scale.</li>
+<li>Clipped normalizers ignore custom extreme colors where the source would select an endpoint row.</li>
+<li><code>anchor_fraction</code> positions the shortened overall guide.</li>
+</ul>
+<h4 id="ticks-and-labels">Ticks and labels<a class="headerlink" href="#ticks-and-labels" title="Permanent link">&para;</a></h4>
+<ul>
+<li>Continuous palette cell edges are the inverse-normalized coordinates k/N, mapped through the independent guide function.</li>
+<li><code>auto_ticks=False</code> means an explicitly empty major tick set, as opposed to automatic selection.</li>
+<li>Markup for major and minor labels is set per label, defaults to plain and uses the existing restricted mathtext capability. Dollar characters never imply markup.</li>
+<li>Minor tick values, labels and style are explicit and use the same body-coordinate function as major ticks.</li>
+<li>Core plans keep every requested item. Adapters must advertise and enforce their own limits on labeled and unlabeled ticks before allocation.</li>
+<li>Guide JSON in the earlier format omits the new fields and keeps its original style defaults.</li>
+</ul>
+<h4 id="guide-hit-testing">Guide hit testing<a class="headerlink" href="#guide-hit-testing" title="Permanent link">&para;</a></h4>
+<p>The shared guide hit helper inspects physical body fractions, applies inversion once and returns <code>gsp.colorbar-query@0.2</code>. Hits on an extension have no invented body coordinate. Adapter picking also checks the lateral area of the actual extension triangle.</p>
+<p><code>guide_query_result</code> requires GUIDES scope, PANEL logical coordinates and FRONTMOST policy. It checks measured body rectangles and containment in triangular or rectangular ends, and follows reverse guide paint order. The adapter checks that the snapshot is current before calling it. The result has an explicit hit, miss, unsupported or invalid status.</p>
+<h3 id="capabilities-and-color-scene-updates">Capabilities and color scene updates<a class="headerlink" href="#capabilities-and-color-scene-updates" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>query.colorbar.color_plan.v1</code></td>
+<td>Colorbar (guide) queries</td>
+</tr>
+<tr>
+<td><code>scene.update.color_plan.v1</code></td>
+<td>Color scene replacement</td>
+</tr>
+</tbody>
+</table>
+<p><code>required_color_capabilities</code> and <code>validate_color_capabilities</code> check rendering requirements against explicit backend palette and tick limits. Rendering support does not imply query or update support.</p>
+<p><code>gsp.color_updates.prepare_color_scene_update</code> validates a complete, immutable color replacement. It returns the affected scale, visual and guide identities, semantic scene fingerprints and a revision.</p>
+<ul>
+<li>Supported changes: palette size and domain, adding or removing validity and labels, and replacing 2D flat contour geometry.</li>
+<li>Unrelated scene fields and visual identity and order are preserved. A no-op keeps the old revision.</li>
+<li>This core descriptor publishes nothing. The backend allocates a candidate, calls <code>validate_color_scene_update</code> again immediately before publishing, swaps once, and owns rollback and teardown.</li>
+<li>The older point and frame update APIs refuse color-plan metadata and keep their original, narrower contract.</li>
+</ul>
+<h3 id="adapter-session-apis">Adapter session APIs<a class="headerlink" href="#adapter-session-apis" title="Permanent link">&para;</a></h3>
+<p>Both in-process adapters provide:</p>
+<ul>
+<li><code>session.inspect_scalar_color(visual_id, index=..., scene_id=...)</code> inspects a source address: a row and column for a scalar image, or an item ordinal for a path, point or flat triangle.</li>
+<li><code>session.update_color_scene(scene, expected_revision=n)</code> applies to scenes resolved offscreen by the adapter. It draws a complete candidate and rechecks the proposal before swapping. Pass the returned revision to the next replacement. A stale revision or a failed draw leaves the old scene available. Consumed layouts, figure layers and native live views need their own layout or frame lifecycle.</li>
+</ul>
+<p>A guide may use an independent band resource for a continuous image, including explicit linear guide boundaries on a logarithmic image. Only contour geometry carries band ordinals. Measured guide queries use top-left, panel-local logical pixels; reuse the returned layout ID to require the same measured geometry and scene revision.</p>
+<h3 id="datoviz-limits">Datoviz limits<a class="headerlink" href="#datoviz-limits" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Labeled readings, including major ticks</td>
+<td>up to 16</td>
+</tr>
+<tr>
+<td>Additional unlabeled minor ticks</td>
+<td>256</td>
+</tr>
+<tr>
+<td>Label length</td>
+<td>shorter than 128 UTF-8 bytes</td>
+</tr>
+</tbody>
+</table>
+<p>Exceeding a limit fails before native allocation.</p>
+<h2 id="related-chapters">Related chapters<a class="headerlink" href="#related-chapters" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../views-layout/">Views, transforms, and layout</a>: coordinate spaces (<code>DATA</code>, <code>NDC</code>, logical pixels), <code>GSP-VIEW-001</code>/<code>GSP-VIEW-002</code>, and affine transforms used by <code>coordinate_space</code> and <code>transform</code>.</li>
+<li><a href="../xform/">Coordinate transforms and projected views</a>: the optional <code>VIEW2D_PROJECTED</code> view kind, the <code>POLAR</code> registry entry, and <code>VisualAttachment.interpolation</code>.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              </article>
+            </div>
+
+
+<script src="../../assets/bootstrap-ffcc0f7735fdab434d25.js"></script>
+        </div>
+
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+
+      </main>
+
+        <footer class="md-footer">
+
+
+
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+
+
+          <a href="../resources/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Resources and data">
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Resources and data
+              </div>
+            </div>
+          </a>
+
+
+
+          <a href="../views-layout/" class="md-footer__link md-footer__link--next" aria-label="Next: Views and transforms">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Views and transforms
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+
+      </nav>
+
+
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+
+
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+
+</div>
+
+    </div>
+  </div>
+</footer>
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+
+
+
+
+
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.tabs", "navigation.tracking", "navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "search.highlight", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+
+
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+
+        <script src="../../assets/layout-demo.js"></script>
+
+
+  </body>
+</html>

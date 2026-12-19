@@ -1,0 +1,2938 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+
+        <meta name="description" content="Backend-independent graphics session protocol for scientific visualization">
+
+
+
+
+        <link rel="prev" href="../axes2/">
+
+
+        <link rel="next" href="../calendar/">
+
+
+
+
+
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+
+
+
+        <title>Polar guides - GSP</title>
+
+
+
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+
+
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+
+
+
+
+
+
+
+
+
+
+
+
+      <link rel="stylesheet" href="../../stylesheets/gsp.css">
+
+    <script src="../../assets/bootstrap-fe7866f29e74289c6fc1.js"></script>
+
+
+
+
+
+
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/manrope.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/inter.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/jetbrains-mono.woff2">
+
+
+  </head>
+
+
+
+
+
+
+
+
+
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+
+
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+
+
+        <a href="#polar-axis-guides" class="md-skip">
+          Skip to content
+        </a>
+
+    </div>
+    <div data-md-component="announce">
+
+    </div>
+
+
+
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="GSP" class="md-header__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            GSP
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+
+              Polar guides
+
+          </span>
+        </div>
+      </div>
+    </div>
+
+
+        <form class="md-header__option" data-md-component="palette">
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+</form>
+
+
+
+      <script src="../../assets/bootstrap-0eb10c249dbdb0beef22.js"></script>
+
+
+
+
+
+        <label class="md-header__button md-icon" for="__search">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+      <div class="md-header__source">
+        <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+      </div>
+
+  </nav>
+
+</header>
+
+    <div class="md-container" data-md-component="container">
+
+
+
+
+
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+
+
+
+
+
+  Overview
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item">
+        <a href="../../architecture/" class="md-tabs__link">
+
+
+
+
+
+  Guides
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../../examples/" class="md-tabs__link">
+
+
+
+
+
+  Examples
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+
+
+
+
+
+  Specification
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="https://github.com/vispy/gsp" class="md-tabs__link">
+
+
+
+
+
+  GitHub
+
+      </a>
+    </li>
+
+
+
+    </ul>
+  </div>
+</nav>
+
+
+
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+
+
+
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+
+
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="GSP" class="md-nav__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    GSP
+  </label>
+
+    <div class="md-nav__source">
+      <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+    </div>
+
+  <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Overview
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+
+
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Guides
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Guides
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Architecture
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+
+
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Getting started
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Getting started
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../user-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    User guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../concepts/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Concepts
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../protocol-and-backends/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Choosing a backend
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+
+
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rendering
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Rendering
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../retained-2d-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Updating 2D scenes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../path-rendering/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing paths
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+
+
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Implementation
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Implementation
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../developer-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Developer guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../frame-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Frame updates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../reference/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Reference by role
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../examples/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Examples
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+
+
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Specification
+
+
+
+  </span>
+
+
+
+            </a>
+
+
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+
+          </div>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Specification
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+
+
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Core
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Core
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../protocol/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Protocol lifecycle
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../scene/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Scene model
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../resources/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Resources and data
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../visuals/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Visual semantics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" checked>
+
+
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinates and layout
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Coordinates and layout
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../views-layout/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Views and transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../xform/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinate transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../mixed-coordinates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Mixed coordinates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes3d/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    3D axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes2/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Twin and secondary axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active">
+
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+
+
+
+
+
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Polar guides
+
+
+
+  </span>
+
+
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+
+      <a href="./" class="md-nav__link md-nav__link--active">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Polar guides
+
+
+
+  </span>
+
+
+
+      </a>
+
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#record" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Record
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Record">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#choosing-ticks" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Choosing ticks
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#guide-style" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Guide style
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#json-encoding" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        JSON encoding
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#drawing-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Drawing rules
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Drawing rules">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#space-for-labels" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Space for labels
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#validation-and-capabilities" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Validation and capabilities
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#queries" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Queries
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#matplotlib-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Matplotlib reference
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Matplotlib reference">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#layout" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Layout
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#drawing-and-defaults" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Drawing and defaults
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#query-behaviour" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Query behaviour
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#datoviz-lowering" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Datoviz lowering
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Datoviz lowering">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#native-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Native calls
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#updates-and-removal" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Updates and removal
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#queries_1" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Queries
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#when-the-capability-is-advertised" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        When the capability is advertised
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#related-chapters" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Related chapters
+
+    </span>
+  </a>
+
+</li>
+
+    </ul>
+
+</nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../calendar/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Calendar axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" >
+
+
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Drawing
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../text-markup/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Text and MathText
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../path-paint/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rectangle paints
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../surface-quads/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Atomic surface quads
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+
+
+          <label class="md-nav__link" for="__nav_4_5" id="__nav_4_5_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Interoperability
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Interoperability
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../capabilities/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Capabilities and diagnostics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../queries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Queries and readback
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../transports-extensions/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Transports and extensions
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../backend-profiles/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Backend profiles
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../registries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Normative registries
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="https://github.com/vispy/gsp" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    GitHub
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#record" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Record
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Record">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#choosing-ticks" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Choosing ticks
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#guide-style" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Guide style
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#json-encoding" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        JSON encoding
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#drawing-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Drawing rules
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Drawing rules">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#space-for-labels" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Space for labels
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#validation-and-capabilities" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Validation and capabilities
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#queries" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Queries
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#matplotlib-reference" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Matplotlib reference
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Matplotlib reference">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#layout" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Layout
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#drawing-and-defaults" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Drawing and defaults
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#query-behaviour" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Query behaviour
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#datoviz-lowering" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Datoviz lowering
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Datoviz lowering">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#native-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Native calls
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#updates-and-removal" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Updates and removal
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#queries_1" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Queries
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#when-the-capability-is-advertised" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        When the capability is advertised
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#related-chapters" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Related chapters
+
+    </span>
+  </a>
+
+</li>
+
+    </ul>
+
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+            <div class="md-content" data-md-component="content">
+
+              <article class="md-content__inner md-typeset">
+
+
+
+<nav class="gsp-trail" aria-label="Section">
+
+  <span>Specification</span>
+
+  <span>Coordinates and layout</span>
+
+</nav>
+
+
+
+
+
+
+
+
+
+<h1 id="polar-axis-guides">Polar axis guides<a class="headerlink" href="#polar-axis-guides" title="Permanent link">&para;</a></h1>
+<p>Say you have a polar plot of wind direction against speed. You want degree labels around the rim, a ring at each speed tick, and the speed labels on a ray at 22.5 degrees. In GSP you get all of this by adding one <code>PolarAxisGuide</code> to the scene. This chapter defines that record, how it is drawn and validated, and how each adapter renders it.</p>
+<p>A guide decorates a polar <code>VIEW2D_PROJECTED</code> view. It draws the spine (the outline of the drawn region), the grid and the tick labels. The projection itself is specified in <a href="../xform/">coordinate transforms</a>. This page covers only what is drawn on top of it. The guide is optional. A projected view without a guide draws no spine, labels or grid, so scenes written before guides existed still render the same way. Cartesian guides are covered in <a href="../axes2/">twin domains and axis sides</a>.</p>
+<h2 id="record">Record<a class="headerlink" href="#record" title="Permanent link">&para;</a></h2>
+<p><code>Scene.polar_axis_guides</code> lists at most one <code>PolarAxisGuide</code> per polar <code>VIEW2D_PROJECTED</code> view. (<code>GSP-SCENE-059</code>)</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code>, <code>view_id</code></td>
+<td></td>
+<td>Guide id; the polar projected view it decorates.</td>
+</tr>
+<tr>
+<td><code>theta_ticks</code></td>
+<td><code>TickSpec()</code></td>
+<td>Angle ticks, in radians of the angle range.</td>
+</tr>
+<tr>
+<td><code>r_ticks</code></td>
+<td><code>TickSpec()</code></td>
+<td>Radius ticks, in radius units.</td>
+</tr>
+<tr>
+<td><code>rlabel_position_rad</code></td>
+<td>22.5 degrees</td>
+<td>Angle of the ray that carries the radius labels (full circle).</td>
+</tr>
+<tr>
+<td><code>theta_grid_visible</code></td>
+<td><code>True</code></td>
+<td>Rays at the angle ticks.</td>
+</tr>
+<tr>
+<td><code>r_grid_visible</code></td>
+<td><code>True</code></td>
+<td>Rings at the radius ticks.</td>
+</tr>
+<tr>
+<td><code>style</code></td>
+<td><code>AxisGuideStyle()</code></td>
+<td>Restricted style, see <a href="#guide-style">guide style</a>.</td>
+</tr>
+</tbody>
+</table>
+<p>The guide has two tick families. Angle ticks draw rays from the centre outwards, and radius ticks draw concentric rings. Each grid can be turned off on its own while its labels stay visible.</p>
+<p><span id="angle-ticks"></span><span id="radius-ticks"></span></p>
+<h3 id="choosing-ticks">Choosing ticks<a class="headerlink" href="#choosing-ticks" title="Permanent link">&para;</a></h3>
+<p>Angle ticks are resolved over the angle range. Radius ticks are resolved over the drawn radius, from the inner radius out to the spine.</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th><code>theta_ticks</code> (angle)</th>
+<th><code>r_ticks</code> (radius)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Automatic</td>
+<td><code>auto-linear-nice-v0</code> follows the same full-circle spacing as Matplotlib’s <code>ThetaLocator</code>: every 45 degrees from the angle minimum on a full circle, and the 2D nice-step generator in degrees on a sector.</td>
+<td>Must match the radius scale: <code>auto-linear-nice-v0</code> on a linear radius, <code>auto-log-v1</code> on a log radius, <code>auto-symlog-v1</code> on a symlog radius. Any other pairing is refused with <code>GSP_POLAR_GUIDE_TICKS_INVALID</code>.</td>
+</tr>
+<tr>
+<td><code>explicit</code></td>
+<td>Values in radians, with optional labels. Values outside the angle range are not drawn. On a full circle, a value one turn after the minimum is drawn once.</td>
+<td>Values must be accepted by the radius scale.</td>
+</tr>
+<tr>
+<td><code>none</code></td>
+<td>No angle label and no ray.</td>
+<td>No radius label and no ring.</td>
+</tr>
+</tbody>
+</table>
+<p>For angle ticks:</p>
+<ul>
+<li>Automatic labels are thinned until they fit: every other tick on a full circle, fewer nice steps on a sector.</li>
+<li>Labels are formatted in degrees with Matplotlib's <code>ThetaFormatter</code>, using <code>max(-int(log10(span) - 1.5), 0)</code> decimals and never printing <code>-0°</code>.</li>
+</ul>
+<p>For radius ticks, a full circle without a hole drops the ticks at or below <code>r_origin</code>, so no label appears at the pole. This matches Matplotlib's <code>RadialLocator</code>.</p>
+<p>Limits that apply to both families:</p>
+<ul>
+<li>Target counts are <code>None</code> or 2 to 64.</li>
+<li>Explicit ticks are at most 64.</li>
+<li>Minor ticks and tick marks are not part of v1, because Matplotlib draws no polar tick marks.</li>
+</ul>
+<h3 id="guide-style">Guide style<a class="headerlink" href="#guide-style" title="Permanent link">&para;</a></h3>
+<p>A polar guide accepts only the <code>AxisGuideStyle</code> fields below. Any other field set to a non-default value is refused with <code>GSP_POLAR_GUIDE_STYLE_UNSUPPORTED</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Controls</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tick_label_font_size_px</code></td>
+<td>Label font size.</td>
+</tr>
+<tr>
+<td><code>tick_label_padding_px</code></td>
+<td>Gap between the spine and the angle labels, and between the start edge and the radius labels on a sector.</td>
+</tr>
+<tr>
+<td><code>grid_width_px</code>, <code>grid_rgba</code></td>
+<td>Ray and ring width and colour.</td>
+</tr>
+<tr>
+<td><code>grid_dash</code></td>
+<td>Grid dash pattern, applied on the GPU in logical pixels.</td>
+</tr>
+<tr>
+<td><code>spine_width_px</code></td>
+<td>Spine width; 0 hides the spine.</td>
+</tr>
+<tr>
+<td><code>spine_rgba</code></td>
+<td>Spine colour.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="json-encoding">JSON encoding<a class="headerlink" href="#json-encoding" title="Permanent link">&para;</a></h3>
+<p><code>to_dict</code> / <code>from_dict</code> use schema <code>gsp.polar_axis_guide.v1</code>. Every key is required, unknown keys are refused, and floats round-trip exactly.</p>
+<h2 id="drawing-rules">Drawing rules<a class="headerlink" href="#drawing-rules" title="Permanent link">&para;</a></h2>
+<p>The float64 reference solver and the native Datoviz guide both follow these rules.</p>
+<table>
+<thead>
+<tr>
+<th>Element</th>
+<th>Full circle</th>
+<th>Sector</th>
+<th>Layer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Spine</td>
+<td>The outer circle at the spine radius, plus an inner circle when the drawn region has a hole (<code>r_origin</code> below the radius minimum).</td>
+<td>The closed outline: both edges, the outer arc, and the inner arc when there is a hole.</td>
+<td>Above the data, DATA interpolation.</td>
+</tr>
+<tr>
+<td>Grid</td>
+<td>Rays at the angle ticks from the inner radius to the spine; rings at the radius ticks over the angle range.</td>
+<td>Same.</td>
+<td>Below the data, DATA interpolation.</td>
+</tr>
+<tr>
+<td>Angle labels</td>
+<td>Outside the spine on the outward normal. The label box touches the point at the spine radius plus the padding and half the spine width.</td>
+<td>Same.</td>
+<td></td>
+</tr>
+<tr>
+<td>Radius labels</td>
+<td>The box's bottom-left corner sits at the label's DATA point on the radius-label ray (Matplotlib's alignment).</td>
+<td>Outside the start edge, on that edge's outward normal. The start edge is the minimum angle when counter-clockwise and the maximum when clockwise.</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Ticks, positions and labels stay in DATA units. Producer arrays and records are never modified.</p>
+<h3 id="space-for-labels">Space for labels<a class="headerlink" href="#space-for-labels" title="Permanent link">&para;</a></h3>
+<p>The labels sit outside the plot box, so the layout has to set aside room for them:</p>
+<ul>
+<li>The labels are measured with the drawing font, and they reserve bands on the four sides of the plot box.</li>
+<li>The plot box keeps an equal aspect over the tight projected box. This is the native fit, not Matplotlib's square sector padding.</li>
+<li>Because the bands change the box and the box changes the labels, the solver repeats the layout at most six times. It stops when the bands agree within half a logical pixel. After three passes it keeps the larger band.</li>
+</ul>
+<p><code>resolve_polar_guide_layout(view, guide, available, measure, metrics)</code> is the float64 reference implementation.</p>
+<p>A panel title keeps its gap above the guide's top band (the labels and spine above the plot box), not above the plot box. Matplotlib's <code>PolarAxes</code> also keeps its title above the top angle label.</p>
+<h2 id="validation-and-capabilities">Validation and capabilities<a class="headerlink" href="#validation-and-capabilities" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GSP_POLAR_GUIDE_VIEW</code></td>
+<td>The guide's view is missing or is not a polar projected view.</td>
+</tr>
+<tr>
+<td><code>GSP_POLAR_GUIDE_DUPLICATE</code></td>
+<td>A second guide targets the same view.</td>
+</tr>
+<tr>
+<td><code>GSP_POLAR_GUIDE_RECORD_INVALID</code></td>
+<td>Malformed record or JSON (types, keys, schema, ids).</td>
+</tr>
+<tr>
+<td><code>GSP_POLAR_GUIDE_TICKS_INVALID</code></td>
+<td>Tick kind, count, values or labels not accepted.</td>
+</tr>
+<tr>
+<td><code>GSP_POLAR_GUIDE_STYLE_UNSUPPORTED</code></td>
+<td>A style field without polar meaning.</td>
+</tr>
+<tr>
+<td><code>GSP_POLAR_GUIDE_UNSUPPORTED</code></td>
+<td>Before drawing, the adapter rejects a missing <code>guide.polar.v1</code>. After a frame, Datoviz can also report this code if the requested guide was never drawn.</td>
+</tr>
+<tr>
+<td><code>GSP_POLAR_GUIDE_TEXT_ESTIMATED</code></td>
+<td>After a frame, the runtime estimated label sizes without the drawing font.</td>
+</tr>
+<tr>
+<td><code>GSP_POLAR_QUERY_UNSUPPORTED</code></td>
+<td>A query on a projected view reached a family the adapter cannot hit-test there.</td>
+</tr>
+</tbody>
+</table>
+<p>An adapter that can draw polar guides lists <code>guide.polar.v1</code> in <code>LayoutCapability.view2d_projected_guides</code>. If that id is missing, <code>negotiate_polar_guide_capabilities</code> refuses any scene containing a guide and names the missing capability. The view also needs <code>transform.polar.v1</code> (see <a href="../xform/">coordinate transforms</a>).</p>
+<p>Cartesian <code>AxisGuide</code>s, twin domains, secondary axes and 3D remain refused on projected views (<code>GSP_VIEW2D_PROJECTED_GUIDE</code>).</p>
+<h2 id="queries">Queries<a class="headerlink" href="#queries" title="Permanent link">&para;</a></h2>
+<p>Guides cannot be queried; only the data items can. A query on a projected view hits items on their drawn geometry and reports:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>data_coordinate</code></td>
+<td>The exact float64 <code>(theta, r)</code> of the queried pixel. The transform payload carries inverse status <code>EXACT</code>.</td>
+</tr>
+<tr>
+<td><code>visual_coordinate</code></td>
+<td>The item's own source position.</td>
+</tr>
+</tbody>
+</table>
+<p>A pixel outside the drawn region misses: beyond the spine, in the hole, or outside the sector.</p>
+<h2 id="matplotlib-reference">Matplotlib reference<a class="headerlink" href="#matplotlib-reference" title="Permanent link">&para;</a></h2>
+<p>The reference adapter advertises <code>guide.polar.v1</code> together with <code>transform.polar.v1</code>. A scene with a <code>PolarAxisGuide</code> is refused with <code>GSP_POLAR_GUIDE_UNSUPPORTED</code> when the capability is missing.</p>
+<h3 id="layout">Layout<a class="headerlink" href="#layout" title="Permanent link">&para;</a></h3>
+<p>The guide is drawn from the core layout reference, not from Matplotlib's <code>PolarAxes</code>. The steps run in this order:</p>
+<ol>
+<li>The measured-label reserve is solved on the guide-fitted axes box, before the fixed-aspect fit. The box keeps the native tight sector fit, not Matplotlib's square sector padding.</li>
+<li>Ticks, labels and lines are laid out on the final plot box.</li>
+<li>The panel titles are raised by the labels' top overflow, so the title pad starts at the top label.</li>
+</ol>
+<h3 id="drawing-and-defaults">Drawing and defaults<a class="headerlink" href="#drawing-and-defaults" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Rays and rings are DATA-interpolated lines through the projection in original <code>(theta, r)</code> units.</li>
+<li>The grid is drawn below the data (z-order -10) and the spine above it (999).</li>
+<li>Labels are centred where the native rules put them.</li>
+<li>Grid dashes use the shared GSP dash conversion with butt caps.</li>
+<li>Defaults follow Matplotlib's polar defaults: 10 pt labels, a 3.5 pt pad, a 0.8 pt black spine and a 0.8 pt <code>#b0b0b0</code> solid grid. No tick marks are drawn.</li>
+<li>Without a guide, a projected view draws no decorations.</li>
+<li>Every render rebuilds the guide from the scene. Removing the record removes the decorations, and changed settings take effect on the next render.</li>
+</ul>
+<h3 id="query-behaviour">Query behaviour<a class="headerlink" href="#query-behaviour" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Points and markers are hit on their drawn Matplotlib paths at the projected display offsets, including the stroke.</li>
+<li>The read-out inverts the drawn plot box in float logical pixels, not the rounded layout-snapshot rectangle.</li>
+<li>DATA images are hit through the inverse and report the texel under the read-out.</li>
+<li>Only the <code>DATA</code> scope is answered. <code>GUIDES</code>, <code>ALL_RENDERED</code>, extension payloads, and panels with other families or non-DATA images are refused with <code>GSP_POLAR_QUERY_UNSUPPORTED</code>, which names the visuals.</li>
+</ul>
+<h2 id="datoviz-lowering">Datoviz lowering<a class="headerlink" href="#datoviz-lowering" title="Permanent link">&para;</a></h2>
+<p>Datoviz 0.4.0rc4 with gsp-datoviz 1.0.0a1 reports both <code>transform.polar.v1</code> and <code>guide.polar.v1</code>. The axes are static. You can query the drawn geometry, but you cannot pan or zoom with polar gestures.</p>
+<p>The Datoviz adapter maps a <code>PolarAxisGuide</code> onto the panel-owned native polar axes (<code>DvzPolarAxes</code>). Native code draws the geometry, measures the labels and keeps the tight sector fit with its reserve bands. GSP does not replace it with a guide drawn on the CPU.</p>
+<h3 id="native-calls">Native calls<a class="headerlink" href="#native-calls" title="Permanent link">&para;</a></h3>
+<p>Ticks are set per dimension: <code>DVZ_DIM_X</code> for the angle and <code>DVZ_DIM_Y</code> for the radius.</p>
+<table>
+<thead>
+<tr>
+<th>Concern</th>
+<th>Native API</th>
+<th>Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Creation</td>
+<td><code>dvz_panel_polar_axes</code>, then <code>dvz_polar_axes_set_visible(true)</code></td>
+<td>Called after the projection is set. Without a guide the polar axes are never created.</td>
+</tr>
+<tr>
+<td>Automatic ticks</td>
+<td><code>DvzAxisTickPolicy</code></td>
+<td>Native generators, with <code>target_count</code>, <code>log_numticks</code> and the themed <code>min_pixel_spacing</code>.</td>
+</tr>
+<tr>
+<td><code>explicit</code> ticks</td>
+<td><code>dvz_polar_axes_set_ticks</code></td>
+<td>Original units (radians for the angle), with their labels. <code>none</code> is an empty explicit set.</td>
+</tr>
+<tr>
+<td>Grids</td>
+<td><code>dvz_polar_axes_set_grid</code></td>
+<td>Turns the rays and rings on or off.</td>
+</tr>
+<tr>
+<td>Style</td>
+<td><code>dvz_polar_axes_set_style</code></td>
+<td>Per dimension: label size, gap and colour, grid width and colour, and the shared GPU grid dash with butt caps. The spine is set on the angle style; a zero spine width hides it. Tick marks stay hidden. Defaults are the Matplotlib polar values, in theme points.</td>
+</tr>
+<tr>
+<td>Radius labels</td>
+<td><code>dvz_polar_axes_set_rlabel_angle</code></td>
+<td>Places the radius labels.</td>
+</tr>
+<tr>
+<td>Navigation</td>
+<td><code>dvz_polar_axes_set_navigation(0)</code></td>
+<td>No navigation, because projected views are static in v1.</td>
+</tr>
+<tr>
+<td>Frame status</td>
+<td><code>dvz_polar_axes_state</code></td>
+<td>Read after each frame. An estimated label size raises <code>GSP_POLAR_GUIDE_TEXT_ESTIMATED</code>, and an undrawn guide raises <code>GSP_POLAR_GUIDE_UNSUPPORTED</code>. Neither fails the frame.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="updates-and-removal">Updates and removal<a class="headerlink" href="#updates-and-removal" title="Permanent link">&para;</a></h3>
+<ul>
+<li>If the guide is removed from a panel whose polar axes exist, the axes are hidden and native code keeps their settings.</li>
+<li>Changed settings are reapplied to the same axes.</li>
+<li>Clearing the projection hides them natively.</li>
+</ul>
+<h3 id="queries_1">Queries<a class="headerlink" href="#queries_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li>The native item query hits the drawn geometry, in panel pixels, with identity payloads.</li>
+<li><code>data_coordinate</code> is <code>dvz_panel_position_to_data</code>, the float64 inverse of the affine fit, the projection and the scales. Its status is <code>EXACT</code>.</li>
+<li>DATA requests are converted to panel pixels through the native transform.</li>
+<li>A read-out outside the drawn region misses.</li>
+<li>The native query reports only the frontmost item. The <code>ALL</code> hit policy is therefore refused with <code>GSP_POLAR_QUERY_UNSUPPORTED</code>, as are payloads other than identity and coordinate.</li>
+</ul>
+<h3 id="when-the-capability-is-advertised">When the capability is advertised<a class="headerlink" href="#when-the-capability-is-advertised" title="Permanent link">&para;</a></h3>
+<p><code>guide.polar.v1</code> is advertised only when all three conditions hold:</p>
+<ol>
+<li><code>transform.polar.v1</code> is itself advertised, having passed its own checks.</li>
+<li>The polar axes ABI matches.</li>
+<li>A behaviour check passes.</li>
+</ol>
+<p>The ABI check covers the symbols and constants, and these record sizes:</p>
+<table>
+<thead>
+<tr>
+<th>Record</th>
+<th>Size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DvzPolarAxesState</code></td>
+<td>48 bytes</td>
+</tr>
+<tr>
+<td><code>DvzAxisTickPolicy</code></td>
+<td>168 bytes</td>
+</tr>
+<tr>
+<td><code>DvzAxisTicks</code></td>
+<td>32 bytes</td>
+</tr>
+<tr>
+<td><code>DvzAxisStyle</code></td>
+<td>Versioned by <code>struct_size</code>, at least 416 bytes</td>
+</tr>
+</tbody>
+</table>
+<p><code>DvzAxisStyle</code> grows over time. Native code accepts earlier sizes, and later runtimes append fields: 416 bytes, then 512 with the label colours and minor grid. GSP starts from the native default record, so it needs at least 416 bytes, with every field it writes inside them.</p>
+<p>The behaviour check runs on a native scene that uses only the CPU:</p>
+<ul>
+<li>A Cartesian panel must get no polar axes.</li>
+<li>A polar panel must accept every guide setting, including hiding and reapplying it.</li>
+<li>The polar panel must read its own pixels back to <code>(theta, r)</code> within 1e-9.</li>
+</ul>
+<h2 id="related-chapters">Related chapters<a class="headerlink" href="#related-chapters" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../xform/">Coordinate transforms</a>: the polar projection that this guide decorates.</li>
+<li><a href="../axes2/">Twin domains, axis sides and secondary axes</a>: guides and secondary ranges for Cartesian 2D views.</li>
+<li><a href="../axes3d/">3D data box and axes guide</a>: the axes guide for <code>View3D</code>.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              </article>
+            </div>
+
+
+<script src="../../assets/bootstrap-ffcc0f7735fdab434d25.js"></script>
+        </div>
+
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+
+      </main>
+
+        <footer class="md-footer">
+
+
+
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+
+
+          <a href="../axes2/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Twin and secondary axes">
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Twin and secondary axes
+              </div>
+            </div>
+          </a>
+
+
+
+          <a href="../calendar/" class="md-footer__link md-footer__link--next" aria-label="Next: Calendar axes">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Calendar axes
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+
+      </nav>
+
+
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+
+
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+
+</div>
+
+    </div>
+  </div>
+</footer>
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+
+
+
+
+
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.tabs", "navigation.tracking", "navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "search.highlight", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+
+
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+
+        <script src="../../assets/layout-demo.js"></script>
+
+
+  </body>
+</html>

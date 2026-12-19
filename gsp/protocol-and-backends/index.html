@@ -1,0 +1,3003 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+
+        <meta name="description" content="Backend-independent graphics session protocol for scientific visualization">
+
+
+
+
+        <link rel="prev" href="../concepts/">
+
+
+        <link rel="next" href="../retained-2d-updates/">
+
+
+
+
+
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+
+
+
+        <title>Choosing a backend - GSP</title>
+
+
+
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+
+
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+
+
+
+
+
+
+
+
+
+
+
+
+      <link rel="stylesheet" href="../stylesheets/gsp.css">
+
+    <script src="../assets/bootstrap-fcaf69d89b44a82c9c2f.js"></script>
+
+
+
+
+
+
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../assets/fonts/manrope.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../assets/fonts/inter.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../assets/fonts/jetbrains-mono.woff2">
+
+
+  </head>
+
+
+
+
+
+
+
+
+
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+
+
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+
+
+        <a href="#gsp-protocol-and-backends" class="md-skip">
+          Skip to content
+        </a>
+
+    </div>
+    <div data-md-component="announce">
+
+    </div>
+
+
+
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="GSP" class="md-header__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            GSP
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+
+              Choosing a backend
+
+          </span>
+        </div>
+      </div>
+    </div>
+
+
+        <form class="md-header__option" data-md-component="palette">
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+</form>
+
+
+
+      <script src="../assets/bootstrap-0eb10c249dbdb0beef22.js"></script>
+
+
+
+
+
+        <label class="md-header__button md-icon" for="__search">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+      <div class="md-header__source">
+        <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+      </div>
+
+  </nav>
+
+</header>
+
+    <div class="md-container" data-md-component="container">
+
+
+
+
+
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+
+
+
+
+
+  Overview
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../architecture/" class="md-tabs__link">
+
+
+
+
+
+  Guides
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../examples/" class="md-tabs__link">
+
+
+
+
+
+  Examples
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item">
+        <a href="../specification/" class="md-tabs__link">
+
+
+
+
+
+  Specification
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="https://github.com/vispy/gsp" class="md-tabs__link">
+
+
+
+
+
+  GitHub
+
+      </a>
+    </li>
+
+
+
+    </ul>
+  </div>
+</nav>
+
+
+
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+
+
+
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+
+
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="GSP" class="md-nav__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    GSP
+  </label>
+
+    <div class="md-nav__source">
+      <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+    </div>
+
+  <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Overview
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+
+
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Guides
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Guides
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Architecture
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" checked>
+
+
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Getting started
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Getting started
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../user-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    User guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../concepts/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Concepts
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active">
+
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+
+
+
+
+
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Choosing a backend
+
+
+
+  </span>
+
+
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+
+      <a href="./" class="md-nav__link md-nav__link--active">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Choosing a backend
+
+
+
+  </span>
+
+
+
+      </a>
+
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#set-up-a-session" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Set up a session
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Set up a session">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#install-and-discover" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Install and discover
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#capabilities-and-diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capabilities and diagnostics
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#session-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Session lifecycle
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#where-protocol-records-fit" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Where protocol records fit
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#work-with-live-sessions" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Work with live sessions
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Work with live sessions">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#navigation-gestures" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Navigation gestures
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#resizing-and-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Resizing and layout
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Resizing and layout">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#live-layout-recovery" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Live layout recovery
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#retained-point-values" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Retained point values
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#optional-figure-image-layers" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Optional figure image layers
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#frame-updates-and-capture" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Frame updates and capture
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#how-backends-differ" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        How backends differ
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="How backends differ">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#backend-limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Backend limitations
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Backend limitations">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#titles-guides-and-layout-consumption" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Titles, guides and layout consumption
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#sphere-shading" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Sphere shading
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#approximate-matplotlib-depth-ordering" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Approximate Matplotlib depth ordering
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#queries" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Queries
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Queries">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#current-query-support" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Current query support
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Current query support">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#datoviz-single-mesh-picking" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Datoviz single-mesh picking
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#datoviz-query-coordinates" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Datoviz query coordinates
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+    </ul>
+
+</nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+
+
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rendering
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Rendering
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../retained-2d-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Updating 2D scenes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../path-rendering/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing paths
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+
+
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Implementation
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Implementation
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../developer-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Developer guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../frame-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Frame updates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../reference/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Reference by role
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Examples
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+
+
+          <div class="md-nav__link md-nav__container">
+            <a href="../specification/" class="md-nav__link ">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Specification
+
+
+
+  </span>
+
+
+
+            </a>
+
+
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+
+          </div>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Specification
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+
+
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Core
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Core
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/protocol/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Protocol lifecycle
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/scene/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Scene model
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/resources/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Resources and data
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/visuals/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Visual semantics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+
+
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinates and layout
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Coordinates and layout
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/views-layout/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Views and transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/xform/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinate transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/mixed-coordinates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Mixed coordinates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/axes3d/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    3D axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/axes2/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Twin and secondary axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/polar-guides/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Polar guides
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/calendar/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Calendar axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" >
+
+
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Drawing
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/text-markup/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Text and MathText
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/path-paint/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rectangle paints
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/surface-quads/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Atomic surface quads
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+
+
+          <label class="md-nav__link" for="__nav_4_5" id="__nav_4_5_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Interoperability
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Interoperability
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/capabilities/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Capabilities and diagnostics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/queries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Queries and readback
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/transports-extensions/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Transports and extensions
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/backend-profiles/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Backend profiles
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/registries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Normative registries
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="https://github.com/vispy/gsp" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    GitHub
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#set-up-a-session" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Set up a session
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Set up a session">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#install-and-discover" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Install and discover
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#capabilities-and-diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capabilities and diagnostics
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#session-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Session lifecycle
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#where-protocol-records-fit" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Where protocol records fit
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#work-with-live-sessions" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Work with live sessions
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Work with live sessions">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#navigation-gestures" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Navigation gestures
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#resizing-and-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Resizing and layout
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Resizing and layout">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#live-layout-recovery" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Live layout recovery
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#retained-point-values" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Retained point values
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#optional-figure-image-layers" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Optional figure image layers
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#frame-updates-and-capture" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Frame updates and capture
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#how-backends-differ" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        How backends differ
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="How backends differ">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#backend-limitations" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Backend limitations
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Backend limitations">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#titles-guides-and-layout-consumption" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Titles, guides and layout consumption
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#sphere-shading" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Sphere shading
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#approximate-matplotlib-depth-ordering" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Approximate Matplotlib depth ordering
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#queries" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Queries
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Queries">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#current-query-support" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Current query support
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Current query support">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#datoviz-single-mesh-picking" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Datoviz single-mesh picking
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#datoviz-query-coordinates" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Datoviz query coordinates
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+    </ul>
+
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+            <div class="md-content" data-md-component="content">
+
+              <article class="md-content__inner md-typeset">
+
+
+
+<nav class="gsp-trail" aria-label="Section">
+
+  <span>Guides</span>
+
+  <span>Getting started</span>
+
+</nav>
+
+
+
+
+
+
+
+
+
+<h1 id="gsp-protocol-and-backends">GSP protocol and backends<a class="headerlink" href="#gsp-protocol-and-backends" title="Permanent link">&para;</a></h1>
+<p>Say VisPy2 has given you a 3D scene. You want a PNG from Datoviz, then a live window where you can rotate the view and ask what lies under the cursor. In GSP, you open a backend session, render the scene through it, and keep that session open for as long as you display or query.</p>
+<p>GSP is the semantic session layer beneath VisPy2. Producers such as VisPy2 build immutable <code>Scene</code> snapshots. A backend session picks a renderer, checks capabilities, renders, displays and answers queries. The session belongs to you: a figure or scene never owns a native backend object. Optional profiles, extensions and adapter options depend on the installed backend, so check capabilities before relying on them.</p>
+<h2 id="set-up-a-session">Set up a session<a class="headerlink" href="#set-up-a-session" title="Permanent link">&para;</a></h2>
+<h3 id="install-and-discover">Install and discover<a class="headerlink" href="#install-and-discover" title="Permanent link">&para;</a></h3>
+<p>In a fresh Python 3.13 environment, install the core and both rendering adapters from PyPI.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;gsp-core==1.0.0a1&quot;</span><span class="w"> </span><span class="s2">&quot;gsp-matplotlib==1.0.0a1&quot;</span><span class="w"> </span><span class="s2">&quot;gsp-datoviz==1.0.0a1&quot;</span><span class="w"> </span><span class="s2">&quot;datoviz==0.4.0rc4&quot;</span>
+</code></pre></div>
+<p>The adapter uses the installed Datoviz runtime by default. To develop against a Datoviz source tree, set <code>GSP_DATOVIZ_SOURCE=/path/to/datoviz</code> explicitly.</p>
+<p>Check which backends are available.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">gsp</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="k">for</span> <span class="n">provider</span> <span class="ow">in</span> <span class="n">gsp</span><span class="o">.</span><span class="n">discover_backends</span><span class="p">(</span><span class="n">probe</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">provider</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">provider</span><span class="o">.</span><span class="n">available</span><span class="p">,</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">provider</span><span class="o">.</span><span class="n">capabilities</span><span class="p">))</span>
+</code></pre></div>
+<p>Discovery works in one of two modes:</p>
+<table>
+<thead>
+<tr>
+<th>Discovery mode</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Without <code>probe=True</code></td>
+<td>Only entry-point metadata is read, lazily.</td>
+</tr>
+<tr>
+<td>With <code>probe=True</code></td>
+<td>Each provider is imported and its runtime binding checked.</td>
+</tr>
+</tbody>
+</table>
+<p>Neither mode renders anything. Rendering is always a separate, explicit step:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">gsp</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="k">with</span> <span class="n">gsp</span><span class="o">.</span><span class="n">open_session</span><span class="p">(</span><span class="s2">&quot;matplotlib&quot;</span><span class="p">,</span> <span class="n">require</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;output.file&quot;</span><span class="p">,</span> <span class="s2">&quot;visual.points&quot;</span><span class="p">})</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">session</span><span class="o">.</span><span class="n">backend_name</span><span class="p">,</span> <span class="n">session</span><span class="o">.</span><span class="n">capabilities</span><span class="o">.</span><span class="n">snapshot_id</span><span class="p">)</span>
+</code></pre></div>
+<p>The example stops before rendering because GSP scenes normally come from VisPy2.</p>
+<h3 id="capabilities-and-diagnostics">Capabilities and diagnostics<a class="headerlink" href="#capabilities-and-diagnostics" title="Permanent link">&para;</a></h3>
+<p>State what you need when you open the session. <code>open_session(..., require={...})</code> rejects a provider before anything renders if it lacks an ordinary capability such as <code>visual.mesh</code> or <code>output.file</code>. Use <code>session.capabilities.supports_view3d_capability(...)</code> only for entries in <code>view3d_capabilities</code>. Check other visual features in their own capability groups.</p>
+<p>A capability says only that a semantic path exists. Provider metadata and diagnostics tell you how faithful that path is: strict, adapted, experimental or unsupported.</p>
+<p>Never infer support from a backend name:</p>
+<ul>
+<li><strong>Datoviz:</strong> what it offers depends on the probed v0.4 binding, including retained 3D data, camera readback and routed input for live 3D navigation. Scene-only hosts supply pointer events directly.</li>
+<li><strong>Matplotlib:</strong> output is deterministic, but it adapts GPU-oriented depth, raster and billboard semantics to publication artists.</li>
+</ul>
+<h3 id="session-lifecycle">Session lifecycle<a class="headerlink" href="#session-lifecycle" title="Permanent link">&para;</a></h3>
+<p>Use a context manager for every caller-owned session:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">with</span> <span class="n">gsp</span><span class="o">.</span><span class="n">open_session</span><span class="p">(</span><span class="s2">&quot;datoviz&quot;</span><span class="p">,</span> <span class="n">require</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;output.file&quot;</span><span class="p">,</span> <span class="s2">&quot;visual.mesh&quot;</span><span class="p">})</span> <span class="k">as</span> <span class="n">session</span><span class="p">:</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="n">session</span><span class="o">.</span><span class="n">render</span><span class="p">(</span><span class="n">scene</span><span class="p">,</span> <span class="n">target</span><span class="o">=</span><span class="s2">&quot;scene.png&quot;</span><span class="p">)</span>
+</code></pre></div>
+<p>This block is pseudocode: how <code>scene</code> is built depends on the producer.</p>
+<ul>
+<li>Keep the session open across non-blocking display and query operations. Leaving the context releases native resources.</li>
+<li>In interactive Datoviz applications, closing the window also ends the event loop. From a terminal, <code>Ctrl-C</code> is the fallback.</li>
+<li>The Datoviz interactive loop caps its frame-pumping cadence at 60 Hz while preserving callback teardown order.</li>
+<li><code>session.diagnostics</code> reports stale state, for example after a resize (see <a href="#resizing-and-layout">Resizing and layout</a>).</li>
+</ul>
+<h3 id="where-protocol-records-fit">Where protocol records fit<a class="headerlink" href="#where-protocol-records-fit" title="Permanent link">&para;</a></h3>
+<p>The protocol records in <code>gsp-core</code> (<code>gsp.protocol.commands</code>, <code>gsp.protocol.resources</code> and <code>gsp.protocol.decoders</code>) sit between scenes and backends. Work is divided as follows:</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Who checks it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Record structure</td>
+<td>Each record, when constructed</td>
+</tr>
+<tr>
+<td>Untrusted <code>.npy</code> bytes</td>
+<td>An explicit <code>S022NpyDecoderPolicy</code>, before any array is created</td>
+</tr>
+<tr>
+<td>Cross-record references, capability checks and execution</td>
+<td>The session</td>
+</tr>
+</tbody>
+</table>
+<p>The <a href="../developer-guide/#validation-and-application-lifecycle">developer guide</a> walks through these stages with worked examples and a recommended reading order.</p>
+<p>The adapter features described on the rest of this page are session operations. They do not mean a backend can execute arbitrary <code>CommandBatch</code> records.</p>
+<h2 id="work-with-live-sessions">Work with live sessions<a class="headerlink" href="#work-with-live-sessions" title="Permanent link">&para;</a></h2>
+<h3 id="navigation-gestures">Navigation gestures<a class="headerlink" href="#navigation-gestures" title="Permanent link">&para;</a></h3>
+<p>Matplotlib live figures support left-drag panning in 2D. In 3D, left-drag performs object-grab trackball rotation, right-drag pans, the wheel zooms and a double-click restores the initial view. An active Matplotlib toolbar tool takes control of its own gestures. Camera gestures update the canonical view and the projection and query snapshots together.</p>
+<p>Datoviz live View3D offers direct trackball, pan, zoom and reset when the probed binding provides routed input (see <a href="#backend-limitations">Backend limitations</a>).</p>
+<h3 id="resizing-and-layout">Resizing and layout<a class="headerlink" href="#resizing-and-layout" title="Permanent link">&para;</a></h3>
+<p>When you resize the window, the source of the layout determines who computes the new dimensions. If another renderer supplies your layout, see <a href="#live-layout-recovery">live layout recovery</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Layout source</th>
+<th>After a resize or device-scale change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Native layout</td>
+<td>Windows update navigation geometry automatically.</td>
+</tr>
+<tr>
+<td>Explicit layout snapshot, no provider</td>
+<td>The snapshot stays as supplied. Navigation is suspended and queries return stale results until a matching layout is available. Rerender with a new layout to recover.</td>
+</tr>
+<tr>
+<td>Explicit snapshot plus a caller-owned <code>layout_provider</code> passed to <code>session.display</code></td>
+<td>The session recovers automatically, as described below.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="live-layout-recovery">Live layout recovery<a class="headerlink" href="#live-layout-recovery" title="Permanent link">&para;</a></h4>
+<p>For live consumed layouts, <code>session.display(scene, layout_snapshot=initial, layout_provider=resolve)</code> opts into resize recovery.</p>
+<ul>
+<li><strong>Input:</strong> the provider receives a <code>Scene</code> containing the current canonical views and the observed host canvas size and device scale.</li>
+<li><strong>Output:</strong> it returns a fresh <code>ResolvedLayoutSnapshot</code> with matching metrics, and a new identity when geometry changes.</li>
+<li><strong>Layout engine:</strong> you choose it. Neither adapter imports another adapter to resolve layout.</li>
+<li><strong>Timing:</strong> Datoviz waits until native polling has resolved the new view size before calling the provider.</li>
+<li><strong>Staleness:</strong> both adapters keep navigation and queries stale until panel geometry, guides and projection state have been updated and checked. A failed refresh stays stale and can retry on a later resize notification, including one at the same size.</li>
+</ul>
+<p>Without a provider, resizing a consumed layout keeps the stale-result behavior described in the table above.</p>
+<h3 id="retained-point-values">Retained point values<a class="headerlink" href="#retained-point-values" title="Permanent link">&para;</a></h3>
+<p>To change point data without rebuilding the figure, use the optional <code>scene.update.points.v1</code> extension. Both first-party adapters advertise it and implement <code>PointUpdateSession</code>. Once a scene has been rendered, <code>session.update_point(replacement, scene_id=...)</code> updates it while keeping its native figure and point visual, and returns the new scene revision. Revisions start at zero.</p>
+<table>
+<thead>
+<tr>
+<th>May change</th>
+<th>Must stay the same</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Point positions</td>
+<td>Count</td>
+</tr>
+<tr>
+<td>Colors or scalar values/alpha</td>
+<td>Dimension</td>
+</tr>
+<tr>
+<td>Pixel diameters</td>
+<td>Coordinate space</td>
+</tr>
+<tr>
+<td></td>
+<td>Transform binding</td>
+</tr>
+<tr>
+<td></td>
+<td>Scalar scale binding</td>
+</tr>
+</tbody>
+</table>
+<p>Rejected structural changes leave state untouched. Datoviz closes the session if a native upload fails after mutation may have started. VisPy2's <code>Figure.update_point(session, replacement)</code> publishes producer state only after the session succeeds. See ADR-0037 for the ownership and lifetime contract.</p>
+<p>These are local adapter operations. They do not establish support for the general command server, resource mutations, batch rollback, remote transports, or updates to other visual families.</p>
+<h3 id="optional-figure-image-layers">Optional figure image layers<a class="headerlink" href="#optional-figure-image-layers" title="Permanent link">&para;</a></h3>
+<p>The optional <code>scene.figure_image_layers.v1</code> profile lets <code>Scene.figure_layers</code> draw full-target RGBA images below and above the data. When the target size is unchanged, <code>FigureLayerSession.update_figure_layers(layers, expected_revision=revision)</code> reuses the existing layer and data resources. Check the session's capabilities before using the profile.</p>
+<p>On its own, the profile supports offscreen PNG output only. Hosted navigation and resize also need <code>scene.frame_updates.v1</code>, which adds a synchronous frame boundary. The <a href="../specification/scene/#optional-figure-image-layers">scene contract</a> defines alpha, ordering and failure behavior.</p>
+<p><span id="evidence"></span></p>
+<h3 id="frame-updates-and-capture">Frame updates and capture<a class="headerlink" href="#frame-updates-and-capture" title="Permanent link">&para;</a></h3>
+<p><span id="coordinated-figure-frames"></span>
+<span id="frame-data-updates"></span>
+<span id="hosted-events-and-capture"></span>
+<span id="paired-frame-outcomes"></span></p>
+<ul>
+<li><a href="../frame-updates/#coordinated-figure-frames">Coordinated figure frames</a></li>
+<li><a href="../frame-updates/#frame-data-updates">Frame data updates</a></li>
+<li><a href="../frame-updates/#hosted-events-and-capture">Hosted events and capture</a></li>
+<li><a href="../frame-updates/#paired-frame-outcomes">Paired frame outcomes</a></li>
+</ul>
+<h2 id="how-backends-differ">How backends differ<a class="headerlink" href="#how-backends-differ" title="Permanent link">&para;</a></h2>
+<h3 id="backend-limitations">Backend limitations<a class="headerlink" href="#backend-limitations" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Concern</th>
+<th>Matplotlib</th>
+<th>Datoviz v0.4</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Output</td>
+<td>Deterministic PNG/SVG/PDF</td>
+<td>Offscreen PNG, preferring direct RGBA readback when qualified</td>
+</tr>
+<tr>
+<td>3D geometry</td>
+<td>CPU projection and painter-order adaptations</td>
+<td>Retained DATA-space GPU path when qualified</td>
+</tr>
+<tr>
+<td>Sphere</td>
+<td><code>legacy</code> circles or explicit Lambert ray/sphere stamps; representative depth</td>
+<td>Raycast impostor with analytic surface depth when advertised</td>
+</tr>
+<tr>
+<td>Vector</td>
+<td>Deterministic line/marker-cap adaptation</td>
+<td>Public dense vector visual</td>
+</tr>
+<tr>
+<td>Primitive</td>
+<td>Collection adaptation; no GPU raster parity</td>
+<td>Public primitive topology/index binding</td>
+</tr>
+<tr>
+<td>Billboard text</td>
+<td>Projected overlay; backend fonts</td>
+<td>Projected retained overlay; default backend font</td>
+</tr>
+<tr>
+<td>Titles and guides</td>
+<td>Native semantic axes/title layout</td>
+<td>Native/adapted axes; optional RC4 adapted titles</td>
+</tr>
+<tr>
+<td>Query</td>
+<td>Limited reference paths and structured unsupported results</td>
+<td>Qualified native item identities and separate ray context</td>
+</tr>
+<tr>
+<td>Live View3D</td>
+<td>Direct trackball, pan, zoom and reset</td>
+<td>Direct trackball, pan, zoom and reset</td>
+</tr>
+</tbody>
+</table>
+<p>Other ordering details:</p>
+<ul>
+<li>Matplotlib grid guides draw below attached data, including zero and negative attachment orders, so grid lines never obscure data. This does not reproduce the patch/image ordering of every Matplotlib <code>axisbelow</code> configuration.</li>
+<li>Datoviz native RGBA images enable blending when any uploaded texel is translucent, so transparent texels reveal underlying content.</li>
+</ul>
+<h4 id="titles-guides-and-layout-consumption">Titles, guides and layout consumption<a class="headerlink" href="#titles-guides-and-layout-consumption" title="Permanent link">&para;</a></h4>
+<p>Titles, tick layout, fonts, glyph metrics and antialiasing remain backend-specific; GSP does not promise pixel parity for them.</p>
+<ul>
+<li><strong>Matplotlib</strong> suppresses its default native 2D frame for View3D scenes without semantic axis guides, while preserving semantic panel titles.</li>
+<li><strong>Datoviz titles:</strong> With the RC4 title API the adapter reports adapted support. Without the API it reports <code>panel_text_title_unsupported_no_public_renderer_path</code>. Native layout then adds a title reserve, while a consumed layout places the title in its resolved box without changing the plot viewport.</li>
+<li><strong>Still unsupported:</strong> subtitles, title queries, exact (strict) font/layout parity, and colorbar consumption.</li>
+<li><strong>Axes:</strong> both adapters can consume a limited X/Y axis pair with visible, non-queryable axes and empty axis labels.</li>
+<li><strong>Layout checks:</strong> native public frame readback checks the outer, plot and grid rectangles and verifies that guide boxes fit inside the panel. This is partial layout consumption, not <code>layout_strict</code> support.</li>
+</ul>
+<h3 id="sphere-shading">Sphere shading<a class="headerlink" href="#sphere-shading" title="Permanent link">&para;</a></h3>
+<p>Sphere shading is chosen explicitly:</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>legacy</code></td>
+<td>Preserves earlier backend defaults.</td>
+</tr>
+<tr>
+<td><code>unlit_rgba</code></td>
+<td>Uses the authored color.</td>
+</tr>
+<tr>
+<td><code>lambert</code></td>
+<td>Requests the shared clamped ambient-plus-directional equation. Lighting preserves alpha and stays fixed in DATA space when the camera moves.</td>
+</tr>
+</tbody>
+</table>
+<p>Matplotlib implements <code>lambert</code> with analytic ray/sphere normals in individual raster stamps; those stamps have no shared surface-depth buffer. The native Lambert path requires compatible bindings. Check the adapter diagnostics for the shading path in use.</p>
+<h3 id="approximate-matplotlib-depth-ordering">Approximate Matplotlib depth ordering<a class="headerlink" href="#approximate-matplotlib-depth-ordering" title="Permanent link">&para;</a></h3>
+<p>By default, Matplotlib renders each visual on its own, so geometry from different visuals does not interleave by depth. Pass <code>depth_order="approximate"</code> to a Matplotlib session's <code>render</code> or <code>display</code> method to sort projected geometry across visuals. The default, <code>depth_order="legacy"</code>, keeps the existing per-visual rendering behavior. This is an adapter option, separate from protocol depth testing; do not forward it to a Datoviz session. Camera and layout refreshes retain the option.</p>
+<p>The sorter paints far to near within an equal attachment <code>z_order</code> layer, using one depth value per item:</p>
+<table>
+<thead>
+<tr>
+<th>Sorted item</th>
+<th>Depth used</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Points (primitive) and pixels</td>
+<td>Anchor depth</td>
+</tr>
+<tr>
+<td>Spheres</td>
+<td>Center depth</td>
+</tr>
+<tr>
+<td>Individual mesh faces or merged coplanar quads, primitive triangles</td>
+<td>Mean vertex depth</td>
+</tr>
+<tr>
+<td>Primitive segments, complete vectors including caps</td>
+<td>Mean endpoint depth</td>
+</tr>
+</tbody>
+</table>
+<p>Explicit layers remain authoritative. Within an equal layer, text, annotations and depth-disabled meshes draw after sorted geometry.</p>
+<p>Intersections, cyclic overlaps and overlapping depth ranges can still be wrong, even for separate objects. The approximation does not add exact (strict) depth, arbitrary transparency, geometric clipping or frontmost picking support. When correct surface occlusion is required, use Datoviz's qualified native depth path.</p>
+<h2 id="queries">Queries<a class="headerlink" href="#queries" title="Permanent link">&para;</a></h2>
+<p>A query asks which rendered contribution lies under a panel coordinate. It targets either the latest scene the session retained or an explicit retained <code>scene_id</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Closed session, or a scene that was never rendered</td>
+<td>Lifecycle error</td>
+</tr>
+<tr>
+<td>Valid lifecycle and request, unsupported visual family</td>
+<td>Structured <code>QueryResult(status=UNSUPPORTED)</code>, not an exception</td>
+</tr>
+</tbody>
+</table>
+<p>This contract applies to every backend.</p>
+<h3 id="current-query-support">Current query support<a class="headerlink" href="#current-query-support" title="Permanent link">&para;</a></h3>
+<p>Current alpha availability is narrower than the contract:</p>
+<table>
+<thead>
+<tr>
+<th>Backend</th>
+<th>Verified query support</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Matplotlib</td>
+<td>Point identity <code>HIT</code>/<code>MISS</code> behavior</td>
+</tr>
+<tr>
+<td>Datoviz</td>
+<td>Limited frontmost item-identity queries for point, pixel, marker, sphere, vector, segment, path, primitive, mesh and image visuals</td>
+</tr>
+</tbody>
+</table>
+<p>Image pixel/sample targets, billboard text and per-glyph picking remain unsupported. View3D ray construction is separate from item picking.</p>
+<h4 id="datoviz-single-mesh-picking">Datoviz single-mesh picking<a class="headerlink" href="#datoviz-single-mesh-picking" title="Permanent link">&para;</a></h4>
+<p>The optional Datoviz <code>MeshPickSession</code> advertises <code>query.mesh.single.v1</code> only when native FACE bindings qualify. <code>pick_mesh(View3DMeshTrianglePickRequest, scene_id=...)</code>:</p>
+<ul>
+<li>requires the scene's sole visual to be one visible DATA-space mesh in the selected View3D panel;</li>
+<li>reports native pick-scene freshness on HIT and MISS;</li>
+<li>fails explicitly for ambiguous scenes, stale snapshots and unsupported geometry.</li>
+</ul>
+<p>This limited extension does not advertise the strict <code>query.view3d.mesh_triangle_pick.v1</code> contract.</p>
+<h4 id="datoviz-query-coordinates">Datoviz query coordinates<a class="headerlink" href="#datoviz-query-coordinates" title="Permanent link">&para;</a></h4>
+<p>Without a consumed layout, Datoviz ray and mesh-pick coordinates are panel-local logical pixels with a top-left origin, as for native item queries. Both map them through the panel's current native plot rectangle and refuse coordinates in a title band or other guide reserve.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              </article>
+            </div>
+
+
+<script src="../assets/bootstrap-ffcc0f7735fdab434d25.js"></script>
+        </div>
+
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+
+      </main>
+
+        <footer class="md-footer">
+
+
+
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+
+
+          <a href="../concepts/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Concepts">
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Concepts
+              </div>
+            </div>
+          </a>
+
+
+
+          <a href="../retained-2d-updates/" class="md-footer__link md-footer__link--next" aria-label="Next: Updating 2D scenes">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Updating 2D scenes
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+
+      </nav>
+
+
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+
+
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+
+</div>
+
+    </div>
+  </div>
+</footer>
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+
+
+
+
+
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy", "navigation.tabs", "navigation.tracking", "navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "search.highlight", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+
+
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+
+        <script src="../assets/layout-demo.js"></script>
+
+
+  </body>
+</html>

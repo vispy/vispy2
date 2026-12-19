@@ -1,0 +1,270 @@
+Homepage example · Allen Brain Cell Atlas
+Allen Institute, Yao et al. (2023), https://doi.org/10.1038/s41586-023-06812-z
+https://alleninstitute.github.io/abc_atlas_access/descriptions/WMB-neighborhoods.html
+The positions are a sample of 250,000 cells from the published UMAP, with a modified palette and separate light and dark renderings. The sample and derived images are provided under CC BY-NC 4.0, separately from the software license.
+https://creativecommons.org/licenses/by-nc/4.0/
+No endorsement is implied.
+
+Gallery credits and licenses
+============================
+
+Matplotlib examples
+-------------------
+Copyright (c) 2012- Matplotlib Development Team; All Rights Reserved.
+Copyright (c) 2002-2011 John D. Hunter; All Rights Reserved.
+
+The downloadable Matplotlib example scripts are unmodified copies from
+matplotlib/matplotlib revision d3ca9172e392048ec242b90e8423e88d1a3000b2:
+https://github.com/matplotlib/matplotlib/tree/d3ca9172e392048ec242b90e8423e88d1a3000b2/galleries/examples
+Each gallery entry records its upstream source. Reference images were rendered
+with Matplotlib. Native images are renderings through VisPy2/GSP/Datoviz;
+these are comparisons and adaptations, not upstream Matplotlib gallery images.
+Changes: scripts are presented in this gallery with generated preview images,
+thumbnail resizing/compression, and optional execution through the VisPy2 backend.
+Upstream source comments and individual author credits remain in each script.
+This gallery does not imply endorsement by the upstream authors.
+
+shapes_and_collections/artist_reference:
+Copyright (c) 2010, Bartosz Telenczuk; BSD License (as stated in the source).
+
+Selected data credits
+---------------------
+Penguin summaries (barchart, bar_stacked, bar_label_demo): Palmer Archipelago
+penguin data, collected by Dr. Kristen Gorman and Palmer Station Antarctica LTER;
+packaged by Allison Horst, Alison Hill and Kristen Gorman, palmerpenguins (CC0).
+Matplotlib examples contain summarized values, not the package artwork.
+https://allisonhorst.github.io/palmerpenguins/
+https://creativecommons.org/publicdomain/zero/1.0/
+
+World population (lines_bars_and_markers/stackplot_demo, population panel):
+United Nations, Department of Economic and Social Affairs, Population Division,
+World Population Prospects 2019. Values reproduced and plotted by the Matplotlib
+example and rendered in this gallery. CC BY 3.0 IGO, as recorded by that example.
+https://population.un.org/wpp/
+https://creativecommons.org/licenses/by/3.0/igo/
+No endorsement by the United Nations is implied.
+
+Browser market share (misc/packed_bubbles): Statcounter Global Stats,
+https://gs.statcounter.com/browser-market-share/desktop/worldwide/
+Values reproduced from the Matplotlib example; measurement period is not
+specified there. Replotted as a packed-bubble chart. This data and its chart
+adaptations are offered under CC BY-SA 3.0 Unported:
+https://creativecommons.org/licenses/by-sa/3.0/
+This share-alike notice concerns that data/chart, not unrelated gallery works.
+Statcounter reuse information: https://gs.statcounter.com/faq#credit
+
+Native examples
+---------------
+VisPy2 examples: Copyright (c) 2025, vispy; BSD 3-Clause License, reproduced below.
+The cell microscopy, genome, nucleosome, star-cluster and signal examples use
+procedural, illustrative data, not measured biological/astronomical datasets.
+The nucleosome dimensions are realistic; its bases and protein beads are invented.
+The synthetic spiral galaxy adapts Nicolas P. Rougier's Glumpy density-wave example;
+its separate copyright and complete BSD notice are reproduced below.
+
+McHenrys Peak terrain relief: elevation from USGS 3DEP; natural-color imagery
+from the USGS National Map NAIP Plus service (NAIP/high-resolution orthoimagery).
+Credit: U.S. Geological Survey, The National Map, and USDA National Agriculture
+Imagery Program. Public-domain source products, according to the accompanying
+terrain provenance. Crop around McHenrys Peak and Glacier Gorge, Colorado:
+WGS84 (-105.705, 40.245, -105.625, 40.31), projected to EPSG:26913.
+Elevation was resampled to 490 x 512 float32 meters; imagery to 1960 x 2048 RGB,
+with autocontrast, saturation, contrast and brightness adjustments.
+Keep data/terrain-PROVENANCE.md with data/candidate_real_terrain.npz.
+https://www.usgs.gov/3d-elevation-program/about-3dep-products-services
+https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer
+
+Full Matplotlib license
+-----------------------
+License agreement for matplotlib versions 1.3.0 and later
+=========================================================
+
+1. This LICENSE AGREEMENT is between the Matplotlib Development Team
+("MDT"), and the Individual or Organization ("Licensee") accessing and
+otherwise using matplotlib software in source or binary form and its
+associated documentation.
+
+2. Subject to the terms and conditions of this License Agreement, MDT
+hereby grants Licensee a nonexclusive, royalty-free, world-wide license
+to reproduce, analyze, test, perform and/or display publicly, prepare
+derivative works, distribute, and otherwise use matplotlib
+alone or in any derivative version, provided, however, that MDT's
+License Agreement and MDT's notice of copyright, i.e., "Copyright (c)
+2012- Matplotlib Development Team; All Rights Reserved" are retained in
+matplotlib  alone or in any derivative version prepared by
+Licensee.
+
+3. In the event Licensee prepares a derivative work that is based on or
+incorporates matplotlib or any part thereof, and wants to
+make the derivative work available to others as provided herein, then
+Licensee hereby agrees to include in any such work a brief summary of
+the changes made to matplotlib .
+
+4. MDT is making matplotlib available to Licensee on an "AS
+IS" basis.  MDT MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR
+IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, MDT MAKES NO AND
+DISCLAIMS ANY REPRESENTATION OR WARRANTY OF MERCHANTABILITY OR FITNESS
+FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF MATPLOTLIB
+WILL NOT INFRINGE ANY THIRD PARTY RIGHTS.
+
+5. MDT SHALL NOT BE LIABLE TO LICENSEE OR ANY OTHER USERS OF MATPLOTLIB
+ FOR ANY INCIDENTAL, SPECIAL, OR CONSEQUENTIAL DAMAGES OR
+LOSS AS A RESULT OF MODIFYING, DISTRIBUTING, OR OTHERWISE USING
+MATPLOTLIB , OR ANY DERIVATIVE THEREOF, EVEN IF ADVISED OF
+THE POSSIBILITY THEREOF.
+
+6. This License Agreement will automatically terminate upon a material
+breach of its terms and conditions.
+
+7. Nothing in this License Agreement shall be deemed to create any
+relationship of agency, partnership, or joint venture between MDT and
+Licensee.  This License Agreement does not grant permission to use MDT
+trademarks or trade name in a trademark sense to endorse or promote
+products or services of Licensee, or any third party.
+
+8. By copying, installing or otherwise using matplotlib ,
+Licensee agrees to be bound by the terms and conditions of this License
+Agreement.
+
+License agreement for matplotlib versions prior to 1.3.0
+========================================================
+
+1. This LICENSE AGREEMENT is between John D. Hunter ("JDH"), and the
+Individual or Organization ("Licensee") accessing and otherwise using
+matplotlib software in source or binary form and its associated
+documentation.
+
+2. Subject to the terms and conditions of this License Agreement, JDH
+hereby grants Licensee a nonexclusive, royalty-free, world-wide license
+to reproduce, analyze, test, perform and/or display publicly, prepare
+derivative works, distribute, and otherwise use matplotlib
+alone or in any derivative version, provided, however, that JDH's
+License Agreement and JDH's notice of copyright, i.e., "Copyright (c)
+2002-2011 John D. Hunter; All Rights Reserved" are retained in
+matplotlib  alone or in any derivative version prepared by
+Licensee.
+
+3. In the event Licensee prepares a derivative work that is based on or
+incorporates matplotlib  or any part thereof, and wants to
+make the derivative work available to others as provided herein, then
+Licensee hereby agrees to include in any such work a brief summary of
+the changes made to matplotlib.
+
+4. JDH is making matplotlib  available to Licensee on an "AS
+IS" basis.  JDH MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR
+IMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, JDH MAKES NO AND
+DISCLAIMS ANY REPRESENTATION OR WARRANTY OF MERCHANTABILITY OR FITNESS
+FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF MATPLOTLIB
+WILL NOT INFRINGE ANY THIRD PARTY RIGHTS.
+
+5. JDH SHALL NOT BE LIABLE TO LICENSEE OR ANY OTHER USERS OF MATPLOTLIB
+ FOR ANY INCIDENTAL, SPECIAL, OR CONSEQUENTIAL DAMAGES OR
+LOSS AS A RESULT OF MODIFYING, DISTRIBUTING, OR OTHERWISE USING
+MATPLOTLIB , OR ANY DERIVATIVE THEREOF, EVEN IF ADVISED OF
+THE POSSIBILITY THEREOF.
+
+6. This License Agreement will automatically terminate upon a material
+breach of its terms and conditions.
+
+7. Nothing in this License Agreement shall be deemed to create any
+relationship of agency, partnership, or joint venture between JDH and
+Licensee.  This License Agreement does not grant permission to use JDH
+trademarks or trade name in a trademark sense to endorse or promote
+products or services of Licensee, or any third party.
+
+8. By copying, installing or otherwise using matplotlib,
+Licensee agrees to be bound by the terms and conditions of this License
+Agreement.
+
+Full VisPy2 license
+-------------------
+BSD 3-Clause License
+
+Copyright (c) 2025, vispy
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+Spiral galaxy adaptation notice
+-------------------------------
+Copyright (c) 2014 Nicolas P. Rougier.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this list of conditions
+  and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this list of
+  conditions and the following disclaimer in the documentation and/or other materials provided
+  with the distribution.
+* Neither Nicolas P. Rougier's name nor the names of contributors may be used to endorse or promote
+  products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+SciPy Cookbook smoothing adaptation (misc/demo_agg_filter)
+--------------------------------------------------------
+The smooth() implementation is adapted from the SciPy Cookbook:
+https://scipy-cookbook.readthedocs.io/items/SignalSmooth.html
+Changes: incorporated into the Matplotlib AGG filter example.
+Copyright (c) 2001, 2002 Enthought, Inc.
+All rights reserved.
+
+Copyright (c) 2003-2017 SciPy Developers.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  a. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  b. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+  c. Neither the name of Enthought nor the names of the SciPy Developers
+     may be used to endorse or promote products derived from this software
+     without specific prior written permission.
+
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS
+BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.

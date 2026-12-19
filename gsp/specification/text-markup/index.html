@@ -1,0 +1,2701 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+
+        <meta name="description" content="Backend-independent graphics session protocol for scientific visualization">
+
+
+
+
+        <link rel="prev" href="../calendar/">
+
+
+        <link rel="next" href="../path-paint/">
+
+
+
+
+
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+
+
+
+        <title>Text and MathText - GSP</title>
+
+
+
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+
+
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+
+
+
+
+
+
+
+
+
+
+
+
+      <link rel="stylesheet" href="../../stylesheets/gsp.css">
+
+    <script src="../../assets/bootstrap-fe7866f29e74289c6fc1.js"></script>
+
+
+
+
+
+
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/manrope.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/inter.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/jetbrains-mono.woff2">
+
+
+  </head>
+
+
+
+
+
+
+
+
+
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+
+
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+
+
+        <a href="#text-markup-mathtext" class="md-skip">
+          Skip to content
+        </a>
+
+    </div>
+    <div data-md-component="announce">
+
+    </div>
+
+
+
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="GSP" class="md-header__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            GSP
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+
+              Text and MathText
+
+          </span>
+        </div>
+      </div>
+    </div>
+
+
+        <form class="md-header__option" data-md-component="palette">
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+</form>
+
+
+
+      <script src="../../assets/bootstrap-0eb10c249dbdb0beef22.js"></script>
+
+
+
+
+
+        <label class="md-header__button md-icon" for="__search">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+      <div class="md-header__source">
+        <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+      </div>
+
+  </nav>
+
+</header>
+
+    <div class="md-container" data-md-component="container">
+
+
+
+
+
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+
+
+
+
+
+  Overview
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item">
+        <a href="../../architecture/" class="md-tabs__link">
+
+
+
+
+
+  Guides
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../../examples/" class="md-tabs__link">
+
+
+
+
+
+  Examples
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+
+
+
+
+
+  Specification
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="https://github.com/vispy/gsp" class="md-tabs__link">
+
+
+
+
+
+  GitHub
+
+      </a>
+    </li>
+
+
+
+    </ul>
+  </div>
+</nav>
+
+
+
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+
+
+
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+
+
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="GSP" class="md-nav__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    GSP
+  </label>
+
+    <div class="md-nav__source">
+      <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+    </div>
+
+  <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Overview
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+
+
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Guides
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Guides
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Architecture
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+
+
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Getting started
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Getting started
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../user-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    User guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../concepts/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Concepts
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../protocol-and-backends/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Choosing a backend
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+
+
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rendering
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Rendering
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../retained-2d-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Updating 2D scenes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../path-rendering/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing paths
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+
+
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Implementation
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Implementation
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../developer-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Developer guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../frame-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Frame updates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../reference/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Reference by role
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../examples/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Examples
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+
+
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Specification
+
+
+
+  </span>
+
+
+
+            </a>
+
+
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+
+          </div>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Specification
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+
+
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Core
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Core
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../protocol/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Protocol lifecycle
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../scene/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Scene model
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../resources/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Resources and data
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../visuals/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Visual semantics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+
+
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinates and layout
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Coordinates and layout
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../views-layout/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Views and transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../xform/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinate transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../mixed-coordinates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Mixed coordinates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes3d/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    3D axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes2/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Twin and secondary axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../polar-guides/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Polar guides
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../calendar/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Calendar axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" checked>
+
+
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Drawing
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active">
+
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+
+
+
+
+
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Text and MathText
+
+
+
+  </span>
+
+
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+
+      <a href="./" class="md-nav__link md-nav__link--active">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Text and MathText
+
+
+
+  </span>
+
+
+
+      </a>
+
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#markup-modes-and-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Markup modes and fields
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#reading-a-mathtext-string" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Reading a MATHTEXT string
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#supported-commands-v1-subset" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Supported commands (v1 subset)
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#renderer-capability-and-refusals" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Renderer capability and refusals
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#backend-support" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Backend support
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Backend support">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#gsp-matplotlib" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        gsp-matplotlib
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#gsp-datoviz" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        gsp-datoviz
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="gsp-datoviz">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#preflight" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Preflight
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#native-abi-and-lowering" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Native ABI and lowering
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#3d-axis-labels" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        3D axis labels
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#figure-titles" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Figure titles
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#browser" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Browser
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+    </ul>
+
+</nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../path-paint/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rectangle paints
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../surface-quads/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Atomic surface quads
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+
+
+          <label class="md-nav__link" for="__nav_4_5" id="__nav_4_5_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Interoperability
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Interoperability
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../capabilities/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Capabilities and diagnostics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../queries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Queries and readback
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../transports-extensions/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Transports and extensions
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../backend-profiles/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Backend profiles
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../registries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Normative registries
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="https://github.com/vispy/gsp" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    GitHub
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#markup-modes-and-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Markup modes and fields
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#reading-a-mathtext-string" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Reading a MATHTEXT string
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#supported-commands-v1-subset" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Supported commands (v1 subset)
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#renderer-capability-and-refusals" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Renderer capability and refusals
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#backend-support" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Backend support
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Backend support">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#gsp-matplotlib" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        gsp-matplotlib
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#gsp-datoviz" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        gsp-datoviz
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="gsp-datoviz">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#preflight" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Preflight
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#native-abi-and-lowering" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Native ABI and lowering
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#3d-axis-labels" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        3D axis labels
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#figure-titles" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Figure titles
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#browser" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Browser
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+    </ul>
+
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+            <div class="md-content" data-md-component="content">
+
+              <article class="md-content__inner md-typeset">
+
+
+
+<nav class="gsp-trail" aria-label="Section">
+
+  <span>Specification</span>
+
+  <span>Drawing</span>
+
+</nav>
+
+
+
+
+
+
+
+
+
+<h1 id="text-markup-mathtext">Text markup (MathText)<a class="headerlink" href="#text-markup-mathtext" title="Permanent link">&para;</a></h1>
+<p>How do you make the x-axis label <code>Energy $E_0$</code> render as a formula instead of showing literal dollar signs? Set the axis guide's <code>label_markup</code> to <code>TextMarkup.MATHTEXT</code>. Every text-bearing record has one optional markup field like this. It defaults to <code>TextMarkup.PLAIN</code>, so a scene that never sets it renders exactly as before.</p>
+<p>Both the Datoviz and Matplotlib adapters in GSP 1.0.0a1 report support for <code>text.markup.mathtext.v1</code>. Each renderer manages its own glyphs and font atlas.</p>
+<p><span id="records"></span></p>
+<h2 id="markup-modes-and-fields">Markup modes and fields<a class="headerlink" href="#markup-modes-and-fields" title="Permanent link">&para;</a></h2>
+<p>Choose one of two <code>TextMarkup</code> modes (<code>GSP-SCENE-056</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PLAIN</code></td>
+<td><code>"plain"</code></td>
+<td>The string is drawn literally. A <code>$</code> is a dollar sign.</td>
+</tr>
+<tr>
+<td><code>MATHTEXT</code></td>
+<td><code>"mathtext"</code></td>
+<td>The string is read as Matplotlib mathtext, restricted to the approved <a href="#v1-subset">v1 subset</a>.</td>
+</tr>
+</tbody>
+</table>
+<p>A string value (<code>"plain"</code>, <code>"mathtext"</code>) coerces to the member. Any other value is refused with <code>GSP_TEXT_MARKUP_INVALID</code>. The markup is stored next to the string it governs, and the string itself is never rewritten.</p>
+<table>
+<thead>
+<tr>
+<th>Record</th>
+<th>Field</th>
+<th>Governs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TextVisual</code></td>
+<td><code>markup</code></td>
+<td>every item of <code>texts</code></td>
+</tr>
+<tr>
+<td><code>AxisGuide</code></td>
+<td><code>label_markup</code></td>
+<td><code>label_text</code> (tick labels stay plain)</td>
+</tr>
+<tr>
+<td><code>PanelTextGuide</code></td>
+<td><code>markup</code></td>
+<td><code>text</code> (titles)</td>
+</tr>
+<tr>
+<td><code>FigureTitleGuide</code></td>
+<td><code>markup</code></td>
+<td><code>text</code></td>
+</tr>
+<tr>
+<td><code>ColorbarGuide</code></td>
+<td><code>label_markup</code></td>
+<td><code>label</code>, the colour-bar title (tick labels stay plain)</td>
+</tr>
+<tr>
+<td><code>LegendGuide</code></td>
+<td><code>title_markup</code></td>
+<td><code>title</code></td>
+</tr>
+<tr>
+<td><code>LegendEntry</code></td>
+<td><code>markup</code></td>
+<td><code>label</code></td>
+</tr>
+<tr>
+<td><code>Axis3DSpec</code></td>
+<td><code>label_markup</code></td>
+<td><code>label_text</code> (tick labels stay plain)</td>
+</tr>
+</tbody>
+</table>
+<p><code>Axis3DSpec</code> payloads include <code>label_markup</code> only when it is not <code>plain</code>. Default payloads are therefore byte-identical to those written before the field existed, and a payload without the key reads as <code>plain</code>.</p>
+<h2 id="reading-a-mathtext-string">Reading a MATHTEXT string<a class="headerlink" href="#reading-a-mathtext-string" title="Permanent link">&para;</a></h2>
+<p>The rules follow Matplotlib (<code>cbook.is_math_text</code> and the mathtext grammar), plus two refusals added by the protocol:</p>
+<table>
+<thead>
+<tr>
+<th>Input</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Characters outside <code>$...$</code></td>
+<td>Plain text</td>
+</tr>
+<tr>
+<td><code>\$</code></td>
+<td>A literal dollar</td>
+</tr>
+<tr>
+<td>No unescaped <code>$</code></td>
+<td>The whole string is plain text (W1)</td>
+</tr>
+<tr>
+<td>A positive, even number of unescaped dollars</td>
+<td>The string holds math</td>
+</tr>
+<tr>
+<td>An odd number, such as a lone <code>$</code></td>
+<td>Refused with <code>GSP_TEXT_MARKUP_UNCLOSED_MATH</code></td>
+</tr>
+<tr>
+<td>A string that holds math and spans several lines</td>
+<td>Refused with <code>GSP_TEXT_MARKUP_MULTILINE_MATH</code>; multiline math is refused (MC1)</td>
+</tr>
+<tr>
+<td>A MATHTEXT string without math that spans several lines</td>
+<td>Allowed</td>
+</tr>
+</tbody>
+</table>
+<p>The odd-count refusal exists because the two possible readings disagree: Matplotlib would draw such a string as plain text, while a native engine refuses it as <code>syntax.unclosed_math</code>. Neither result is portable.</p>
+<p>Tick labels never take markup. They always use the plain path, including the Unicode superscripts of log ticks.</p>
+<p><span id="v1-subset"></span></p>
+<h2 id="supported-commands-v1-subset">Supported commands (v1 subset)<a class="headerlink" href="#supported-commands-v1-subset" title="Permanent link">&para;</a></h2>
+<p>The supported subset includes <code>\binom</code>, <code>\genfrac</code>, <code>\overset</code> and <code>\underset</code>. For the constructs below, the renderer must reject the formula and identify the construct.</p>
+<table>
+<thead>
+<tr>
+<th>Construct</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>matrix</code>, <code>cases</code> (any <code>\begin</code>)</td>
+<td>Matrices, cases and multiline math refused</td>
+</tr>
+<tr>
+<td><code>substack</code></td>
+<td>Stacked subscripts are unsupported</td>
+</tr>
+<tr>
+<td><code>widehat</code>, <code>widetilde</code>, <code>widebar</code></td>
+<td>Wide accents are unsupported</td>
+</tr>
+<tr>
+<td><code>newcommand</code></td>
+<td>macros are out of scope</td>
+</tr>
+<tr>
+<td><code>unknown_command</code></td>
+<td>commands Matplotlib also refuses (<code>\displaystyle</code>, <code>\limits</code>, <code>\tfrac</code>, ...)</td>
+</tr>
+</tbody>
+</table>
+<p>The shared corpus <code>conformance/fixtures/math/markup_cases.json</code> lists strings every MATHTEXT renderer must draw, strings every renderer must refuse, and refusals raised by the protocol itself.</p>
+<p><span id="capability-and-refusals"></span></p>
+<h2 id="renderer-capability-and-refusals">Renderer capability and refusals<a class="headerlink" href="#renderer-capability-and-refusals" title="Permanent link">&para;</a></h2>
+<p>A renderer draws MATHTEXT items only if it advertises <code>text.markup.mathtext.v1</code> in <code>FontLayoutCapability.text_markups</code>. (<code>GSP-SCENE-057</code>)</p>
+<p>A renderer must never fall back. It does not draw the dollars literally, rasterize the formula by other means, or substitute Unicode. Instead it raises one of these codes:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Raised when</th>
+<th>Message</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GSP_TEXT_MARKUP_UNSUPPORTED</code></td>
+<td>The renderer lacks the capability. Every MATHTEXT item is refused before drawing, including items without math, because <code>\$</code> must still read as a dollar.</td>
+<td>Names the item and the capability.</td>
+</tr>
+<tr>
+<td><code>GSP_TEXT_MARKUP_FORMULA_REFUSED</code></td>
+<td>The renderer has the capability but refuses one formula.</td>
+<td>Carries the renderer code, the construct and the UTF-8 byte offset where the refusal starts.</td>
+</tr>
+<tr>
+<td><code>GSP_TEXT_MARKUP_DATA_ANCHOR_UNSUPPORTED</code></td>
+<td>The renderer lacks the <code>transform.anchor_families.v1</code> support needed to position a DATA formula on a log, symlog or twin axis.</td>
+<td>Titles, axis labels, legends, colour bars, and PANEL, AXES or NDC text are not affected.</td>
+</tr>
+</tbody>
+</table>
+<p>Example of a formula refusal:</p>
+<p><code>GSP_TEXT_MARKUP_FORMULA_REFUSED: axis_label 'guide:x': text.mathtext.unsupported construct 'matrix' at byte 1</code></p>
+<p>Formula extents feed the same guide reserves as plain text: axis-label bands, the colour-bar title lane, legend rows and title, and panel and figure title reserves. Formulas are live text: they are rescaled with DPR and size, and laid out again only when the string, the markup or the font set changes. Picking is item-level.</p>
+<p>There is no public glyph-run capability: <code>text.glyph_run.v1</code> is not a GSP capability.</p>
+<p><span id="backends"></span></p>
+<h2 id="backend-support">Backend support<a class="headerlink" href="#backend-support" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Backend</th>
+<th>Advertises <code>text.markup.mathtext.v1</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>gsp-matplotlib (reference)</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>gsp-datoviz</td>
+<td>Only on a native runtime that passes the three checks below</td>
+</tr>
+<tr>
+<td>Browser</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
+<h3 id="gsp-matplotlib">gsp-matplotlib<a class="headerlink" href="#gsp-matplotlib" title="Permanent link">&para;</a></h3>
+<ul>
+<li>MATHTEXT strings are drawn with Matplotlib mathtext.</li>
+<li>PLAIN strings are drawn with <code>parse_math=False</code>, so their dollars stay literal.</li>
+<li>The adapter rejects stacked subscripts, wide accents and anything the Matplotlib parser refuses before drawing.</li>
+</ul>
+<h3 id="gsp-datoviz">gsp-datoviz<a class="headerlink" href="#gsp-datoviz" title="Permanent link">&para;</a></h3>
+<p>The adapter checks the native formula engine before it offers this capability.</p>
+<ol>
+<li>Check for <code>dvz_text_markup_check</code>, <code>dvz_text_measure_check</code> and the <code>markup</code> field of <code>DvzTextStyle</code> (48 bytes on x86-64).</li>
+<li>Check a known formula without using the GPU and confirm that measurement rejects a missing glyph.</li>
+<li>Check that the adapter enables formula rendering. It can disable this feature even when the runtime supports it.</li>
+</ol>
+<p>If the adapter does not report the capability, it rejects <code>MATHTEXT</code> requests.</p>
+<h4 id="preflight">Preflight<a class="headerlink" href="#preflight" title="Permanent link">&para;</a></h4>
+<p>Formulas are checked before any native object is created, in two GPU-free steps:</p>
+<ol>
+<li><code>dvz_text_markup_check</code> checks syntax and construct limits. It receives a <code>DvzTextMarkupCheck</code> whose <code>struct_size</code> is the pinned 240-byte record size, and its refusal carries the code, construct and byte offset.</li>
+<li><code>dvz_text_measure_check</code> measures each formula at its record's style size and writes the same 240-byte record. It catches the font- and layout-dependent refusals that the parse-only check leaves to measurement: a missing glyph (construct = command or <code>U+XXXX</code>), the glyph, assembly, node and depth limits, and the size-dependent <code>text.mathtext.limit.space</code>.</li>
+</ol>
+<p>Either refusal raises <code>GSP_TEXT_MARKUP_FORMULA_REFUSED</code> for the whole item, with the native code, construct, byte offset and message, the owner and the measured size.</p>
+<p>GSP never guesses a code or construct; in these cases it raises <code>GSP_TEXT_MARKUP_UNSUPPORTED</code> instead:</p>
+<ul>
+<li>The formula runtime lacks <code>dvz_text_measure_check</code> or has a different signature, so it cannot report measurement refusals. Its formulas are refused by name, and it does not advertise the capability.</li>
+<li>The call fails without writing its record.</li>
+</ul>
+<h4 id="native-abi-and-lowering">Native ABI and lowering<a class="headerlink" href="#native-abi-and-lowering" title="Permanent link">&para;</a></h4>
+<p>GSP uses only these native records; there is no separate issue record:</p>
+<table>
+<thead>
+<tr>
+<th>Record</th>
+<th>Size</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DvzTextMarkupCheck</code></td>
+<td>240 bytes</td>
+<td>Pinned <code>struct_size</code></td>
+</tr>
+<tr>
+<td><code>DvzTextStyle</code></td>
+<td>48 bytes</td>
+<td><code>markup</code> at offset 36. The 40-byte compatibility size is the old V0 <code>DvzTextStyle</code>.</td>
+</tr>
+<tr>
+<td><code>DvzTextExtent</code></td>
+<td>20 bytes, or 28 with the box fields</td>
+<td>Box fields are the append-only <code>box_ascent_px</code> and <code>box_descent_px</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>GSP element</th>
+<th>Native mechanism</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TextVisual</code>, titles, the composed legend</td>
+<td><code>DvzTextStyle.markup</code></td>
+</tr>
+<tr>
+<td>Axis labels</td>
+<td><code>dvz_axis_set_label_markup</code></td>
+</tr>
+<tr>
+<td>Colour-bar title</td>
+<td><code>dvz_colorbar_set_title_markup</code></td>
+</tr>
+<tr>
+<td>Legend formula widths</td>
+<td><code>dvz_text_measure</code></td>
+</tr>
+</tbody>
+</table>
+<h4 id="3d-axis-labels">3D axis labels<a class="headerlink" href="#3d-axis-labels" title="Permanent link">&para;</a></h4>
+<p>A nonempty MATHTEXT 3D axis label requires the mathtext capability and the optional binding <code>dvz_axes3d_set_label_markup(DvzAxes3D*, DvzDim, DvzTextMarkup) -&gt; DvzResult</code>. If the setter is missing or incompatible, GSP raises <code>GSP_TEXT_MARKUP_UNSUPPORTED</code> naming <code>axis3d_label '&lt;guide&gt;.&lt;axis&gt;'</code> before the DATA box or 3D axes are created. Plain and empty labels remain usable on older runtimes.</p>
+<ul>
+<li><strong>Sizing:</strong> preflight converts the guide's axis label size to native logical pixels, or uses the logical 3D style default, then multiplies it by the mean device scale so it matches formula layout at draw time.</li>
+<li><strong>Setting markup:</strong> on compatible runtimes the adapter sets each dimension's markup after its label string. When an axes handle is reused, plain and empty labels are reset to PLAIN.</li>
+<li><strong>Visibility:</strong> axis visibility controls drawing and preserves the label's markup.</li>
+<li><strong>Plain parts:</strong> tick labels and numeric offsets stay plain, including on axes shifted for float32 precision.</li>
+<li><strong>Limits:</strong> axis labels and explicit tick labels must fit in 127 UTF-8 bytes and contain no NUL.</li>
+</ul>
+<h4 id="figure-titles">Figure titles<a class="headerlink" href="#figure-titles" title="Permanent link">&para;</a></h4>
+<p>A MATHTEXT figure title sizes its band from the formula line box. The native title reserve is <code>max(1.2 em, box ascent + box descent) + 2 gaps</code>. The box comes from <code>DvzTextExtent.box_ascent_px</code> and <code>box_descent_px</code> (28 bytes) when the runtime provides them. A 20-byte V0 extent reports only ink extents, so GSP keeps the largest band gap the native reserve accepts.</p>
+<h3 id="browser">Browser<a class="headerlink" href="#browser" title="Permanent link">&para;</a></h3>
+<p>The GSP browser recorder cannot record <code>MATHTEXT</code> calls. The wire format can carry the markup fields, but the recorder does not expose a way to set them.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              </article>
+            </div>
+
+
+<script src="../../assets/bootstrap-ffcc0f7735fdab434d25.js"></script>
+        </div>
+
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+
+      </main>
+
+        <footer class="md-footer">
+
+
+
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+
+
+          <a href="../calendar/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Calendar axes">
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Calendar axes
+              </div>
+            </div>
+          </a>
+
+
+
+          <a href="../path-paint/" class="md-footer__link md-footer__link--next" aria-label="Next: Rectangle paints">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Rectangle paints
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+
+      </nav>
+
+
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+
+
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+
+</div>
+
+    </div>
+  </div>
+</footer>
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+
+
+
+
+
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.tabs", "navigation.tracking", "navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "search.highlight", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+
+
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+
+        <script src="../../assets/layout-demo.js"></script>
+
+
+  </body>
+</html>

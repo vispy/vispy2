@@ -1,0 +1,2792 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+
+        <meta name="description" content="Backend-independent graphics session protocol for scientific visualization">
+
+
+
+
+        <link rel="prev" href="../path-rendering/">
+
+
+        <link rel="next" href="../frame-updates/">
+
+
+
+
+
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+
+
+
+        <title>Developer guide - GSP</title>
+
+
+
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+
+
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+
+
+
+
+
+
+
+
+
+
+
+
+      <link rel="stylesheet" href="../stylesheets/gsp.css">
+
+    <script src="../assets/bootstrap-fcaf69d89b44a82c9c2f.js"></script>
+
+
+
+
+
+
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../assets/fonts/manrope.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../assets/fonts/inter.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../assets/fonts/jetbrains-mono.woff2">
+
+
+  </head>
+
+
+
+
+
+
+
+
+
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+
+
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+
+
+        <a href="#developer-guide" class="md-skip">
+          Skip to content
+        </a>
+
+    </div>
+    <div data-md-component="announce">
+
+    </div>
+
+
+
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="GSP" class="md-header__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            GSP
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+
+              Developer guide
+
+          </span>
+        </div>
+      </div>
+    </div>
+
+
+        <form class="md-header__option" data-md-component="palette">
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+</form>
+
+
+
+      <script src="../assets/bootstrap-0eb10c249dbdb0beef22.js"></script>
+
+
+
+
+
+        <label class="md-header__button md-icon" for="__search">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+      <div class="md-header__source">
+        <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+      </div>
+
+  </nav>
+
+</header>
+
+    <div class="md-container" data-md-component="container">
+
+
+
+
+
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+
+
+
+
+
+  Overview
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../architecture/" class="md-tabs__link">
+
+
+
+
+
+  Guides
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../examples/" class="md-tabs__link">
+
+
+
+
+
+  Examples
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item">
+        <a href="../specification/" class="md-tabs__link">
+
+
+
+
+
+  Specification
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="https://github.com/vispy/gsp" class="md-tabs__link">
+
+
+
+
+
+  GitHub
+
+      </a>
+    </li>
+
+
+
+    </ul>
+  </div>
+</nav>
+
+
+
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+
+
+
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+
+
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="GSP" class="md-nav__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    GSP
+  </label>
+
+    <div class="md-nav__source">
+      <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+    </div>
+
+  <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Overview
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+
+
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Guides
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Guides
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Architecture
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+
+
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Getting started
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Getting started
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../user-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    User guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../concepts/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Concepts
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../protocol-and-backends/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Choosing a backend
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+
+
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rendering
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Rendering
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../retained-2d-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Updating 2D scenes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../path-rendering/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing paths
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" checked>
+
+
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Implementation
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Implementation
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active">
+
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+
+
+
+
+
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Developer guide
+
+
+
+  </span>
+
+
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+
+      <a href="./" class="md-nav__link md-nav__link--active">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Developer guide
+
+
+
+  </span>
+
+
+
+      </a>
+
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#architecture-boundaries" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Architecture boundaries
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#protocol-contract-and-implementation-are-separate" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Protocol contract and implementation are separate
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Protocol contract and implementation are separate">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#independent-conformance-claims" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Independent conformance claims
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#roles-and-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Roles and lifecycle
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Roles and lifecycle">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#the-protocol-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        The protocol lifecycle
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#version-negotiation" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Version negotiation
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#capability-negotiation" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capability negotiation
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Diagnostics
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#validation-and-application-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Validation and application lifecycle
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Validation and application lifecycle">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#stage-1-record-construction" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Stage 1: record construction
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#stage-2-payload-validation" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Stage 2: payload validation
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#implementation-reading-order" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Implementation reading order
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#practical-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Practical examples
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#where-to-go-next" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Where to go next
+
+    </span>
+  </a>
+
+</li>
+
+    </ul>
+
+</nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../frame-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Frame updates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../reference/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Reference by role
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Examples
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+
+
+          <div class="md-nav__link md-nav__container">
+            <a href="../specification/" class="md-nav__link ">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Specification
+
+
+
+  </span>
+
+
+
+            </a>
+
+
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+
+          </div>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Specification
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" >
+
+
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Core
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Core
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/protocol/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Protocol lifecycle
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/scene/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Scene model
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/resources/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Resources and data
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/visuals/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Visual semantics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+
+
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinates and layout
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Coordinates and layout
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/views-layout/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Views and transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/xform/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinate transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/mixed-coordinates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Mixed coordinates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/axes3d/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    3D axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/axes2/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Twin and secondary axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/polar-guides/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Polar guides
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/calendar/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Calendar axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" >
+
+
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Drawing
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/text-markup/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Text and MathText
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/path-paint/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rectangle paints
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/surface-quads/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Atomic surface quads
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+
+
+          <label class="md-nav__link" for="__nav_4_5" id="__nav_4_5_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Interoperability
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Interoperability
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/capabilities/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Capabilities and diagnostics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/queries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Queries and readback
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/transports-extensions/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Transports and extensions
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/backend-profiles/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Backend profiles
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../specification/registries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Normative registries
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="https://github.com/vispy/gsp" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    GitHub
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#architecture-boundaries" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Architecture boundaries
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#protocol-contract-and-implementation-are-separate" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Protocol contract and implementation are separate
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Protocol contract and implementation are separate">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#independent-conformance-claims" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Independent conformance claims
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#roles-and-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Roles and lifecycle
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Roles and lifecycle">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#the-protocol-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        The protocol lifecycle
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#version-negotiation" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Version negotiation
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#capability-negotiation" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capability negotiation
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#diagnostics" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Diagnostics
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#validation-and-application-lifecycle" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Validation and application lifecycle
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Validation and application lifecycle">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#stage-1-record-construction" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Stage 1: record construction
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#stage-2-payload-validation" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Stage 2: payload validation
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#implementation-reading-order" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Implementation reading order
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#practical-examples" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Practical examples
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#where-to-go-next" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Where to go next
+
+    </span>
+  </a>
+
+</li>
+
+    </ul>
+
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+            <div class="md-content" data-md-component="content">
+
+              <article class="md-content__inner md-typeset">
+
+
+
+<nav class="gsp-trail" aria-label="Section">
+
+  <span>Guides</span>
+
+  <span>Implementation</span>
+
+</nav>
+
+
+
+
+
+
+
+
+
+<h1 id="developer-guide">Developer guide<a class="headerlink" href="#developer-guide" title="Permanent link">&para;</a></h1>
+<p>If the third command in a batch refers to a missing buffer, what happens to the first two? By default, GSP rejects the whole batch before anything changes on screen. The producer receives a <code>rejected</code> result with diagnostics. Use this guide to trace decisions like this through the <a href="../specification/">specification</a>.</p>
+<p>The guide is for two kinds of developers. <strong>Producer implementers</strong> build plotting libraries or applications that describe scenes. <strong>Backend implementers</strong> build renderers that draw those scenes.</p>
+<p>This guide summarises the specification. It does not replace it. If the two seem to disagree, the specification chapters and the requirement registry at <code>specs/requirements/requirements.json</code> are authoritative.</p>
+<h2 id="architecture-boundaries">Architecture boundaries<a class="headerlink" href="#architecture-boundaries" title="Permanent link">&para;</a></h2>
+<p>GSP has three layers. Keep each concern in its own layer.</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Owns</th>
+<th>Does not own</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Scene</strong> (producer side)</td>
+<td>Immutable <code>Scene</code> snapshots, visuals, resources and views authored by a producer such as VisPy2</td>
+<td>Native backend objects, windows, GPU handles</td>
+</tr>
+<tr>
+<td><strong>Protocol</strong> (<code>gsp.protocol</code> in <code>gsp-core</code>)</td>
+<td>Transport-independent records: commands, batches, resource descriptors, decoder policies, diagnostics</td>
+<td>Rendering, transport framing, backend-specific options</td>
+</tr>
+<tr>
+<td><strong>Backend</strong> (adapters such as Matplotlib and Datoviz)</td>
+<td>Caller-owned sessions, capability snapshots, native resources, rendering, display, queries</td>
+<td>Protocol meaning; a backend never redefines an accepted field</td>
+</tr>
+</tbody>
+</table>
+<p>Three rules, also stated in <a href="../protocol-and-backends/">protocol and backends</a>, keep these layers apart:</p>
+<ul>
+<li>A figure or scene never owns a native backend object. The caller opens a session and passes scenes to it.</li>
+<li>Protocol records are one binding of the specification. Their Python module layout is not protocol semantics.</li>
+<li>Backend capability is advertised through the session's capability snapshot. It is never inferred from the backend name.</li>
+</ul>
+<p>Options that only one adapter understands, such as Matplotlib's <code>depth_order="approximate"</code>, stay in the backend layer. Do not encode them in protocol records or forward them to other backends.</p>
+<p><span id="the-core-idea"></span></p>
+<h2 id="protocol-contract-and-implementation-are-separate">Protocol contract and implementation are separate<a class="headerlink" href="#protocol-contract-and-implementation-are-separate" title="Permanent link">&para;</a></h2>
+<p>GSP distinguishes what the protocol means from the code that carries it out:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Protocol contract</th>
+<th>Implementation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What it is</td>
+<td>The transport-independent GSP 0.2 lifecycle, records and rules in the specification</td>
+<td>A particular binding or backend</td>
+</tr>
+<tr>
+<td>How rules are marked</td>
+<td><strong>must</strong>, <strong>must not</strong>, <strong>should</strong> and <strong>may</strong></td>
+<td>Not applicable; the <a href="../specification/protocol/">protocol lifecycle</a> chapter says Python classes are one binding of the protocol records, and their module layout is not protocol semantics</td>
+</tr>
+<tr>
+<td>Version</td>
+<td>Protocol version <strong>0.2</strong></td>
+<td>Its own package release number; for example, <code>gsp-core</code> 1.0.0a1 advertises protocol 0.2</td>
+</tr>
+</tbody>
+</table>
+<p>Don't use a package version to guess which protocol features are available.</p>
+<h3 id="independent-conformance-claims">Independent conformance claims<a class="headerlink" href="#independent-conformance-claims" title="Permanent link">&para;</a></h3>
+<p>Protocol acceptance and backend implementation are independent. A rule being in the protocol does not mean every backend supports it, and a backend being able to draw something does not make that behavior part of the protocol. When you state conformance, say which kind of claim you are making: protocol-level meaning and data, or what a particular backend supports. To see how backends differ, compare the <a href="../specification/backend-profiles/">backend profiles</a>.</p>
+<p>If a chapter lacks a field or rule, treat that as an open documentation gap, not as evidence that the behavior was removed. Removing behavior in a breaking way requires an explicit disposition in the requirement registry.</p>
+<h2 id="roles-and-lifecycle">Roles and lifecycle<a class="headerlink" href="#roles-and-lifecycle" title="Permanent link">&para;</a></h2>
+<p>The <a href="../specification/protocol/">protocol lifecycle</a> defines two roles:</p>
+<ul>
+<li>A <strong>producer</strong> submits operations.</li>
+<li>A <strong>GSP server</strong> owns session state and runs accepted operations through a backend adapter.</li>
+</ul>
+<p>A <strong>transport</strong> connects the two without changing what the operations mean.</p>
+<h3 id="the-protocol-lifecycle">The protocol lifecycle<a class="headerlink" href="#the-protocol-lifecycle" title="Permanent link">&para;</a></h3>
+<p>Every transport follows the same five steps:</p>
+<ol>
+<li><strong>Initialize.</strong> The producer lists the protocol versions it accepts, most
+   preferred first. The server negotiates one of them (GSP 0.2 is major <code>0</code>,
+   minor <code>2</code>) and returns a session identifier and an immutable
+   <code>CapabilitySnapshot</code>. If initialization fails, no usable session exists.</li>
+<li><strong>Submit command batches.</strong> Each <code>CommandBatch</code> targets the active session,
+   carries a strictly increasing sequence number and contains at least one
+   command, kept in order. The server validates the whole batch before making
+   any visible change. By default, an invalid batch is rejected as a whole.</li>
+<li><strong>Read the result.</strong> A <code>CommandResult</code> has one of three outcomes:</li>
+<li><code>accepted</code>: the batch was committed.</li>
+<li><code>rejected</code>: validation or capability planning prevented execution. A
+     rejected result always includes diagnostics.</li>
+<li><code>failed</code>: execution started but could not finish. Backend crashes and
+     timeouts count as failures, never as "unsupported".</li>
+<li><strong>Submit frames.</strong> A frame is tied to one exact scene revision and requests
+   <code>display</code>, <code>offscreen</code> or <code>none</code> presentation.</li>
+<li><strong>Shut down.</strong> Shutdown runs after all previously accepted commands. Closing
+   an already closed session does nothing. Submitting after close is an error.</li>
+</ol>
+<div class="admonition note">
+<p class="admonition-title">Current implementation boundary</p>
+<p>The Python package implements these records and the in-process transport
+contract. It does not yet ship a complete Matplotlib or Datoviz server that
+executes every command category end to end.</p>
+</div>
+<h2 id="version-negotiation">Version negotiation<a class="headerlink" href="#version-negotiation" title="Permanent link">&para;</a></h2>
+<p>A protocol version is the pair <code>(major, minor)</code>. GSP 0.2 has major <code>0</code> and minor <code>2</code>. The lifecycle chapter sets these rules:</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GSP-LIFE-001</code></td>
+<td>Initialization must negotiate one version supported by both peers before any state-changing command executes.</td>
+</tr>
+<tr>
+<td><code>GSP-LIFE-002</code></td>
+<td>A peer must reject an unknown major version. During major <code>0</code>, a minor-version change may be breaking and must be identified explicitly in release and migration records.</td>
+</tr>
+<tr>
+<td><code>GSP-LIFE-003</code></td>
+<td>Capabilities refine a negotiated version; they never silently change the meaning of an accepted field.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="capability-negotiation">Capability negotiation<a class="headerlink" href="#capability-negotiation" title="Permanent link">&para;</a></h2>
+<p>Each session exposes a <code>CapabilitySnapshot</code> describing what that session can do. It covers protocol versions, transports, resource formats, visual families, transform placements, query modes, output formats, extensions and feature-specific limits. Its identity group includes <code>snapshot_id</code>, <code>server_name</code> and the negotiated protocol version. See <a href="../specification/capabilities/">capabilities</a> for the full field list.</p>
+<p>Producers plan before anything executes. To decide whether a feature is available, use the negotiated <a href="../specification/protocol/">protocol version</a> and the capability snapshot. A producer must not infer support from:</p>
+<ul>
+<li>the backend's name</li>
+<li>imported symbols</li>
+<li>screenshots</li>
+<li>unrelated capabilities</li>
+</ul>
+<h2 id="diagnostics">Diagnostics<a class="headerlink" href="#diagnostics" title="Permanent link">&para;</a></h2>
+<p>When a renderer adapts a request or cannot support it, it reports this through diagnostics. The <a href="../specification/capabilities/">capabilities and diagnostics</a> chapter defines how those reports work, and the <a href="../specification/registries/">diagnostics and identifiers</a> chapter defines how they are identified. Read both before you emit or interpret diagnostics, and don't rely on backend-specific messages.</p>
+<h2 id="validation-and-application-lifecycle">Validation and application lifecycle<a class="headerlink" href="#validation-and-application-lifecycle" title="Permanent link">&para;</a></h2>
+<p>A value passes through four stages before it affects rendered output. Each stage catches a different class of error, so do not move a check to a later stage than the one that owns it.</p>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Implemented by</th>
+<th>What it checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Record construction</td>
+<td><code>gsp.protocol</code></td>
+<td>Each record's own structure, in <code>__post_init__</code>. The resource dataclasses are <code>frozen=True, slots=True</code>. These checks are local: they do not see other records, the session or capabilities.</td>
+</tr>
+<tr>
+<td>2. Payload validation</td>
+<td><code>gsp.protocol</code></td>
+<td>Untrusted bytes, against an explicit policy, before any array is created. Rejection returns structured diagnostics instead of raising.</td>
+</tr>
+<tr>
+<td>3. Session planning</td>
+<td>Sessions and the specification</td>
+<td>Negotiated version and capabilities (<code>GSP-LIFE-001</code> to <code>GSP-LIFE-003</code>), and references between records, such as an attribute source that names a buffer id.</td>
+</tr>
+<tr>
+<td>4. Application</td>
+<td>Sessions and the specification</td>
+<td>The backend executes accepted work and reports adaptations or unsupported paths through diagnostics.</td>
+</tr>
+</tbody>
+</table>
+<p>For example, <code>AttributeSource.resource_id</code> is only checked as a well-formed id when it is constructed. Whether that buffer exists is decided later, during session planning. That is where the missing buffer in the opening example is caught.</p>
+<h3 id="stage-1-record-construction">Stage 1: record construction<a class="headerlink" href="#stage-1-record-construction" title="Permanent link">&para;</a></h3>
+<p><code>gsp/protocol/commands.py</code> defines the command model:</p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Constraints</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CommandKind</code></td>
+<td>Lists the minimum command categories: <code>initialize</code>, <code>query-capabilities</code>, <code>create-resource</code>, <code>update-resource</code>, <code>create-visual</code>, <code>update-visual</code>, <code>create-transform</code>, <code>update-transform</code>, <code>set-panel-state</code>, <code>submit-frame</code>, <code>panel-query</code> and <code>shutdown</code>.</td>
+</tr>
+<tr>
+<td><code>ProtocolCommand(kind, target=None, payload={})</code></td>
+<td>Validates <code>target</code> with <code>validate_id</code> when it is set. The payload is an opaque mapping at this stage; its content is not checked.</td>
+</tr>
+<tr>
+<td><code>CommandBatch(session_id, sequence, commands)</code></td>
+<td>Validates the session id. Requires <code>sequence &gt;= 0</code> and at least one command. Commands are a tuple, so their order is part of the record.</td>
+</tr>
+<tr>
+<td><code>CommandBatch.single(...)</code></td>
+<td>Wraps one command.</td>
+</tr>
+</tbody>
+</table>
+<p><code>gsp/protocol/resources.py</code> defines descriptors for the data that commands refer to:</p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>Constraints</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BufferResource</code></td>
+<td>Requires a valid id, a non-empty dtype, a non-empty shape with non-negative dimensions, a non-negative <code>byte_length</code> and at least one <code>ResourceUsage</code>. Rejects <code>contiguous=False</code>. If <code>data</code> is present, <code>data.nbytes</code> must equal <code>byte_length</code>. <code>EXTERNAL</code> locality requires <code>external_source</code>.</td>
+</tr>
+<tr>
+<td><code>Texture2D</code></td>
+<td>Accepts only <code>Texture2DFormat.RGBA8</code>. The image must be a C-contiguous <code>uint8</code> NumPy array with shape <code>(H, W, 4)</code> and positive dimensions. After validation, the array fields are made read-only with <code>freeze_array_fields</code>.</td>
+</tr>
+<tr>
+<td><code>validate_texture2d_resources(textures)</code></td>
+<td>Returns a mapping from id to texture. Rejects non-<code>Texture2D</code> items and duplicate ids.</td>
+</tr>
+<tr>
+<td><code>AttributeSource</code></td>
+<td>Refers to data inside a buffer by <code>resource_id</code>, dtype, shape, <code>offset_bytes &gt;= 0</code> and an optional positive <code>stride_bytes</code>.</td>
+</tr>
+</tbody>
+</table>
+<p><code>BufferResource</code> does <strong>not</strong> check that dtype times shape equals <code>byte_length</code>, so producers must keep them consistent.</p>
+<p>The enums <code>ResourceUsage</code>, <code>ResourceMutability</code> and <code>ResourceLocality</code> describe intent only. A <code>DYNAMIC</code> or <code>STREAM</code> resource still needs a session that supports updates.</p>
+<h3 id="stage-2-payload-validation">Stage 2: payload validation<a class="headerlink" href="#stage-2-payload-validation" title="Permanent link">&para;</a></h3>
+<p><code>gsp/protocol/decoders.py</code> checks <code>.npy</code> bytes for the trusted <code>gsp.decoder.npy.v1</code> decoder without creating an array. Every input is checked against fixed size and type limits before it is trusted.</p>
+<p><strong>Policy.</strong> <code>S022NpyDecoderPolicy</code> declares <code>expected_shape</code> and <code>expected_dtype</code>, together with these limits. The policy validates its own limits.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Allowed dtypes</td>
+<td><code>uint8</code>, <code>uint16</code>, <code>float32</code></td>
+</tr>
+<tr>
+<td>Allowed format versions</td>
+<td>1.0, 2.0</td>
+</tr>
+<tr>
+<td><code>max_header_bytes</code></td>
+<td><code>4096</code></td>
+</tr>
+<tr>
+<td><code>max_rank</code></td>
+<td><code>3</code></td>
+</tr>
+<tr>
+<td><code>max_elements</code></td>
+<td><code>1_048_576</code></td>
+</tr>
+<tr>
+<td><code>max_decoded_bytes</code></td>
+<td><code>4_194_304</code></td>
+</tr>
+<tr>
+<td>Fortran order</td>
+<td>Disallowed by default</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Validator.</strong> <code>validate_s022_npy_decoder_payload(payload, policy)</code>:</p>
+<ol>
+<li>Checks the magic prefix, version and header length.</li>
+<li>Parses the header with <code>ast.literal_eval</code> and requires exactly the keys <code>descr</code>, <code>fortran_order</code> and <code>shape</code>.</li>
+<li>Rejects object, structured, string, unicode, void and big-endian dtypes.</li>
+<li>Enforces the expected shape and dtype, rank, element count and decoded size.</li>
+<li>Requires the payload length to equal the header plus the decoded bytes.</li>
+</ol>
+<p>Once the header has parsed, the validator collects all dtype and shape diagnostics instead of stopping at the first one.</p>
+<p><strong>Diagnostic codes.</strong></p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Used for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CHUNK_METADATA_INVALID</code></td>
+<td>Malformed or disallowed metadata</td>
+</tr>
+<tr>
+<td><code>CHUNK_LIMIT_EXCEEDED</code></td>
+<td>Header size, element count</td>
+</tr>
+<tr>
+<td><code>DECOMPRESSION_LIMIT_EXCEEDED</code></td>
+<td>Decoded bytes</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result.</strong> <code>S022NpyDecoderValidationResult</code> enforces its own invariant: an accepted result has a header and no diagnostics, and a rejected result has at least one diagnostic. <code>as_security_result()</code> converts it to the generic <code>SecurityValidationResult</code>.</p>
+<h2 id="implementation-reading-order">Implementation reading order<a class="headerlink" href="#implementation-reading-order" title="Permanent link">&para;</a></h2>
+<p>Read the code in this order.</p>
+<ol>
+<li><code>gsp/protocol/ids.py</code> and <code>gsp/protocol/ownership.py</code>: id validation and making arrays read-only.</li>
+<li><code>gsp/protocol/commands.py</code>: the shape of a session conversation.</li>
+<li><code>gsp/protocol/resources.py</code>: data descriptors referenced by commands.</li>
+<li><code>gsp/protocol/security.py</code>, then <code>gsp/protocol/decoders.py</code>: diagnostic codes and size-limited payload validation.</li>
+<li>The <a href="../specification/protocol/">protocol lifecycle</a> and <a href="../specification/capabilities/">capabilities</a> chapters: planning and execution rules that the records do not enforce by themselves.</li>
+<li>One backend adapter, read alongside <a href="../protocol-and-backends/">protocol and backends</a> and the <a href="../specification/backend-profiles/">backend profiles</a>.</li>
+</ol>
+<h2 id="practical-examples">Practical examples<a class="headerlink" href="#practical-examples" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../examples/#buffer-and-attribute-view">Buffer and attribute view</a></li>
+<li><a href="../examples/#ordered-command-batch">Ordered command batch</a></li>
+<li><a href="../examples/#validate-numpy-bytes">Validate NumPy bytes</a></li>
+<li><a href="../examples/#describing-data-as-resources">Describing data as resources</a></li>
+</ul>
+<p><span id="describing-data-as-resources"></span></p>
+<h2 id="where-to-go-next">Where to go next<a class="headerlink" href="#where-to-go-next" title="Permanent link">&para;</a></h2>
+<p><strong>Producer implementers</strong> building a plotting library:</p>
+<ul>
+<li><a href="../specification/scene/">scene model</a></li>
+<li><a href="../specification/resources/">resources</a></li>
+<li><a href="../specification/visuals/">visual families</a></li>
+</ul>
+<p><strong>Backend implementers</strong> building a renderer should read these in order, starting with the lifecycle chapter:</p>
+<ul>
+<li><a href="../specification/protocol/">session lifecycle</a></li>
+<li><a href="../specification/capabilities/">capabilities</a></li>
+<li><a href="../specification/registries/">diagnostics and identifiers</a></li>
+<li><a href="../specification/backend-profiles/">backend profiles</a></li>
+</ul>
+<p><strong>Interaction developers:</strong></p>
+<ul>
+<li><a href="../specification/views-layout/">view and layout</a></li>
+<li><a href="../specification/queries/">queries</a></li>
+</ul>
+<p>A query must use the correct snapshot of a changing scene.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              </article>
+            </div>
+
+
+<script src="../assets/bootstrap-ffcc0f7735fdab434d25.js"></script>
+        </div>
+
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+
+      </main>
+
+        <footer class="md-footer">
+
+
+
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+
+
+          <a href="../path-rendering/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Drawing paths">
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Drawing paths
+              </div>
+            </div>
+          </a>
+
+
+
+          <a href="../frame-updates/" class="md-footer__link md-footer__link--next" aria-label="Next: Frame updates">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Frame updates
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+
+      </nav>
+
+
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+
+
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+
+</div>
+
+    </div>
+  </div>
+</footer>
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+
+
+
+
+
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy", "navigation.tabs", "navigation.tracking", "navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "search.highlight", "search.suggest", "toc.follow"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+
+
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+
+        <script src="../assets/layout-demo.js"></script>
+
+
+  </body>
+</html>

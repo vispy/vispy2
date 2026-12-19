@@ -1,0 +1,2883 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+
+        <meta name="description" content="Backend-independent graphics session protocol for scientific visualization">
+
+
+
+
+        <link rel="prev" href="../">
+
+
+        <link rel="next" href="../scene/">
+
+
+
+
+
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+
+
+
+        <title>Protocol lifecycle - GSP</title>
+
+
+
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+
+
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+
+
+
+
+
+
+
+
+
+
+
+
+      <link rel="stylesheet" href="../../stylesheets/gsp.css">
+
+    <script src="../../assets/bootstrap-fe7866f29e74289c6fc1.js"></script>
+
+
+
+
+
+
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/manrope.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/inter.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/jetbrains-mono.woff2">
+
+
+  </head>
+
+
+
+
+
+
+
+
+
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+
+
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+
+
+        <a href="#protocol-lifecycle" class="md-skip">
+          Skip to content
+        </a>
+
+    </div>
+    <div data-md-component="announce">
+
+    </div>
+
+
+
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="GSP" class="md-header__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            GSP
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+
+              Protocol lifecycle
+
+          </span>
+        </div>
+      </div>
+    </div>
+
+
+        <form class="md-header__option" data-md-component="palette">
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+</form>
+
+
+
+      <script src="../../assets/bootstrap-0eb10c249dbdb0beef22.js"></script>
+
+
+
+
+
+        <label class="md-header__button md-icon" for="__search">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+      <div class="md-header__source">
+        <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+      </div>
+
+  </nav>
+
+</header>
+
+    <div class="md-container" data-md-component="container">
+
+
+
+
+
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+
+
+
+
+
+  Overview
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item">
+        <a href="../../architecture/" class="md-tabs__link">
+
+
+
+
+
+  Guides
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../../examples/" class="md-tabs__link">
+
+
+
+
+
+  Examples
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+
+
+
+
+
+  Specification
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="https://github.com/vispy/gsp" class="md-tabs__link">
+
+
+
+
+
+  GitHub
+
+      </a>
+    </li>
+
+
+
+    </ul>
+  </div>
+</nav>
+
+
+
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+
+
+
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+
+
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="GSP" class="md-nav__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    GSP
+  </label>
+
+    <div class="md-nav__source">
+      <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+    </div>
+
+  <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Overview
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+
+
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Guides
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Guides
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Architecture
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+
+
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Getting started
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Getting started
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../user-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    User guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../concepts/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Concepts
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../protocol-and-backends/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Choosing a backend
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+
+
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rendering
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Rendering
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../retained-2d-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Updating 2D scenes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../path-rendering/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing paths
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+
+
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Implementation
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Implementation
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../developer-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Developer guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../frame-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Frame updates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../reference/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Reference by role
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../examples/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Examples
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+
+
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Specification
+
+
+
+  </span>
+
+
+
+            </a>
+
+
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+
+          </div>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Specification
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" checked>
+
+
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Core
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Core
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active">
+
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+
+
+
+
+
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Protocol lifecycle
+
+
+
+  </span>
+
+
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+
+      <a href="./" class="md-nav__link md-nav__link--active">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Protocol lifecycle
+
+
+
+  </span>
+
+
+
+      </a>
+
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#how-a-session-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        How a session runs
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#roles" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Roles
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#negotiating-a-version" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Negotiating a version
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#initialization" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Initialization
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Initialization">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#initialize-request" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Initialize request
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#initialize-result" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Initialize result
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#session-states" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Session states
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#submitting-commands" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Submitting commands
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Submitting commands">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#command-record" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Command record
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#batch-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Batch rules
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#command-result" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Command result
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#worked-sequence-example" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Worked sequence example
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#executing-frames" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Executing frames
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Executing frames">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#frame-submission" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Frame submission
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#shutdown" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Shutdown
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#failure-taxonomy" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Failure taxonomy
+
+    </span>
+  </a>
+
+</li>
+
+    </ul>
+
+</nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../scene/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Scene model
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../resources/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Resources and data
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../visuals/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Visual semantics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+
+
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinates and layout
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Coordinates and layout
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../views-layout/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Views and transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../xform/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinate transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../mixed-coordinates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Mixed coordinates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes3d/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    3D axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes2/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Twin and secondary axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../polar-guides/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Polar guides
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../calendar/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Calendar axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" >
+
+
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Drawing
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../text-markup/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Text and MathText
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../path-paint/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rectangle paints
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../surface-quads/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Atomic surface quads
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+
+
+          <label class="md-nav__link" for="__nav_4_5" id="__nav_4_5_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Interoperability
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Interoperability
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../capabilities/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Capabilities and diagnostics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../queries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Queries and readback
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../transports-extensions/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Transports and extensions
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../backend-profiles/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Backend profiles
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../registries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Normative registries
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="https://github.com/vispy/gsp" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    GitHub
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#how-a-session-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        How a session runs
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#roles" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Roles
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#negotiating-a-version" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Negotiating a version
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#initialization" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Initialization
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Initialization">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#initialize-request" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Initialize request
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#initialize-result" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Initialize result
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#session-states" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Session states
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#submitting-commands" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Submitting commands
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Submitting commands">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#command-record" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Command record
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#batch-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Batch rules
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#command-result" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Command result
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#worked-sequence-example" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Worked sequence example
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#executing-frames" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Executing frames
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Executing frames">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#frame-submission" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Frame submission
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#shutdown" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Shutdown
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#failure-taxonomy" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Failure taxonomy
+
+    </span>
+  </a>
+
+</li>
+
+    </ul>
+
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+            <div class="md-content" data-md-component="content">
+
+              <article class="md-content__inner md-typeset">
+
+
+
+<nav class="gsp-trail" aria-label="Section">
+
+  <span>Specification</span>
+
+  <span>Core</span>
+
+</nav>
+
+
+
+
+
+
+
+
+
+<h1 id="protocol-lifecycle">Protocol lifecycle<a class="headerlink" href="#protocol-lifecycle" title="Permanent link">&para;</a></h1>
+<p>A producer has just connected to a GSP server. What must it call first? What happens if it sends batch <code>#2</code> before batch <code>#1</code>, or tries to update a visual after shutting down? This chapter answers those questions. It defines the transport-independent GSP 0.2 execution lifecycle, from version negotiation to shutdown.</p>
+<p>Python classes are one binding of these records. Their module layout is not protocol semantics. Normative rules carry <code>GSP-LIFE-NNN</code> labels. Summaries, examples and notes are non-normative.</p>
+<p><span id="lifecycle-at-a-glance"></span></p>
+<h2 id="how-a-session-runs">How a session runs<a class="headerlink" href="#how-a-session-runs" title="Permanent link">&para;</a></h2>
+<p>This overview is not normative. If it differs from a labeled <code>GSP-LIFE-NNN</code> rule in a later section, the rule takes precedence.</p>
+<ol>
+<li><strong>Negotiate.</strong> The producer initializes a session. It receives the negotiated version, a session identifier and a capability snapshot. Until initialization succeeds, initialize is the only permitted operation. See <a href="#version-and-compatibility">Version and compatibility</a>, <a href="#initialization">Initialization</a> and <a href="#session-state-machine">Session state machine</a>.</li>
+<li><strong>Mutate.</strong> The producer submits ordered command batches to the active session. The server validates each batch in full before applying any mutation, then either commits or rejects the whole batch. See <a href="#commands-and-batches">Commands and batches</a>.</li>
+<li><strong>Execute.</strong> Each accepted mutation advances the scene revision. A frame binds one exact revision, and results and queries derived from that frame report its snapshot. See <a href="#execution">Execution</a>.</li>
+<li><strong>Close.</strong> Shutdown runs after all previously accepted work and releases session state. See <a href="#shutdown">Shutdown</a>.</li>
+</ol>
+<p>Every outcome maps to a class in the <a href="#failure-taxonomy">failure taxonomy</a>.</p>
+<h2 id="roles">Roles<a class="headerlink" href="#roles" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Producer</strong></td>
+<td>Submits operations.</td>
+</tr>
+<tr>
+<td><strong>GSP server</strong></td>
+<td>Owns session state and executes accepted operations through a backend adapter.</td>
+</tr>
+<tr>
+<td><strong>Transport</strong></td>
+<td>Connects producer and server without changing protocol meaning.</td>
+</tr>
+</tbody>
+</table>
+<p><span id="version-and-compatibility"></span></p>
+<h2 id="negotiating-a-version">Negotiating a version<a class="headerlink" href="#negotiating-a-version" title="Permanent link">&para;</a></h2>
+<p>The protocol version is the pair <code>(major, minor)</code>. GSP 0.2 has major <code>0</code> and minor <code>2</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GSP-LIFE-001</code></td>
+<td>Initialization must negotiate one version supported by both peers before any state-changing command executes.</td>
+</tr>
+<tr>
+<td><code>GSP-LIFE-002</code></td>
+<td>A peer must reject an unknown major version. During major <code>0</code>, a minor-version change may be breaking and must be identified explicitly in release and migration records.</td>
+</tr>
+<tr>
+<td><code>GSP-LIFE-003</code></td>
+<td>Capabilities refine a negotiated version; they never silently change the meaning of an accepted field.</td>
+</tr>
+</tbody>
+</table>
+<p>In practice, a producer that works with both 0.1 and 0.2 cannot assume they are compatible. It should list each acceptable version in <code>protocol_versions</code> and check <code>protocol_version</code> in the result.</p>
+<h2 id="initialization">Initialization<a class="headerlink" href="#initialization" title="Permanent link">&para;</a></h2>
+<p>Initialization must return a validated session identifier and a <code>CapabilitySnapshot</code>. All subsequent command batches must target that active session.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="n">result</span> <span class="o">=</span> <span class="n">transport</span><span class="o">.</span><span class="n">initialize</span><span class="p">()</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="n">session_id</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">session_id</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">capabilities</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">capabilities</span>
+</code></pre></div>
+<p>Initialization must be atomic. If it fails, no usable session exists, and the server returns or raises a structured initialization error. A successful result establishes sequence number zero as the first valid submitted batch sequence, unless the transport profile specifies an equivalent explicit starting sequence. (<code>GSP-LIFE-004</code>)</p>
+<h3 id="initialize-request">Initialize request<a class="headerlink" href="#initialize-request" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th style="text-align: right;">Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>client_name</code></td>
+<td>non-empty string</td>
+<td style="text-align: right;">yes</td>
+<td>Diagnostic identity of the producer.</td>
+</tr>
+<tr>
+<td><code>protocol_versions</code></td>
+<td>ordered tuple of version strings</td>
+<td style="text-align: right;">yes</td>
+<td>Versions acceptable to the producer, most preferred first.</td>
+</tr>
+<tr>
+<td><code>transport</code></td>
+<td>transport identifier</td>
+<td style="text-align: right;">yes</td>
+<td>Active exchange profile.</td>
+</tr>
+<tr>
+<td><code>requested_extensions</code></td>
+<td>tuple of extension IDs</td>
+<td style="text-align: right;">no</td>
+<td>Extensions requested for negotiation; default empty.</td>
+</tr>
+<tr>
+<td><code>metadata</code></td>
+<td>string-keyed JSON-compatible map</td>
+<td style="text-align: right;">no</td>
+<td>Non-semantic diagnostic metadata; default empty.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="initialize-result">Initialize result<a class="headerlink" href="#initialize-result" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th style="text-align: right;">Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>session_id</code></td>
+<td>validated identifier</td>
+<td style="text-align: right;">yes</td>
+<td>New active session identity.</td>
+</tr>
+<tr>
+<td><code>protocol_version</code></td>
+<td>version string</td>
+<td style="text-align: right;">yes</td>
+<td>Negotiated version.</td>
+</tr>
+<tr>
+<td><code>capabilities</code></td>
+<td><code>CapabilitySnapshot</code></td>
+<td style="text-align: right;">yes</td>
+<td>Immutable record of what the server supports when the session starts.</td>
+</tr>
+<tr>
+<td><code>diagnostics</code></td>
+<td>tuple of structured diagnostics</td>
+<td style="text-align: right;">no</td>
+<td>Negotiation notices; default empty.</td>
+</tr>
+</tbody>
+</table>
+<p><span id="session-state-machine"></span></p>
+<h2 id="session-states">Session states<a class="headerlink" href="#session-states" title="Permanent link">&para;</a></h2>
+<p>A session is always in one of four states:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>NEW --initialize--&gt; ACTIVE --shutdown--&gt; CLOSED
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a> |                     |                    |
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a> +------failure------&gt; FAILED &lt;---fatal-----+
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Permitted operations</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NEW</code></td>
+<td>initialize only</td>
+</tr>
+<tr>
+<td><code>ACTIVE</code></td>
+<td>capability query, command submission, frame execution, query, shutdown</td>
+</tr>
+<tr>
+<td><code>CLOSED</code></td>
+<td>idempotent close inspection only; no submission</td>
+</tr>
+<tr>
+<td><code>FAILED</code></td>
+<td>diagnostic inspection and cleanup only</td>
+</tr>
+</tbody>
+</table>
+<p>An operation that is invalid for the current state must fail before it reaches the backend. Closing an owner that is already closed is idempotent. Submission, polling, query or update after close is an error, not a successful no-op. (<code>GSP-LIFE-005</code>)</p>
+<p><span id="commands-and-batches"></span></p>
+<h2 id="submitting-commands">Submitting commands<a class="headerlink" href="#submitting-commands" title="Permanent link">&para;</a></h2>
+<p>Producers change state by sending commands, grouped into batches. Accepted command categories include initialization, capability queries, resource and visual creation or update, transform state, panel state, frame submission, panel queries and shutdown.</p>
+<h3 id="command-record">Command record<a class="headerlink" href="#command-record" title="Permanent link">&para;</a></h3>
+<p>A <code>ProtocolCommand</code> has a <code>kind</code>, an optional target identifier, and a typed or structured payload.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th style="text-align: right;">Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kind</code></td>
+<td>registered command kind</td>
+<td style="text-align: right;">yes</td>
+<td>Operation semantics.</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>identifier or null</td>
+<td style="text-align: right;">command-specific</td>
+<td>Entity addressed by the operation.</td>
+</tr>
+<tr>
+<td><code>payload</code></td>
+<td>command-specific typed record</td>
+<td style="text-align: right;">yes</td>
+<td>Parameters validated for <code>kind</code>. Empty only when that command schema permits it.</td>
+</tr>
+</tbody>
+</table>
+<p>The core command kinds are registered in <a href="../registries/">Registries</a>. Unknown core kinds are invalid. Extension command kinds require a negotiated extension manifest.</p>
+<h3 id="batch-rules">Batch rules<a class="headerlink" href="#batch-rules" title="Permanent link">&para;</a></h3>
+<p>A <code>CommandBatch</code> must:</p>
+<ul>
+<li>carry one valid session identifier;</li>
+<li>have a non-negative sequence number;</li>
+<li>contain at least one command;</li>
+<li>preserve command order.</li>
+</ul>
+<p>The server must reject a batch for another session.</p>
+<p>Sequence numbers are strictly increasing per session. The server rejects duplicate, decreasing or skipped sequences unless a negotiated transport profile defines replay semantics for that exact case. A rejected batch does not advance the accepted sequence, so the producer retries with the same number. (<code>GSP-LIFE-006</code>)</p>
+<p>The server validates the complete batch before its first externally visible mutation. By default, a batch that fails is rejected as a whole, and none of its commands take effect. An implementation that supports partial batch commit must advertise a separate capability and return per-command commit state. GSP 0.2 core has accepted no such capability. (<code>GSP-LIFE-007</code>)</p>
+<h3 id="command-result">Command result<a class="headerlink" href="#command-result" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th style="text-align: right;">Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sequence</code></td>
+<td>non-negative integer</td>
+<td style="text-align: right;">yes</td>
+<td>Sequence being acknowledged.</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>accepted</code>, <code>rejected</code>, or <code>failed</code></td>
+<td style="text-align: right;">yes</td>
+<td>Validation/planning/execution outcome.</td>
+</tr>
+<tr>
+<td><code>diagnostics</code></td>
+<td>tuple of <code>Diagnostic</code></td>
+<td style="text-align: right;">yes</td>
+<td>Empty only for an accepted result with no notices.</td>
+</tr>
+<tr>
+<td><code>events</code></td>
+<td>tuple of typed events</td>
+<td style="text-align: right;">no</td>
+<td>Events emitted by accepted execution; default empty.</td>
+</tr>
+<tr>
+<td><code>scene_revision</code></td>
+<td>non-negative integer or null</td>
+<td style="text-align: right;">no</td>
+<td>Accepted scene revision after commit.</td>
+</tr>
+</tbody>
+</table>
+<p>Each status means something different:</p>
+<ul>
+<li><code>accepted</code>: the semantic operation committed.</li>
+<li><code>rejected</code>: execution never started, because validation failed or the server determined while planning that a required capability is unavailable.</li>
+<li><code>failed</code>: execution began, but the adapter/backend could not complete it.</li>
+</ul>
+<p>A rejected <code>CommandResult</code> must include diagnostics. Rejection must not be encoded as a successful no-op. Backend crashes and timeouts are failures, never unsupported results.</p>
+<h3 id="worked-sequence-example">Worked sequence example<a class="headerlink" href="#worked-sequence-example" title="Permanent link">&para;</a></h3>
+<p>This example is non-normative. It assumes a starting sequence of zero, and <code>r</code> stands for the scene revision before the first accepted mutation.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>initialize                              -&gt; ACTIVE session s1, capability snapshot; next sequence 0
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>batch s1 #0 [create-resource, create-visual]
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>                                        -&gt; accepted; scene_revision &gt; r
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>batch s1 #2 [update-visual]             -&gt; rejected: skipped sequence; next sequence is still 1
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>batch s1 #1 [update-visual, bad field]  -&gt; rejected: validation; nothing in the batch is applied;
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>                                           next sequence is still 1
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>batch s1 #1 [update-visual]             -&gt; accepted; scene revision increases again
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>batch s1 #2 [submit-frame]              -&gt; frame bound to that exact scene revision
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>batch s1 #3 [shutdown]                  -&gt; ordered after batches #0 to #2; session CLOSED
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>batch s1 #4 [update-visual]             -&gt; error: submission after close is never a no-op
+</code></pre></div>
+<p><span id="execution"></span></p>
+<h2 id="executing-frames">Executing frames<a class="headerlink" href="#executing-frames" title="Permanent link">&para;</a></h2>
+<p>Scene mutations define what the scene means. A frame operation asks the server to execute or present that state. Rendering must not silently reinterpret unsupported fields. An implementation may translate records into backend calls immediately or keep them internally and translate them later, provided advertised semantics remain stable.</p>
+<p>Accepted scene mutations increment a monotonic scene revision. A submitted frame binds one scene revision, view revision set, resource revision set, capability snapshot ID, and resolved layout snapshot where applicable. Results and queries derived from that frame report the corresponding snapshot identities. (<code>GSP-LIFE-008</code>)</p>
+<h3 id="frame-submission">Frame submission<a class="headerlink" href="#frame-submission" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th style="text-align: right;">Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frame_id</code></td>
+<td>validated identifier</td>
+<td style="text-align: right;">yes</td>
+<td>Producer identity for this frame request.</td>
+</tr>
+<tr>
+<td><code>scene_revision</code></td>
+<td>non-negative integer</td>
+<td style="text-align: right;">yes</td>
+<td>Exact semantic state to execute.</td>
+</tr>
+<tr>
+<td><code>presentation</code></td>
+<td><code>display</code>, <code>offscreen</code>, or <code>none</code></td>
+<td style="text-align: right;">yes</td>
+<td>Requested operation class.</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td>output descriptor or null</td>
+<td style="text-align: right;">operation-specific</td>
+<td>Size, format, and destination intent.</td>
+</tr>
+<tr>
+<td><code>deadline_ms</code></td>
+<td>positive finite number or null</td>
+<td style="text-align: right;">no</td>
+<td>Advisory deadline; not permission for partial semantics.</td>
+</tr>
+</tbody>
+</table>
+<p>An implementation may merge intermediate frames (coalescing) only when the producer requested a replaceable presentation policy. Queries and readbacks tied to a frame are never silently redirected to a newer frame.</p>
+<h2 id="shutdown">Shutdown<a class="headerlink" href="#shutdown" title="Permanent link">&para;</a></h2>
+<p>Shutdown closes the active session and releases its session-scoped state. Any further submission requires a new initialization.</p>
+<p>Shutdown is ordered after all previously accepted commands. The shutdown result states whether pending work completed, was cancelled under an advertised policy, or failed. (<code>GSP-LIFE-009</code>)</p>
+<p>Cleanup is deterministic and idempotent at the boundary of the object that owns the protocol session. Backend objects, windows, devices, callbacks and event-loop handles belong to the adapter and must not leak through producer records. (<code>GSP-LIFE-010</code>)</p>
+<h2 id="failure-taxonomy">Failure taxonomy<a class="headerlink" href="#failure-taxonomy" title="Permanent link">&para;</a></h2>
+<p>Every outcome falls into exactly one of these classes:</p>
+<table>
+<thead>
+<tr>
+<th>Failure class</th>
+<th>Required result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Invalid record or state</td>
+<td>rejected with validation diagnostic</td>
+</tr>
+<tr>
+<td>Missing required capability</td>
+<td>Reject before execution under the default policy.</td>
+</tr>
+<tr>
+<td>Missing optional capability</td>
+<td>Disable the feature explicitly if the negotiated policy allows it.</td>
+</tr>
+<tr>
+<td>Declared semantic approximation</td>
+<td>accepted with adaptation diagnostic</td>
+</tr>
+<tr>
+<td>Backend/API failure</td>
+<td>failed with backend-execution diagnostic</td>
+</tr>
+<tr>
+<td>Timeout or native signal</td>
+<td>failed; never reclassified as unsupported</td>
+</tr>
+<tr>
+<td>Stale snapshot</td>
+<td>stale query/result or rejected mutation, as defined by the operation</td>
+</tr>
+</tbody>
+</table>
+<p>All diagnostics use the schema in <a href="../capabilities/">Capabilities and diagnostics</a> and stable codes from <a href="../registries/">Registries</a>.</p>
+<blockquote>
+<p><strong>Python 1.0.0a1</strong> implements the records and in-process transport. Neither adapter executes every command category. Check the session capabilities for the operation you need.</p>
+</blockquote>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              </article>
+            </div>
+
+
+<script src="../../assets/bootstrap-ffcc0f7735fdab434d25.js"></script>
+        </div>
+
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+
+      </main>
+
+        <footer class="md-footer">
+
+
+
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+
+
+          <a href="../" class="md-footer__link md-footer__link--prev" aria-label="Previous: Overview and reading paths">
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Overview and reading paths
+              </div>
+            </div>
+          </a>
+
+
+
+          <a href="../scene/" class="md-footer__link md-footer__link--next" aria-label="Next: Scene model">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Scene model
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+
+      </nav>
+
+
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+
+
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+
+</div>
+
+    </div>
+  </div>
+</footer>
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+
+
+
+
+
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.tabs", "navigation.tracking", "navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "search.highlight", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+
+
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+
+        <script src="../../assets/layout-demo.js"></script>
+
+
+  </body>
+</html>

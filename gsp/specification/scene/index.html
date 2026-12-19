@@ -1,0 +1,5257 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+
+        <meta name="description" content="Backend-independent graphics session protocol for scientific visualization">
+
+
+
+
+        <link rel="prev" href="../protocol/">
+
+
+        <link rel="next" href="../resources/">
+
+
+
+
+
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+
+
+
+        <title>Scene model - GSP</title>
+
+
+
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+
+
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+
+
+
+
+
+
+
+
+
+
+
+
+      <link rel="stylesheet" href="../../stylesheets/gsp.css">
+
+    <script src="../../assets/bootstrap-fe7866f29e74289c6fc1.js"></script>
+
+
+
+
+
+
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/manrope.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/inter.woff2">
+
+<link rel="preload" as="font" type="font/woff2" crossorigin href="../../assets/fonts/jetbrains-mono.woff2">
+
+
+  </head>
+
+
+
+
+
+
+
+
+
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+
+
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+
+
+        <a href="#scene-model" class="md-skip">
+          Skip to content
+        </a>
+
+    </div>
+    <div data-md-component="announce">
+
+    </div>
+
+
+
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="GSP" class="md-header__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            GSP
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+
+              Scene model
+
+          </span>
+        </div>
+      </div>
+    </div>
+
+
+        <form class="md-header__option" data-md-component="palette">
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+
+
+
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+
+
+</form>
+
+
+
+      <script src="../../assets/bootstrap-0eb10c249dbdb0beef22.js"></script>
+
+
+
+
+
+        <label class="md-header__button md-icon" for="__search">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+      <div class="md-header__source">
+        <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+      </div>
+
+  </nav>
+
+</header>
+
+    <div class="md-container" data-md-component="container">
+
+
+
+
+
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+
+
+
+
+
+  Overview
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item">
+        <a href="../../architecture/" class="md-tabs__link">
+
+
+
+
+
+  Guides
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="../../examples/" class="md-tabs__link">
+
+
+
+
+
+  Examples
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+
+
+
+
+
+  Specification
+
+        </a>
+      </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-tabs__item">
+      <a href="https://github.com/vispy/gsp" class="md-tabs__link">
+
+
+
+
+
+  GitHub
+
+      </a>
+    </li>
+
+
+
+    </ul>
+  </div>
+</nav>
+
+
+
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+
+
+
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+
+
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="GSP" class="md-nav__button md-logo" aria-label="GSP" data-md-component="logo">
+
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12 16.54 7.37-5.74L21 12.07l-9 7-9-7 1.62-1.26zM12 14 3 7l9-7 9 7zm0-11.47L6.26 7 12 11.47 17.74 7zm0 18.94 7.37-5.74L21 17l-9 7-9-7 1.62-1.26z"/></svg>
+
+    </a>
+    GSP
+  </label>
+
+    <div class="md-nav__source">
+      <a href="https://github.com/vispy/gsp" title="Go to repository" class="md-source">
+  <div class="md-source__icon md-icon">
+
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vispy/gsp
+  </div>
+</a>
+    </div>
+
+  <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Overview
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+
+
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Guides
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Guides
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Architecture
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+
+
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Getting started
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Getting started
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../user-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    User guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../concepts/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Concepts
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../protocol-and-backends/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Choosing a backend
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+
+
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rendering
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Rendering
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../retained-2d-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Updating 2D scenes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../path-rendering/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing paths
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+
+
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Implementation
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Implementation
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../developer-guide/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Developer guide
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../frame-updates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Frame updates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../reference/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Reference by role
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../../examples/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Examples
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+
+
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Specification
+
+
+
+  </span>
+
+
+
+            </a>
+
+
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+
+          </div>
+
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Specification
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_2" checked>
+
+
+          <label class="md-nav__link" for="__nav_4_2" id="__nav_4_2_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Core
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4_2">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Core
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../protocol/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Protocol lifecycle
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--active">
+
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+
+
+
+
+
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Scene model
+
+
+
+  </span>
+
+
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+
+      <a href="./" class="md-nav__link md-nav__link--active">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Scene model
+
+
+
+  </span>
+
+
+
+      </a>
+
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#identity" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Identity
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Identity">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#identifier-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Identifier contract
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#ownership-and-lifetime" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Ownership and lifetime
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Ownership and lifetime">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#revisions" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Revisions
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#panels" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Panels
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Panels">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#panel-record" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Panel record
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#views" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Views
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Views">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#fixed-data-aspect" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Fixed data aspect
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Fixed data aspect">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#resolution" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Resolution
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#worked-example" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Worked example
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#navigation-and-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Navigation and limits
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#capability" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capability
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#linked-2d-views" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Linked 2D views
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Linked 2D views">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#validity" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Validity
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#propagation" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Propagation
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#capability_1" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capability
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#visuals" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Visuals
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Visuals">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#visual-attachment" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Visual attachment
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#guides" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Guides
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Guides">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#reading-the-guide-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Reading the guide rules
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#guide-common-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Guide common fields
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#labels-and-titles" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Labels and titles
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Labels and titles">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#axis-and-colorbar-label-position" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Axis and colorbar label position
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#vertical-colorbar-title-direction" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Vertical colorbar title direction
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#panel-title-alignment" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Panel title alignment
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#axis-ticks-spines-and-grid-dashes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Axis ticks, spines and grid dashes
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Axis ticks, spines and grid dashes">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#tick-visibility-gsp-scene-020" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Tick visibility (GSP-SCENE-020)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#rotated-x-tick-labels-gsp-scene-025" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Rotated x tick labels (GSP-SCENE-025)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#guide-dashes-gsp-scene-028" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Guide dashes (GSP-SCENE-028)
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#axes-space-text-and-panel-clipping" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        AXES-space text and panel clipping
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="AXES-space text and panel clipping">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#clipping-text-to-the-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Clipping text to the panel
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#plot-box-and-scales" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Plot box and scales
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Plot box and scales">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#plot-box-aspect" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Plot box aspect
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#axis-scales" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Axis scales
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#automatic-log-ticks" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Automatic log ticks
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#2d-painter-order" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        2D painter order
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#panel-multisampling-gsp-scene-060" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Panel multisampling (GSP-SCENE-060)
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Panel multisampling (GSP-SCENE-060)">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#what-the-hint-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        What the hint changes
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#support-and-fallback" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Support and fallback
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#how-the-adapters-draw-this" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        How the adapters draw this
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#axis-tick-direction-gsp-scene-032" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Axis tick direction (GSP-SCENE-032)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#scene-background-gsp-scene-033" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Scene background (GSP-SCENE-033)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#minor-ticks-and-automatic-symlog-ticks-gsp-scene-034" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Minor ticks and automatic symlog ticks (GSP-SCENE-034)
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Minor ticks and automatic symlog ticks (GSP-SCENE-034)">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#minor-tick-kinds" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Minor tick kinds
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#filtering-and-navigation" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Filtering and navigation
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#automatic-symlog-majors" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Automatic symlog majors
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#capabilities" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capabilities
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#axis-guide-colours-widths-and-minor-grid-gsp-scene-035-gsp-scene-036" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Axis guide colours, widths and minor grid (GSP-SCENE-035, GSP-SCENE-036)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#grid-paint-order-gsp-scene-037" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Grid paint order (GSP-SCENE-037)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#legend-guides" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Legend guides
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Legend guides">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#legend-record-gsp-scene-018" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Legend record (GSP-SCENE-018)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#handles" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Handles
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Handles">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#line-sample-strokes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Line-sample strokes
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#placement" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Placement
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#box-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Box layout
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Box layout">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#columns-gsp-scene-027" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Columns (GSP-SCENE-027)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#text-colours" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Text colours
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#capabilities-and-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capabilities and limits
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#figure-title-guide-gsp-scene-017" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Figure title guide (GSP-SCENE-017)
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#state-relationships" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        State relationships
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#mutation-ordering" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Mutation ordering
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#optional-figure-image-layers" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Optional figure image layers
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Optional figure image layers">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#layer-records" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Layer records
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#layer-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Layer updates
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#supported-uses" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Supported uses
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#optional-coordinated-figure-frames" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Optional coordinated figure frames
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Optional coordinated figure frames">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#frame-preparation" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Frame preparation
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#frame-commit" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Frame commit
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#refresh-and-hosting" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Refresh and hosting
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#frame-outcomes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Frame outcomes
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#geometry-in-canvas-pixels" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Geometry in canvas pixels
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Geometry in canvas pixels">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#font-roles" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Font roles
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+    </ul>
+
+</nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../resources/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Resources and data
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../visuals/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Visual semantics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_3" >
+
+
+          <label class="md-nav__link" for="__nav_4_3" id="__nav_4_3_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinates and layout
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_3">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Coordinates and layout
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../views-layout/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Views and transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../xform/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Coordinate transforms
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../mixed-coordinates/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Mixed coordinates
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes3d/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    3D axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../axes2/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Twin and secondary axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../polar-guides/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Polar guides
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../calendar/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Calendar axes
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" >
+
+
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Drawing
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_4">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Drawing
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../text-markup/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Text and MathText
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../path-paint/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Rectangle paints
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../surface-quads/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Atomic surface quads
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+
+
+
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_5" >
+
+
+          <label class="md-nav__link" for="__nav_4_5" id="__nav_4_5_label" tabindex="">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Interoperability
+
+
+
+  </span>
+
+
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_5">
+            <span class="md-nav__icon md-icon"></span>
+
+
+    Interoperability
+
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../capabilities/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Capabilities and diagnostics
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../queries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Queries and readback
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../transports-extensions/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Transports and extensions
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../backend-profiles/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Backend profiles
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="../registries/" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    Normative registries
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+          </ul>
+        </nav>
+
+    </li>
+
+
+
+
+
+
+
+
+
+    <li class="md-nav__item">
+      <a href="https://github.com/vispy/gsp" class="md-nav__link">
+
+
+
+  <span class="md-ellipsis">
+
+
+    GitHub
+
+
+
+  </span>
+
+
+
+      </a>
+    </li>
+
+
+
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+
+
+
+
+
+
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+
+        <li class="md-nav__item">
+  <a href="#identity" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Identity
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Identity">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#identifier-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Identifier contract
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#ownership-and-lifetime" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Ownership and lifetime
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Ownership and lifetime">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#revisions" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Revisions
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#panels" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Panels
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Panels">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#panel-record" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Panel record
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#views" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Views
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Views">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#fixed-data-aspect" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Fixed data aspect
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Fixed data aspect">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#resolution" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Resolution
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#worked-example" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Worked example
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#navigation-and-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Navigation and limits
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#capability" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capability
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#linked-2d-views" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Linked 2D views
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Linked 2D views">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#validity" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Validity
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#propagation" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Propagation
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#capability_1" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capability
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#visuals" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Visuals
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Visuals">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#visual-attachment" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Visual attachment
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#guides" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Guides
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Guides">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#reading-the-guide-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Reading the guide rules
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#guide-common-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Guide common fields
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#labels-and-titles" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Labels and titles
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Labels and titles">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#axis-and-colorbar-label-position" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Axis and colorbar label position
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#vertical-colorbar-title-direction" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Vertical colorbar title direction
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#panel-title-alignment" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Panel title alignment
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#axis-ticks-spines-and-grid-dashes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Axis ticks, spines and grid dashes
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Axis ticks, spines and grid dashes">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#tick-visibility-gsp-scene-020" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Tick visibility (GSP-SCENE-020)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#rotated-x-tick-labels-gsp-scene-025" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Rotated x tick labels (GSP-SCENE-025)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#guide-dashes-gsp-scene-028" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Guide dashes (GSP-SCENE-028)
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#axes-space-text-and-panel-clipping" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        AXES-space text and panel clipping
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="AXES-space text and panel clipping">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#clipping-text-to-the-panel" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Clipping text to the panel
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#plot-box-and-scales" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Plot box and scales
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Plot box and scales">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#plot-box-aspect" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Plot box aspect
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#axis-scales" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Axis scales
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#automatic-log-ticks" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Automatic log ticks
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#2d-painter-order" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        2D painter order
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#panel-multisampling-gsp-scene-060" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Panel multisampling (GSP-SCENE-060)
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Panel multisampling (GSP-SCENE-060)">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#what-the-hint-changes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        What the hint changes
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#support-and-fallback" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Support and fallback
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#how-the-adapters-draw-this" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        How the adapters draw this
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#axis-tick-direction-gsp-scene-032" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Axis tick direction (GSP-SCENE-032)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#scene-background-gsp-scene-033" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Scene background (GSP-SCENE-033)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#minor-ticks-and-automatic-symlog-ticks-gsp-scene-034" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Minor ticks and automatic symlog ticks (GSP-SCENE-034)
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Minor ticks and automatic symlog ticks (GSP-SCENE-034)">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#minor-tick-kinds" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Minor tick kinds
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#filtering-and-navigation" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Filtering and navigation
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#automatic-symlog-majors" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Automatic symlog majors
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#capabilities" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capabilities
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#axis-guide-colours-widths-and-minor-grid-gsp-scene-035-gsp-scene-036" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Axis guide colours, widths and minor grid (GSP-SCENE-035, GSP-SCENE-036)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#grid-paint-order-gsp-scene-037" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Grid paint order (GSP-SCENE-037)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#legend-guides" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Legend guides
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Legend guides">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#legend-record-gsp-scene-018" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Legend record (GSP-SCENE-018)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#handles" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Handles
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Handles">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#line-sample-strokes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Line-sample strokes
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#placement" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Placement
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#box-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Box layout
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Box layout">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#columns-gsp-scene-027" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Columns (GSP-SCENE-027)
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#text-colours" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Text colours
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#capabilities-and-limits" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Capabilities and limits
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#figure-title-guide-gsp-scene-017" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Figure title guide (GSP-SCENE-017)
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#state-relationships" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        State relationships
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#mutation-ordering" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Mutation ordering
+
+    </span>
+  </a>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#optional-figure-image-layers" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Optional figure image layers
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Optional figure image layers">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#layer-records" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Layer records
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#layer-updates" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Layer updates
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#supported-uses" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Supported uses
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#optional-coordinated-figure-frames" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Optional coordinated figure frames
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Optional coordinated figure frames">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#frame-preparation" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Frame preparation
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#frame-commit" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Frame commit
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#refresh-and-hosting" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Refresh and hosting
+
+    </span>
+  </a>
+
+</li>
+
+          <li class="md-nav__item">
+  <a href="#frame-outcomes" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Frame outcomes
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+        <li class="md-nav__item">
+  <a href="#geometry-in-canvas-pixels" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Geometry in canvas pixels
+
+    </span>
+  </a>
+
+    <nav class="md-nav" aria-label="Geometry in canvas pixels">
+      <ul class="md-nav__list">
+
+          <li class="md-nav__item">
+  <a href="#font-roles" class="md-nav__link">
+    <span class="md-ellipsis">
+
+        Font roles
+
+    </span>
+  </a>
+
+</li>
+
+      </ul>
+    </nav>
+
+</li>
+
+    </ul>
+
+</nav>
+                  </div>
+                </div>
+              </div>
+
+
+
+            <div class="md-content" data-md-component="content">
+
+              <article class="md-content__inner md-typeset">
+
+
+
+<nav class="gsp-trail" aria-label="Section">
+
+  <span>Specification</span>
+
+  <span>Core</span>
+
+</nav>
+
+
+
+
+
+
+
+
+
+<h1 id="scene-model">Scene model<a class="headerlink" href="#scene-model" title="Permanent link">&para;</a></h1>
+<p>A <strong>scene</strong> is the set of records a session has accepted and the links between them. For example, a line can refer to a panel and a <code>View2D</code>. The session rejects a request to delete that view while the line still uses it.</p>
+<p>The session owns these records. They contain no backend handles. Implementations can choose how to store them.</p>
+<p>Rules tagged <code>GSP-SCENE-nnn</code> are normative specification semantics. Sections titled <em>Optional</em> describe extensions that a host advertises; core GSP 0.2 does not require them.</p>
+<h2 id="identity">Identity<a class="headerlink" href="#identity" title="Permanent link">&para;</a></h2>
+<p>Every addressable protocol entity has a non-empty, validated identifier, and every reference must resolve within the relevant session state. A missing, duplicate, stale or wrong-kind reference must produce a deterministic validation error.</p>
+<h3 id="identifier-contract">Identifier contract<a class="headerlink" href="#identifier-contract" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GSP-SCENE-001</code></td>
+<td>An identifier is a non-empty Unicode string with no surrounding whitespace or control characters.</td>
+</tr>
+<tr>
+<td><code>GSP-SCENE-002</code></td>
+<td>Identity comparison is exact code-point equality; implementations must not case-fold or normalize identifiers implicitly.</td>
+</tr>
+<tr>
+<td><code>GSP-SCENE-003</code></td>
+<td>IDs are unique among simultaneously live entities of all core kinds unless a command schema explicitly defines a separate namespace.</td>
+</tr>
+<tr>
+<td><code>GSP-SCENE-004</code></td>
+<td>References are session-local. Cross-session references are invalid even when their text matches.</td>
+</tr>
+</tbody>
+</table>
+<p>Names such as <code>visual:temperature</code> are a recommended producer convention. The colon carries no meaning: it does not create a semantic hierarchy.</p>
+<h2 id="ownership-and-lifetime">Ownership and lifetime<a class="headerlink" href="#ownership-and-lifetime" title="Permanent link">&para;</a></h2>
+<p>Once the session accepts a semantic record, the session owns it. A producer may keep reusing its local values, but changing them afterwards must not change accepted state. Only an update command does that. (<code>GSP-SCENE-005</code>)</p>
+<p>Deleting an entity that is still referenced is rejected, unless the same atomic batch first removes or replaces every reference to it. This is why the view in the opening example cannot be deleted on its own. Shutdown releases all session-owned entities. (<code>GSP-SCENE-006</code>)</p>
+<h3 id="revisions">Revisions<a class="headerlink" href="#revisions" title="Permanent link">&para;</a></h3>
+<p>Each mutable entity has a monotonic revision:</p>
+<ul>
+<li>Creating the entity establishes revision zero.</li>
+<li>Each accepted semantic update increments it exactly once.</li>
+<li>Rebuilds internal to a backend do not change the semantic revision.</li>
+</ul>
+<h2 id="panels">Panels<a class="headerlink" href="#panels" title="Permanent link">&para;</a></h2>
+<p>A panel is an identity node, scoped to its scene, that groups the views, attachments and guides shown together. Apart from its identity it carries one optional render hint, <code>msaa_samples</code> (<code>GSP-SCENE-060</code>).</p>
+<h3 id="panel-record">Panel record<a class="headerlink" href="#panel-record" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th style="text-align: right;">Required</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>identifier</td>
+<td style="text-align: right;">yes</td>
+<td>—</td>
+<td>Identity unique within the owning scene.</td>
+</tr>
+<tr>
+<td><code>msaa_samples</code></td>
+<td>integer, 1 or 4</td>
+<td style="text-align: right;">no</td>
+<td>1</td>
+<td>Multisample render hint for 2D or opaque View3D content (<code>GSP-SCENE-060</code>).</td>
+</tr>
+</tbody>
+</table>
+<p>The record is closed: unknown fields are invalid. A panel does not own producer topology (such as producer figure identity), allocation geometry or rectangles, clipping, styling (such as background), hierarchy, or generic metadata, and none of these are panel fields.</p>
+<p>Geometry lives elsewhere. The panel's outer allocation belongs to the scene layout intent, and its concrete geometry belongs to the resolved layout snapshot.</p>
+<p>Every scene contains one required <code>panel_layout</code>, which places every panel exactly once. Missing, duplicate and unknown panel references fail validation. Panel geometry is never stored as an unqualified backend rectangle. (<code>GSP-SCENE-007</code>)</p>
+<h2 id="views">Views<a class="headerlink" href="#views" title="Permanent link">&para;</a></h2>
+<p>A view supplies the mapping that gives data coordinates a place in a panel.</p>
+<table>
+<thead>
+<tr>
+<th>View</th>
+<th>Combines</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>View2D</code></td>
+<td>Two-dimensional data domains mapped into a panel.</td>
+</tr>
+<tr>
+<td><code>View3D</code></td>
+<td>A camera and projection with a panel.</td>
+</tr>
+</tbody>
+</table>
+<p>A visual in data coordinates requires the appropriate view. A visual already expressed in plot NDC does not acquire data meaning implicitly.</p>
+<p>In core GSP 0.2 a panel has at most one active primary data view, counted across all view roles. Multiple overlay views, and a View2D and a View3D on the same panel at once, are deferred. A view is never associated with a panel by inferring from creation order. (<code>GSP-SCENE-008</code>)</p>
+<h3 id="fixed-data-aspect">Fixed data aspect<a class="headerlink" href="#fixed-data-aspect" title="Permanent link">&para;</a></h3>
+<p>How do you make one unit on y look as long as one unit on x, so a circle stays round? <code>GSP-SCENE-019</code> covers this for a <code>View2D</code> with <code>aspect_policy=EQUAL</code>: one y data unit spans <code>data_aspect</code> (finite, positive; default 1) times the screen length of one x data unit.</p>
+<h4 id="resolution">Resolution<a class="headerlink" href="#resolution" title="Permanent link">&para;</a></h4>
+<ol>
+<li>The adapter resolves the available plot rectangle: the panel allocation minus guide reserves.</li>
+<li><code>aspect_adjustable</code> selects what gives way:</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th><code>aspect_adjustable</code></th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BOX</code></td>
+<td>The plot rectangle shrinks in exactly one dimension to the height/width ratio <code>data_aspect * abs(dy) / abs(dx)</code>. It is placed in the available rectangle by <code>aspect_anchor</code>, the fractions of the slack taken from the left and from the top (<code>(0.5, 0.5)</code> centres it). Guides follow the shrunk plot.</td>
+</tr>
+<tr>
+<td><code>DATALIM</code></td>
+<td>The plot rectangle is kept and exactly one axis range is expanded about its centre. Neither requested range ever shrinks and orientation is kept. The shown (effective) limits are what navigation, snapshots and queries start from.</td>
+</tr>
+</tbody>
+</table>
+<p>The normative resolvers are <code>fixed_aspect_plot_rect</code> and <code>fixed_aspect_view_limits</code> in <code>gsp.protocol</code>.</p>
+<h4 id="worked-example">Worked example<a class="headerlink" href="#worked-example" title="Permanent link">&para;</a></h4>
+<p>With <code>data_aspect=1</code>, x range <code>[0, 10]</code>, y range <code>[0, 5]</code> and an available rectangle of 600 × 400 px:</p>
+<ul>
+<li><code>BOX</code>: target ratio is <code>1 * 5 / 10 = 0.5</code>, so the plot becomes 600 × 300 px. With anchor <code>(0.5, 0.5)</code> the 100 px slack splits 50 above and 50 below.</li>
+<li><code>DATALIM</code>: the plot stays 600 × 400 px. y must span <code>10 * 400 / 600 ≈ 6.667</code> units, so y expands about its centre 2.5 to about <code>[-0.833, 5.833]</code>; x is unchanged.</li>
+</ul>
+<h4 id="navigation-and-limits">Navigation and limits<a class="headerlink" href="#navigation-and-limits" title="Permanent link">&para;</a></h4>
+<ul>
+<li>Zooming a fixed-aspect view uses one uniform factor, so navigation keeps both the aspect and the box shape.</li>
+<li><code>AUTO</code> views must keep the default aspect fields.</li>
+<li>Only linear scales are covered. A box aspect independent of the data limits is not part of this rule.</li>
+</ul>
+<h4 id="capability">Capability<a class="headerlink" href="#capability" title="Permanent link">&para;</a></h4>
+<p>Adapters report <code>LayoutCapability.view2d_fixed_aspect</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>native</code></td>
+<td>Keeps the constraint live through resize.</td>
+</tr>
+<tr>
+<td><code>adapted</code></td>
+<td>Resolves it once at render and reports a diagnostic.</td>
+</tr>
+</tbody>
+</table>
+<p>Adapters refuse fixed-aspect views they cannot realize, including when rendering with consumed layout snapshots or figure layers.</p>
+<h3 id="linked-2d-views">Linked 2D views<a class="headerlink" href="#linked-2d-views" title="Permanent link">&para;</a></h3>
+<p>To make two plots pan and zoom together along x, link them. <code>GSP-SCENE-021</code>: <code>Scene.view2d_links</code> holds <code>View2DLink</code> values.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>Unique.</td>
+</tr>
+<tr>
+<td><code>view_ids</code></td>
+<td>At least two distinct IDs naming <code>View2D</code>s.</td>
+</tr>
+<tr>
+<td><code>dimension</code></td>
+<td>One dimension, x or y.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="validity">Validity<a class="headerlink" href="#validity" title="Permanent link">&para;</a></h4>
+<ul>
+<li>Linked views show the same range in the linked dimension, so the scene must start with equal <code>x_range</code> (or <code>y_range</code>) across each link.</li>
+<li>A view belongs to at most one link per dimension.</li>
+<li>Figure layers cannot be linked.</li>
+<li>Linked views with a fixed data aspect need two links, X and Y, with identical membership. Every member must be unprojected, use BOX adjustment and have no separate box aspect. Because both ranges then propagate together, uniform zoom and pan preserve each member’s scaled data ratio.</li>
+</ul>
+<h4 id="propagation">Propagation<a class="headerlink" href="#propagation" title="Permanent link">&para;</a></h4>
+<p>When navigation changes the linked range of one view, adapters apply the same range to every other view in the link and leave their other dimension unchanged. The normative resolver is <code>linked_view2d_updates</code> in <code>gsp.protocol</code>. Links never change the ticks, tick labels or guides of the linked views.</p>
+<h4 id="capability_1">Capability<a class="headerlink" href="#capability_1" title="Permanent link">&para;</a></h4>
+<p>Adapters advertise <code>LayoutCapability.view2d_links</code> (<code>native</code> or <code>unsupported</code>) and refuse links they cannot keep, including with consumed layout snapshots.</p>
+<h2 id="visuals">Visuals<a class="headerlink" href="#visuals" title="Permanent link">&para;</a></h2>
+<p>A visual is a semantic family, not a backend draw call. The accepted families are points, pixels, spheres, vectors, bounded primitives, markers, segments, paths, images, text, and triangle meshes. Each visual declares its coordinate space, geometry, styling inputs and referenced resources explicitly.</p>
+<p>Some families add requirements:</p>
+<table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Spheres and vectors in three-dimensional DATA space</td>
+<td>Require an explicit <code>View3D</code>.</td>
+</tr>
+<tr>
+<td>Vectors</td>
+<td>Scale and anchor are resolved to canonical endpoints before the visual is translated into backend drawing (backend lowering).</td>
+</tr>
+<tr>
+<td>Bounded primitives</td>
+<td>Primitive topology and optional public indices remain semantic records and never expose raw backend draw state.</td>
+</tr>
+<tr>
+<td>Two-dimensional text</td>
+<td>DATA text requires <code>View2D</code>; NDC text is viewless.</td>
+</tr>
+<tr>
+<td>Three-dimensional text</td>
+<td>Requires DATA coordinates and <code>View3D</code>, and rejects 2D visual transforms. It is drawn as ordered, screen-facing overlay text, not as geometry that other objects can hide by depth.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="visual-attachment">Visual attachment<a class="headerlink" href="#visual-attachment" title="Permanent link">&para;</a></h3>
+<p>An attachment places a visual in a panel and, for data-space visuals, connects it to a view.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th style="text-align: right;">Required</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>visual_id</code></td>
+<td>visual identifier</td>
+<td style="text-align: right;">yes</td>
+<td>—</td>
+<td>Attached visual.</td>
+</tr>
+<tr>
+<td><code>panel_id</code></td>
+<td>panel identifier</td>
+<td style="text-align: right;">yes</td>
+<td>—</td>
+<td>Presentation/query panel.</td>
+</tr>
+<tr>
+<td><code>view_id</code></td>
+<td>view identifier or null</td>
+<td style="text-align: right;">conditional</td>
+<td>null</td>
+<td>Required for DATA-space visuals.</td>
+</tr>
+<tr>
+<td><code>z_order</code></td>
+<td>signed integer</td>
+<td style="text-align: right;">no</td>
+<td>0</td>
+<td>Ordering among contributions where depth semantics do not override it.</td>
+</tr>
+<tr>
+<td><code>visible</code></td>
+<td>boolean</td>
+<td style="text-align: right;">no</td>
+<td>true</td>
+<td>Semantic participation flag.</td>
+</tr>
+</tbody>
+</table>
+<p>In core GSP 0.2 every rendered visual has exactly one explicit attachment. (<code>GSP-SCENE-009</code>)</p>
+<ul>
+<li>A DATA visual names the view of matching dimension; an NDC visual uses a null <code>view_id</code>.</li>
+<li>Attaching one visual several times is deferred.</li>
+<li>Attachment visibility, ordering between visuals, and clipping take precedence over any primitive ordering inside one visual family.</li>
+</ul>
+<p>The figure below contrasts a DATA-anchored point, which moves when the view range changes, with AXES-space text, which stays fixed relative to the plot.</p>
+<div class="scene-example" role="group" aria-label="Compare data and axes coordinates">
+  <div class="scene-demo-title"><strong>One plot, two coordinate systems</strong><a href="#GSP-SCENE-023">GSP-SCENE-023</a></div>
+  <input type="checkbox" id="scene-zoom"><label for="scene-zoom">Zoom in 2× horizontally</label>
+  <svg viewBox="0 0 360 174" role="img" aria-labelledby="scene-plot-title scene-plot-desc">
+    <title id="scene-plot-title">A point and a fixed text label</title>
+    <desc id="scene-plot-desc">Zooming changes the x range from zero through eight to two through six. The point at x equals five moves from five eighths to three quarters of the plot width. The axes label stays in the upper left.</desc>
+    <rect x="20" y="12" width="320" height="128" rx="3" fill="var(--gsp-surface)" stroke="var(--md-default-fg-color--lighter)"/>
+    <path d="M100 12V140M180 12V140M260 12V140M20 76H340" fill="none" stroke="var(--md-default-fg-color--lightest)"/>
+    <text x="36" y="31.2" fill="var(--gsp-teal)" font-weight="700">AXES (0.05, 0.85)</text>
+    <g class="data-anchor">
+      <path d="M220 76V140" stroke="currentColor" stroke-dasharray="3 3"/>
+      <circle cx="220" cy="76" r="5" fill="#ed8652"/>
+      <text x="220" y="61" text-anchor="middle" fill="currentColor">DATA (5, 1)</text>
+    </g>
+    <g fill="currentColor" text-anchor="middle">
+      <g class="scene-full"><text x="20" y="157">0</text><text x="100" y="157">2</text><text x="260" y="157">6</text><text x="340" y="157">8</text></g>
+      <g class="scene-detail"><text x="20" y="157">2</text><text x="100" y="157">3</text><text x="260" y="157">5</text><text x="340" y="157">6</text></g>
+      <text x="180" y="157">4</text>
+    </g>
+  </svg>
+  <div class="scene-demo-result">View2D · x <span class="scene-full">[0, 8]</span><span class="scene-detail">[2, 6]</span> · y [0, 2]</div>
+</div>
+
+<h2 id="guides">Guides<a class="headerlink" href="#guides" title="Permanent link">&para;</a></h2>
+<p>Guides record annotation intent: what an axis, title, colorbar or legend should show. They are not pre-rendered decorations. Each guide is a typed record that the adapter realizes when it renders. Taking part in layout and answering geometry queries are separate backend capabilities.</p>
+<table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Expresses</th>
+<th>Scope</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AxisGuide</code></td>
+<td>Axis dimension, side, label, tick intent, grid intent and style.</td>
+<td>One panel</td>
+</tr>
+<tr>
+<td><code>PanelTextGuide</code></td>
+<td>Panel-level text roles such as a title.</td>
+<td>One panel</td>
+</tr>
+<tr>
+<td><code>ColorbarGuide</code></td>
+<td>The display of a scalar color scale.</td>
+<td>One panel</td>
+</tr>
+<tr>
+<td><code>LegendGuide</code></td>
+<td>Labelled entries describing plotted visuals of one panel (<code>guide.legend.v1</code>).</td>
+<td>One panel</td>
+</tr>
+<tr>
+<td><code>FigureTitleGuide</code></td>
+<td>One figure-level title above all panels (<code>Scene.figure_title_guides</code>).</td>
+<td>Figure</td>
+</tr>
+</tbody>
+</table>
+<h3 id="reading-the-guide-rules">Reading the guide rules<a class="headerlink" href="#reading-the-guide-rules" title="Permanent link">&para;</a></h3>
+<p>The rules in this section keep three kinds of statement apart:</p>
+<ul>
+<li><strong>Specification semantics</strong> define what a field means for every conforming adapter.</li>
+<li><strong>Capabilities</strong> are what an adapter advertises. Each rule states whether a missing capability leads to refusal or to a reported adaptation.</li>
+<li><strong>Backend evidence</strong> records how Matplotlib, Datoviz or browser export behave today. It does not extend the contract.</li>
+</ul>
+<p>To <em>refuse</em> is to fail explicitly instead of drawing an approximation. Where a rule says <em>including with consumed layouts</em>, refusal also applies when the adapter renders from a consumed layout snapshot: a layout it receives already resolved instead of resolving it itself.</p>
+<h3 id="guide-common-fields">Guide common fields<a class="headerlink" href="#guide-common-fields" title="Permanent link">&para;</a></h3>
+<p>Panel guides share these fields. The <a href="#figure-title-guide-gsp-scene-017">figure title guide</a> belongs to the whole figure and has its own fields.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th style="text-align: right;">Required</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>identifier</td>
+<td style="text-align: right;">yes</td>
+<td>Guide identity.</td>
+</tr>
+<tr>
+<td><code>panel_id</code></td>
+<td>panel identifier</td>
+<td style="text-align: right;">yes</td>
+<td>Owning panel.</td>
+</tr>
+<tr>
+<td><code>visible</code></td>
+<td>boolean</td>
+<td style="text-align: right;">no</td>
+<td>Defaults true.</td>
+</tr>
+<tr>
+<td><code>style</code></td>
+<td>typed guide-style record</td>
+<td style="text-align: right;">no</td>
+<td>Logical-pixel and RGBA styling only.</td>
+</tr>
+</tbody>
+</table>
+<p>A guide takes part in layout and queries only when the adapter advertises the corresponding capability. Rendering an axis line, for example, does not imply tick-label layout or guide-query support. (<code>GSP-SCENE-010</code>)</p>
+<h3 id="labels-and-titles">Labels and titles<a class="headerlink" href="#labels-and-titles" title="Permanent link">&para;</a></h3>
+<h4 id="axis-and-colorbar-label-position">Axis and colorbar label position<a class="headerlink" href="#axis-and-colorbar-label-position" title="Permanent link">&para;</a></h4>
+<p><code>AxisGuide.label_position</code> and <code>ColorbarGuide.label_position</code> take the shared <code>GuideLabelPosition</code> enum. The JSON field is optional.</p>
+<table>
+<thead>
+<tr>
+<th>JSON value</th>
+<th>Horizontal axis or ramp</th>
+<th>Vertical axis or ramp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"start"</code></td>
+<td>left</td>
+<td>bottom</td>
+</tr>
+<tr>
+<td><code>"center"</code> (default when omitted)</td>
+<td>center</td>
+<td>center</td>
+</tr>
+<tr>
+<td><code>"end"</code></td>
+<td>right</td>
+<td>top</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Positions are physical: reversing the scale does not move them.</li>
+<li>Only the label moves. Guide side, tick labels and markup are independent of it.</li>
+<li>Polar and 3D guides keep their own contracts.</li>
+<li>Retained view changes keep the position. Changing guide intent in a retained 2D transaction still requires a new scene.</li>
+</ul>
+<p>Both guide families are covered by the extension <code>guide.label_position.v1</code>.</p>
+<p><strong>Backend evidence.</strong></p>
+<ul>
+<li>Matplotlib uses stock label locations.</li>
+<li>Datoviz needs the matching setter for each endpoint request and advertises the extension only when it has both setters. Center needs neither.</li>
+<li>Browser scene-call export refuses endpoints before loading the runtime. Existing restrictions on colorbar export still apply.</li>
+</ul>
+<h4 id="vertical-colorbar-title-direction">Vertical colorbar title direction<a class="headerlink" href="#vertical-colorbar-title-direction" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th><code>ColorbarGuide.title_direction</code></th>
+<th>Reads</th>
+<th>Requires</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>forward</code> (default)</td>
+<td>Left-to-right on horizontal bars, bottom-to-top on vertical bars</td>
+<td>Nothing extra</td>
+</tr>
+<tr>
+<td><code>reverse</code></td>
+<td>Top-to-bottom</td>
+<td>A vertical bar and the <code>guide.colorbar_title_direction.v1</code> extension</td>
+</tr>
+</tbody>
+</table>
+<p>The direction turns the glyph-local anchor and angle together; scalar readings do not change. Physical start and end stay at the bottom and top on both sides, including on inverted ramps. Changing the direction requires a new scene or a validated color-scene replacement.</p>
+<p><strong>Encoding.</strong> Forward titles keep the 0.1 or 0.2 colorbar encoding. A reverse title uses <code>gsp.colorbar@0.3</code>, with a required <code>title_direction</code> and an explicit capability list. If the payload has a color-plan body, the color-plan capability comes first in that list. Readers must reject unsupported versions and incompatible capability lists.</p>
+<h4 id="panel-title-alignment">Panel title alignment<a class="headerlink" href="#panel-title-alignment" title="Permanent link">&para;</a></h4>
+<p><code>PanelTextGuide.alignment</code> places a title on the panel's title band, over the plot rectangle. (<code>GSP-SCENE-022</code>)</p>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Placement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>center</code> (default)</td>
+<td>Centred over the plot rectangle.</td>
+</tr>
+<tr>
+<td><code>left</code></td>
+<td>Left edge on the plot rectangle's left edge.</td>
+</tr>
+<tr>
+<td><code>right</code></td>
+<td>Right edge on the plot rectangle's right edge.</td>
+</tr>
+</tbody>
+</table>
+<p>An adapter realizes at most one title per alignment on a panel. Title text may contain <code>\n</code> line breaks (not <code>\r</code>). Lines stack upward from the single-line baseline position at 1.2 × the font size, each aligned like the title, and the title band grows to fit them.</p>
+<p>Capability: <code>GuideLayoutCapability.panel_text_title_alignment</code>. Adapters refuse alignments they cannot realize, including with consumed layouts, and refuse multi-line titles they cannot realize.</p>
+<h3 id="axis-ticks-spines-and-grid-dashes">Axis ticks, spines and grid dashes<a class="headerlink" href="#axis-ticks-spines-and-grid-dashes" title="Permanent link">&para;</a></h3>
+<h4 id="tick-visibility-gsp-scene-020">Tick visibility (<code>GSP-SCENE-020</code>)<a class="headerlink" href="#tick-visibility-gsp-scene-020" title="Permanent link">&para;</a></h4>
+<p><code>AxisGuide.tick_marks_visible</code> and <code>AxisGuide.tick_labels_visible</code> (both boolean, default true) independently hide the tick marks or the tick labels of a visible axis. The spine, axis label and grid stay as they are. Hidden tick labels take no guide reserve, so an axis label moves up to follow the tick marks.</p>
+<p>Capability: <code>AxisProviderCapability.supports_tick_visibility</code>. Adapters refuse hidden tick marks or labels they cannot realize, including with consumed layouts.</p>
+<h4 id="rotated-x-tick-labels-gsp-scene-025">Rotated x tick labels (<code>GSP-SCENE-025</code>)<a class="headerlink" href="#rotated-x-tick-labels-gsp-scene-025" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AxisGuide.tick_label_rotation_rad</code></td>
+<td>finite, default 0; x guides only</td>
+<td>Rotates bottom x tick labels counter-clockwise.</td>
+</tr>
+<tr>
+<td><code>tick_label_rotation_centered</code></td>
+<td>boolean</td>
+<td>When <code>True</code>, the rotated box stays horizontally centered on the tick at every angle (Matplotlib's default rotation mode with centered alignment).</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Bottom labels.</strong> By default, labels anchor like Matplotlib's <code>rotation_mode="xtick"</code>: the axis-aligned bounding box of each rotated label hangs below its tick, top edge on the tick-label line. <code>rotated_tick_label_anchor</code> returns the edge of that box placed on the tick:</p>
+<table>
+<thead>
+<tr>
+<th>Angle</th>
+<th>Edge on the tick</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Within 10° of 0° or 180°, or within 5° of ±90°</td>
+<td>Centre</td>
+</tr>
+<tr>
+<td>Otherwise, rising to the right (0° to 85°, 190° to 265°)</td>
+<td>Right edge</td>
+</tr>
+<tr>
+<td>All other angles</td>
+<td>Left edge</td>
+</tr>
+</tbody>
+</table>
+<p>The bottom guide reserve grows to the tallest rotated box, and the axis label moves below it.</p>
+<p><strong>Top labels.</strong> Rotating primary top x labels also requires <code>supports_top_tick_label_rotation</code> (default false). They keep the same angle, with their bottom edge on the reading line above the plot. The horizontal anchor swaps left and right and keeps center. The top reserve grows by the rotated height before the axis label and title are placed.</p>
+<p>At 45°, for example, a bottom label puts its right edge on the tick; a top label at the same angle puts its left edge there.</p>
+<p>Capability: <code>AxisProviderCapability.supports_tick_label_rotation</code>. Adapters refuse rotations they cannot realize, including with consumed layouts.</p>
+<h4 id="guide-dashes-gsp-scene-028">Guide dashes (<code>GSP-SCENE-028</code>)<a class="headerlink" href="#guide-dashes-gsp-scene-028" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th><code>AxisGuideStyle</code> field</th>
+<th>Dashes</th>
+<th>Capability</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>grid_dash</code></td>
+<td>grid lines</td>
+<td><code>supports_grid_dash</code></td>
+</tr>
+<tr>
+<td><code>spine_dash</code></td>
+<td>axis line (spine)</td>
+<td><code>supports_spine_dash</code></td>
+</tr>
+<tr>
+<td><code>tick_dash</code></td>
+<td>tick marks</td>
+<td><code>supports_tick_dash</code></td>
+</tr>
+</tbody>
+</table>
+<p>Each field is a <code>StrokeDash</code> or null (default null) and follows the <code>GSP-VIS-022</code> rules. The capabilities belong to <code>AxisProviderCapability</code>.</p>
+<p>Where a pattern starts:</p>
+<ul>
+<li>Each grid line, spine and tick mark is its own subpath, with butt ends.</li>
+<li>Horizontal lines (y grid lines, the x spine) start at the left edge of the plot rectangle. Vertical lines (x grid lines, the y spine) start at its bottom edge, whatever the axis direction, as in Matplotlib. Tick marks start at the spine.</li>
+<li>The pattern is therefore fixed on screen while ticks move under navigation, and navigation never changes dash lengths.</li>
+</ul>
+<p>Null keeps today's solid guides. Dashes leave tick selection, reserves, colours and widths unchanged.</p>
+<p>Adapters refuse dashes they cannot realize, including with consumed layouts. Matplotlib realizes grid and spine dashes and refuses tick dashes, because its tick marks are markers.</p>
+<p><span id="GSP-SCENE-023"></span></p>
+<h3 id="axes-space-text-and-panel-clipping">AXES-space text and panel clipping<a class="headerlink" href="#axes-space-text-and-panel-clipping" title="Permanent link">&para;</a></h3>
+<p><code>CoordinateSpace.AXES</code> places a 2D <code>TextVisual</code> at fractions of the plot rectangle of its attached <code>View2D</code>. <code>(0, 0)</code> is the bottom-left corner and <code>(1, 1)</code> the top-right corner, whatever the view ranges, so such labels stay fixed relative to the plot through navigation and resize. Text offsets, anchors and rotation apply as in data space. (<code>GSP-SCENE-023</code>)</p>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Accepted use (version 1)</td>
+<td>Only a 2D <code>TextVisual</code> with a <code>View2D</code> attachment and no visual transform. Scene validation refuses other uses.</td>
+</tr>
+<tr>
+<td>Capability</td>
+<td><code>LayoutCapability.axes_text</code>. Adapters refuse AXES text they cannot realize.</td>
+</tr>
+<tr>
+<td>Glyph overflow</td>
+<td>Explicit <code>panel</code> clipping follows <code>GSP-SCENE-026</code>. Under the default <code>plot</code> scope, version 1 leaves AXES glyph overflow backend-dependent.</td>
+</tr>
+</tbody>
+</table>
+<p>Matplotlib clips to the plot and Datoviz clips to the panel.</p>
+<h4 id="clipping-text-to-the-panel">Clipping text to the panel<a class="headerlink" href="#clipping-text-to-the-panel" title="Permanent link">&para;</a></h4>
+<p>A <code>VisualAttachment</code> with <code>clip_scope=panel</code> clips glyphs to the panel rectangle, guide reserves included. It requires a 2D <code>TextVisual</code> on a <code>View2D</code> and a layout resolved by the adapter. (<code>GSP-SCENE-026</code>)</p>
+<table>
+<thead>
+<tr>
+<th>Anchor space</th>
+<th>Behaviour</th>
+<th>Required capabilities</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DATA</td>
+<td>Follows navigation.</td>
+<td><code>LayoutCapability.panel_clip_text</code></td>
+</tr>
+<tr>
+<td>AXES</td>
+<td>Stays at the same plot fractions through navigation and tracks the plot rectangle through layout changes.</td>
+<td><code>axes_text</code> and <code>panel_clip_axes_text</code> (defaults to false when absent)</td>
+</tr>
+</tbody>
+</table>
+<p>Clipping changes neither the anchor nor the default <code>plot</code> scope. <code>gsp.scene.is_panel_clippable_text</code> defines which attachments are structurally eligible. Adapters refuse other attachments, missing capabilities and unsupported layouts.</p>
+<h3 id="plot-box-and-scales">Plot box and scales<a class="headerlink" href="#plot-box-and-scales" title="Permanent link">&para;</a></h3>
+<h4 id="plot-box-aspect">Plot box aspect<a class="headerlink" href="#plot-box-aspect" title="Permanent link">&para;</a></h4>
+<p><code>View2D.box_aspect</code> (finite, positive, or <code>None</code>) fixes the height/width ratio of the plot rectangle independently of the view ranges, like Matplotlib <code>set_box_aspect</code>. (<code>GSP-SCENE-024</code>)</p>
+<ul>
+<li>The plot becomes the largest rectangle with that ratio inside the guide-fitted plot rectangle, placed by <code>aspect_anchor</code> (resolvers <code>plot_box_ratio</code>, <code>fixed_aspect_plot_rect</code>).</li>
+<li>It combines with a <code>DATALIM</code> fixed data aspect, whose limits expand to fit the shrunk box. It is refused with a <code>BOX</code> fixed data aspect.</li>
+<li>Navigation and view links do not change the box.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th><code>LayoutCapability.view2d_box_aspect</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>native</code></td>
+<td>Stays live on resize.</td>
+</tr>
+<tr>
+<td><code>adapted</code></td>
+<td>Resolved at render.</td>
+</tr>
+</tbody>
+</table>
+<p>Adapters refuse box aspect with consumed layouts or figure layers.</p>
+<h4 id="axis-scales">Axis scales<a class="headerlink" href="#axis-scales" title="Permanent link">&para;</a></h4>
+<p><code>View2D.x_scale</code> and <code>y_scale</code> (each an <code>AxisScale</code>, default linear) apply a separable, strictly monotone function per axis to DATA coordinates before the view's affine mapping. (<code>GSP-SCENE-029</code>)</p>
+<table>
+<thead>
+<tr>
+<th><code>AxisScale.kind</code></th>
+<th>Parameters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>linear</code></td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>log</code></td>
+<td><code>base</code> &gt; 1; <code>nonpositive</code> is <code>clip</code> or <code>mask</code></td>
+</tr>
+<tr>
+<td><code>symlog</code></td>
+<td><code>base</code>, <code>linthresh</code>, <code>linscale</code></td>
+</tr>
+</tbody>
+</table>
+<p>Fields that do not apply to the kind keep their defaults, so equal scales compare equal.</p>
+<p><strong>Reference functions.</strong> The functions are those of Matplotlib 3.11's <code>LogTransform</code> and <code>SymmetricalLogTransform</code>; log output is in log-<code>base</code> units. For <code>x &lt;= 0</code>, <code>clip</code> maps to -1000 and <code>mask</code> maps to NaN, which breaks a path run like any non-finite row. An adapter may evaluate the log in another base if its affine stage absorbs the factor; the clip sentinel then scales too, to <code>-1000 * log10(base)</code> in log10 units.</p>
+<p><strong>Units and navigation.</strong></p>
+<ul>
+<li>View ranges, tick values and visual positions stay in DATA units. Producers never pre-transform data.</li>
+<li>A log view needs positive range endpoints (<code>GSP_VIEW2D_SCALE_DOMAIN</code>).</li>
+<li>The resolved <code>data_to_screen_transform</code> is only the affine part, applied to scaled coordinates. <code>ResolvedPanelLayout</code> carries the scales.</li>
+<li>Pan, zoom and fixed data aspects work in scaled space, so on log axes they are multiplicative, as in Matplotlib.</li>
+<li>Linked dimensions must share one scale (<code>GSP_VIEW2D_LINK_SCALE_MISMATCH</code>).</li>
+</ul>
+<p><strong>Ticks.</strong> Version 1 refuses <code>auto-linear-nice-v0</code> ticks on a nonlinear axis. Producers send explicit ticks, <code>GSP-SCENE-030</code> automatic log ticks on a log axis, or <code>GSP-SCENE-034</code> automatic symlog ticks on a symlog axis.</p>
+<p>Capability: <code>LayoutCapability.view2d_scales</code> with <code>view2d.scale.log.v1</code> and <code>view2d.scale.symlog.v1</code>; <code>view2d_scale_capabilities</code> lists what a scene needs. Adapters refuse a scale they cannot realize instead of drawing it linear.</p>
+<h4 id="automatic-log-ticks">Automatic log ticks<a class="headerlink" href="#automatic-log-ticks" title="Permanent link">&para;</a></h4>
+<p><code>TickSpecKind.AUTO_LOG_V1</code> (<code>auto-log-v1</code>, built with <code>TickSpec.auto_log()</code>) places automatic ticks on a log axis only. Other scales fail with <code>GSP_VIEW2D_UNSUPPORTED_SCALE</code>. (<code>GSP-SCENE-030</code>)</p>
+<p><strong>Major ticks</strong> follow Matplotlib 3.11's <code>LogLocator.tick_values</code> in non-classic mode. They sit at whole decades <code>base**k</code>, thinned by its stride rule, so they stay regularly spaced and labels never crowd.</p>
+<table>
+<thead>
+<tr>
+<th><code>target_count</code></th>
+<th>Meaning (Matplotlib <code>numticks</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>null</td>
+<td><code>clip(tick_space, 2, 9)</code>, where <code>tick_space = floor(axis length / (tick label font size x 3))</code> on x and <code>x 2</code> on y (<code>Axis.get_tick_space</code>, <code>log_tick_space</code>)</td>
+</tr>
+<tr>
+<td>integer</td>
+<td>Fixes the count.</td>
+</tr>
+</tbody>
+</table>
+<p>Major labels are the <code>LogFormatterSciNotation</code> text of Matplotlib, written in Unicode, for example <code>10⁻³</code> and <code>2⁵</code> (<code>log_tick_label</code>). The same renderer serves imported and regenerated labels.</p>
+<p><strong>Minor ticks.</strong> <code>TickSpec.minor_visible</code> (default false; in this version defined only for <code>auto-log-v1</code>) adds unlabelled minor ticks at <code>2..base-1</code> times each decade, like <code>LogLocator(subs='auto')</code>, when all of these hold:</p>
+<ul>
+<li>the major stride is one decade;</li>
+<li>fewer than ten decades are in view;</li>
+<li><code>base &gt;= 3</code>.</li>
+</ul>
+<p>Version 1 differs from Matplotlib in two states, and producers refuse to import a figure in either:</p>
+<ul>
+<li>Where Matplotlib switches its minor locator to <code>AutoLocator</code> (at most one major or minor tick in view), version 1 draws no minor ticks.</li>
+<li>Matplotlib labels minor ticks when the view spans about one decade or less; version 1 labels no minor tick.</li>
+</ul>
+<p><strong>Navigation and styling.</strong> Ticks regenerate from the current view under navigation. Resolved values stay in DATA units (<code>ResolvedTicks.minor_values</code>). Tick and minor tick sizes come from the backend theme unless styled.</p>
+<p>Capabilities: <code>AxisProviderCapability.supports_auto_log_ticks</code> and <code>supports_minor_ticks</code>. Adapters refuse what they cannot realize. Other tick kinds draw only the <code>GSP-SCENE-034</code> minor ticks they request, so a reference renderer removes any minor ticks its own log or symlog scale would add. the Matplotlib reference draws the resolved ticks with its own log scale.</p>
+<h3 id="2d-painter-order">2D painter order<a class="headerlink" href="#2d-painter-order" title="Permanent link">&para;</a></h3>
+<p>In a panel with a <code>View2D</code> and no <code>View3D</code>, draw visuals from back to front. Apply these sort keys in order (<code>GSP-SCENE-031</code>).</p>
+<ol>
+<li>ascending <code>VisualAttachment.z_order</code>;</li>
+<li>then position in <code>Scene.attachments</code>, the order <code>Scene.visuals_for_panel</code> returns.</li>
+</ol>
+<p>Each visual is drawn source-over onto the result of the ones before it, using the target's colour pipeline for blending.</p>
+<ul>
+<li>The order holds for opaque and translucent visuals alike. An opaque visual after a translucent one covers it; a translucent one after an opaque one tints it. Neither alpha nor a DATA z coordinate reorders them.</li>
+<li>The rule orders visuals among themselves only. Stacking against the panel background and generated guides is outside it, and overlay text keeps its own z-ordered phase.</li>
+</ul>
+<p>For example, a translucent fill with <code>z_order=0</code> followed by an opaque line with <code>z_order=1</code> must show the line fully covering the fill where they overlap.</p>
+<p><strong>Capability.</strong> An adapter that guarantees this order for every visual family it accepts on such a panel advertises the extension <code>scene.paint_order_2d.v1</code> (<code>SCENE_PAINT_ORDER_2D_CAPABILITY</code>). A producer whose output depends on the order, such as a translucent visual below an opaque one, checks the extension and refuses with <code>GSP_VIEW2D_PAINT_ORDER_UNSUPPORTED</code> rather than render a different stacking. The capability says nothing about antialiasing, multisampling or picking of overlapping translucent content.</p>
+<p>Datoviz keeps the background and grid below every visual unless an axis guide sets <code>grid_z_order</code> (<code>GSP-SCENE-037</code>), and keeps ticks, labels and spines above. For imported 2D, gsp-datoviz selects blending on sRGB-encoded values (its older blending mode), the Agg convention.</p>
+<h3 id="panel-multisampling-gsp-scene-060">Panel multisampling (<code>GSP-SCENE-060</code>)<a class="headerlink" href="#panel-multisampling-gsp-scene-060" title="Permanent link">&para;</a></h3>
+<p>To smooth the edges of lines and fills, a panel can request several samples per pixel (<code>GSP-SCENE-060</code>). This gives pixels along an edge fractional coverage. It applies when the panel's 2D painter-order content (<code>GSP-SCENE-031</code>) or its opaque View3D content is rasterized.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Values</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Panel.msaa_samples</code></td>
+<td>1 or 4</td>
+<td>1 (an absent field means 1)</td>
+<td>Samples per pixel.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="what-the-hint-changes">What the hint changes<a class="headerlink" href="#what-the-hint-changes" title="Permanent link">&para;</a></h4>
+<p>Only edge coverage. The hint never changes which visuals draw, their order, their colours or the blending. Alpha-to-coverage stays off.</p>
+<h4 id="support-and-fallback">Support and fallback<a class="headerlink" href="#support-and-fallback" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Adapter behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The adapter can rasterize such a panel with 4 samples</td>
+<td>It advertises the extension <code>panel.msaa.v1</code> (<code>PANEL_MSAA_CAPABILITY</code>).</td>
+</tr>
+<tr>
+<td>The adapter cannot honour a 4-sample request</td>
+<td>It renders the panel single-sample and reports the declared adaptation <code>panel_msaa_single_sample</code> (<code>PANEL_MSAA_ADAPTATION</code>) with the panel and the reason. It does not refuse the scene for this.</td>
+</tr>
+</tbody>
+</table>
+<p>The extension states what the runtime supports, not what a given figure gets: the device behind the view that draws the figure may allow fewer samples. Because views are created lazily, a producer that wants to know whether a figure was multisampled must read the session diagnostics after capture or <code>show()</code>, not only the extension.</p>
+<h4 id="how-the-adapters-draw-this">How the adapters draw this<a class="headerlink" href="#how-the-adapters-draw-this" title="Permanent link">&para;</a></h4>
+<p><strong>gsp-datoviz</strong></p>
+<ul>
+<li>Advertising: it advertises the extension when <code>dvz_msaa_supported_scopes()</code> includes SOURCE or OPAQUE support with the checked descriptor ABI.</li>
+<li>Scopes: each panel requires its own scope. 2D panels require SOURCE paint order; View3D panels require <code>DVZ_MSAA_SCOPE_OPAQUE</code>. An older runtime that supports only the opaque scope cannot honour a 2D SOURCE request and reports the adaptation for that panel.</li>
+<li>Per-view check: for each view it creates (capture or <code>show()</code>), it reads <code>dvz_view_capabilities</code> and requests 4 samples only when that view reports a <code>max_color_sample_count</code> of at least 4. If the view reports fewer samples, or its capabilities cannot be read, the panel renders single-sample and the session reports <code>panel_msaa_single_sample</code> naming the view and the reason.</li>
+<li>Translucent 3D: translucent 3D colours, including weighted blended meshes, render single-sample with the adaptation, because the native transparent pass does not support MSAA.</li>
+<li>Opacity: the adapter declines scalar-colour opacity it has not resolved rather than assuming it is opaque. Analytic edge coverage of an opaque stroke does not count as authored transparency.</li>
+</ul>
+<p><strong>Matplotlib reference.</strong> It keeps Agg's analytic antialiasing, draws triangle fills without edge antialiasing so shared edges do not seam, and does not advertise the extension.</p>
+<h3 id="axis-tick-direction-gsp-scene-032">Axis tick direction (<code>GSP-SCENE-032</code>)<a class="headerlink" href="#axis-tick-direction-gsp-scene-032" title="Permanent link">&para;</a></h3>
+<p><code>AxisGuideStyle.tick_direction</code> sets which side of the axis line the guide's major and minor tick marks extend to.</p>
+<table>
+<thead>
+<tr>
+<th><code>TickDirection</code> value</th>
+<th>Tick marks extend</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>out</code> (default)</td>
+<td>Away from the plot</td>
+<td>Matplotlib's default.</td>
+</tr>
+<tr>
+<td><code>in</code></td>
+<td>Into the plot</td>
+<td></td>
+</tr>
+<tr>
+<td><code>inout</code></td>
+<td>Half on each side</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Outward tick extents take guide reserve, so tick labels and the axis label follow the tick ends. Tick lengths, widths, colours and dashes are unchanged.</p>
+<p>Adapters advertise <code>AxisProviderCapability.supports_tick_direction</code>. An adapter without it draws its theme's direction and reports that adaptation; it does not refuse.</p>
+<p>Datoviz runtimes that predate the native tick-direction style draw every tick inward and report <code>axis_tick_direction_adapted</code>.</p>
+<h3 id="scene-background-gsp-scene-033">Scene background (<code>GSP-SCENE-033</code>)<a class="headerlink" href="#scene-background-gsp-scene-033" title="Permanent link">&para;</a></h3>
+<p><code>Scene.background_rgba</code> is painted behind every panel, guide and gap between panels, like a Matplotlib figure face. It holds four finite values in [0, 1], must be opaque, and defaults to white.</p>
+<ul>
+<li>Adapters realize the background or refuse the scene.</li>
+<li>Retained updates cannot change it.</li>
+<li>Panels have no face of their own. For a different plot-area colour, set <a href="../views-layout/#plot-background"><code>View2D.plot_background_rgba</code></a>, or draw a viewless NDC triangle fill below the other visuals.</li>
+</ul>
+<h3 id="minor-ticks-and-automatic-symlog-ticks-gsp-scene-034">Minor ticks and automatic symlog ticks (<code>GSP-SCENE-034</code>)<a class="headerlink" href="#minor-ticks-and-automatic-symlog-ticks-gsp-scene-034" title="Permanent link">&para;</a></h3>
+<p><code>TickSpec.minor</code> (a <code>MinorTickSpec</code>, default none) adds unlabelled minor ticks to an axis guide whose ticks are not <code>auto-log-v1</code>. Log axes with <code>auto-log-v1</code> ticks use <code>minor_visible</code> instead (<code>GSP-SCENE-030</code>). A spec sets one or the other, never both. Minor ticks have no labels; the <a href="#axis-guide-colours-widths-and-minor-grid-gsp-scene-035-gsp-scene-036">minor grid</a> is configured separately.</p>
+<h4 id="minor-tick-kinds">Minor tick kinds<a class="headerlink" href="#minor-tick-kinds" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th><code>MinorTickKind</code></th>
+<th>Allowed majors</th>
+<th>Placement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AUTO_LINEAR_V1</code> (<code>auto-linear-v1</code>)</td>
+<td><code>auto-linear-nice-v0</code> or explicit majors, on a linear axis</td>
+<td>Matplotlib 3.11's <code>AutoMinorLocator(n)</code>. The step between the first two major ticks (explicit ones as given, automatic ones as the backend generates them) is divided into <code>divisions</code> parts, 1 to 100. Null is <code>n='auto'</code>: 5 when the step mantissa is 1, 2.5, 5 or 10, else 4. Ticks lie on the lattice through the first major tick across the whole view.</td>
+</tr>
+<tr>
+<td><code>AUTO_SYMLOG_V1</code> (<code>auto-symlog-v1</code>)</td>
+<td><code>auto-symlog-v1</code> majors</td>
+<td>Multiplies each major decade by 1 to 16 positive <code>subs</code>. This is not the Matplotlib default <code>(1,)</code>, which places none.</td>
+</tr>
+<tr>
+<td><code>EXPLICIT</code></td>
+<td>Any tick kind that has majors</td>
+<td>1 to 128 static DATA positions (<code>FixedLocator</code>).</td>
+</tr>
+</tbody>
+</table>
+<p><em>Example.</em> Explicit majors at 0, 0.5 and 1.0 with <code>auto-linear-v1</code> and null <code>divisions</code>: the step 0.5 has mantissa 5, so it splits into 5 parts and minor ticks fall every 0.1, except where they coincide with a major.</p>
+<h4 id="filtering-and-navigation">Filtering and navigation<a class="headerlink" href="#filtering-and-navigation" title="Permanent link">&para;</a></h4>
+<p>As in <code>Axis.get_minorticklocs</code>, a minor tick is not drawn if it lies outside the view or within 1e-5 of the scaled view span of a major tick. Under navigation, automatic minor ticks regenerate from the current view; explicit ones stay where they are. Resolvers: <code>resolve_minor_ticks</code>, <code>ResolvedTicks.minor_values</code>.</p>
+<h4 id="automatic-symlog-majors">Automatic symlog majors<a class="headerlink" href="#automatic-symlog-majors" title="Permanent link">&para;</a></h4>
+<p><code>TickSpecKind.AUTO_SYMLOG_V1</code> (<code>auto-symlog-v1</code>, built with <code>TickSpec.auto_symlog()</code>) is valid only on a symlog axis and with a null <code>target_count</code>. It places Matplotlib 3.11's <code>SymmetricalLogLocator</code> majors (<code>numticks</code> 15), labelled as <code>LogFormatterSciNotation</code> in Unicode: <code>0</code>, decades such as <code>10²</code> and <code>-10²</code>, and <code>1.5×10⁰</code> for the endpoints of a view inside the linear region (<code>symlog_tick_values</code>, <code>symlog_tick_label</code>).</p>
+<h4 id="capabilities">Capabilities<a class="headerlink" href="#capabilities" title="Permanent link">&para;</a></h4>
+<p>Adapters advertise <code>AxisProviderCapability.supports_auto_symlog_ticks</code> and the <code>minor_tick_kinds</code> they place. An adapter that draws at most a fixed number of minor ticks per axis refuses an initial view that needs more (<code>GSP_AXIS_MINOR_TICKS_OVERFLOW</code>) instead of drawing a subset.</p>
+<p>Datoviz draws at most 128 minor ticks, and none while a navigated view needs more.</p>
+<h3 id="axis-guide-colours-widths-and-minor-grid-gsp-scene-035-gsp-scene-036">Axis guide colours, widths and minor grid (<code>GSP-SCENE-035</code>, <code>GSP-SCENE-036</code>)<a class="headerlink" href="#axis-guide-colours-widths-and-minor-grid-gsp-scene-035-gsp-scene-036" title="Permanent link">&para;</a></h3>
+<p>For every field below, null keeps the backend theme. Lengths and widths are non-negative logical px; colours are straight RGBA in [0, 1].</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Field</th>
+<th>Styles</th>
+<th>Capability</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GSP-SCENE-035</code></td>
+<td><code>AxisGuideStyle.minor_tick_length_px</code>, <code>minor_tick_width_px</code></td>
+<td>Minor tick mark size.</td>
+<td><code>AxisProviderCapability.supports_minor_tick_style</code></td>
+</tr>
+<tr>
+<td><code>GSP-SCENE-035</code></td>
+<td><code>AxisGuideStyle.tick_rgba</code>, <code>minor_tick_rgba</code></td>
+<td>Major and minor tick mark colour.</td>
+<td><code>supports_tick_colors</code></td>
+</tr>
+<tr>
+<td><code>GSP-SCENE-035</code></td>
+<td><code>AxisGuideStyle.grid_rgba</code></td>
+<td>Grid line colour, alpha included (like a Matplotlib grid alpha).</td>
+<td><code>supports_grid_spine_style</code></td>
+</tr>
+<tr>
+<td><code>GSP-SCENE-035</code></td>
+<td><code>AxisGuideStyle.spine_rgba</code>, <code>spine_width_px</code></td>
+<td>Axis line colour and width.</td>
+<td><code>supports_grid_spine_style</code></td>
+</tr>
+<tr>
+<td><code>GSP-SCENE-036</code></td>
+<td><code>AxisGuideStyle.tick_label_rgba</code>, <code>axis_label_rgba</code></td>
+<td>Tick label and axis label colour.</td>
+<td><code>supports_label_colors</code></td>
+</tr>
+<tr>
+<td><code>GSP-SCENE-036</code></td>
+<td><code>PanelTextGuideStyle.title_rgba</code></td>
+<td>Panel title colour.</td>
+<td><code>supports_label_colors</code></td>
+</tr>
+<tr>
+<td><code>GSP-SCENE-036</code></td>
+<td><code>AxisGuide.minor_grid_visible</code></td>
+<td>Draws grid lines at the minor ticks; needs <code>tick_spec.minor</code>.</td>
+<td><code>supports_minor_grid</code></td>
+</tr>
+<tr>
+<td><code>GSP-SCENE-036</code></td>
+<td><code>minor_grid_rgba</code>, <code>minor_grid_width_px</code>, <code>minor_grid_dash</code></td>
+<td>Style of those minor grid lines.</td>
+<td><code>supports_minor_grid</code></td>
+</tr>
+</tbody>
+</table>
+<p>All capabilities belong to <code>AxisProviderCapability</code>. Adapters refuse a style they cannot realize.</p>
+<p>The <code>GSP-SCENE-035</code> fields never touch text: tick labels and axis labels keep their own colours.</p>
+<h3 id="grid-paint-order-gsp-scene-037">Grid paint order (<code>GSP-SCENE-037</code>)<a class="headerlink" href="#grid-paint-order-gsp-scene-037" title="Permanent link">&para;</a></h3>
+<p><code>AxisGuide.grid_z_order</code> (integer or null, default null) inserts the guide's grid lines into the <code>GSP-SCENE-031</code> painter order of its panel. The grid draws after every attachment whose <code>z_order</code> is less than or equal to the value and before every attachment with a greater <code>z_order</code>. Null keeps the grid below every visual.</p>
+<p><em>Example.</em> Attachments with <code>z_order</code> 0 and 2 and <code>grid_z_order=1</code> paint as: visual 0, grid, visual 2.</p>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What moves</td>
+<td>Grid lines only. Tick marks, tick labels, the axis label and the spine are not affected.</td>
+</tr>
+<tr>
+<td>Minor grid</td>
+<td>The minor grid (<code>GSP-SCENE-036</code>) uses the same value, also when drawn without the major grid.</td>
+</tr>
+<tr>
+<td>Ties</td>
+<td>An x and a y grid at the same value draw x first. Grids of twin and secondary guides draw after both, in the order their axes are added.</td>
+</tr>
+<tr>
+<td>No grid</td>
+<td>No effect when the guide draws no grid lines (neither <code>grid_visible</code> nor <code>minor_grid_visible</code>).</td>
+</tr>
+<tr>
+<td>Scope</td>
+<td>2D panels with a <code>View2D</code> and no <code>View3D</code>; otherwise <code>GSP_VIEW2D_GRID_ORDER_UNSUPPORTED</code>.</td>
+</tr>
+<tr>
+<td>Capability</td>
+<td><code>AxisProviderCapability.supports_grid_z_order</code>. Adapters refuse a non-null value they cannot realize.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Datoviz without ordered grid paint.</strong> Such a runtime accepts a non-null <code>grid_z_order</code> only when every attachment in that panel has a greater <code>z_order</code>, because the result then equals the default. The grids keep their default position below the data, and diagnostics report <code>grid_order_equivalent_below</code>, the guide's received value and <code>supports_grid_z_order=False</code>. A value that would put a grid above any attachment is refused with <code>GSP_VIEW2D_GRID_ORDER_UNSUPPORTED</code>. A runtime that applies the value reports <code>grid_order_applied</code>, the guide's value and its capability value.</p>
+<h3 id="legend-guides">Legend guides<a class="headerlink" href="#legend-guides" title="Permanent link">&para;</a></h3>
+<h4 id="legend-record-gsp-scene-018">Legend record (<code>GSP-SCENE-018</code>)<a class="headerlink" href="#legend-record-gsp-scene-018" title="Permanent link">&para;</a></h4>
+<p>The <code>guide.legend.v1</code> contract adds <code>Scene.legend_guides</code>, a tuple of <code>LegendGuide</code> values with unique IDs. A panel can have multiple legends.</p>
+<ul>
+<li>A legend belongs to one panel and holds at least one <code>LegendEntry</code>, displayed top to bottom in tuple order.</li>
+<li>Each entry has a non-empty label, a <code>LegendHandle</code> and <code>linked_visual_ids</code> naming visuals attached to the same panel. The links record which plotted visuals the entry describes; they never change how those visuals render.</li>
+<li>Plain labels can contain multiple nonempty lines. Multiline math text is unsupported.</li>
+</ul>
+<h4 id="handles">Handles<a class="headerlink" href="#handles" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Handle kind</th>
+<th>Drawn in the handle box</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>line</code></td>
+<td>A horizontal stroke across the box with <code>rgba</code>, <code>width_px</code> and <code>cap</code> (caps extend past the box as stroke caps do), plus an optional centred <code>LegendMarker</code>.</td>
+</tr>
+<tr>
+<td><code>patch</code></td>
+<td>The box filled with <code>rgba</code> and stroked with <code>edge_rgba</code>/<code>edge_width_px</code>.</td>
+</tr>
+<tr>
+<td><code>marker</code></td>
+<td>Only the centred <code>LegendMarker</code>; marker strokes follow <code>GSP-VIS-008</code>.</td>
+</tr>
+</tbody>
+</table>
+<h5 id="line-sample-strokes">Line-sample strokes<a class="headerlink" href="#line-sample-strokes" title="Permanent link">&para;</a></h5>
+<p>A line sample can carry up to eight ordered solid strokes, drawn behind its line and marker. This supports samples such as uncertainty intervals with horizontal and vertical caps. Each stroke has:</p>
+<ul>
+<li>offsets in reference canvas pixels from the handle centre (+Y up);</li>
+<li>a positive width, RGBA and cap.</li>
+</ul>
+<p>The strokes scale with the canvas and may extend beyond the sample box.</p>
+<h4 id="placement">Placement<a class="headerlink" href="#placement" title="Permanent link">&para;</a></h4>
+<ul>
+<li>By default the legend box is placed inside the panel's plot rectangle at one of ten <code>LegendLocation</code> values, inset by <code>border_axes_pad_px</code> from the plot edges that the location names.</li>
+<li>An optional <code>anchor=(x, y)</code> replaces the plot rectangle with a point for placement. Fractions run from the left and top of the plot.</li>
+<li>A legend may extend into a reserved margin if the complete frame and shadow fit in its panel.</li>
+</ul>
+<h4 id="box-layout">Box layout<a class="headerlink" href="#box-layout" title="Permanent link">&para;</a></h4>
+<p>From the outside in, the box contains:</p>
+<ol>
+<li><code>border_pad_px</code> padding.</li>
+<li>An optional centred single-line title.</li>
+<li>One row per entry, separated by <code>label_spacing_px</code>. Each row holds a <code>handle_length_px</code> x <code>handle_height_px</code> handle box, a <code>handle_text_pad_px</code> gap and the left-aligned label.</li>
+</ol>
+<p><code>LegendFrame</code> gives the background, border and corner radius. An optional positive <code>shadow_offset_px</code> on a visible frame paints a copy immediately behind the frame, shifted right and down by that distance. The copy uses the same radius and border width; its fill and stroke both use 30% of the frame face RGB with alpha 0.5. Zero, the default, disables the shadow.</p>
+<p>Sizes are canvas pixels at the reference canvas size and scale with the canvas like stroke widths. Text measurement uses the backend font, so box widths may differ between backends; exact layout equality across backends is not claimed.</p>
+<h5 id="columns-gsp-scene-027">Columns (<code>GSP-SCENE-027</code>)<a class="headerlink" href="#columns-gsp-scene-027" title="Permanent link">&para;</a></h5>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Values</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LegendLayout.columns</code></td>
+<td>int, at least 1</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>LegendLayout.column_spacing_px</code></td>
+<td>non-negative</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>Entries keep their tuple order and fill the columns one after another. With <code>n</code> entries and <code>c</code> columns, the first <code>n % c</code> columns hold <code>n // c + 1</code> entries and the others <code>n // c</code>; empty columns are dropped. Columns are top-aligned, each as wide as its widest row (handle box, gap and label), and separated by <code>column_spacing_px</code>. The title stays centred over the whole box. With one column the layout is the single-column layout above.</p>
+<p><em>Example.</em> 7 entries in 3 columns: columns hold 3, 2 and 2 entries (entries 1–3, 4–5, 6–7).</p>
+<h5 id="text-colours">Text colours<a class="headerlink" href="#text-colours" title="Permanent link">&para;</a></h5>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LegendGuide.text_rgba</code></td>
+<td>—</td>
+<td>Inherited by labels and titles.</td>
+</tr>
+<tr>
+<td><code>LegendEntry.text_rgba</code></td>
+<td><code>None</code></td>
+<td>Overrides one entry's label colour.</td>
+</tr>
+<tr>
+<td><code>LegendGuide.title_rgba</code></td>
+<td><code>None</code></td>
+<td>Overrides the title colour of a titled guide.</td>
+</tr>
+</tbody>
+</table>
+<p>These overrides leave handle colours unchanged.</p>
+<h4 id="capabilities-and-limits">Capabilities and limits<a class="headerlink" href="#capabilities-and-limits" title="Permanent link">&para;</a></h4>
+<ul>
+<li>Backends report legend support through <code>GuideLayoutCapability.legend</code>. An adapter that cannot realize a legend fails explicitly rather than omitting it.</li>
+<li>Consumed layout snapshots do not carry legend geometry, so adapters refuse legends together with a consumed layout.</li>
+<li>Legends are non-queryable in v1.</li>
+<li>Rich text and hatched handles are outside v1 and must be refused by producers.</li>
+</ul>
+<p>Datoviz spaces label lines at 1.2 em and centres the handle on the label block. It checks the measured rectangles of a panel's legends and refuses overlapping legends.</p>
+<h3 id="figure-title-guide-gsp-scene-017">Figure title guide (<code>GSP-SCENE-017</code>)<a class="headerlink" href="#figure-title-guide-gsp-scene-017" title="Permanent link">&para;</a></h3>
+<p><code>Scene.figure_title_guides</code> holds at most one <code>FigureTitleGuide</code>: a single title for the whole figure, drawn in a band the producer reserves above the panels.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ID</td>
+<td>Must not collide with scene entities.</td>
+</tr>
+<tr>
+<td>text</td>
+<td>One non-empty line of plain text.</td>
+</tr>
+<tr>
+<td>band</td>
+<td>A <code>NormalizedRenderTargetRect</code> in top-left render-target coordinates.</td>
+</tr>
+<tr>
+<td>style</td>
+<td><code>FigureTitleGuideStyle</code>: optional logical-pixel font size, bold flag, optional straight RGBA color; <code>None</code> selects the backend theme.</td>
+</tr>
+<tr>
+<td><code>alignment</code></td>
+<td>Optional, keyword-only: left, centre (default) or right within the band.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The text is centred vertically in the band.</li>
+<li>The band must not intersect any panel allocation (shared edges are allowed), so panel guides keep their own reserves below it.</li>
+<li>The guide is not attached to a panel and is non-queryable.</li>
+<li>Figure image layers reject it like other guides.</li>
+<li>Backends that cannot draw the line inside the band fail explicitly.</li>
+</ul>
+<h2 id="state-relationships">State relationships<a class="headerlink" href="#state-relationships" title="Permanent link">&para;</a></h2>
+<p>A session checks these dependencies between accepted records:</p>
+<table>
+<thead>
+<tr>
+<th>Dependency</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Resources</td>
+<td>Must exist before any visual that references them is executed.</td>
+</tr>
+<tr>
+<td>Views and transforms</td>
+<td>Must be valid for the coordinate space of the visual that uses them.</td>
+</tr>
+<tr>
+<td>Query inputs</td>
+<td>Layout, view, and resource revisions that affect a query must participate in snapshot freshness checks.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="mutation-ordering">Mutation ordering<a class="headerlink" href="#mutation-ordering" title="Permanent link">&para;</a></h2>
+<p>Create entities in this dependency order:</p>
+<p>resource → transform/view → visual/guide → attachment → frame</p>
+<p>Within one atomic batch, a command may depend on an entity created by an earlier command of the same batch. A reference to an entity created by a later command is invalid in core GSP 0.2.</p>
+<p><strong>Updates replace whole records (<code>GSP-SCENE-011</code>).</strong> An update is validated as a complete replacement semantic record. Patch operations are not field-by-field backend mutations: an omitted field keeps its value only when the command schema explicitly defines patch semantics.</p>
+<p><strong>Public IDs stay authoritative (<code>GSP-SCENE-012</code>).</strong> A renderer may keep or rebuild its native objects. Identity, revision, ordering, query attribution, and diagnostics are still expressed through public semantic IDs.</p>
+<h2 id="optional-figure-image-layers">Optional figure image layers<a class="headerlink" href="#optional-figure-image-layers" title="Permanent link">&para;</a></h2>
+<p>The in-process extension <code>scene.figure_image_layers.v1</code> composites full-target RGBA images below or above the data panels of a scene.</p>
+<h3 id="layer-records">Layer records<a class="headerlink" href="#layer-records" title="Permanent link">&para;</a></h3>
+<p><code>Scene.figure_layers</code> is a tuple of owned <code>FigureImageLayer</code> values (<code>GSP-SCENE-013</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ID</td>
+<td>Unique; does not collide with other scene entities.</td>
+</tr>
+<tr>
+<td>image</td>
+<td>Positive uint8 <code>(H, W, 4)</code>; encoded sRGB, straight alpha, row zero at the top.</td>
+</tr>
+<tr>
+<td><code>FigureLayerPhase</code></td>
+<td>Underlay or overlay.</td>
+</tr>
+<tr>
+<td><code>order</code></td>
+<td>Integer.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Placement.</strong> An explicit canvas size is required. Each image fills the resolved physical target at one source pixel per framebuffer pixel.</p>
+<p><strong>Drawing order.</strong> Underlays draw before all data panels and overlays after them. Within a phase, layers draw by ascending <code>order</code>; ties keep their tuple position.</p>
+<p><strong>Effect on the rest of the scene.</strong> A scene with figure layers:</p>
+<ul>
+<li>blends sRGB-encoded colour values, the older blending convention;</li>
+<li>clears data-panel backgrounds;</li>
+<li>suppresses implicit axes and their guide reserves;</li>
+<li>rejects semantic guides and View3D.</li>
+</ul>
+<h3 id="layer-updates">Layer updates<a class="headerlink" href="#layer-updates" title="Permanent link">&para;</a></h3>
+<p><code>FigureLayerSession.update_figure_layers</code> (<code>GSP-SCENE-014</code>) validates the complete replacement and a required expected scene revision before it mutates the adapter.</p>
+<ul>
+<li>IDs, tuple order, phases, ordering and target dimensions cannot change.</li>
+<li>On success, layer storage and data visuals are kept, the accepted values are installed as owned copies, and the scene revision advances once.</li>
+<li>If execution fails partway, the renderer cannot be used again, including for capture, until it is closed or a fresh scene is rendered. Native rendering never resumes after a partial upload failure.</li>
+</ul>
+<h3 id="supported-uses">Supported uses<a class="headerlink" href="#supported-uses" title="Permanent link">&para;</a></h3>
+<p><span id="profile-scope"></span></p>
+<p>The first, layer-only version of the extension supports:</p>
+<table>
+<thead>
+<tr>
+<th>Use</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Offscreen PNG composition</td>
+<td>Supported</td>
+</tr>
+<tr>
+<td>Retained updates on the same target</td>
+<td>Supported</td>
+</tr>
+<tr>
+<td>Hosted use and resize</td>
+<td>Requires the separate <code>scene.frame_updates.v1</code> extension below</td>
+</tr>
+<tr>
+<td>Picking in layered scenes</td>
+<td>Unsupported</td>
+</tr>
+<tr>
+<td>Remote transport or command server</td>
+<td>Not defined by this extension</td>
+</tr>
+</tbody>
+</table>
+<p>Backend objects returned by the adapter give direct native access only. They do not permit mutating a partially failed scene, or drawing it through GSP.</p>
+<h2 id="optional-coordinated-figure-frames">Optional coordinated figure frames<a class="headerlink" href="#optional-coordinated-figure-frames" title="Permanent link">&para;</a></h2>
+<p>The in-process extension <code>scene.frame_updates.v1</code> lets a producer prepare a complete new frame (views, plot geometry and RGBA layers) when the host navigates or resizes, and commit it as one scene revision.</p>
+<h3 id="frame-preparation">Frame preparation<a class="headerlink" href="#frame-preparation" title="Permanent link">&para;</a></h3>
+<p><code>FrameUpdateSession.on_prepare_frame</code> registers one exclusive, synchronous preparation handler (<code>GSP-SCENE-015</code>). The handler receives a <code>FrameRequest</code> carrying:</p>
+<ul>
+<li>scene/base revision and base layout identity;</li>
+<li>a unique request ID and the source generation;</li>
+<li>the reason for the request;</li>
+<li>complete candidate views, canvas and layout.</li>
+</ul>
+<p>The handler returns a complete <code>FrameUpdate</code> for that exact request, or <code>None</code> to cancel.</p>
+<ul>
+<li>Stale revisions and source generations are rejected, as are mutation from inside the handler and access from another thread.</li>
+<li>Synchronizing and rolling back any foreign source figure is the producer's responsibility.</li>
+</ul>
+<h3 id="frame-commit">Frame commit<a class="headerlink" href="#frame-commit" title="Permanent link">&para;</a></h3>
+<p>The whole frame is validated before any backend mutation (<code>GSP-SCENE-016</code>).</p>
+<ul>
+<li>While presentation is held, accepted views, plot geometry and RGBA layers become one scene revision.</li>
+<li>After a partial execution failure, or a failed external resize, presentation stays held and the revision does not advance. Recovery requires a new render or close.</li>
+<li>Updates with the same shape keep their resources. On resize, old sampled fields are retired only after their use has completed.</li>
+<li>A receipt identifies accepted state, not physical presentation.</li>
+</ul>
+<h3 id="refresh-and-hosting">Refresh and hosting<a class="headerlink" href="#refresh-and-hosting" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>refresh_frame</code> requires an expected revision and source generation and accepts optional complete views, canvas size and reason.</li>
+<li><code>FrameUpdate.from_request</code> derives canonical transforms for optional synchronized views/plot rectangles.</li>
+<li>Layer and view identities and panel allocations cannot change; semantic guides remain unsupported.</li>
+<li>Hosted <code>display(scene, frame_preparer=prepare)</code> routes navigation and resize through the preparation handler. A separate <code>layout_provider</code> cannot also own layout.</li>
+<li>Subscriptions and source callbacks are released on close or replacement.</li>
+</ul>
+<p><strong>Metrics.</strong> This first version uses host logical canvas units and a uniform device scale; other metrics are rejected. Reference DPI stays fixed while device scale may change.</p>
+<p><strong>Not covered:</strong> general rollback, asynchronous composition, remote commands, and the Matplotlib extraction bridge.</p>
+<h3 id="frame-outcomes">Frame outcomes<a class="headerlink" href="#frame-outcomes" title="Permanent link">&para;</a></h3>
+<p>The optional <code>scene.frame_outcomes.v1</code> extension pairs the preparer with an <code>on_outcome</code> observer, registered through <code>FrameOutcomeSession.on_prepare_frame</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Outcome</th>
+<th>Carries</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>committed</td>
+<td>its receipt</td>
+</tr>
+<tr>
+<td>cancelled</td>
+<td>—</td>
+</tr>
+<tr>
+<td>failed</td>
+<td>its exception</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Each invoked preparer receives exactly one terminal <code>FrameOutcome</code>. Failures during pre-commit validation do not notify.</li>
+<li>Notification runs while the coordinator is busy, before presentation resumes and before retired resize resources are released.</li>
+<li>A committed outcome establishes acceptance, not physical presentation.</li>
+<li>If the observer fails, presentation stays held. An existing failure is preserved and the observer error is noted; a fatal observer cancellation propagates.</li>
+<li>Hosted <code>display(frame_outcome=...)</code> requires a preparer and exposes the owned <code>frame_subscription</code>, which detaches both callbacks.</li>
+</ul>
+<p>See ADR-0041.</p>
+<h2 id="geometry-in-canvas-pixels">Geometry in canvas pixels<a class="headerlink" href="#geometry-in-canvas-pixels" title="Permanent link">&para;</a></h2>
+<p>Optional extensions express parts of an object as canvas-pixel offsets from a DATA anchor, so its shape does not change under pan and zoom.</p>
+<ul>
+<li>Offsets are measured from the DATA anchor with positive Y up.</li>
+<li>Adapters scale the geometry to the framebuffer.</li>
+<li>A consumer must reject an unsupported extension before attempting to draw its unshifted counterpart.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Extension</th>
+<th>Carrier</th>
+<th>Semantics</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>segmentvisual.pixel_offset.v1</code></td>
+<td><code>SegmentVisual</code></td>
+<td>Paired start and end offsets.</td>
+</tr>
+<tr>
+<td><code>primitivevisual.pixel_offset.v1</code></td>
+<td><code>PrimitiveVisual.offsets_px</code></td>
+<td>Unindexed 2D triangle lists; each triangle has one common anchor, flat direct color and three offsets. Represents filled and outlined marker geometry.</td>
+</tr>
+<tr>
+<td><code>textvisual.box.v1</code>, <code>textvisual.arrow.v1</code></td>
+<td><code>TextBox</code>, <code>TextArrow</code> on a single text run</td>
+<td>Decoration is painted behind the label. The adapter measures text and keeps offsets in canvas pixels relative to the anchor.</td>
+</tr>
+</tbody>
+</table>
+<p>Example: two segment endpoints at the upper limit of an error bar with offsets (-4, 0) and (4, 0) draw an eight-pixel cap.</p>
+<h3 id="font-roles">Font roles<a class="headerlink" href="#font-roles" title="Permanent link">&para;</a></h3>
+<p>A host may advertise <code>textvisual.font.monospace.v1</code> or <code>textvisual.font.serif.v1</code> for additional generic font roles. Check the advertised roles before use.</p>
+<p>Datoviz provides default and sans. With the native font API it can use embedded Source Code Pro for monospace and, when installed, Matplotlib’s DejaVu Serif font file for serif.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+              </article>
+            </div>
+
+
+<script src="../../assets/bootstrap-ffcc0f7735fdab434d25.js"></script>
+        </div>
+
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+
+      </main>
+
+        <footer class="md-footer">
+
+
+
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+
+
+          <a href="../protocol/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Protocol lifecycle">
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Protocol lifecycle
+              </div>
+            </div>
+          </a>
+
+
+
+          <a href="../resources/" class="md-footer__link md-footer__link--next" aria-label="Next: Resources and data">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Resources and data
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+
+      </nav>
+
+
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+
+
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+
+</div>
+
+    </div>
+  </div>
+</footer>
+
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+
+
+
+
+
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.tabs", "navigation.tracking", "navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "search.highlight", "search.suggest", "toc.follow"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+
+
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+
+        <script src="../../assets/layout-demo.js"></script>
+
+
+  </body>
+</html>

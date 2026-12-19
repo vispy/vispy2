@@ -1,0 +1,271 @@
+/* VisPy2 playground editor. All rules are scoped to .vz-editor.
+ * Public inputs: --bg, --surface, --ink, --muted, --line, --accent,
+ * html[data-theme="light"|"dark"] (default dark). Private: --vz-ed-*. */
+
+.vz-editor {
+  --vz-ed-bg: var(--bg, #0a0e17);
+  --vz-ed-surface: var(--surface, #111827);
+  --vz-ed-ink: var(--ink, #e4e9f2);
+  --vz-ed-muted: var(--muted, #5d6a82);
+  --vz-ed-line: var(--line, #1c2433);
+  --vz-ed-accent: var(--accent, #3cf2b5);
+  --vz-ed-error: #ff6b81;
+  --vz-ed-font:
+    'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono',
+    monospace;
+  --vz-ed-font-size: 13px;
+
+  /* Dark syntax palette */
+  --vz-syn-keyword: #c3a6ff;
+  --vz-syn-control: #c3a6ff;
+  --vz-syn-defkw: #8fa8ff;
+  --vz-syn-opkw: #c3a6ff;
+  --vz-syn-atom: #ff9e7d;
+  --vz-syn-number: #ff9e7d;
+  --vz-syn-string: #e9c47e;
+  --vz-syn-escape: #ffd9a0;
+  --vz-syn-comment: #56637c;
+  --vz-syn-variable: var(--vz-ed-ink);
+  --vz-syn-function: #6fd3ff;
+  --vz-syn-call: #8cc8ff;
+  --vz-syn-class: #5ff0c4;
+  --vz-syn-property: #b9c6dc;
+  --vz-syn-meta: #ff8fb3;
+  --vz-syn-operator: #8ea0bf;
+  --vz-syn-punct: #6f7d97;
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--vz-ed-bg);
+  color-scheme: dark;
+}
+
+html[data-theme='light'] .vz-editor {
+  --vz-ed-bg: var(--bg, #fbfcfd);
+  --vz-ed-surface: var(--surface, #f2f5f8);
+  --vz-ed-ink: var(--ink, #18202d);
+  --vz-ed-muted: var(--muted, #8a94a6);
+  --vz-ed-line: var(--line, #e3e8ef);
+  --vz-ed-accent: var(--accent, #0f9d8a);
+  --vz-ed-error: #d1243f;
+
+  --vz-syn-keyword: #6a3fd0;
+  --vz-syn-control: #6a3fd0;
+  --vz-syn-defkw: #3b54c4;
+  --vz-syn-opkw: #6a3fd0;
+  --vz-syn-atom: #c0441a;
+  --vz-syn-number: #c0441a;
+  --vz-syn-string: #8f5a00;
+  --vz-syn-escape: #b06e00;
+  --vz-syn-comment: #8b95a7;
+  --vz-syn-function: #0a63c2;
+  --vz-syn-call: #2a6fb8;
+  --vz-syn-class: #0b7d6e;
+  --vz-syn-property: #3b4a62;
+  --vz-syn-meta: #b5236a;
+  --vz-syn-operator: #5b6880;
+  --vz-syn-punct: #7a859a;
+
+  color-scheme: light;
+}
+
+.vz-editor .cm-editor {
+  height: 100%;
+}
+
+/* Subtle inset focus ring, keyboard-visible without distracting while typing. */
+.vz-editor .cm-editor.cm-focused {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vz-ed-accent) 35%, transparent);
+}
+
+.vz-editor .cm-scroller {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--vz-ed-muted) 45%, transparent) transparent;
+  font-feature-settings:
+    'calt' 1,
+    'liga' 0;
+}
+
+/* ---- Syntax tokens ------------------------------------------------------ */
+
+.vz-editor .vz-tok-keyword {
+  color: var(--vz-syn-keyword);
+}
+.vz-editor .vz-tok-control {
+  color: var(--vz-syn-control);
+}
+.vz-editor .vz-tok-defkw {
+  color: var(--vz-syn-defkw);
+}
+.vz-editor .vz-tok-opkw {
+  color: var(--vz-syn-opkw);
+}
+.vz-editor .vz-tok-modifier {
+  color: var(--vz-syn-keyword);
+}
+.vz-editor .vz-tok-atom {
+  color: var(--vz-syn-atom);
+}
+.vz-editor .vz-tok-number {
+  color: var(--vz-syn-number);
+}
+.vz-editor .vz-tok-string {
+  color: var(--vz-syn-string);
+}
+.vz-editor .vz-tok-fstring {
+  color: var(--vz-syn-string);
+}
+.vz-editor .vz-tok-escape {
+  color: var(--vz-syn-escape);
+}
+.vz-editor .vz-tok-comment {
+  color: var(--vz-syn-comment);
+  font-style: italic;
+}
+.vz-editor .vz-tok-variable {
+  color: var(--vz-syn-variable);
+}
+.vz-editor .vz-tok-defvar {
+  color: var(--vz-syn-variable);
+}
+.vz-editor .vz-tok-function {
+  color: var(--vz-syn-function);
+}
+.vz-editor .vz-tok-call {
+  color: var(--vz-syn-call);
+}
+.vz-editor .vz-tok-class {
+  color: var(--vz-syn-class);
+}
+.vz-editor .vz-tok-property {
+  color: var(--vz-syn-property);
+}
+.vz-editor .vz-tok-meta {
+  color: var(--vz-syn-meta);
+}
+.vz-editor .vz-tok-operator {
+  color: var(--vz-syn-operator);
+}
+.vz-editor .vz-tok-punct {
+  color: var(--vz-syn-punct);
+}
+.vz-editor .vz-tok-invalid {
+  color: var(--vz-ed-error);
+  text-decoration: underline wavy color-mix(in srgb, var(--vz-ed-error) 70%, transparent);
+}
+
+/* ---- Fold markers ------------------------------------------------------- */
+
+.vz-editor .vz-fold-marker {
+  display: inline-block;
+  width: 0.42em;
+  height: 0.42em;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-0.15em) rotate(45deg);
+  transition: transform 120ms ease;
+}
+
+.vz-editor .vz-fold-marker[data-open='false'] {
+  transform: translateY(-0.05em) rotate(-45deg);
+  color: var(--vz-ed-accent);
+}
+
+.vz-editor .cm-foldGutter .cm-gutterElement:has(.vz-fold-marker[data-open='false']) {
+  opacity: 1;
+}
+
+/* ---- Inline error ------------------------------------------------------- */
+
+.vz-editor .vz-error-line {
+  background-color: color-mix(in srgb, var(--vz-ed-error) 10%, transparent);
+  box-shadow: inset 2px 0 0 var(--vz-ed-error);
+}
+
+.vz-editor .cm-editor .cm-lineNumbers .vz-error-gutter {
+  color: var(--vz-ed-error);
+  font-weight: 600;
+}
+
+.vz-editor .vz-error {
+  position: relative;
+  margin: 4px 16px 8px 6px;
+  padding: 8px 34px 8px 12px;
+  border-left: 2px solid var(--vz-ed-error);
+  border-radius: 0 6px 6px 0;
+  background: color-mix(in srgb, var(--vz-ed-error) 8%, var(--vz-ed-surface));
+  color: var(--vz-ed-ink);
+  font-family: var(--vz-ed-font);
+  cursor: default;
+}
+
+.vz-editor .vz-error-text {
+  margin: 0;
+  max-height: 14em;
+  overflow: auto;
+  font: inherit;
+  font-size: 0.92em;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.vz-editor .vz-error-close {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vz-ed-muted);
+  font: 16px/22px var(--vz-ed-font);
+  cursor: pointer;
+}
+
+.vz-editor .vz-error-close:hover {
+  color: var(--vz-ed-ink);
+  background: color-mix(in srgb, var(--vz-ed-ink) 8%, transparent);
+}
+
+.vz-editor .vz-error-close:focus-visible {
+  outline: 2px solid var(--vz-ed-accent);
+  outline-offset: 1px;
+}
+
+/* ---- Responsive --------------------------------------------------------- */
+
+@media (max-width: 720px) {
+  .vz-editor {
+    --vz-ed-font-size: 12px;
+  }
+  .vz-editor .cm-editor .cm-lineNumbers .cm-gutterElement {
+    padding: 0 6px 0 8px;
+  }
+  .vz-editor .cm-editor .cm-line {
+    padding-right: 10px;
+  }
+  .vz-editor .vz-error {
+    margin-right: 10px;
+  }
+}
+
+@media (pointer: coarse) {
+  .vz-editor .cm-editor .cm-foldGutter .cm-gutterElement {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vz-editor .vz-fold-marker,
+  .vz-editor .cm-editor .cm-foldGutter .cm-gutterElement {
+    transition: none;
+  }
+}

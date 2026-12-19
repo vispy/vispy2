@@ -540,8 +540,8 @@ with gsp.open_session("matplotlib", require={"output.file"}) as session:
   <p>Mouse, key, draw and resize callbacks, toolbar history, canvas timers and <code>FuncAnimation</code> are unavailable.</p>
   <h2>Interaction</h2><p>Linked VisPy2 axes follow limits set from Python, not mouse navigation. Polar panels do not pan or zoom.</p>
   <h2>3D</h2><p>The Matplotlib route does not support <code>bar3d</code>, <code>voxels</code>, 3D text, 3D quiver, nonlinear scales or reversed limits. Translucent lines and markers are refused. After a 3D Matplotlib figure is shown, changes to it require a new figure.</p>
-  <h2>VisPy2 API</h2><p>There are no automatic legends. Retained updates cover point values with a fixed count. Panel titles need a recent Datoviz runtime. General picking and data streaming are outside the first preview.</p>
-  <h2>Notebooks and browser</h2><p>Jupyter output is static. The browser needs WebGPU and uses the packages bundled with the site. Live gallery status comes from our Linux checks and does not guarantee the same result on every device.</p>
-  <p>The <a href="${docs}capability-matrix.md">capability matrix</a> lists each feature, and <a href="${docs}first-release.md">release scope</a> describes the planned release. See <a href="#guide/coverage">gallery coverage</a> for Matplotlib examples.</p>`,
+  <h2>VisPy2 API</h2><p>There are no automatic legends. Retained updates cover point values with a fixed count. Panel titles need a recent Datoviz runtime. General picking and data streaming are outside the first alpha.</p>
+  <h2>Notebooks and browser</h2><p>Matplotlib figures in Jupyter are static. Native VisPy2 figures can use the experimental interactive notebook widget. The browser needs WebGPU and uses the packages bundled with the site. Live gallery status comes from our Linux checks and does not guarantee the same result on every device.</p>
+  <p>The <a href="${docs}capability-matrix.md">capability matrix</a> lists each feature, and <a href="${docs}first-release.md">release scope</a> describes the first published alpha. See <a href="#guide/coverage">gallery coverage</a> for Matplotlib examples.</p>`,
   ],
 };

@@ -1,6 +1,6 @@
 # First alpha scope
 
-VisPy2 `2.0.0a1`, the first public alpha, produces typed GSP scenes for Python 3.13 or later. It pins GSP `1.0.0a1` (`gsp-core`, plus `gsp-matplotlib` or `gsp-datoviz` through the matching extra). The alpha targets Datoviz 0.4.0rc4. Qualify the exact RC4 wheels together with the downstream alpha wheels. Stable releases require separate acceptance. VisPy2, GSP and Datoviz RC4 were published on PyPI on 19 December 2026. See [installation](installation.md) for index-only installation.
+VisPy2 `2.0.0a1`, the first public alpha, produces typed GSP scenes for Python 3.13 or later. It pins GSP `1.0.0a1` (`gsp-core`, plus `gsp-matplotlib` or `gsp-datoviz` through the matching extra). The GPU renderer uses Datoviz 0.4.0rc4. VisPy2, GSP and Datoviz RC4 were published on PyPI on 19 December 2026. See [installation](installation.md) for index-only installation.
 
 The alpha covers measured lines and points, explicit text, histograms, filled bands, scalar images and colorbars, subplot grids, programmatic linked limits, static 3D geometry and camera fitting, and retained point updates. Figures hold semantic state; caller-owned GSP sessions hold rendering resources and control their lifetime. See the [capability matrix](capability-matrix.md) for the full supported surface and adaptations.
 

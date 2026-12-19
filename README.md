@@ -71,9 +71,9 @@ covers subplots, histograms, images, colorbars and linked limits. The
 
 ## Run it in the browser
 
-The [website](https://github.com/vispy/vispy2/blob/v2.0.0a1/website/README.md) includes a Matplotlib gallery and a Python playground. Python
-runs inside the page through Pyodide, so no remote Python server is involved. The website is
-currently a local preview that you build from source.
+In the browser playground, you can edit Python and run plots with WebGPU.
+Pyodide runs your code in the browser. You don’t need a local Python installation.
+Contributors can also [build the site locally](https://github.com/vispy/vispy2/blob/main/website/README.md).
 
 ## Install
 
@@ -101,7 +101,7 @@ engine that draws them. For contributor setup, see [DEVELOPMENT.md](https://gith
   through the experimental notebook widget.
 
 For the full picture, see the [capability matrix](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/capability-matrix.md) and the
-[release scope](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/first-release.md).
+[release scope](https://github.com/vispy/vispy2/blob/main/docs/first-release.md).
 
 ## Feedback, history and license
 

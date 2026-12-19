@@ -5,6 +5,21 @@ The positions are a sample of 250,000 cells from the published UMAP, with a modi
 https://creativecommons.org/licenses/by-nc/4.0/
 No endorsement is implied.
 
+Additional Matplotlib gallery credits
+
+Grace Hopper photograph by James S. Davis, U.S. Navy, Naval History and Heritage Command, NH 96919-KN. Public domain in the United States. The clipping and annotation examples use Matplotlib’s copy with cropping and masking.
+https://commons.wikimedia.org/wiki/File:Grace_Hopper.jpg
+
+Present Blue Pack by Minduka, Openclipart #26498, CC0 1.0. Matplotlib’s ribbon box example stretches and recolors the raster image.
+https://openclipart.org/detail/26498/present-blue-pack
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Matplotlib logo, original design by Tony Yu. Copyright (c) 2012- Matplotlib Development Team. All Rights Reserved. Shown as a translucent watermark in the original Matplotlib example. No endorsement implied.
+https://matplotlib.org/stable/project/credits.html
+
+The three hillshading examples use elevation data from the NASA/NGA Shuttle Radar Topography Mission, SRTM3 version 2.1, tile N36W085, cropped via Matplotlib’s jacksboro_fault_dem.npz. Data Available from the U.S. Geological Survey.
+https://doi.org/10.5066/F7K072R7
+
 Gallery credits and licenses
 ============================
 

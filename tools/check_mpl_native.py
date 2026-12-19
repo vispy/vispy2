@@ -28,6 +28,7 @@ try:
         inject,
         navigation_state,
         observe,
+        owned_windows,
         panel_checks,
     )
 except ImportError:
@@ -38,6 +39,7 @@ except ImportError:
         inject,
         navigation_state,
         observe,
+        owned_windows,
         panel_checks,
     )
 
@@ -46,8 +48,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def multi_window(plt):
     """Native WM close of one manager must not close another manager's app."""
-    import re
-
     figures = []
     for number in range(2):
         figure, axes = plt.subplots()
@@ -57,15 +57,7 @@ def multi_window(plt):
     plt.show(block=False)
     for _ in range(4):
         figures[0].canvas.flush_events()
-    tree = subprocess.check_output(["xwininfo", "-root", "-tree"], text=True)
-    windows = []
-    for line in tree.splitlines():
-        if '"GSP Datoviz review"' not in line:
-            continue
-        window = int(line.split()[0], 16)
-        pid = subprocess.check_output(["xprop", "-id", hex(window), "_NET_WM_PID"], text=True)
-        if re.search(r"= " + str(os.getpid()) + r"\b", pid):
-            windows.append(window)
+    windows = owned_windows()
     assert len(windows) == 2, windows
     input = XInput()
     try:

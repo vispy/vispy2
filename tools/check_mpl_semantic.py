@@ -145,16 +145,23 @@ def geometry(window):
     }
 
 
-def find_window():
+def owned_windows():
+    """Find our titled X11 windows independently of user-supplied captions."""
     tree = subprocess.check_output(["xwininfo", "-root", "-tree"], text=True)
     hits = []
     for line in tree.splitlines():
-        if '"GSP Datoviz review"' not in line:
+        match = re.match(r'^\s*(0x[0-9a-fA-F]+) "', line)
+        if not match:
             continue
-        window = int(line.split()[0], 16)
+        window = int(match[1], 16)
         prop = subprocess.check_output(["xprop", "-id", hex(window), "_NET_WM_PID"], text=True)
         if re.search(r"= " + str(os.getpid()) + r"\b", prop):
             hits.append(window)
+    return hits
+
+
+def find_window():
+    hits = owned_windows()
     if len(hits) != 1:
         raise RuntimeError(f"expected one owned native window, found {hits}")
     return hits[0]

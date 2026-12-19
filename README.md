@@ -6,12 +6,11 @@ VisPy2 lets you open your existing Matplotlib scripts in a native GPU window. Yo
 2D and 3D figures with a small Python API. It runs on the desktop with Vulkan and in the browser
 with WebGPU.
 
-> **Alpha software.** VisPy2 is not on PyPI yet, so you need to [build local wheels](#install).
-> The API and the range of supported plots are still growing.
+> **First alpha.** [Install VisPy2](#install) with Python 3.13 or newer. The API and the range of supported plots are still growing.
 
-[![Stars, terrain, traces, a vortex, an attractor, a shell, orbits and cells drawn in VisPy2](docs/native-gallery.webp)](examples/native/README.md)
+[![Stars, terrain, traces, a vortex, an attractor, a shell, orbits and cells drawn in VisPy2](https://raw.githubusercontent.com/vispy/vispy2/v2.0.0a1/docs/native-gallery.webp)](https://github.com/vispy/vispy2/blob/v2.0.0a1/examples/native/README.md)
 
-[Explore the native gallery](examples/native/README.md) · [Browse Matplotlib examples](docs/matplotlib-gallery.md) · [Run the benchmarks](benchmarks/README.md)
+[Explore the native gallery](https://github.com/vispy/vispy2/blob/v2.0.0a1/examples/native/README.md) · [Browse Matplotlib examples](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/matplotlib-gallery.md) · [Run the benchmarks](https://github.com/vispy/vispy2/blob/v2.0.0a1/benchmarks/README.md)
 
 ## Use your Matplotlib scripts
 
@@ -55,61 +54,43 @@ fig.savefig("figure.pdf")
 fig.savefig("figure.png", backend="datoviz")
 ```
 
-VisPy2 supports native 3D figures as well as 2D ones. The [user guide](docs/user-guide.md)
+VisPy2 supports native 3D figures as well as 2D ones. The [user guide](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/user-guide.md)
 covers subplots, histograms, images, colorbars and linked limits. The
-[API reference](docs/api-reference.md) lists the full API.
+[API reference](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/api-reference.md) lists the full API.
 
 ## Work interactively
 
 - **Terminal IPython:** call `vispy2.enable_ipython()` after you select the backend. Windows stay
   responsive while you type, and changes to your artists show up in the open window. See
-  [terminal IPython](docs/matplotlib-native.md#interactive-terminal-ipython).
+  [terminal IPython](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/matplotlib-native.md#interactive-terminal-ipython).
 - **Jupyter with Matplotlib:** figures appear as static GPU-rendered images. See
-  [notebooks](docs/matplotlib-native-notebook.md).
+  [notebooks](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/matplotlib-native-notebook.md).
 - **Jupyter with the VisPy2 API:** native figures can use an experimental
-  [interactive notebook widget](docs/notebook-widget.md). It can optionally stream H.264 video
+  [interactive notebook widget](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/notebook-widget.md). It can optionally stream H.264 video
   while the view moves.
 
 ## Run it in the browser
 
-The [website](website/README.md) includes a Matplotlib gallery and a Python playground. Python
+The [website](https://github.com/vispy/vispy2/blob/v2.0.0a1/website/README.md) includes a Matplotlib gallery and a Python playground. Python
 runs inside the page through Pyodide, so no remote Python server is involved. The website is
 currently a local preview that you build from source.
 
 ## Install
 
-You need:
-
-- Python 3.13 or newer
-- a working Vulkan driver
-- [GSP](https://github.com/vispy/gsp) checked out next to this repository
-
-Start in the VisPy2 checkout with a clean virtual environment and an empty or new `../wheels` directory.
+For desktop plotting and file export, run these commands in a fresh Python 3.13 environment. GPU rendering requires a Vulkan driver.
 
 ```console
-python -m pip install "build>=1,<2"
-python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-core
-python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-datoviz
-python -m build --wheel --outdir ../wheels ../gsp/packages/gsp-matplotlib
-python -m build --wheel --outdir ../wheels .
-```
-
-Copy the Datoviz 0.4.0rc4 wheel for your platform into the same new directory, then install all the
-wheels:
-
-```console
-python -m pip install --find-links ../wheels "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4" "matplotlib==3.11.2"
+python -m pip install "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4"
 python -m pip check
 ```
 
-The [installation guide](docs/installation.md) explains which Datoviz versions to use, how to do a
-smaller install and how to check your setup.
+For file export without a GPU, install `vispy2[matplotlib]==2.0.0a1`. The base package builds figures and scenes. The extras install the renderers.
 
 ## How it fits together
 
 VisPy2 describes figures with the scene and session contract from
 [GSP](https://github.com/vispy/gsp). [Datoviz](https://github.com/datoviz/datoviz) is the GPU
-engine that draws them. For contributor setup, see [DEVELOPMENT.md](DEVELOPMENT.md).
+engine that draws them. For contributor setup, see [DEVELOPMENT.md](https://github.com/vispy/vispy2/blob/v2.0.0a1/DEVELOPMENT.md).
 
 ## Know the limits
 
@@ -119,8 +100,8 @@ engine that draws them. For contributor setup, see [DEVELOPMENT.md](DEVELOPMENT.
 - In Jupyter, Matplotlib figures are static. Only native VisPy2 figures can be interactive,
   through the experimental notebook widget.
 
-For the full picture, see the [capability matrix](docs/capability-matrix.md) and the
-[release scope](docs/first-release.md).
+For the full picture, see the [capability matrix](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/capability-matrix.md) and the
+[release scope](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/first-release.md).
 
 ## Feedback, history and license
 
@@ -128,5 +109,5 @@ Found a problem? [Open an issue](https://github.com/vispy/vispy2/issues) and inc
 script and the full error message.
 
 VisPy2 started as the experimental `gsp_vispy2` package in `vispy/GSP_API`. Its history is
-recorded in [PROVENANCE.md](PROVENANCE.md). VisPy2 is released under the
-[BSD 3-Clause license](LICENSE).
+recorded in [PROVENANCE.md](https://github.com/vispy/vispy2/blob/v2.0.0a1/PROVENANCE.md). VisPy2 is released under the
+[BSD 3-Clause license](https://github.com/vispy/vispy2/blob/v2.0.0a1/LICENSE).

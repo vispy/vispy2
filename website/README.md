@@ -189,3 +189,26 @@ come from worker Resource Timing entries and exclude the page and worker
 entry script. Compare matching browser, GPU, site and network configurations.
 The native workload uses the bundled line example. The other workload uses
 Matplotlib in the playground. Prewarming never runs user code.
+
+### Cache the isolated Pages engine across tabs
+
+For an isolated site staged with the Pages iframe, bridge and worker,
+finalize the engine once after packaging and bytecode compilation.
+
+```sh
+node cache-runtime.mjs "$site/engine"
+node --test ../tests/test_website_runtime_cache.mjs
+```
+
+The finalizer requires the unfinalized isolated scripts. It rejects the
+local preview's direct worker. Keep the originals for rebuilds and stage
+both generated scripts together. The parent pins SHA-256 digests of
+`packages.zip` and `libdatoviz.so`, checks Cache Storage hits and uses Fetch
+integrity on misses. A failed storage operation still allows startup. A
+failed download or integrity check stops startup. The opaque interpreter
+receives only those two buffers over a dedicated port.
+
+To measure these downloads include parent requests in the server or browser
+network log. Open the same live plot in two tabs sharing a fresh profile.
+The second tab should make no request for either asset when storage works.
+Pyodide and its wheels still load in the worker.

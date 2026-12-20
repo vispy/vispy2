@@ -2360,7 +2360,9 @@
 
 
 <h1 id="normative-registries">Normative registries<a class="headerlink" href="#normative-registries" title="Permanent link">&para;</a></h1>
-<p>Suppose a client creates a mesh with <code>create-visual</code> and asks for <code>meshvisual.material.flat_lambert.v1</code>. Will that identifier mean the same thing in every later GSP release? Yes. Does finding it on this page mean a particular backend will render it? No. This chapter is the normative list of stable public identifiers in GSP: core command kinds and their payload contracts, core visual families, capability identifiers, diagnostic code namespaces, and payload kind identifiers. To find out what a backend actually supports, read its session snapshot and <a href="../backend-profiles/">Backend profiles</a>. For how commands travel, see <a href="../transports-extensions/">Transports and extensions</a>.</p>
+<p>Suppose a client creates a mesh with <code>create-visual</code> and asks for <code>meshvisual.material.flat_lambert.v1</code>. Will that identifier mean the same thing in every later GSP release? Yes. Does finding it on this page mean a particular backend will render it? No.</p>
+<p>This chapter is the normative list of stable public identifiers in GSP: core command kinds and their payload contracts, core visual families, capability identifiers, diagnostic code namespaces, and payload kind identifiers.</p>
+<p>To find out what a backend actually supports, read its session snapshot and <a href="../backend-profiles/">Backend profiles</a>. For how commands travel, see <a href="../transports-extensions/">Transports and extensions</a>.</p>
 <h2 id="how-identifiers-stay-stable">How identifiers stay stable<a class="headerlink" href="#how-identifiers-stay-stable" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Once an identifier is assigned, its meaning stays fixed.</li>
@@ -2419,7 +2421,7 @@
 <h2 id="core-visual-families">Core visual families<a class="headerlink" href="#core-visual-families" title="Permanent link">&para;</a></h2>
 <p><code>point</code>, <code>pixel</code>, <code>sphere</code>, <code>vector</code>, <code>primitive</code>, <code>marker</code>, <code>segment</code>, <code>path</code>, <code>image</code>, <code>text</code>, and <code>mesh</code>.</p>
 <h2 id="capability-identifiers">Capability identifiers<a class="headerlink" href="#capability-identifiers" title="Permanent link">&para;</a></h2>
-<p>The machine-readable registry is <code>specs/requirements/registries.json</code>. The tables below group the important accepted identifiers by area. As <code>GSP-CAP-011</code> states, a listing here is not a support claim. Check a session snapshot for actual support.</p>
+<p>The machine-readable registry is <a href="https://github.com/vispy/gsp/blob/main/specs/requirements/registries.json"><code>specs/requirements/registries.json</code></a>. The tables below group the important accepted identifiers by area. As <code>GSP-CAP-011</code> states, a listing here is not a support claim. Check a session snapshot for actual support.</p>
 <h3 id="scene-updates-and-single-mesh-picking">Scene updates and single-mesh picking<a class="headerlink" href="#scene-updates-and-single-mesh-picking" title="Permanent link">&para;</a></h3>
 <table>
 <thead>

@@ -2812,7 +2812,8 @@
 </table>
 <p>Matplotlib implements <code>lambert</code> with analytic ray/sphere normals in individual raster stamps; those stamps have no shared surface-depth buffer. The native Lambert path requires compatible bindings. Check the adapter diagnostics for the shading path in use.</p>
 <h3 id="approximate-matplotlib-depth-ordering">Approximate Matplotlib depth ordering<a class="headerlink" href="#approximate-matplotlib-depth-ordering" title="Permanent link">&para;</a></h3>
-<p>By default, Matplotlib renders each visual on its own, so geometry from different visuals does not interleave by depth. Pass <code>depth_order="approximate"</code> to a Matplotlib session's <code>render</code> or <code>display</code> method to sort projected geometry across visuals. The default, <code>depth_order="legacy"</code>, keeps the existing per-visual rendering behavior. This is an adapter option, separate from protocol depth testing; do not forward it to a Datoviz session. Camera and layout refreshes retain the option.</p>
+<p>By default, Matplotlib renders each visual on its own, so geometry from different visuals does not interleave by depth.</p>
+<p>Pass <code>depth_order="approximate"</code> to a Matplotlib session's <code>render</code> or <code>display</code> method to sort projected geometry across visuals. The default, <code>depth_order="legacy"</code>, keeps the existing per-visual rendering behavior. This is an adapter option, separate from protocol depth testing; do not forward it to a Datoviz session. Camera and layout refreshes retain the option.</p>
 <p>The sorter paints far to near within an equal attachment <code>z_order</code> layer, using one depth value per item:</p>
 <table>
 <thead>

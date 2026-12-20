@@ -2244,7 +2244,8 @@
 </ul>
 <p>An invalid update leaves the previously accepted state in place. If a native mutation itself fails, the session closes instead of exposing partial state, as it does for retained point uploads.</p>
 <h2 id="view-ranges">View ranges<a class="headerlink" href="#view-ranges" title="Permanent link">&para;</a></h2>
-<p>An explicit view change cancels any active gesture and becomes the new home view. The adapter does not guess whether a range in your scene is meant to override the user's navigation. So for an update that changes only data, you must copy the current native ranges into the scene, as the example does with <code>view2d_snapshot</code>. Read the ranges and submit the update together on the GUI thread. If you yield to the event loop in between, read the ranges again or you could undo a new pan.</p>
+<p>An explicit view change cancels any active gesture and becomes the new home view. The adapter does not guess whether a range in your scene is meant to override the user's navigation. So for an update that changes only data, you must copy the current native ranges into the scene, as the example does with <code>view2d_snapshot</code>.</p>
+<p>Read the ranges and submit the update together on the GUI thread. If you yield to the event loop in between, read the ranges again or you could undo a new pan.</p>
 <h2 id="other-limits">Other limits<a class="headerlink" href="#other-limits" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Scene arrays follow the existing immutable protocol ownership rules.</li>

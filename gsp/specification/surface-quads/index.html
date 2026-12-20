@@ -2334,7 +2334,7 @@
 <p><code>to_dict/from_dict</code> encode the exact fields under <code>gsp.surface_quad.v1</code>. A reader that does not know this schema must refuse it. It must not fall back to drawing a triangle mesh.</p>
 <ul>
 <li>Array shape and byte-channel checks happen before conversion.</li>
-<li>IDs and revisions are encoded as canonical decimal <strong>strings</strong>. This keeps integers that a browser Number cannot hold exactly. Their semantic upper bound is <code>2^63-1</code>, and a transport must enforce that bound as well as the structural schema <code>specs/schemas/surface-quad.schema.json</code>.</li>
+<li>IDs and revisions are encoded as canonical decimal <strong>strings</strong>. This keeps integers that a browser Number cannot hold exactly. Their semantic upper bound is <code>2^63-1</code>, and a transport must enforce that bound as well as the structural schema <a href="https://github.com/vispy/gsp/blob/main/specs/schemas/surface-quad.schema.json"><code>specs/schemas/surface-quad.schema.json</code></a>.</li>
 <li>Generic coercion that wraps color bytes, drops imaginary coordinates or converts booleans is forbidden.</li>
 <li>The local path does not need serialization. Payloads of other visuals gain no new fields.</li>
 <li>Semantic scene fingerprints cover all surface geometry, styles, source IDs, the revision and the attachment linkage.</li>

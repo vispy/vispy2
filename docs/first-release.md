@@ -8,7 +8,7 @@ Matplotlib writes PNG, SVG and PDF. Datoviz writes PNG with `figure.savefig(path
 
 ## Six examples
 
-From a checkout with the [local wheels installed](installation.md), run any example without opening a window:
+Follow the [PyPI instructions](installation.md#install-from-pypi). From the root of a VisPy2 checkout, run any of these scripts without opening a window:
 
 ```console
 python examples/launch_measurements.py --backend matplotlib --output output/measurements.png

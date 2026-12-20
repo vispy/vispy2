@@ -1,6 +1,6 @@
 import { recipes } from './recipes.mjs';
 import { workshop } from './workshop.js';
-import { poster, html } from './ui.js';
+import { poster, html, previewOnly } from './ui.js';
 import { api, setupApi } from './api.js';
 import { coverage, setupCoverage } from './coverage.js';
 import { lessons } from './lessons.js';
@@ -82,6 +82,13 @@ export function guide(main, rows, page, scenes, previews = []) {
   const markdown = sections[id] && id === "agents" ? '<p><a href="cookbook.md">Read the cookbook as Markdown</a></p>' : "";
   const more = `<nav class="lab-nav">${previous ? `<a href="#guide/${previous}">← ${sections[previous][0]}</a>` : ''}${next ? `<a href="#guide/${next}">${sections[next][0]} →</a>` : ''}</nav>`;
   main.innerHTML = `<section class="wrap docs"><aside aria-label="Documentation"><input type="search" id="guideSearch" aria-label="Find a chapter" placeholder="Find a chapter">${links.join('')}</aside><details class="guide-menu"><summary>Browse documentation</summary><input type="search" id="guideSearchMobile" style="width:100%;margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--surface)" aria-label="Find a chapter" placeholder="Find a chapter">${links.join('')}</details><article class="prose"><h1>${name}</h1>${tutorialPath}${examples}${markdown}${body}${tutorialCards}${more}</article></section>`;
+  if (previewOnly) {
+    const liveSections = main.querySelectorAll('[data-live-guide]');
+    liveSections.forEach((section, index) => {
+      if (index || id === 'installation') section.remove();
+      else section.innerHTML = '<p>Python is disabled in this preview. You can read the code here or <a href="#guide/installation">install VisPy2 on your desktop</a> to run it.</p>';
+    });
+  }
   const aside = main.querySelector('.docs aside');
   const current = aside.querySelector('[aria-current]');
   if (current) aside.scrollTop = Math.max(0, current.offsetTop - aside.clientHeight / 2);

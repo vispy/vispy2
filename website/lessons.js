@@ -16,9 +16,9 @@ const py = (source, example) => {
 export const lessons = {
   start: [
     'Getting started',
-    `<p>VisPy2 is an open-source Python library for GPU plots. Try a Matplotlib script or build a 3D scene with the native API. You can run both here with WebGPU or on your desktop with Vulkan.</p>
+    `<p>VisPy2 is an open-source Python library for GPU plots. Try a Matplotlib script or build a 3D scene with the native API. VisPy2 uses WebGPU in the browser and Vulkan on the desktop.</p>
   <p><a href="#guide/installation">Install VisPy2 on desktop</a> · <a href="#guide/agents">Plot with a coding agent</a> · <a href="#guide/outputs">Compare notebook and export options</a></p>
-  <h2>Try it in the browser</h2><p>There is nothing to install. Open the playground and press <kbd>Shift</kbd> + <kbd>Enter</kbd>. Drag inside the axes to pan and scroll to zoom. Reset view returns to the original limits.</p>
+  <div data-live-guide><h2>Try it in the browser</h2><p>There is nothing to install. Open the playground and press <kbd>Shift</kbd> + <kbd>Enter</kbd>. Drag inside the axes to pan and scroll to zoom. Reset view returns to the original limits.</p></div>
   ${py(`
 import matplotlib.pyplot as plt
 import numpy as np
@@ -87,7 +87,7 @@ plt.show()
   ],
   installation: [
     'Installation',
-    `<p>To try VisPy2 now, <a href="#playground?example=first">open the playground</a>. All you need is a browser with WebGPU.</p>
+    `<div data-live-guide><p>To try VisPy2 now, <a href="#playground?example=first">open the playground</a>. All you need is a browser with WebGPU.</p></div>
   <h2>Install on desktop</h2>
   <p>VisPy2 2.0.0a1, GSP 1.0.0a1 and Datoviz 0.4.0rc4 were published on PyPI on 19 December 2026. Run this command in a fresh Python 3.13 or newer environment. Interactive windows need a Vulkan driver.</p>
   <pre class="install-command">python -m pip install "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4"</pre>
@@ -105,16 +105,16 @@ for backend in gsp.discover_backends(probe=True):
   ],
   playground: [
     'Playground',
-    `<p><a href="#playground?example=first">Open the playground</a> to edit and run Python locally. You don’t need a Python installation or a remote notebook server.</p>
+    `<div data-live-guide><p><a href="#playground?example=first">Open the playground</a> to edit and run Python locally. You don’t need a Python installation or a remote notebook server.</p></div>
   <h2>How your code reaches the GPU</h2>
   <p><strong>Python runs in your tab.</strong> Pyodide is a version of Python compiled to WebAssembly. It runs your script, NumPy and the plotting libraries in a background worker so you can keep using the page.</p>
   <p><strong>VisPy2 describes the scene.</strong> It takes your Matplotlib figure or native VisPy2 plot and describes the points, lines and axes using <a href="#guide/architecture">GSP</a>.</p>
   <p><strong>Datoviz draws it.</strong> The WebAssembly build of Datoviz turns that scene into drawing commands. The browser sends them to your GPU through WebGPU. You can pan and zoom without running the script again.</p>
-  <p>The first run downloads and starts Python. Keep this tab open to reuse it between edits. A new tab can reuse cached downloads but still needs to start Python.</p>
+  <div data-live-guide><p>The first run downloads and starts Python. Keep this tab open to reuse it between edits. Opening a new tab starts Python again and may repeat the download.</p>
   <h2>Writing Python</h2><p>Use a current WebGPU browser on localhost or HTTPS. Run only code you trust. Python can access browser APIs on this origin. There is no remote Python execution server.</p>
   <p>Press <kbd>Shift</kbd> + <kbd>Enter</kbd> or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run an edit. The console displays prints and exceptions. Stop terminates the worker. Use Tab to indent, or Escape then Tab to leave the editor. Edits and favorites stay in this browser.</p>
   <p>Each run uses fresh script globals. Imported modules and their state can persist. Use <code>plt.show()</code> for each plot or leave figures open at the end. Use the figure tabs to switch between results. Switching recompiles the selected figure and resets its camera.</p>
-  <h2>Choose an entry point</h2>
+  </div><h2>Choose an entry point</h2>
   <p><a href="#playground?example=multiple">Matplotlib</a> uses ordinary pyplot calls. You do not need to select a backend here. Some artists, transforms and desktop callbacks are unavailable.</p>
   <p><a href="#playground?example=vispy2">VisPy2</a> creates plots directly. Assign the figure to <code>plot</code>.</p>
   ${py(`
@@ -128,7 +128,7 @@ axes.fit_data()
 `)}
   <p><a href="#playground?example=gsp">GSP</a> accepts a scene in <code>plot</code>. Both GSP and VisPy2 also accept lists of outputs.</p>
   <p><a href="#playground?example=datoviz">Datoviz</a> accepts a single raw figure in <code>plot</code> and the owning <code>scene</code>. Leave an optional <code>router</code> for input. The host manages their lifetimes.</p>
-  <h2>Interaction and diagnostics</h2><p>In 2D, drag to pan. Right-drag horizontally to zoom along x, vertically to zoom along y, or diagonally to change both. In 3D, drag to orbit and right-drag to pan. Scroll to zoom and double-click to reset. Embedded plots allow up to 10× zoom in or out in 2D and 5× in 3D. If a browser extension uses right-drag, hold Shift and drag with the left button. Polar and other specialized plots may be static. Hover over the frame timing to inspect Python, encoding and GPU submission times. These figures describe individual frames, not sustained FPS. See <a href="#performance">performance</a> for how to read timings.</p>`,
+  <div data-live-guide><h2>Interaction and diagnostics</h2><p>In 2D, drag to pan. Right-drag horizontally to zoom along x, vertically to zoom along y, or diagonally to change both. In 3D, drag to orbit and right-drag to pan. Scroll to zoom and double-click to reset. Embedded plots allow up to 10× zoom in or out in 2D and 5× in 3D. If a browser extension uses right-drag, hold Shift and drag with the left button. Polar and other specialized plots may be static. Hover over the frame timing to inspect Python, encoding and GPU submission times. These figures describe individual frames, not sustained FPS. See <a href="#performance">performance</a> for how to read timings.</p></div>`,
   ],
   matplotlib: [
     'Matplotlib scripts',
@@ -435,6 +435,9 @@ fig.show()
   notebooks: [
     'Jupyter, cell by cell',
     `<p>Use the inline backend to put a GPU-rendered image in the notebook output. The kernel machine needs a working Datoviz installation and graphics device. A reader can view the saved output without access to either.</p>
+    <h2>Install in your notebook</h2>
+    <p>Run this cell in a Python 3.13 notebook and restart the kernel. It installs both the Matplotlib backend and the native widget.</p>
+    <pre class="install-command">%pip install "vispy2[matplotlib,notebook]==2.0.0a1" "datoviz==0.4.0rc4"</pre>
     <h2>1. Choose the backend</h2><p>Start in a fresh kernel. Run this cell before importing pyplot. Keep the figure open because the next cell will edit it.</p>
     ${py(`
 import matplotlib
@@ -455,7 +458,7 @@ plt.close(fig)
 `)}
     <p>For a sharper inline image, set <code>device_scale=2</code> before creating the figure. Doubling each dimension gives four times as many pixels to render and transfer. Return to <code>close_figures=True</code> for independent plots in each cell.</p>
     <h2>Explore a native figure in Jupyter</h2>
-    <p>Install the notebook extra in the kernel environment. Run this cell and drag to pan, scroll to zoom or double-click to reset. The kernel renders with Vulkan. The browser only needs to display images.</p>
+    <p>With the notebook extra installed, run this cell and drag to pan, scroll to zoom or double-click to reset. The kernel renders with Vulkan. The browser only needs to display images.</p>
     ${py(`
 import numpy as np
 import vispy2 as vp
@@ -467,7 +470,7 @@ ax.fit_data()
 fig.show()
 `)}
     <p>The notebook saves a PNG of the initial view. Without widget support, you still get the static image. Close the widget when you’re done to release the GPU session.</p>
-    <h2>Use video while dragging</h2><p>With the video extra, replace the last line with the following two lines. The kernel encodes H.264 during motion. The view switches back to lossless PNG at rest or if the browser cannot decode video.</p>
+    <h2>Use video while dragging</h2><p>For H.264, use <code>vispy2[matplotlib,video]==2.0.0a1</code> in the install command, restart the kernel and rerun the native plot code. Replace the last line with the following two lines. The kernel encodes H.264 during motion. The view switches back to lossless PNG at rest or if the browser cannot decode video.</p>
     ${py(`from vispy2.notebook import view
 view(fig, video=True)`)}
     <p>The widget is experimental. See the <a href="${docs}notebook-widget.md">setup and troubleshooting guide</a> for 3D controls, encoder support and browser requirements.</p>

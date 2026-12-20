@@ -124,7 +124,7 @@ For release qualification, supply the exact candidate wheel URL and SHA256 toget
 Gallery 5 is manual. Its tetrahedron uses strict flat diffuse Lambert shading with generated face
 normals so its faces remain visibly distinct while the camera moves. The intentionally narrow
 backend-neutral lighting model is one scalar ambient term plus one white directional light.
-From the VisPy2 checkout with the candidate wheels installed, run
+From a VisPy2 checkout with the [desktop packages installed](installation.md#install-from-pypi), run
 
 ```console
 python examples/gallery_05_datoviz_navigation.py

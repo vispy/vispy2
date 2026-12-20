@@ -17,8 +17,8 @@ plt.show()
 The equivalent standard selection is
 `matplotlib.use("module://vispy2.mpl_native")`, before pyplot or figure creation.
 The convenience helper rejects late selection rather than closing existing figures.
-Use paired development GSP/VisPy2 wheels: this backend requires GSP's
-`scene.update.retained_2d.v1` extension and an installed native adapter.
+The [desktop installation](installation.md#install-from-pypi) includes the
+Datoviz adapter and the matching GSP version for retained updates.
 The legacy `module://vispy2.mpl_backend` and live hybrid bridge have been removed.
 
 ## Ownership and interaction

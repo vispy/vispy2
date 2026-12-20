@@ -29,6 +29,26 @@ async function edit(source) {
   await page.keyboard.press('Shift+Enter');
 }
 try {
+  // Start without Matplotlib, then request its serif font in the same tab.
+  const transition = await browser.newPage();
+  try {
+    for (const route of [
+      'scene/learn_linked_panels',
+      'figure/text_labels_and_annotations/label_subplots/0',
+    ]) {
+      await transition.evaluate(() => document.querySelector('#status')?.setAttribute('data-old', ''));
+      await transition.goto(url + '#' + route + '?view=live');
+      await transition.waitForFunction(
+        () => /^(WebGPU|Failed)/.test(document.querySelector('#status:not([data-old])')?.textContent),
+        null,
+        { timeout: 50000 },
+      );
+      assert.match(await transition.locator('#status').innerText(), /^WebGPU/, await transition.locator('#log').innerText());
+      await transition.waitForSelector('#screen canvas');
+    }
+  } finally {
+    await transition.close();
+  }
   await go('home');
   await page.waitForSelector('.featured-scenes a');
   assert.match(await text('.intro'), /open.source/i);

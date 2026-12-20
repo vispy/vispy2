@@ -5,7 +5,14 @@ images rendered by the native GPU backend. It uses the same semantic importer an
 the same GSP sessions as the [native Matplotlib backend](matplotlib-native.md).
 The images are not interactive and no window opens.
 
-Select it before creating figures, either in code:
+In a Python 3.13 notebook with a Vulkan-capable kernel host, run this cell
+and restart the kernel.
+
+```text
+%pip install "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4"
+```
+
+Select the inline backend before creating figures, either in code:
 
 ```python
 import matplotlib

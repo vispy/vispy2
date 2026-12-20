@@ -54,7 +54,7 @@ fig.savefig("figure.pdf")
 fig.savefig("figure.png", backend="datoviz")
 ```
 
-VisPy2 supports native 3D figures as well as 2D ones. The [user guide](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/user-guide.md)
+VisPy2 supports native 3D figures as well as 2D ones. The [user guide](https://github.com/vispy/vispy2/blob/main/docs/user-guide.md)
 covers subplots, histograms, images, colorbars and linked limits. The
 [API reference](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/api-reference.md) lists the full API.
 
@@ -62,11 +62,11 @@ covers subplots, histograms, images, colorbars and linked limits. The
 
 - **Terminal IPython:** call `vispy2.enable_ipython()` after you select the backend. Windows stay
   responsive while you type, and changes to your artists show up in the open window. See
-  [terminal IPython](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/matplotlib-native.md#interactive-terminal-ipython).
+  [terminal IPython](https://github.com/vispy/vispy2/blob/main/docs/matplotlib-native.md#interactive-terminal-ipython).
 - **Jupyter with Matplotlib:** figures appear as static GPU-rendered images. See
-  [notebooks](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/matplotlib-native-notebook.md).
+  [notebooks](https://github.com/vispy/vispy2/blob/main/docs/matplotlib-native-notebook.md).
 - **Jupyter with the VisPy2 API:** native figures can use an experimental
-  [interactive notebook widget](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/notebook-widget.md). It can optionally stream H.264 video
+  [interactive notebook widget](https://github.com/vispy/vispy2/blob/main/docs/notebook-widget.md). It can optionally stream H.264 video
   while the view moves.
 
 ## Run it in the browser

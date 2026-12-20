@@ -9,9 +9,15 @@ The experimental widget is for native VisPy2 figures. For pyplot, use the
 
 ## Start with a lossless image
 
-Use the matching local wheels described in the [installation guide](../README.md#install).
-Install `anywidget>=0.9,<1` in the kernel environment and restart JupyterLab.
-The `notebook` extra includes the widget and the Datoviz adapter.
+In a Python 3.13 notebook, run this in a cell and restart the kernel.
+The `notebook` extra installs anywidget, IPython and the Datoviz adapter.
+
+```text
+%pip install "vispy2[notebook]==2.0.0a1" "datoviz==0.4.0rc4"
+```
+
+If you also want to run pyplot scripts, use `vispy2[notebook,matplotlib]==2.0.0a1`
+in the same command.
 
 ```python
 import numpy as np
@@ -35,8 +41,14 @@ running kernel and a widget-capable frontend. Use a single frontend per view.
 
 ## Try video during motion
 
-Install PyAV (`av>=14`) with a working libx264 encoder in the kernel environment.
-The `video` extra includes PyAV. Replace the last line of the previous cell with
+To add PyAV, run the following cell and restart the kernel. Encoding requires
+a PyAV build with libx264.
+
+```text
+%pip install "vispy2[video]==2.0.0a1" "datoviz==0.4.0rc4"
+```
+
+Run the plot code again, replacing `fig.show()` with
 
 ```python
 from vispy2.notebook import view

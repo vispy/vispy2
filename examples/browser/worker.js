@@ -59,6 +59,18 @@ self.onmessage = async ({ data }) => {
     if (data.kind === 'run' && session.nativeOnly && !data.nativeOnly) {
       postMessage({ status: 'Loading NumPy and Matplotlib…' });
       await py.loadPackage('matplotlib', { messageCallback() {} });
+      // GSP 1.0.0a1 can cache a missing serif face during a native-only run.
+      // Matplotlib has just installed DejaVu Serif in this same interpreter.
+      py.runPython(`
+def _refresh_font_lookup():
+    import sys
+    roles = sys.modules.get("gsp_datoviz._font_roles")
+    clear = getattr(getattr(roles, "serif_path", None), "cache_clear", None)
+    if clear is not None:
+        clear()
+_refresh_font_lookup()
+del _refresh_font_lookup
+`);
       session.nativeOnly = false;
     }
     if (data.kind === 'prepare') return;

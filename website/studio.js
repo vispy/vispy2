@@ -609,7 +609,7 @@ export async function studio(main, { row, rows, group, params, previousGallery }
     // A live link can only start a bundled example. Never run a saved draft on navigation.
     const liveLink = !Object.hasOwn(lessonExamples, key) && params.get('view') === 'live' && !previewOnly && (row ? row.live : true);
     if (liveLink && value === s.source && !row?.blocked) switchTab('live');
-    else if (liveLink || (params.get('view') === 'edit' && row?.collection && !row.blocked)) switchTab('edit');
+    else if (liveLink || (params.get('view') === 'edit' && row && !row.blocked)) switchTab('edit');
     else switchTab(row ? (row.native ? 'native' : 'reference') : 'edit');
   } catch (e) {
     if (current === s) $('#screen').innerHTML = notice('Unable to load source', e.message);

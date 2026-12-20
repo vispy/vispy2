@@ -12,6 +12,8 @@ with WebGPU.
 
 [Explore the native gallery](https://github.com/vispy/vispy2/blob/v2.0.0a1/examples/native/README.md) · [Browse Matplotlib examples](https://github.com/vispy/vispy2/blob/v2.0.0a1/docs/matplotlib-gallery.md) · [Run the benchmarks](https://github.com/vispy/vispy2/blob/v2.0.0a1/benchmarks/README.md)
 
+[Choose a plotting workflow](https://github.com/vispy/vispy2/blob/main/docs/plotting-workflows.md) · [User guide](https://github.com/vispy/vispy2/blob/main/docs/user-guide.md) · [API reference](https://github.com/vispy/vispy2/blob/main/docs/api-reference.md)
+
 ## Use your Matplotlib scripts
 
 Enable VisPy2 before you import `pyplot`:
@@ -71,7 +73,7 @@ covers subplots, histograms, images, colorbars and linked limits. The
 
 ## Run it in the browser
 
-In the browser playground, you can edit Python and run plots with WebGPU.
+In the [browser playground](https://vispy.org/vispy2/#playground), you can edit Python and run plots with WebGPU.
 Pyodide runs your code in the browser. You don’t need a local Python installation.
 Contributors can also [build the site locally](https://github.com/vispy/vispy2/blob/main/website/README.md).
 

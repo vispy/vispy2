@@ -1,5 +1,5 @@
 import { recipes } from './recipes.mjs';
-import { workshop } from './workshop.js';
+import { workshop, relatedExample } from './workshop.js';
 import { poster, html, previewOnly } from './ui.js';
 import { api, setupApi } from './api.js';
 import { coverage, setupCoverage } from './coverage.js';
@@ -59,7 +59,8 @@ export function guide(main, rows, page, scenes, previews = []) {
   }
   const ids = groups.flatMap(([, keys]) => keys);
   const id = ids.includes(page) ? page : 'start';
-  const [name, body] = sections[id];
+  const [name, chapter] = sections[id];
+  const body = chapter + relatedExample(id, mpl, scenes);
   const previous = ids[ids.indexOf(id) - 1];
   const next = ids[ids.indexOf(id) + 1];
   const developmentLinks = '<a href="https://github.com/vispy/vispy2">Source repository ↗</a><a href="https://github.com/vispy/vispy2/blob/main/docs/installation.md">Build from source ↗</a>';

@@ -1,6 +1,29 @@
 import { recipes, recipeSnippets, companionSnippets } from './recipes.mjs';
-import { html, poster, route } from './ui.js';
+import { html, poster, previewOnly, route } from './ui.js';
 import { pythonCode } from './editor.js';
+
+function figure(row) {
+  const src = row.collection ? 'samples/' : 'plots/';
+  const href = route(row);
+  return `<figure>
+      <a href="${href}"><img loading="lazy" ${poster(src + (row.native || row.reference), row.lightPoster === true)} alt="${html(row.title)}"></a>
+      <figcaption>${html(row.title)}</figcaption></figure>
+      <div class="lab-actions">${previewOnly ? '' : `<a class="btn primary" href="${href}?view=live">Run in browser</a>`}
+      <a class="btn" href="${href}?view=edit">Edit Python</a></div>`;
+}
+
+// These are separate gallery examples. Keep each poster paired with its own source.
+export function relatedExample(id, mpl, scenes) {
+  const key = {
+    matplotlib: 'subplots_axes_and_figures/subplots_demo#fig01',
+    accuracy: 'statistics/errorbar#fig00',
+    migration: 'show_trefoil',
+    scale: 'show_spiral_galaxy',
+  }[id];
+  if (!key) return '';
+  const row = (key.includes('#') ? mpl : scenes).find(item => item.id === key);
+  return row?.live && row.reference && !row.blocked ? figure(row) : '';
+}
 
 export function workshop(scenes, active) {
   const section = {};
@@ -8,11 +31,6 @@ export function workshop(scenes, active) {
     const find = (key) => scenes.find((row) => row.id === key);
     const a = find(first), b = find(second);
     if (!a || !b) continue;
-    const figure = (row) => `<figure>
-      <a href="${route(row)}"><img ${poster('samples/' + row.reference, row.lightPoster)} alt="${html(row.title)}"></a>
-      <figcaption>${html(row.title)}</figcaption></figure>
-      <div class="lab-actions"><a class="btn primary" href="${route(row)}?view=live">Run in browser</a>
-      <a class="btn" href="${route(row)}?view=edit">Edit Python</a></div>`;
     const example = (row, excerpts) => {
       // Preserve source order and mark omitted statements within one copyable block.
       const spans = excerpts.map(code => [row.code.indexOf(code), code.length])

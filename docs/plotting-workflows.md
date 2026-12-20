@@ -1,6 +1,6 @@
 # Choose a plotting workflow
 
-Choose a workflow by what you want to do with the plot. Try it in the browser playground or follow the [installation guide](installation.md) to set up a desktop environment.
+Choose a workflow by what you want to do with the plot. Try it in the [browser playground](https://vispy.org/vispy2/#playground) or follow the [installation guide](installation.md) to set up a desktop environment.
 
 | Goal | Use | What the viewer needs |
 | --- | --- | --- |

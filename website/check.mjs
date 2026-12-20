@@ -224,6 +224,21 @@ try {
   await rendered();
   await click('[data-tab=edit]');
   assert.match(await page.innerText('.cm-content'), /trefoil/i);
+  for (const [chapter, target] of [
+    ['matplotlib', '#figure/subplots_axes_and_figures/subplots_demo/1'],
+    ['accuracy', '#figure/statistics/errorbar/0'],
+    ['migration', '#scene/show_trefoil'],
+    ['scale', '#scene/show_spiral_galaxy'],
+  ]) {
+    await go('guide/' + chapter);
+    const image = page.locator(`.docs figure a[href="${target}"] img`);
+    await image.scrollIntoViewIfNeeded();
+    await image.evaluate(img => img.decode());
+    const actions = page.locator('.docs .lab-actions');
+    assert.equal(await actions.locator(`a[href="${target}?view=live"]`).count(), 1);
+    await actions.locator(`a[href="${target}?view=edit"]`).click();
+    await page.waitForSelector('.work.editing .cm-content');
+  }
   await go('guide/coverage');
   await page.waitForSelector('.mosaic a');
   assert.equal(await page.locator('.mosaic a').count(), 714);

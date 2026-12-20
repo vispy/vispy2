@@ -1,7 +1,15 @@
+const assetIntegrity = {"packages.zip":"sha256-nKjgVWYjbepYzUNXG0LVQkezl4DJMLylCTEWXU38e2A=","libdatoviz.so":"sha256-FuymCzdBeUmJ1ci41t6QGuQsheIPp78A0VJraPlMst8="};
 import { loadPyodide } from './pyodide/pyodide.mjs';
 
-async function binary(name) {
-  const response = await fetch(new URL(name,import.meta.url));
+async function binary(name, assets) {
+  if (assets) {
+    const bytes = (await assets)?.[name];
+    if (!(bytes instanceof ArrayBuffer)) throw Error('Could not verify or load ' + name);
+    return new Uint8Array(bytes);
+  }
+  const response = await fetch(new URL(name, import.meta.url), {
+    credentials: 'omit', redirect: 'error', integrity: assetIntegrity[name],
+  });
   if (!response.ok) throw Error(`Could not load ${name} (HTTP ${response.status})`);
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -16,7 +24,11 @@ function output(text, isError = false) {
 }
 
 const base = ['numpy', 'platformdirs', 'requests'];
-async function boot(nativeOnly) {
+async function boot(nativeOnly, channel) {
+  const assets = channel && new Promise(resolve => {
+    channel.onmessage = ({ data }) => { channel.close(); resolve(data); };
+    channel.onmessageerror = () => { channel.close(); resolve(null); };
+  });
   postMessage({ status: 'Loading Python…' });
   // Pyodide can fetch the wheels while it initializes the interpreter.
   async function python() {
@@ -31,7 +43,7 @@ async function boot(nativeOnly) {
     return py;
   }
   const [packages, library, py] = await Promise.all([
-    binary('packages.zip'), binary('libdatoviz.so'),
+    binary('packages.zip', assets), binary('libdatoviz.so', assets),
     python(),
   ]);
   postMessage({ status: 'Preparing Datoviz…' });
@@ -61,7 +73,7 @@ export function connect(channel) {
 const handle = async ({ data }) => {
   try {
     if (data.kind === 'run') remaining = 64000;
-    const session = await (initialization ??= boot(data.nativeOnly));
+    const session = await (initialization ??= boot(data.nativeOnly, data.assets));
     const { py, backend } = session;
     if (data.kind === 'run' && session.nativeOnly && !data.nativeOnly) {
       postMessage({ status: 'Loading NumPy and Matplotlib…' });

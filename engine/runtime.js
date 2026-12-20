@@ -1,3 +1,36 @@
+const assetIntegrity = {"packages.zip":"sha256-nKjgVWYjbepYzUNXG0LVQkezl4DJMLylCTEWXU38e2A=","libdatoviz.so":"sha256-FuymCzdBeUmJ1ci41t6QGuQsheIPp78A0VJraPlMst8="};
+async function loadAsset(url, integrity) {
+  url.searchParams.set('integrity', integrity);
+  let cache;
+  try {
+    cache = await caches.open('vispy2-engine-v1');
+    const hit = await cache.match(url);
+    if (hit) {
+      const bytes = await hit.arrayBuffer();
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      if ('sha256-' + btoa(String.fromCharCode(...new Uint8Array(digest))) === integrity) {
+        return bytes;
+      }
+    }
+  } catch {
+    // Storage can be disabled or evicted. Fetch still enforces integrity.
+  }
+  const response = await fetch(url, { credentials: 'omit', redirect: 'error', integrity });
+  if (!response.ok) throw Error(`HTTP ${response.status}`);
+  const bytes = await response.arrayBuffer();
+  if (cache) {
+    try {
+      await cache.put(url, new Response(bytes));
+      // Leave other engines and unrelated origin storage alone.
+      for (const key of await cache.keys(url, { ignoreSearch: true })) {
+        if (key.url !== url.href) await cache.delete(key);
+      }
+    } catch {
+      // Quota errors must not prevent use of the verified response.
+    }
+  }
+  return bytes;
+}
 import { orbitParticles } from './motion.js';
 import { acquireWebGPU } from './drp2/context.js';
 import { Drp2WebGpuRuntime } from './drp2/webgpu.js';
@@ -11,6 +44,13 @@ function createWorker() {
   frame.setAttribute('sandbox', 'allow-scripts');
   frame.title = 'Isolated Python runtime';
   const channel = new MessageChannel();
+  const assets = new MessageChannel();
+  let first = true;
+  Promise.all(Object.entries(assetIntegrity).map(async ([name, integrity]) =>
+    [name, await loadAsset(new URL(name, import.meta.url), integrity)]
+  )).then(entries => {
+    assets.port1.postMessage(Object.fromEntries(entries), entries.map(([, bytes]) => bytes));
+  }, () => assets.port1.postMessage(null)).finally(() => assets.port1.close());
   function failed(e) {
     if (e.source === frame.contentWindow && e.data === 'python-start-failed') {
       api.onerror?.({message:'Isolated Python worker failed'});
@@ -18,10 +58,15 @@ function createWorker() {
   }
   window.addEventListener('message',failed);
   const api = {
-    postMessage: (data) => channel.port1.postMessage(data),
+    postMessage(data) {
+      if (!first) return channel.port1.postMessage(data);
+      first = false;
+      channel.port1.postMessage({ ...data, assets: assets.port2 }, [assets.port2]);
+    },
     terminate() {
       window.removeEventListener('message',failed);
       channel.port1.close();
+      assets.port1.close();
       frame.remove();
       clearTimeout(timer);
     },

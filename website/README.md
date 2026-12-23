@@ -212,3 +212,21 @@ To measure these downloads include parent requests in the server or browser
 network log. Open the same live plot in two tabs sharing a fresh profile.
 The second tab should make no request for either asset when storage works.
 Pyodide and its wheels still load in the worker.
+
+## Zoom comparison
+
+The website includes a silent, five-second desktop recording (`atlas-zoom.mp4`)
+and its opening frame (`atlas-zoom.webp`). The underlying data are from the
+[Allen Brain Cell Atlas](https://alleninstitute.github.io/abc_atlas_access/descriptions/WMB-neighborhoods.html),
+Allen Institute, [Yao et al. (2023)](https://doi.org/10.1038/s41586-023-06812-z).
+The data and these adapted visuals are subject to
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
+Keep the attribution with the comparison when redistributing it.
+
+Both panels use the same 100,000-cell sample of published mouse brain UMAP
+coordinates (NumPy default_rng seed 42, without replacement) and adapted
+cell-class colors. The captures use the same time-based camera path in separate
+Linux Xvfb runs. We applied matching crops, joined the panels and resized the
+result without changing playback speed. During the middle 4.5 seconds we
+counted 16 and 255 visible updates, excluding the initial reference sample.
+This recording is independent of the million-point benchmark.

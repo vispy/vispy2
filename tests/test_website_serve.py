@@ -18,7 +18,13 @@ snapshot_engine = serve["snapshot_engine"]
 
 @pytest.fixture
 def preview(tmp_path):
-    names = {"engine/worker.js", "engine/libdatoviz.so", "index.html", "first.bin.br"}
+    names = {
+        "engine/worker.js",
+        "engine/libdatoviz.so",
+        "index.html",
+        "first.bin.br",
+        "atlas-zoom.mp4",
+    }
     (tmp_path / "engine").mkdir()
     for name in names:
         (tmp_path / name).write_bytes(b"first")
@@ -146,3 +152,19 @@ def test_lesson_assets_are_bounded(tmp_path):
         for key in ("first", "lines", "panels", "image", "errors", "camera", "scene3d")
     }
     assert "lessons/arbitrary.py" not in names
+
+
+def test_video_ranges(preview):
+    _, request = preview
+    path = "/atlas-zoom.mp4"
+    status, headers, body = request(path, Range="bytes=0-1")
+    assert status == 206 and body == b"fi"
+    assert headers["Content-Range"] == "bytes 0-1/5"
+    assert headers["Accept-Ranges"] == "bytes"
+    assert request(path, Range="bytes=-2")[2] == b"st"
+    assert request(path, Range="bytes=2-")[2] == b"rst"
+    assert request(path, Range="bytes=4-99")[2] == b"t"
+    assert request(path, Range="bytes=5-")[0] == 416
+    assert request(path, Range="bytes=0-1", **{"If-Range": '"old"'})[2] == b"first"
+    assert request(path, Range="bytes=0-1", **{"If-None-Match": headers["ETag"]})[0] == 304
+    assert request(path, "HEAD")[1]["Content-Length"] == "5"

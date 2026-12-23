@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import io
 import json
+import re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -29,6 +30,10 @@ def assets(site):
     names.update("lessons/lesson-" + name + ".png" for name in ("first", "lines", "panels", "image", "errors", "scene3d", "camera"))
     names.update("samples/" + mode + ".webp" for mode in ("gsp", "vispy2", "datoviz"))
     for asset in (
+        "zoom-comparison.js",
+        "zoom-comparison.css",
+        "atlas-zoom.mp4",
+        "atlas-zoom.webp",
         "plotting-workflows.md",
         "cookbook.md",
         "first-atlas.csv",
@@ -203,7 +208,29 @@ class Preview(SimpleHTTPRequestHandler):
         etag = '"' + hashlib.sha256(data).hexdigest() + '"'
         tags = self.headers.get("If-None-Match", "").split(",")
         fresh = any(tag.strip().removeprefix("W/") in {"*", etag} for tag in tags)
-        self.send_response(304 if fresh else 200)
+        # Browsers may probe a video with a two-byte request before playback.
+        size = len(data)
+        span = None
+        video = name.endswith(".mp4")
+        if video and not fresh and self.command == "GET" and self.headers.get("If-Range", etag) == etag:
+            match = re.fullmatch(r"bytes=([0-9]{0,18})-([0-9]{0,18})", self.headers.get("Range", ""))
+            if match and any(match.groups()):
+                first, last = match.groups()
+                start = int(first) if first else max(0, size - int(last))
+                end = min(size - 1, int(last)) if first and last else size - 1
+                if start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return None
+                span = f"bytes {start}-{end}/{size}"
+                data = data[start : end + 1]
+        self.send_response(304 if fresh else 206 if span else 200)
+        if video:
+            self.send_header("Accept-Ranges", "bytes")
+        if span:
+            self.send_header("Content-Range", span)
         self.send_header("ETag", etag)
         if not fresh:
             self.send_header("Content-Type", self.guess_type(name))
